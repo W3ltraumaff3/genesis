@@ -1,0 +1,44 @@
+# Dependencies and build output
+node_modules
+**/node_modules
+dist
+**/dist
+*.tsbuildinfo
+.vite
+
+# Version control and repository automation
+.git
+.gitignore
+.gitattributes
+.github
+
+# Secrets and local configuration - never bake these into an image
+.env
+.env*
+config/genesis.local.json
+
+# Runtime data and saves
+data
+saves
+*.save.json
+
+# Tests and reports
+coverage
+playwright-report
+test-results
+blob-report
+.playwright
+e2e
+tests
+
+# Concept art is not a runtime asset
+references
+
+# Logs and editor files
+*.log
+npm-debug.log*
+logs
+.vscode
+.idea
+.DS_Store
+Thumbs.db

@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": [
+    "packages/**/src/**/*.ts",
+    "packages/**/tests/**/*.ts",
+    "apps/**/src/**/*.ts",
+    "apps/**/src/**/*.tsx",
+    "apps/**/tests/**/*.ts",
+    "tools/**/*.ts",
+    "tests/**/*.ts",
+    "e2e/**/*.ts",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "eslint.config.js"
+  ],
+  "exclude": ["node_modules", "**/dist", "**/coverage", "**/playwright-report", "**/test-results"]
+}

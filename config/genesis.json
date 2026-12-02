@@ -1,0 +1,131 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 3000,
+    "allowRemoteAccess": false,
+    "pauseWhenNoClients": true,
+    "maxSaveFiles": 30,
+    "maxSaveBytes": 16777216
+  },
+  "world": {
+    "width": 64,
+    "height": 64,
+    "initialPopulation": 30,
+    "seed": 42,
+    "preset": "new-beginnings",
+    "speed": 1
+  },
+  "graphics": {
+    "quality": "medium",
+    "fpsCap": 30,
+    "shadowQuality": "medium",
+    "resolutionScale": 1,
+    "vegetationDensity": 1
+  },
+  "ai": {
+    "enabled": false,
+    "provider": "ollama",
+    "endpoint": "http://127.0.0.1:11434",
+    "model": "qwen3.8:27b-mtp-q4_K_M",
+    "profile": "sameMachineEco",
+    "profiles": {
+      "sameMachineEco": {
+        "maxConcurrent": 1,
+        "maxQueue": 10,
+        "reservedPlayerQueueSlots": 2,
+        "requestTimeoutSeconds": 120,
+        "backgroundExpirySeconds": 90,
+        "retries": 0,
+        "maxStrategicRequestsPerCitizenPerGameDay": 1,
+        "disableBackgroundAboveSpeed": 5,
+        "disableBackgroundInHeadless": true,
+        "cloudFallback": false,
+        "maxStartsRollingHour": 12,
+        "targetDutyFraction": 0.1,
+        "minStartIntervalSeconds": 60,
+        "contextTokens": 4096,
+        "maxGeneratedTokens": 256,
+        "maxTotalTokensRollingHour": 24000,
+        "keepAlive": "2m",
+        "suggestedFpsCap": 30
+      },
+      "sameMachineBalanced": {
+        "maxConcurrent": 1,
+        "maxQueue": 10,
+        "reservedPlayerQueueSlots": 2,
+        "requestTimeoutSeconds": 120,
+        "backgroundExpirySeconds": 90,
+        "retries": 0,
+        "maxStrategicRequestsPerCitizenPerGameDay": 1,
+        "disableBackgroundAboveSpeed": 5,
+        "disableBackgroundInHeadless": true,
+        "cloudFallback": false,
+        "maxStartsRollingHour": 30,
+        "targetDutyFraction": 0.2,
+        "minStartIntervalSeconds": 60,
+        "contextTokens": 4096,
+        "maxGeneratedTokens": 512,
+        "maxTotalTokensRollingHour": 100000,
+        "keepAlive": "5m",
+        "suggestedFpsCap": 30
+      },
+      "remoteBalanced": {
+        "maxConcurrent": 1,
+        "maxQueue": 10,
+        "reservedPlayerQueueSlots": 2,
+        "requestTimeoutSeconds": 120,
+        "backgroundExpirySeconds": 90,
+        "retries": 0,
+        "maxStrategicRequestsPerCitizenPerGameDay": 1,
+        "disableBackgroundAboveSpeed": 5,
+        "disableBackgroundInHeadless": true,
+        "cloudFallback": false,
+        "maxStartsRollingHour": 30,
+        "targetDutyFraction": 0.2,
+        "minStartIntervalSeconds": 60,
+        "contextTokens": 4096,
+        "maxGeneratedTokens": 512,
+        "maxTotalTokensRollingHour": 100000,
+        "keepAlive": "15m",
+        "suggestedFpsCap": 60
+      },
+      "dedicatedIntensive": {
+        "maxConcurrent": 1,
+        "maxQueue": 10,
+        "reservedPlayerQueueSlots": 2,
+        "requestTimeoutSeconds": 120,
+        "backgroundExpirySeconds": 90,
+        "retries": 0,
+        "maxStrategicRequestsPerCitizenPerGameDay": 1,
+        "disableBackgroundAboveSpeed": 5,
+        "disableBackgroundInHeadless": true,
+        "cloudFallback": false,
+        "maxStartsRollingHour": 60,
+        "targetDutyFraction": 0.4,
+        "minStartIntervalSeconds": 30,
+        "contextTokens": 8192,
+        "maxGeneratedTokens": 512,
+        "maxTotalTokensRollingHour": 250000,
+        "keepAlive": "15m",
+        "suggestedFpsCap": 60
+      }
+    },
+    "features": {
+      "strategicIntent": true,
+      "playerDialogue": true,
+      "naturalLanguageGodCommands": true,
+      "politics": false,
+      "narrativeReports": false
+    },
+    "cloud": {
+      "enabled": false,
+      "maxDailyUsd": 1,
+      "maxTotalUsd": 5
+    }
+  },
+  "godMode": {
+    "faithCostsEnabled": false,
+    "confirmLargeDestructiveActions": true,
+    "allowDirectOverrides": true
+  }
+}

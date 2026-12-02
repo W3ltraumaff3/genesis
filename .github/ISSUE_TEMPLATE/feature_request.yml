@@ -1,0 +1,74 @@
+name: Feature request
+description: Propose a gameplay, simulation, AI or tooling improvement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        GENESIS is local-first and offline-playable. Proposals that require a cloud service, bypass the AI scheduler or break deterministic replay need a strong justification.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or opportunity
+      description: What player or developer problem does this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behaviour you want, including any commands, UI or configuration involved.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other approaches, workarounds or features that already cover part of this.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Simulation and determinism
+        - God powers and commands
+        - Economy or society
+        - AI scheduler or Ollama provider
+        - Natural-language god console
+        - Web client or rendering
+        - Saves, replay or CLI
+        - Docker, setup or documentation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: Determinism, AI and security impact
+      description: Does this add randomness, wall-clock use, network access, a new model call, a new command, persisted state or a new endpoint? Explain how replay, scheduler caps and loopback-by-default security stay intact.
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Mockups, references, related issues or prior art.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and discussions for this idea.
+          required: true
+        - label: The proposal keeps the offline simulation playable without AI.
+          required: true
+        - label: This is not a security vulnerability report.
+          required: true

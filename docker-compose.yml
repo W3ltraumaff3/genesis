@@ -1,0 +1,49 @@
+services:
+  genesis:
+    build: .
+    image: ghcr.io/w3ltraumaff3/genesis:local
+    ports:
+      # Host loopback only. Do not change to 0.0.0.0 without the token and
+      # reverse-proxy steps described below.
+      - "127.0.0.1:3000:3000"
+    environment:
+      # The container must listen on its network interface for Docker's
+      # published port to reach it.
+      GENESIS_HOST: "0.0.0.0"
+      GENESIS_PORT: "3000"
+      # Container access is opt-in remote mode with a required token.
+      GENESIS_ALLOW_REMOTE: "1"
+      GENESIS_AUTH_TOKEN: "${GENESIS_AUTH_TOKEN:?set GENESIS_AUTH_TOKEN to a long random value}"
+      # Ollama on the host. On Linux, extra_hosts below maps the name to the
+      # host gateway. Use an explicit LAN URL for a remote Ollama instead.
+      GENESIS_OLLAMA_ENDPOINT: "http://host.docker.internal:11434"
+      GENESIS_OLLAMA_MODEL: ""
+      # Open once with the token so the browser can keep it for API and
+      # WebSocket calls: http://127.0.0.1:3000/?token=$GENESIS_AUTH_TOKEN
+      # The published port is bound to host loopback; do not expose it publicly
+      # without a TLS reverse proxy.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Saves and runtime data. Keep this directory private and back it up.
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+# Security notes:
+# - Binding the published port to 127.0.0.1 keeps the game local. Publishing on
+#   0.0.0.0, a LAN address or a public interface requires GENESIS_ALLOW_REMOTE=1,
+#   a long random GENESIS_AUTH_TOKEN and a TLS-terminating reverse proxy.
+# - Never expose an unauthenticated Ollama endpoint. If Ollama runs on another
+#   host, restrict it to a trusted LAN or VPN and put authentication in front.
+# - Do not put tokens or API keys in this file. Pass GENESIS_AUTH_TOKEN through
+#   the environment or an untracked .env file.

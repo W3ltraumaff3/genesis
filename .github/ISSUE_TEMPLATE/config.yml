@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/W3ltraumaff3/genesis/security/advisories/new
+    about: Report vulnerabilities privately through GitHub Security Advisories. Do not open a public issue.
+
+  - name: Security policy
+    url: https://github.com/W3ltraumaff3/genesis/blob/main/SECURITY.md
+    about: Supported versions, scope, safe defaults and response expectations.
+
+  - name: Setup and usage
+    url: https://github.com/W3ltraumaff3/genesis/blob/main/docs/SETUP.md
+    about: Installation, configuration, Ollama, saves and Docker.

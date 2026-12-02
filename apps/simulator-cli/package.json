@@ -1,0 +1,18 @@
+{
+  "name": "@genesis/simulator-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "genesis-sim": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@genesis/contracts": "*",
+    "@genesis/content": "*",
+    "@genesis/simulation": "*",
+    "tsx": "4.23.15"
+  }
+}
