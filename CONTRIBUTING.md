@@ -23,11 +23,9 @@ npm run dev
 | `npm run test:e2e` | Playwright end-to-end suite |
 | `npm run sim -- --days 30 --seed 42` | Headless deterministic simulation |
 | `npm run build` | Vite production build of the web client |
-| `npm start` | Start the `@genesis/server` workspace (API; see the working-directory note in the setup guide) |
+| `npm start` | Build-served server at `http://127.0.0.1:3000` |
 
 See [docs/SETUP.md](docs/SETUP.md) for configuration, Ollama, Docker and save locations.
-
-Current checkout note: `apps/web` contains game-state and Babylon scene sources, but no Vite entry point (`index.html` or `src/main`), `vite.config.ts`, `playwright.config.ts` or `e2e/` suite. Until those land, `npm run build` and `npm run test:e2e` cannot succeed. Run `npm run lint`, `npm run typecheck` and `npm test` while working on the server, simulation, AI or CLI.
 
 ## Architecture map
 
@@ -36,9 +34,9 @@ Current checkout note: `apps/web` contains game-state and Babylon scene sources,
 | `packages/contracts` | Zod schemas, constants, command/event/protocol types, canonical JSON and the FNV-1a state hash. |
 | `packages/content` | Names, difficulty presets, structure definitions and production rates. |
 | `packages/simulation` | Pure engine: `createWorld`, `stepWorld`, actions, needs, A*, economy, society, divinity, events, commands, snapshots and replay. |
-| `packages/ai` | Provider contract (Ollama, mock, disabled), bounded scheduler, prompts and the offline natural-language translator. |
+| `packages/ai` | Provider contract (Ollama, llama.cpp/OpenAI-compatible, mock, disabled), bounded scheduler, JSON schemas, prompts and the offline natural-language translator. |
 | `apps/server` | Authoritative real-time loop, Fastify REST/WebSocket app, configuration, persistence and `AiService`. |
-| `apps/web` | React and Babylon.js client: game state, solo mode and the 3D scene. This checkout does not yet include a Vite entry point or configuration. |
+| `apps/web` | React and Babylon.js client: Vite app, procedural 3D scene, UI, browser-only solo mode and GitHub Pages build. |
 | `apps/simulator-cli` | Headless runs, metrics output and replay verification. |
 
 The server is the only application that owns the wall clock, filesystem and network. The simulation package must not import from `apps/` or from Node-only modules.
@@ -56,9 +54,9 @@ The engine in `packages/simulation` must produce identical state for the same se
 
 ## AI provider changes
 
-Every model call goes through `AiService` and `AiScheduler` (`apps/server/src/aiService.ts`, `packages/ai/src/scheduler.ts`). Do not add direct `fetch` calls to Ollama from routes, the UI or the simulation. Do not bypass queue limits, reserved player slots, background expiry, rolling-hour starts or tokens, duty rest, timeouts or the circuit breaker.
+Every model call goes through `AiService` and `AiScheduler` (`apps/server/src/aiService.ts`, `packages/ai/src/scheduler.ts`). Do not add direct inference `fetch` calls from routes, the UI or the simulation; the only direct provider call outside the scheduler is the explicitly consented model pull in `AiService`. Do not bypass queue limits, reserved player slots, background expiry, rolling-hour starts or tokens, duty rest, timeouts or the circuit breaker.
 
-Model output is untrusted. Parse and validate it, then express accepted decisions as whitelisted `setPlan` commands. Keep the offline translator, mock provider and disabled provider working. Do not add an automatic cloud fallback.
+Model output is untrusted. Parse and validate it, then express accepted decisions as whitelisted `setPlan` commands. Oracle suggestions, chronicles and private thoughts are display-only until the player takes a proposal to the console; never apply them directly. Keep the offline translator, deterministic fallbacks, mock provider and disabled provider working. Do not add an automatic cloud fallback. In-world presentation may stay diegetic, but setup/About/docs must disclose that a configured local model can shape prose. See ADR 0005.
 
 ## Tests
 
@@ -66,7 +64,7 @@ Model output is untrusted. Parse and validate it, then express accepted decision
 - Determinism: run the same seed and command log twice and compare `hashWorldState`.
 - Commands: cover success, atomic rollback on an invalid command, and out-of-bounds or missing targets.
 - Scheduler: use the injectable clock and cover queue caps, expiry, dedupe/coalescing, duty rest, token budgets, timeouts and the circuit breaker.
-- UI or visual changes need Playwright coverage and screenshots once the web client and e2e suite are present.
+- UI or visual changes need Playwright coverage and a fresh screenshot in `docs/screenshots/`.
 - Do not claim a test passed unless you ran it. State the exact command and result.
 
 ## Commits and pull requests
