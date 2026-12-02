@@ -87,6 +87,6 @@ The remote host’s address is intentionally omitted from this report. Configure
 - No representative GPU performance measurement; no claim of 60 fps on any hardware.
 - No 365-day endurance run; evidence covers 10-day invariant tests and 30-day runs.
 - The Docker image was not built because the local Docker daemon was unavailable. The Dockerfile and Compose configuration are otherwise ready for CI/release.
-- GitHub Actions workflows and repository-level settings are included in the repository but this report was produced **before** the first GitHub run; their status must be read from the Actions tab after the first push.
+- GitHub Actions workflows are prepared in the local `ci-workflows` branch. At release preparation the local GitHub token lacked the `workflow` scope, so they were not pushed and have not run. After `gh auth refresh -h github.com -s workflow`, run `git push origin ci-workflows:main`; status must then be read from the Actions tab.
 - The llama.cpp live endpoint was unavailable; only its protocol adapter is tested.
 - No paid cloud provider is used or configured.
