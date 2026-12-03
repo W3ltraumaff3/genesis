@@ -1,0 +1,267 @@
+class_name ValleyAtmosphere
+extends Node3D
+## Lighting and atmosphere: WorldEnvironment (custom painterly sky, SDFGI,
+## SSAO, SSIL, glow, depth + volumetric fog, AgX, warm/teal LUT grading) and a
+## DirectionalLight3D that is the sun by day and the moon by night, all driven
+## by the hour of day through a keyed palette (dawn, morning, noon, golden
+## hour, dusk, night).
+
+## Palette keys: hour -> values. Colours in sRGB.
+const KEYS := [
+	{"h": 0.0, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.22, "zen": Color(0.03, 0.05, 0.12), "hor": Color(0.09, 0.12, 0.22), "glow": Color(0.3, 0.35, 0.6), "glow_s": 0.1, "amb": Color(0.32, 0.4, 0.62), "amb_e": 0.32, "fog": Color(0.08, 0.1, 0.18), "exp": 1.35, "cl": Color(0.16, 0.19, 0.3), "cs": Color(0.06, 0.07, 0.12), "star": 1.0},
+	{"h": 4.6, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.18, "zen": Color(0.05, 0.08, 0.18), "hor": Color(0.16, 0.18, 0.3), "glow": Color(0.5, 0.4, 0.6), "glow_s": 0.2, "amb": Color(0.35, 0.4, 0.6), "amb_e": 0.3, "fog": Color(0.14, 0.15, 0.24), "exp": 1.3, "cl": Color(0.2, 0.22, 0.34), "cs": Color(0.08, 0.09, 0.16), "star": 0.8},
+	{"h": 6.0, "sun": Color(1.0, 0.55, 0.32), "sun_e": 1.0, "zen": Color(0.22, 0.32, 0.58), "hor": Color(0.98, 0.66, 0.5), "glow": Color(1.0, 0.55, 0.3), "glow_s": 1.0, "amb": Color(0.62, 0.6, 0.72), "amb_e": 0.5, "fog": Color(0.85, 0.7, 0.62), "exp": 1.05, "cl": Color(1.0, 0.72, 0.58), "cs": Color(0.45, 0.42, 0.55), "star": 0.0},
+	{"h": 8.0, "sun": Color(1.0, 0.86, 0.68), "sun_e": 2.4, "zen": Color(0.27, 0.48, 0.82), "hor": Color(0.82, 0.86, 0.9), "glow": Color(1.0, 0.82, 0.6), "glow_s": 0.5, "amb": Color(0.7, 0.76, 0.86), "amb_e": 0.65, "fog": Color(0.78, 0.84, 0.9), "exp": 1.0, "cl": Color(1.0, 0.97, 0.92), "cs": Color(0.58, 0.64, 0.76), "star": 0.0},
+	{"h": 12.5, "sun": Color(1.0, 0.95, 0.86), "sun_e": 3.0, "zen": Color(0.22, 0.45, 0.84), "hor": Color(0.74, 0.84, 0.94), "glow": Color(1.0, 0.9, 0.75), "glow_s": 0.3, "amb": Color(0.72, 0.8, 0.92), "amb_e": 0.7, "fog": Color(0.74, 0.83, 0.93), "exp": 0.95, "cl": Color(1.0, 1.0, 0.98), "cs": Color(0.6, 0.67, 0.8), "star": 0.0},
+	{"h": 16.5, "sun": Color(1.0, 0.86, 0.66), "sun_e": 2.7, "zen": Color(0.25, 0.45, 0.8), "hor": Color(0.86, 0.84, 0.82), "glow": Color(1.0, 0.75, 0.5), "glow_s": 0.55, "amb": Color(0.74, 0.74, 0.82), "amb_e": 0.65, "fog": Color(0.86, 0.82, 0.78), "exp": 1.0, "cl": Color(1.0, 0.93, 0.82), "cs": Color(0.6, 0.6, 0.72), "star": 0.0},
+	{"h": 18.6, "sun": Color(1.0, 0.62, 0.3), "sun_e": 2.4, "zen": Color(0.3, 0.38, 0.66), "hor": Color(1.0, 0.7, 0.45), "glow": Color(1.0, 0.58, 0.26), "glow_s": 1.0, "amb": Color(0.76, 0.62, 0.66), "amb_e": 0.55, "fog": Color(0.98, 0.72, 0.52), "exp": 1.05, "cl": Color(1.0, 0.76, 0.55), "cs": Color(0.56, 0.45, 0.6), "star": 0.0},
+	{"h": 19.6, "sun": Color(1.0, 0.45, 0.2), "sun_e": 1.4, "zen": Color(0.25, 0.28, 0.55), "hor": Color(1.0, 0.55, 0.35), "glow": Color(1.0, 0.45, 0.22), "glow_s": 1.2, "amb": Color(0.66, 0.52, 0.66), "amb_e": 0.45, "fog": Color(0.9, 0.56, 0.45), "exp": 1.1, "cl": Color(1.0, 0.6, 0.45), "cs": Color(0.45, 0.35, 0.52), "star": 0.0},
+	{"h": 20.6, "sun": Color(0.6, 0.55, 0.9), "sun_e": 0.25, "zen": Color(0.1, 0.12, 0.3), "hor": Color(0.5, 0.35, 0.45), "glow": Color(0.8, 0.4, 0.4), "glow_s": 0.5, "amb": Color(0.42, 0.42, 0.66), "amb_e": 0.35, "fog": Color(0.3, 0.25, 0.36), "exp": 1.25, "cl": Color(0.45, 0.32, 0.4), "cs": Color(0.14, 0.13, 0.22), "star": 0.4},
+	{"h": 22.0, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.22, "zen": Color(0.03, 0.05, 0.12), "hor": Color(0.09, 0.12, 0.22), "glow": Color(0.3, 0.35, 0.6), "glow_s": 0.1, "amb": Color(0.32, 0.4, 0.62), "amb_e": 0.32, "fog": Color(0.08, 0.1, 0.18), "exp": 1.35, "cl": Color(0.16, 0.19, 0.3), "cs": Color(0.06, 0.07, 0.12), "star": 1.0},
+	{"h": 24.0, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.22, "zen": Color(0.03, 0.05, 0.12), "hor": Color(0.09, 0.12, 0.22), "glow": Color(0.3, 0.35, 0.6), "glow_s": 0.1, "amb": Color(0.32, 0.4, 0.62), "amb_e": 0.32, "fog": Color(0.08, 0.1, 0.18), "exp": 1.35, "cl": Color(0.16, 0.19, 0.3), "cs": Color(0.06, 0.07, 0.12), "star": 1.0},
+]
+
+const SUNRISE := 5.6
+const SUNSET := 20.3
+
+var env: Environment
+var world_env: WorldEnvironment
+var sun: DirectionalLight3D
+var sky_mat: ShaderMaterial
+var night := 0.0            ## 0 day .. 1 full night (window lights)
+var hour := 12.0
+var sun_dir := Vector3.UP   ## direction towards the sun
+var sun_color := Color.WHITE
+var fog_base_density := 0.0016
+var volumetric := true
+var _cloud_time := 0.0
+
+
+func _ready() -> void:
+	if env == null:
+		setup()
+
+
+func setup() -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = ViewMaterials.shader("sky")
+	sky_mat.set_shader_parameter("noise_tex", ViewMaterials.noise_texture())
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.75
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
+	env.tonemap_agx_contrast = 1.3
+	env.tonemap_agx_white = 12.0
+	env.ssao_enabled = true
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 2.2
+	env.ssao_power = 1.6
+	env.ssao_detail = 0.6
+	env.ssao_light_affect = 0.15
+	env.ssil_enabled = true
+	env.ssil_radius = 6.0
+	env.ssil_intensity = 0.8
+	env.sdfgi_enabled = true
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_read_sky_light = true
+	env.sdfgi_cascades = 5
+	env.sdfgi_min_cell_size = 0.25
+	env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
+	env.sdfgi_energy = 0.9
+	env.sdfgi_bounce_feedback = 0.4
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.04
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.glow_hdr_threshold = 0.9
+	env.glow_hdr_scale = 2.0
+	env.set("glow_levels/1", 0.0)
+	env.set("glow_levels/2", 0.6)
+	env.set("glow_levels/3", 1.0)
+	env.set("glow_levels/4", 0.8)
+	env.set("glow_levels/5", 0.6)
+	env.set("glow_levels/6", 0.3)
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_density = fog_base_density
+	env.fog_aerial_perspective = 0.55
+	env.fog_sky_affect = 0.25
+	env.fog_sun_scatter = 0.25
+	env.fog_height = 14.0
+	env.fog_height_density = 0.02
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_anisotropy = 0.65
+	env.volumetric_fog_length = 180.0
+	env.volumetric_fog_detail_spread = 2.0
+	env.volumetric_fog_sky_affect = 0.0
+	env.volumetric_fog_ambient_inject = 0.4
+	env.volumetric_fog_temporal_reprojection_enabled = true
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.04
+	env.adjustment_color_correction = make_lut()
+	world_env = WorldEnvironment.new()
+	world_env.environment = env
+	add_child(world_env)
+
+	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 320.0
+	sun.directional_shadow_split_1 = 0.06
+	sun.directional_shadow_split_2 = 0.16
+	sun.directional_shadow_split_3 = 0.4
+	sun.directional_shadow_blend_splits = true
+	sun.shadow_blur = 1.6
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
+	sun.light_angular_distance = 1.2
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
+	sun.light_volumetric_fog_energy = 1.6
+	add_child(sun)
+	set_hour(10.0)
+
+
+## Warm highlights / teal shadows split toning with a gentle S-curve.
+static func make_lut() -> ImageTexture3D:
+	var s := 17
+	var images: Array[Image] = []
+	for b in s:
+		var data := PackedByteArray()
+		data.resize(s * s * 3)
+		for g in s:
+			for r in s:
+				var c := Vector3(float(r), float(g), float(b)) / float(s - 1)
+				var l := c.dot(Vector3(0.2126, 0.7152, 0.0722))
+				var shadow := Vector3(0.93, 1.0, 1.06)
+				var high := Vector3(1.06, 1.0, 0.9)
+				var ws := pow(1.0 - l, 2.0) * 0.55
+				var wh := pow(l, 1.6) * 0.5
+				c = c.lerp(c * shadow, ws)
+				c = c.lerp(c * high, wh)
+				# S-curve.
+				c = Vector3(_s(c.x), _s(c.y), _s(c.z))
+				var i := (g * s + r) * 3
+				data[i] = clampi(roundi(c.x * 255.0), 0, 255)
+				data[i + 1] = clampi(roundi(c.y * 255.0), 0, 255)
+				data[i + 2] = clampi(roundi(c.z * 255.0), 0, 255)
+		images.append(Image.create_from_data(s, s, false, Image.FORMAT_RGB8, data))
+	var tex := ImageTexture3D.new()
+	tex.create(Image.FORMAT_RGB8, s, s, s, false, images)
+	return tex
+
+
+static func _s(x: float) -> float:
+	x = clampf(x, 0.0, 1.0)
+	var y := x * x * (3.0 - 2.0 * x)
+	return lerpf(x, y, 0.18)
+
+
+static func _key_blend(h: float) -> Dictionary:
+	var a: Dictionary = KEYS[0]
+	var b: Dictionary = KEYS[KEYS.size() - 1]
+	for i in KEYS.size() - 1:
+		if h >= float(KEYS[i]["h"]) and h <= float(KEYS[i + 1]["h"]):
+			a = KEYS[i]
+			b = KEYS[i + 1]
+			break
+	var span := maxf(float(b["h"]) - float(a["h"]), 0.001)
+	var t := smoothstep(0.0, 1.0, (h - float(a["h"])) / span)
+	var out := {}
+	for k in a:
+		var va: Variant = a[k]
+		var vb: Variant = b[k]
+		if va is Color:
+			out[k] = (va as Color).lerp(vb as Color, t)
+		else:
+			out[k] = lerpf(float(va), float(vb), t)
+	return out
+
+
+## Direction towards the sun for an hour (east at sunrise, south at noon).
+static func sun_direction(h: float) -> Vector3:
+	var day := (h - SUNRISE) / (SUNSET - SUNRISE)
+	var el := sin(day * PI) * deg_to_rad(56.0)
+	if day < 0.0 or day > 1.0:
+		el = -absf(sin(day * PI)) * deg_to_rad(30.0) - 0.05
+	var az := lerpf(0.15, PI - 0.15, day)
+	return Vector3(cos(el) * cos(az), sin(el), cos(el) * sin(az) * 0.85 + 0.3).normalized()
+
+
+func set_hour(h: float) -> void:
+	hour = fposmod(h, 24.0)
+	var k := _key_blend(hour)
+	sun_dir = sun_direction(hour)
+	var elev := rad_to_deg(asin(sun_dir.y))
+	night = 1.0 - smoothstep(-3.0, 7.0, elev)
+	var moon := Vector3(-sun_dir.x * 0.6 + 0.2, absf(sun_dir.y) * 0.6 + 0.45, -sun_dir.z * 0.5 - 0.4).normalized()
+	var light_dir := sun_dir
+	var e: float = k["sun_e"]
+	sun_color = k["sun"]
+	if elev < -1.0:
+		light_dir = moon
+	else:
+		# Fade the sun into the horizon.
+		e *= smoothstep(-1.0, 3.0, elev)
+	if elev < 1.0:
+		e = maxf(e, 0.2 * smoothstep(-1.0, -6.0, elev))
+	sun.light_color = sun_color
+	sun.light_energy = e
+	sun.shadow_opacity = lerpf(1.0, 0.75, night)
+	var up := Vector3.UP if absf(light_dir.y) < 0.98 else Vector3.FORWARD
+	sun.look_at_from_position(Vector3.ZERO, -light_dir, up)
+	sky_mat.set_shader_parameter("zenith_color", k["zen"])
+	sky_mat.set_shader_parameter("horizon_color", k["hor"])
+	sky_mat.set_shader_parameter("glow_color", k["glow"])
+	sky_mat.set_shader_parameter("glow_strength", k["glow_s"])
+	sky_mat.set_shader_parameter("cloud_light", k["cl"])
+	sky_mat.set_shader_parameter("cloud_shadow", k["cs"])
+	sky_mat.set_shader_parameter("star_strength", k["star"])
+	sky_mat.set_shader_parameter("sun_dir", sun_dir)
+	sky_mat.set_shader_parameter("moon_dir", moon)
+	sky_mat.set_shader_parameter("sun_disc", smoothstep(-2.0, 1.0, elev))
+	sky_mat.set_shader_parameter("ground_color", (k["fog"] as Color).darkened(0.3))
+	env.ambient_light_color = k["amb"]
+	env.ambient_light_energy = k["amb_e"]
+	env.fog_light_color = k["fog"]
+	env.fog_light_energy = 1.0
+	env.tonemap_exposure = k["exp"]
+	# Morning haze, clearer noon, a touch of dusk mist.
+	var haze := 1.0 + 1.6 * exp(-pow((hour - 7.0) / 1.8, 2.0)) + 0.6 * exp(-pow((hour - 19.5) / 1.5, 2.0))
+	env.fog_density = fog_base_density * haze
+	env.volumetric_fog_density = 0.004 * haze if volumetric else 0.0
+	env.volumetric_fog_albedo = (k["fog"] as Color).lerp(Color.WHITE, 0.4)
+
+
+func _process(delta: float) -> void:
+	_cloud_time += delta
+	if sky_mat != null:
+		sky_mat.set_shader_parameter("cloud_time", _cloud_time)
+
+
+## Applies a quality dictionary from Settings.graphics_params().
+func apply_quality(q: Dictionary) -> void:
+	if env == null:
+		setup()
+	env.sdfgi_enabled = bool(q.get("sdfgi", true))
+	env.ssil_enabled = bool(q.get("ssil", true))
+	env.ssao_enabled = bool(q.get("ssao", true))
+	volumetric = bool(q.get("volumetric_fog", true))
+	env.volumetric_fog_enabled = volumetric
+	env.glow_enabled = bool(q.get("glow", true))
+	env.sdfgi_cascades = int(q.get("sdfgi_cascades", 5))
+	sun.directional_shadow_max_distance = float(q.get("shadow_distance", 320.0))
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(q.get("shadow_splits", 4)) >= 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_blur = float(q.get("shadow_blur", 1.6))
+	set_hour(hour)

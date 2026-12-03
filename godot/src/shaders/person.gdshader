@@ -1,0 +1,18 @@
+// Villager parts: vertex colour (AO in alpha) times a per-instance tint, a soft
+// rim light so small figures read against the ground.
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+instance uniform vec4 tint : source_color = vec4(1.0);
+uniform float rim = 0.25;
+
+void fragment() {
+	vec3 c = COLOR.rgb * tint.rgb;
+	ALBEDO = c;
+	ROUGHNESS = 0.78;
+	SPECULAR = 0.3;
+	AO = COLOR.a;
+	AO_LIGHT_AFFECT = 0.4;
+	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = c * f * rim;
+}

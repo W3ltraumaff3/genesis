@@ -1,0 +1,86 @@
+// Stylised painterly sky: zenith/horizon gradient driven by the day cycle,
+// warm glow around the sun, sun disc, drifting fbm clouds lit from the sun
+// side (golden at dusk), stars and a moon at night.
+shader_type sky;
+render_mode use_debanding;
+
+uniform vec3 zenith_color : source_color = vec3(0.25, 0.48, 0.85);
+uniform vec3 horizon_color : source_color = vec3(0.75, 0.85, 0.95);
+uniform vec3 glow_color : source_color = vec3(1.0, 0.75, 0.45);
+uniform vec3 ground_color : source_color = vec3(0.35, 0.38, 0.3);
+uniform vec3 cloud_light : source_color = vec3(1.0, 0.97, 0.92);
+uniform vec3 cloud_shadow : source_color = vec3(0.55, 0.6, 0.72);
+uniform float sky_energy = 1.0;
+uniform float glow_strength = 0.4;
+uniform float cloud_coverage = 0.5;
+uniform float star_strength = 0.0;
+uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
+uniform vec3 moon_dir = vec3(0.0, -1.0, 0.0);
+uniform float sun_disc = 1.0;
+uniform float cloud_time = 0.0;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.55;
+	for (int i = 0; i < 4; i++) {
+		v += texture(noise_tex, p).r * a;
+		p = p * 2.03 + vec2(0.17, 0.31);
+		a *= 0.5;
+	}
+	return v;
+}
+
+float hash(vec3 p) {
+	p = fract(p * 0.3183099 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+void sky() {
+	vec3 d = normalize(EYEDIR);
+	float up = d.y;
+	float t = clamp(up, 0.0, 1.0);
+	vec3 col = mix(horizon_color, zenith_color, pow(t, 0.55));
+	// Below the horizon: fade to a hazy ground tone (rarely visible).
+	col = mix(col, ground_color, smoothstep(0.0, -0.25, up));
+
+	float sd = max(dot(d, normalize(sun_dir)), 0.0);
+	float horizon_band = 1.0 - smoothstep(0.0, 0.45, abs(up));
+	col += glow_color * (pow(sd, 8.0) * 0.65 + pow(sd, 2.5) * 0.25 * horizon_band) * glow_strength;
+	col += glow_color * horizon_band * 0.12 * glow_strength;
+
+	// Clouds on a virtual plane.
+	if (up > 0.0) {
+		vec2 cuv = d.xz / (up + 0.12) * 0.32;
+		vec2 drift = vec2(cloud_time * 0.004, cloud_time * 0.0015);
+		float n = fbm(cuv * 0.35 + drift);
+		float n2 = fbm(cuv * 0.9 - drift * 1.7 + 3.0);
+		float dens = smoothstep(1.0 - cloud_coverage, 1.15 - cloud_coverage * 0.6, n * 0.85 + n2 * 0.3);
+		float fade = smoothstep(0.0, 0.18, up);
+		dens *= fade;
+		// Light: brighter towards the sun, darker cores.
+		float core = smoothstep(0.2, 1.0, n2);
+		vec3 lit = mix(cloud_light, cloud_shadow, core * 0.7);
+		lit += glow_color * pow(sd, 4.0) * 0.9 * glow_strength;
+		float silver = pow(sd, 12.0) * (1.0 - dens) * 2.0;
+		col = mix(col, lit, dens * 0.92);
+		col += glow_color * silver * dens * glow_strength;
+	}
+
+	// Sun disc.
+	float disc = smoothstep(0.9993, 0.9997, sd) * sun_disc;
+	col += vec3(18.0, 14.0, 10.0) * disc * max(LIGHT0_ENERGY, 0.2);
+
+	// Stars and moon at night.
+	if (star_strength > 0.001 && up > 0.0) {
+		vec3 cell = floor(d * 220.0);
+		float h = hash(cell);
+		float star = step(0.9975, h) * (0.5 + 0.5 * sin(TIME * 2.0 + h * 50.0));
+		col += vec3(0.9, 0.95, 1.0) * star * star_strength * smoothstep(0.05, 0.3, up) * 2.5;
+		float md = dot(d, normalize(moon_dir));
+		col += vec3(0.9, 0.93, 1.0) * smoothstep(0.99955, 0.99975, md) * 3.0 * star_strength;
+		col += vec3(0.4, 0.5, 0.7) * pow(max(md, 0.0), 60.0) * 0.25 * star_strength;
+	}
+	COLOR = col * sky_energy;
+}

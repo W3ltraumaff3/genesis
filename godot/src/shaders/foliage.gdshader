@@ -1,0 +1,57 @@
+// Tree canopies, bushes and crops: alpha-scissored leaf cards (or solid
+// needles), spherical "canopy" normals for soft volumetric shading,
+// translucency, per-instance tint (INSTANCE_CUSTOM) and a two-frequency wind.
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D leaf_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform bool use_leaf_tex = false;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform float wind_strength = 0.3;
+uniform float alpha_cut = 0.5;
+uniform bool keep_normals = true;   // don't flip normals on back faces (canopy normals)
+uniform bool instanced_tint = false;
+uniform float translucency = 0.55;
+uniform float saturation = 1.0;
+
+varying vec3 v_tint;
+
+void vertex() {
+	vec3 origin = MODEL_MATRIX[3].xyz;
+	float h = max(VERTEX.y, 0.0);
+	float t = TIME;
+	float phase = origin.x * 0.21 + origin.z * 0.17;
+	float gust = texture(noise_tex, origin.xz * 0.006 - vec2(t * 0.03, t * 0.012)).r;
+	float sway = sin(t * 1.1 + phase) * 0.6 + sin(t * 2.3 + phase * 1.7) * 0.25 + (gust - 0.5) * 1.4;
+	float bend = h * h * 0.012 * wind_strength;
+	VERTEX.x += sway * bend;
+	VERTEX.z += sway * bend * 0.45;
+	// Leaf flutter.
+	float fl = sin(t * 6.0 + VERTEX.x * 3.1 + VERTEX.z * 2.3 + phase) * 0.03 * wind_strength * step(0.01, h);
+	VERTEX.y += fl;
+	v_tint = vec3(1.0);
+	if (instanced_tint) {
+		v_tint = INSTANCE_CUSTOM.rgb * 2.0;
+	}
+}
+
+void fragment() {
+	vec4 t = vec4(1.0);
+	if (use_leaf_tex) {
+		t = texture(leaf_tex, UV);
+	}
+	vec3 c = COLOR.rgb * t.rgb * v_tint;
+	float l = dot(c, vec3(0.3, 0.59, 0.11));
+	c = mix(vec3(l), c, saturation);
+	ALBEDO = c;
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
+	if (keep_normals && !FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
+	ROUGHNESS = 0.78;
+	SPECULAR = 0.3;
+	BACKLIGHT = c * translucency;
+	AO = COLOR.a;
+	AO_LIGHT_AFFECT = 0.6;
+}

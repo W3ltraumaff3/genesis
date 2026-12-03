@@ -1,0 +1,188 @@
+extends Node3D
+## The main 3D view. Renders a World purely from contract fields: Game.world
+## when the SIM stream provides one (Game.world + signal world_started), else
+## a scripted demo world. Owns terrain, water, nature, buildings, people,
+## lighting/atmosphere, night lights and the RTS camera.
+
+signal view_ready
+
+@export var force_demo := false
+@export var demo_seed := 7
+
+var world: World
+var demo: DemoWorld
+var terrain: ValleyTerrain
+var atmosphere: ValleyAtmosphere
+var water: ValleyWater
+var nature: ValleyNature
+var buildings: ValleyBuildings
+var people: ValleyPeople
+var lights: NightLights
+var camera_rig: CameraRig
+var quality: Dictionary = {}
+## Hour override for screenshots and menus (< 0 follows world.time_of_day()).
+var time_override := -1.0
+var clock_running := true
+var _content: Node3D
+var _structures_rev := -1
+var _terrain_rev := -1
+var _demo_accum := 0.0
+var _last_tick := -1
+var _tick_started_ms := 0
+var _tick_interval_ms := 100.0
+
+const DEMO_STEP := 0.1
+
+
+func _ready() -> void:
+	quality = _settings_quality()
+	atmosphere = ValleyAtmosphere.new()
+	atmosphere.name = "Atmosphere"
+	add_child(atmosphere)
+	atmosphere.setup()
+	atmosphere.apply_quality(quality)
+	_apply_viewport_quality()
+	camera_rig = CameraRig.new()
+	camera_rig.name = "CameraRig"
+	add_child(camera_rig)
+	var w: World = null
+	var game := get_node_or_null("/root/Game")
+	if game != null and not force_demo:
+		var gw: Variant = game.get("world")
+		if gw is World:
+			w = gw
+		if game.has_signal("world_started"):
+			game.connect("world_started", _on_world_started)
+	if w == null:
+		demo = DemoWorld.create(demo_seed)
+		w = demo.world
+	show_world(w)
+
+
+func _settings_quality() -> Dictionary:
+	var s := get_node_or_null("/root/Settings")
+	if s != null and s.has_method("graphics_params"):
+		return s.call("graphics_params")
+	return GraphicsPresets.params("high")
+
+
+func _apply_viewport_quality() -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	vp.msaa_3d = int(quality.get("msaa", Viewport.MSAA_2X)) as Viewport.MSAA
+	vp.screen_space_aa = int(quality.get("ssaa", Viewport.SCREEN_SPACE_AA_FXAA)) as Viewport.ScreenSpaceAA
+	vp.use_taa = bool(quality.get("taa", false))
+	vp.scaling_3d_mode = int(quality.get("scaling_mode", Viewport.SCALING_3D_MODE_BILINEAR)) as Viewport.Scaling3DMode
+	vp.scaling_3d_scale = float(quality.get("render_scale", 1.0))
+	vp.mesh_lod_threshold = float(quality.get("lod_threshold", 1.0))
+	RenderingServer.directional_shadow_atlas_set_size(int(quality.get("shadow_size", 4096)), true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(int(quality.get("soft_shadows", RenderingServer.SHADOW_QUALITY_SOFT_HIGH)) as RenderingServer.ShadowQuality)
+	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+
+
+func _on_world_started(_a = null, _b = null) -> void:
+	var game := get_node_or_null("/root/Game")
+	if game == null:
+		return
+	var gw: Variant = game.get("world")
+	if gw is World and gw != world:
+		demo = null
+		show_world(gw)
+
+
+## Builds every layer for a world (replaces a previous one).
+func show_world(w: World) -> void:
+	world = w
+	if _content != null:
+		_content.queue_free()
+	_content = Node3D.new()
+	_content.name = "Content"
+	add_child(_content)
+	terrain = ValleyTerrain.new()
+	terrain.name = "Terrain"
+	_content.add_child(terrain)
+	terrain.build(w)
+	water = ValleyWater.new()
+	water.name = "Water"
+	_content.add_child(water)
+	water.build(w, terrain)
+	nature = ValleyNature.new()
+	nature.name = "Nature"
+	nature.density = float(quality.get("foliage_density", 1.0))
+	_content.add_child(nature)
+	nature.build(w, terrain)
+	buildings = ValleyBuildings.new()
+	buildings.name = "Buildings"
+	_content.add_child(buildings)
+	buildings.setup(w, terrain)
+	people = ValleyPeople.new()
+	people.name = "People"
+	_content.add_child(people)
+	people.setup(w, terrain)
+	lights = NightLights.new()
+	lights.name = "NightLights"
+	lights.max_lights = int(quality.get("night_lights", 24))
+	_content.add_child(lights)
+	_structures_rev = w.structures_revision
+	_terrain_rev = w.terrain_revision
+	var ext := terrain.extent_m()
+	camera_rig.terrain = terrain
+	camera_rig.bounds = Rect2(0, 0, ext, ext)
+	var c := Vector3(ext * 0.5, 0, ext * 0.5)
+	if not w.towns.is_empty():
+		var t: Town = w.towns[w.towns.keys()[0]]
+		c = Vector3(t.center.x * 2.0 + 1.0, 0, t.center.y * 2.0 + 1.0)
+	elif not w.town_sites.is_empty():
+		var tile: Vector2i = w.town_sites[0]["tile"]
+		c = Vector3(tile.x * 2.0 + 1.0, 0, tile.y * 2.0 + 1.0)
+	c.y = terrain.height_at(c.x, c.z)
+	camera_rig.set_view(c, deg_to_rad(10.0), 95.0)
+	camera_rig.snap()
+	view_ready.emit()
+
+
+func _process(delta: float) -> void:
+	if world == null:
+		return
+	var alpha := 1.0
+	if demo != null:
+		_demo_accum += delta
+		var steps := 0
+		while _demo_accum >= DEMO_STEP and steps < 5:
+			_demo_accum -= DEMO_STEP
+			demo.step(clock_running)
+			steps += 1
+		alpha = clampf(_demo_accum / DEMO_STEP, 0.0, 1.0)
+	else:
+		alpha = _tick_alpha()
+	var h := time_override if time_override >= 0.0 else world.time_of_day()
+	atmosphere.set_hour(h)
+	ViewMaterials.set_night(atmosphere.night)
+	if world.terrain_revision != _terrain_rev:
+		show_world(world)
+		return
+	if world.structures_revision != _structures_rev:
+		_structures_rev = world.structures_revision
+		terrain.update_ground()
+		buildings.sync()
+		nature.refresh_masks()
+	people.update(alpha, delta, camera_rig.camera.global_position)
+	buildings.animate(delta)
+	lights.update(atmosphere.night, camera_rig.camera.global_position, buildings, delta)
+
+
+## Fraction of the current tick elapsed, for interpolating prev_pos -> pos.
+func _tick_alpha() -> float:
+	var game := get_node_or_null("/root/Game")
+	if game != null:
+		var a: Variant = game.get("tick_alpha")
+		if a is float:
+			return clampf(a, 0.0, 1.0)
+	var now := Time.get_ticks_msec()
+	if world.tick != _last_tick:
+		if _last_tick >= 0:
+			_tick_interval_ms = lerpf(_tick_interval_ms, float(now - _tick_started_ms), 0.3)
+		_last_tick = world.tick
+		_tick_started_ms = now
+	return clampf(float(now - _tick_started_ms) / maxf(_tick_interval_ms, 1.0), 0.0, 1.0)

@@ -1,0 +1,141 @@
+extends SceneTree
+## Renders fixed shots of the demo valley to docs/screenshots/ and/or runs a
+## frame-time benchmark. Needs a GPU (run without --headless), take the GPU
+## lock first (docs/specs/README.md §5).
+##
+##   godot --path godot -s res://tools/screenshot.gd -- [shots=wide,golden,night,street]
+##         [preset=high] [size=1920x1080] [frames=120] [out=res://docs/screenshots]
+##         [bench=20] [prefix=]
+##
+## Shots are framed relative to the first town's centre (tile offsets, yaw in
+## degrees, camera distance in metres, tilt in degrees, hour of day).
+
+const SHOTS := {
+	"wide": {"off": Vector2(1.0, -4.0), "yaw": 20.0, "dist": 120.0, "tilt": -6.0, "hour": 10.2},
+	"golden": {"off": Vector2(-2.0, -6.0), "yaw": 118.0, "dist": 92.0, "tilt": -12.0, "hour": 19.15},
+	"night": {"off": Vector2(0.0, -2.0), "yaw": 35.0, "dist": 70.0, "tilt": -4.0, "hour": 22.5},
+	"street": {"off": Vector2(0.5, 1.5), "yaw": 30.0, "dist": 22.0, "tilt": 0.0, "hour": 16.3},
+	"market": {"off": Vector2(3.0, 2.0), "yaw": -25.0, "dist": 14.0, "tilt": 2.0, "hour": 11.0},
+	"overview": {"off": Vector2(0.0, 0.0), "yaw": 15.0, "dist": 240.0, "tilt": 0.0, "hour": 13.0},
+	"dawn": {"off": Vector2(-6.0, 4.0), "yaw": -70.0, "dist": 85.0, "tilt": -8.0, "hour": 6.6},
+}
+
+var _args := {}
+var _valley: Node3D
+var _queue: Array[String] = []
+var _frame := 0
+var _wait := 120
+var _out := "res://docs/screenshots"
+var _bench := 0.0
+var _bench_times: PackedFloat32Array = PackedFloat32Array()
+var _bench_t := 0.0
+var _state := "warmup"
+var _last_us := 0
+var _prefix := ""
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=", true, 1)
+		if kv.size() == 2:
+			_args[kv[0]] = kv[1]
+	var size_s: String = _args.get("size", "1920x1080")
+	var dims := size_s.split("x")
+	var res := Vector2i(int(dims[0]), int(dims[1]))
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_size(res)
+	root.size = res
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	_wait = int(_args.get("frames", "120"))
+	_out = _args.get("out", _out)
+	_bench = float(_args.get("bench", "0"))
+	_prefix = _args.get("prefix", "")
+	var settings := root.get_node_or_null("Settings")
+	if settings == null:
+		settings = load("res://src/autoload/settings.gd").new()
+		settings.name = "Settings"
+		root.add_child(settings)
+	settings.set("graphics_preset", str(_args.get("preset", "high")))
+	settings.set("graphics_overrides", {})
+	var shots: String = _args.get("shots", "" if _bench > 0.0 else "wide,golden,night,street")
+	for s in shots.split(",", false):
+		if SHOTS.has(s):
+			_queue.append(s)
+	var scene := load("res://src/view/valley.tscn") as PackedScene
+	_valley = scene.instantiate() as Node3D
+	_valley.set("force_demo", true)
+	root.add_child(_valley)
+	_valley.set("clock_running", false)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
+	if not _queue.is_empty():
+		_setup_shot(_queue[0])
+	else:
+		_setup_shot("wide")
+
+
+func _setup_shot(name: String) -> void:
+	var s: Dictionary = SHOTS[name]
+	var rig: CameraRig = _valley.get("camera_rig")
+	var terrain: ValleyTerrain = _valley.get("terrain")
+	var world: World = _valley.get("world")
+	var c := Vector2(world.size * 0.5, world.size * 0.5)
+	if not world.towns.is_empty():
+		var t: Town = world.towns[world.towns.keys()[0]]
+		c = Vector2(t.center)
+	var off: Vector2 = s["off"]
+	var p := (c + off) * World.TILE_SIZE + Vector2.ONE
+	var target := Vector3(p.x, terrain.height_at(p.x, p.y), p.y)
+	rig.input_enabled = false
+	rig.set_view(target, deg_to_rad(float(s["yaw"])), float(s["dist"]), deg_to_rad(float(s["tilt"])))
+	rig.snap()
+	_valley.set("time_override", float(s["hour"]))
+	_frame = 0
+
+
+func _process(delta: float) -> bool:
+	_frame += 1
+	if _state == "warmup":
+		if _queue.is_empty():
+			if _frame >= _wait:
+				_state = "bench" if _bench > 0.0 else "done"
+				_last_us = Time.get_ticks_usec()
+			return false
+		if _frame >= _wait:
+			var name: String = _queue.pop_front()
+			var img := root.get_texture().get_image()
+			var path := "%s/%s%s.png" % [_out, _prefix, name]
+			img.save_png(ProjectSettings.globalize_path(path))
+			print("saved ", path, " ", img.get_size())
+			if not _queue.is_empty():
+				_setup_shot(_queue[0])
+			else:
+				_frame = 0
+		return false
+	if _state == "bench":
+		var now := Time.get_ticks_usec()
+		_bench_times.append(float(now - _last_us) / 1000.0)
+		_last_us = now
+		_bench_t += delta
+		var rig: CameraRig = _valley.get("camera_rig")
+		rig.yaw += delta * 0.25
+		if _bench_t >= _bench:
+			_report()
+			return true
+		return false
+	return true
+
+
+func _report() -> void:
+	var times := _bench_times.duplicate()
+	times.sort()
+	var total := 0.0
+	for t in times:
+		total += t
+	var avg := total / float(maxi(times.size(), 1))
+	var p99 := times[int(times.size() * 0.99)] if times.size() > 0 else 0.0
+	var p50 := times[int(times.size() * 0.5)] if times.size() > 0 else 0.0
+	print("BENCH preset=%s size=%s frames=%d avg=%.2fms (%.1f fps) median=%.2fms p99=%.2fms (1%%-low %.1f fps) vram=%.0fMB" % [
+		_args.get("preset", "high"), _args.get("size", "1920x1080"), times.size(), avg, 1000.0 / avg,
+		p50, p99, 1000.0 / maxf(p99, 0.001),
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
