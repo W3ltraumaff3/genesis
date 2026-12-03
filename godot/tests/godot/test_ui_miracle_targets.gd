@@ -315,6 +315,32 @@ func test_nudge_partners_follow_the_courtship_rules() -> void:
 	assert_has(ui.powers.button("nudge").tooltip_text, "is free to court")
 
 
+## Singles of a town linked by road are offered too, their town in the row
+## (ui.md §11); a crush across the road reads "Sweet on".
+func test_nudge_partners_include_a_linked_town() -> void:
+	var w := SimSetup.start_new_world(192, 36, "coop", [1, 2, 3], "wagon", "normal", true)
+	Sim.step(w)
+	var a: Town = w.towns[int(w.player_homes[2])]
+	var b: Town = w.towns[int(w.player_homes[3])]
+	assert_true(SimCrossTown.linked(w, a, b), "linked by road")
+	var p: Person = w.people[SimSetup._add_family(w, a, 1, 0).member_ids[0]]
+	var q: Person = w.people[SimSetup._add_family(w, b, 1, 0).member_ids[0]]
+	SimEcon.add_affection(w, q, p, 40.0)
+	var row: Dictionary = {}
+	for o in MiracleTargets.nudge_partners(w, p):
+		if int(o["id"]) == q.id:
+			row = o
+	assert_false(row.is_empty(), "the single of the linked town is offered")
+	assert_eq(int(row["town"]), b.id, "with their town")
+	assert_true(str(row["text"]).begins_with("%s, %d · of %s · " % [GameUiData.display_name(q), GameUiData.age_years(w, q), b.name]),
+		"town after the age: %s" % row["text"])
+	assert_eq(str(row["hint"]), "Sweet on %s" % p.first_name, "crush across the road")
+	# Not linked any more: only the own town.
+	b.population = 0
+	for o in MiracleTargets.nudge_partners(w, p):
+		assert_eq((w.people[int(o["id"])] as Person).town_id, a.id, "own town only when not linked")
+
+
 func test_nudge_picked_on_the_map_continues_into_the_list() -> void:
 	_quiet_others()
 	_record()

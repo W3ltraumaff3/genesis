@@ -4,11 +4,13 @@ extends VBoxContainer
 ## age and stage, household, home, job, happiness bar, top need and status
 ## icons. Quick filters: needs attention, unemployed, children, elders,
 ## leaving, single (free to court), feuding, by town, plus a name search.
+## With "All towns" a Town column names each person's town (ui.md §11).
 ## Click a row to focus the camera and open the inspector; double-click to
 ## follow; the row's sparkle button opens Miracles with them as the target.
 
-enum Col { NAME, AGE, HOUSEHOLD, HOME, JOB, HAPPY, NEED, STATUS }
-const TITLES: Array[String] = ["Name", "Age", "Household", "Home", "Job", "Happiness", "Top need", "Status"]
+## TOWN is last: the tree only has it while "All towns" is picked.
+enum Col { NAME, AGE, HOUSEHOLD, HOME, JOB, HAPPY, NEED, STATUS, TOWN }
+const TITLES: Array[String] = ["Name", "Age", "Household", "Home", "Job", "Happiness", "Top need", "Status", "Town"]
 const FILTERS: Array[String] = ["all", "attention", "unemployed", "children", "elders", "leaving", "single", "feuding"]
 const FILTER_NAMES := {
 	"all": "Everyone", "attention": "Needs attention", "unemployed": "Unemployed", "children": "Children",
@@ -58,7 +60,8 @@ func _ready() -> void:
 		bar.add_child(b)
 	bar.add_child(GameUiStyle.spacer())
 	_town_opt = OptionButton.new()
-	_town_opt.focus_mode = Control.FOCUS_NONE
+	_town_opt.name = "TownFilter"
+	_town_opt.focus_mode = Control.FOCUS_ALL
 	_town_opt.add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
 	_town_opt.item_selected.connect(func(i: int) -> void:
 		town_filter = _town_opt.get_item_id(i)
@@ -100,6 +103,7 @@ func _ready() -> void:
 	tree.set_column_custom_minimum_width(Col.NEED, 120)
 	tree.set_column_expand(Col.STATUS, false)
 	tree.set_column_custom_minimum_width(Col.STATUS, 130)
+	tree.columns = column_count()
 	tree.column_title_clicked.connect(_on_title_clicked)
 	tree.item_selected.connect(_on_selected)
 	tree.item_activated.connect(_on_activated)
@@ -150,6 +154,26 @@ func _sync_towns() -> void:
 		for tid in ids:
 			_town_opt.add_item((w.towns[tid] as Town).name, int(tid))
 	_town_opt.visible = ids.size() > 1
+
+
+## True when every town is listed (the Town column is shown then).
+func shows_town() -> bool:
+	return town_filter == 0
+
+
+## Columns of the tree: the Town column only with "All towns".
+func column_count() -> int:
+	return TITLES.size() if shows_town() else TITLES.size() - 1
+
+
+func _setup_town_column() -> void:
+	var want := column_count()
+	if tree.columns != want:
+		tree.columns = want
+	if want > Col.TOWN:
+		tree.set_column_expand_ratio(Col.TOWN, 2)
+		tree.set_column_clip_content(Col.TOWN, true)
+		tree.set_column_title_alignment(Col.TOWN, HORIZONTAL_ALIGNMENT_LEFT)
 
 
 ## People ids matching the current filters, sorted.
@@ -208,7 +232,15 @@ static func sort_key(w: World, p: Person, col: int) -> Variant:
 			return float(GameUiData.top_need(p)[1])
 		Col.STATUS:
 			return GameUiData.status_flags(w, p).size()
+		Col.TOWN:
+			return town_name(w, p.town_id).to_lower()
 	return p.id
+
+
+## Name of a town ("" when there is none).
+static func town_name(w: World, tid: int) -> String:
+	var t: Town = w.towns.get(tid)
+	return t.name if t != null else ""
 
 
 static func sort_ids(w: World, ids: Array[int], col: int, asc: bool) -> void:
@@ -254,9 +286,10 @@ func rebuild() -> void:
 	var sel := int(ui.selection["id"]) if ui.selection["kind"] == "person" else 0
 	tree.clear()
 	_items.clear()
+	_setup_town_column()
 	var root := tree.create_item()
 	_rows = filtered_ids(w)
-	for i in TITLES.size():
+	for i in tree.columns:
 		var t := tr(TITLES[i])
 		if i == sort_col:
 			t += " ▲" if sort_asc else " ▼"
@@ -292,6 +325,10 @@ func _fill(w: World, it: TreeItem, p: Person) -> void:
 	it.set_text(Col.HOME, GameUiData.home_text(w, p))
 	it.set_text(Col.JOB, GameUiData.job_text(w, p))
 	it.set_tooltip_text(Col.JOB, p.activity)
+	if tree.columns > Col.TOWN:
+		it.set_text(Col.TOWN, town_name(w, p.town_id))
+		if p.town_id != ui.town_id:
+			it.set_custom_color(Col.TOWN, GameUiStyle.SKY)
 	it.set_cell_mode(Col.HAPPY, TreeItem.CELL_MODE_CUSTOM)
 	it.set_metadata(Col.HAPPY, p.happiness)
 	it.set_custom_draw_callback(Col.HAPPY, _draw_happy)
@@ -308,7 +345,7 @@ func _fill(w: World, it: TreeItem, p: Person) -> void:
 		tips.append(tr(str(GameUiData.STATUS_TEXT[f])))
 	it.set_tooltip_text(Col.STATUS, ", ".join(tips) if not tips.is_empty() else tr("Doing fine"))
 	var dim := not p.alive
-	for c in TITLES.size():
+	for c in tree.columns:
 		if dim:
 			it.set_custom_color(c, GameUiStyle.INK_FAINT)
 

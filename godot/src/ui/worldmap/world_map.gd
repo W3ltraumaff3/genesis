@@ -3,7 +3,9 @@ extends UiWindow
 ## World map (M): the region from above with towns and their land, roads,
 ## trade flows between towns (ECON: `World.trade_routes`) and each god's
 ## believers (devotion of the residents). Click a town to switch to it, or
-## anywhere to move the camera there.
+## anywhere to move the camera there. Co-op (ui.md §11): deposit markers per
+## site and in the wild (rich bigger), a free site's deposits in its label,
+## tooltip and the founding dialogs, the valley stage and a Trade button.
 
 var _canvas: Control
 var _side: VBoxContainer
@@ -11,6 +13,7 @@ var _tex: ImageTexture
 var _tex_key := ""
 var _t := 0.0
 var _hover_town := 0
+var _hover_site := -1
 
 
 func _ready() -> void:
@@ -157,6 +160,7 @@ func _draw_map() -> void:
 		var c := _to_map(w, Vector2(t.center) + Vector2(0.5, 0.5))
 		_canvas.draw_circle(c, float(t.radius) * k, Color(col, 0.12))
 		_canvas.draw_arc(c, float(t.radius) * k, 0, TAU, 64, Color(col, 0.85), 2.0, true)
+	_draw_deposits(w)
 	# Free town sites.
 	for site in w.town_sites:
 		var taken := false
@@ -174,6 +178,10 @@ func _draw_map() -> void:
 				label = tr("kept for a player who has not arrived yet")
 			_canvas.draw_string_outline(GameUiStyle.font("sans"), c + Vector2(10, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0.1, 0.05, 0.0, 0.6))
 			_canvas.draw_string(GameUiStyle.font("sans"), c + Vector2(10, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(GameUiStyle.CREAM, 0.9))
+			if not kept and int(site["id"]) == _hover_site:
+				var dep := site_text(w, int(site["id"]))
+				_canvas.draw_string_outline(GameUiStyle.font("sans"), c + Vector2(10, 21), dep, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0.1, 0.05, 0.0, 0.6))
+				_canvas.draw_string(GameUiStyle.font("sans"), c + Vector2(10, 21), dep, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(GameUiStyle.CREAM_SOFT, 0.95))
 	# Trade flows.
 	var routes := trade_routes(w)
 	for rt in routes:
@@ -236,6 +244,34 @@ func _draw_map() -> void:
 				x += part
 
 
+## Deposit markers: a coloured dot per patch (rich bigger), on town sites
+## and in the wild.
+func _draw_deposits(w: World) -> void:
+	for d in w.deposits:
+		var c := _to_map(w, Vector2(d["tile"] as Vector2i) + Vector2(0.5, 0.5))
+		var rad := 4.5 if int(d["grade"]) >= 2 else 2.8
+		_canvas.draw_circle(c, rad + 1.2, Color(0.1, 0.05, 0.0, 0.7))
+		_canvas.draw_circle(c, rad, OverlayGrids.deposit_color(str(d["kind"])))
+
+
+## A site's deposits in words: "Rich: clay, iron ore · Poor: sand · None: ...".
+static func site_text(w: World, site_id: int) -> String:
+	return OverlayGrids.deposit_text(SimDeposits.of_site(w, site_id))
+
+
+## Tooltip of a free site: what founding there means and its deposits.
+static func site_tooltip(w: World, site_id: int) -> String:
+	return GameUiData.t("Free site") + "\n" + GameUiData.t("Deposits: %s") % site_text(w, site_id)
+
+
+## Hover over a free site: its tooltip (and the deposit line on the map).
+func hover_site(w: World, site: int) -> void:
+	if site == _hover_site:
+		return
+	_hover_site = site
+	_canvas.tooltip_text = site_tooltip(w, site) if site >= 0 else ""
+
+
 func _input_map(e: InputEvent) -> void:
 	var w := ui.world()
 	if w == null:
@@ -245,6 +281,7 @@ func _input_map(e: InputEvent) -> void:
 		if t != _hover_town:
 			_hover_town = t
 			_canvas.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if t != 0 else Control.CURSOR_CROSS
+		hover_site(w, _site_at(w, (e as InputEventMouseMotion).position) if t == 0 else -1)
 	elif e is InputEventMouseButton and (e as InputEventMouseButton).pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var pos := (e as InputEventMouseButton).position
 		var t := _town_at(w, pos)
@@ -289,6 +326,7 @@ func _fill_side(w: World) -> void:
 			ui.focus_tile(Vector2(t.center))
 			close())
 		_side.add_child(b)
+	_valley_rows(w)
 	var gods: Dictionary = {}
 	for tid in w.towns:
 		var bel := believers(w, tid)
@@ -319,6 +357,11 @@ func _fill_side(w: World) -> void:
 				rank += 1
 	_side.add_child(HSeparator.new())
 	_side.add_child(GameUiStyle.label(tr("Trade"), "SectionTitle"))
+	var tb := GameUiStyle.button(tr("Trade…"), "SecondaryButton", func() -> void: ui.toggle_trade(0),
+		tr("Open the Trade window: offers, contracts and caravans between towns (T)"))
+	tb.name = "TradeButton"
+	tb.focus_mode = Control.FOCUS_ALL
+	_side.add_child(tb)
 	var routes := trade_routes(w)
 	if routes.is_empty():
 		_side.add_child(GameUiStyle.label(tr("No trade yet. Traders travel along roads between towns with surplus goods."), "Caption", true))
@@ -330,6 +373,22 @@ func _fill_side(w: World) -> void:
 				_side.add_child(GameUiStyle.label("%s → %s: %d %s" % [a.name, b2.name, int(rt.get("amount", 0)), tr(str(rt.get("good", "")))], "Small", true))
 	_side.add_child(HSeparator.new())
 	_side.add_child(GameUiStyle.label(tr("Click a town to go there, or anywhere to move the camera."), "Caption", true))
+
+
+## The valley stage (the lowest stage among active towns) when several towns play.
+static func valley_text(w: World) -> String:
+	var v := SimContrib.valley(w)
+	return GameUiData.t("Valley stage: %s") % GameUiData.tier_name(int(v["stage"]))
+
+
+func _valley_rows(w: World) -> void:
+	if SimContrib.active_towns(w).size() < 2:
+		return
+	var l := GameUiStyle.label(valley_text(w), "Value", true)
+	l.name = "ValleyStage"
+	l.tooltip_text = tr("The valley grows as its smallest town grows: the lowest stage among the towns of the gods")
+	l.mouse_filter = Control.MOUSE_FILTER_PASS
+	_side.add_child(l)
 
 
 ## Free town site under the cursor (-1 = none).
@@ -375,6 +434,7 @@ func _found_first_dialog(site: int) -> void:
 	var v := GameUiStyle.vbox(8)
 	v.custom_minimum_size = Vector2(460, 0)
 	v.add_child(_wrapped(tr("A wagon with two families, a cart of materials and a small shrine sets out for this site. It becomes your town.")))
+	v.add_child(_deposit_label(ui.world(), site))
 	var name_edit := LineEdit.new()
 	name_edit.placeholder_text = tr("Name of your town (optional)")
 	name_edit.max_length = 32
@@ -402,6 +462,13 @@ func _found_first_dialog(site: int) -> void:
 static func _wrapped(text: String) -> Label:
 	var l := GameUiStyle.label(text, "Small", true)
 	l.custom_minimum_size = Vector2(460, 0)
+	return l
+
+
+## "Deposits here: Rich: clay, iron ore · Poor: ..." for the founding dialogs.
+static func _deposit_label(w: World, site: int) -> Label:
+	var l := _wrapped(GameUiData.t("Deposits here: %s") % site_text(w, site))
+	l.name = "Deposits"
 	return l
 
 
@@ -491,6 +558,7 @@ func _found_dialog(w: World, site: int) -> void:
 	var v := GameUiStyle.vbox(8)
 	v.custom_minimum_size = Vector2(460, 0)
 	v.add_child(_wrapped(tr("Settlers from %s set out with a cart to found a town here. They take their household; the cart comes from the stores.") % t.name))
+	v.add_child(_deposit_label(w, site))
 	var opt := OptionButton.new()
 	opt.name = "Households"
 	for hid in World.sorted_ids(w.households):

@@ -3,7 +3,9 @@ extends VBoxContainer
 ## Register, Family tree tab: pick a family (or search a name), see its
 ## generations as rows with partners linked, children below, the deceased
 ## greyed with their years, married-in partners linking to their own family,
-## and optional friend/rival lines. Drag to pan, wheel to zoom.
+## and optional friend/rival lines. Drag to pan, wheel to zoom. Relatives
+## living in another town than the selected one show it under their name
+## ("in Oakford", ui.md §11).
 
 const SLOT := 186.0
 const ROW := 150.0
@@ -324,8 +326,14 @@ func _draw_card(w: World, pid: int, n: Dictionary) -> void:
 	var ink := GameUiStyle.INK if not dead else GameUiStyle.INK_FAINT
 	var name := p.first_name + (" †" if dead else "")
 	_canvas.draw_string(GameUiStyle.font("sans_bold"), pos + Vector2(64, 26), name, HORIZONTAL_ALIGNMENT_LEFT, CARD.x - 70, 17, ink)
-	_canvas.draw_string(GameUiStyle.font("sans"), pos + Vector2(64, 44), FamilyTreeLayout.years_text(w, p), HORIZONTAL_ALIGNMENT_LEFT, CARD.x - 70, 13, GameUiStyle.INK_SOFT if not dead else GameUiStyle.INK_FAINT)
+	var away := FamilyTreeLayout.town_caption(w, p, ui.town_id)
 	var sub := GameUiData.stage_name(p.stage) if p.alive else tr("Remembered")
+	if away != "":
+		# Another town: the town under the name, the age where the stage was.
+		_canvas.draw_string(GameUiStyle.font("sans_bold"), pos + Vector2(64, 44), away, HORIZONTAL_ALIGNMENT_LEFT, CARD.x - 70, 13, GameUiStyle.SKY)
+		sub = FamilyTreeLayout.years_text(w, p)
+	else:
+		_canvas.draw_string(GameUiStyle.font("sans"), pos + Vector2(64, 44), FamilyTreeLayout.years_text(w, p), HORIZONTAL_ALIGNMENT_LEFT, CARD.x - 70, 13, GameUiStyle.INK_SOFT if not dead else GameUiStyle.INK_FAINT)
 	if ext:
 		var from := tr("from the %s") % str(n["from"])
 		var fr := Rect2(pos + Vector2(64, 49), Vector2(CARD.x - 70, 15))

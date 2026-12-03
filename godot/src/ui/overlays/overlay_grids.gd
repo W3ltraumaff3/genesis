@@ -6,20 +6,28 @@ extends RefCounted
 ## kind -> PackedByteArray/PackedFloat32Array of size*size, 0..255 or 0..1),
 ## else it is derived from the catalog radii of finished buildings. Beauty,
 ## happiness, jobs and territory/devotion are derived from contract fields.
+## Deposits (economy.md §6b.1, ui.md §11) are World.deposits patches drawn as
+## tinted discs: solid when rich, hatched and lighter when poor.
 
-const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "beauty", "happiness", "jobs", "territory"]
+const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "beauty", "happiness", "jobs", "territory", "deposits"]
 const NAMES := {
 	"water": "Water", "faith": "Faith", "market": "Market", "health": "Healer", "school": "School",
-	"beauty": "Beauty", "happiness": "Happiness", "jobs": "Jobs", "territory": "Territory",
+	"beauty": "Beauty", "happiness": "Happiness", "jobs": "Jobs", "territory": "Territory", "deposits": "Deposits",
 }
 const GLYPHS := {
 	"water": "drop", "faith": "flame", "market": "stall", "health": "cross", "school": "book",
-	"beauty": "flower", "happiness": "smile", "jobs": "briefcase", "territory": "flag",
+	"beauty": "flower", "happiness": "smile", "jobs": "briefcase", "territory": "flag", "deposits": "stone",
 }
 const COLORS := {
 	"water": Color("#4f9fe0"), "faith": Color("#f0c050"), "market": Color("#e07a4a"), "health": Color("#e05a6a"),
 	"school": Color("#6a8ad8"), "beauty": Color("#d070c0"), "happiness": Color("#8fd060"), "jobs": Color("#f0b040"),
-	"territory": Color("#ffffff"),
+	"territory": Color("#ffffff"), "deposits": Color("#c8873a"),
+}
+## Deposit tints (also the world map's markers): clay ochre, ore rust, coal
+## charcoal, sand pale yellow, fertile soil green, river power blue.
+const DEPOSIT_COLORS := {
+	"clay": Color("#c8873a"), "ore": Color("#a5452a"), "coal": Color("#3e3a36"), "sand": Color("#eadb8a"),
+	"fertile": GameUiStyle.LEAF, "river": Color("#4f8fc4"),
 }
 const HINTS := {
 	"water": "Homes need a well within reach. Green homes are served, red ones are not.",
@@ -31,12 +39,42 @@ const HINTS := {
 	"happiness": "How happy the people living in each home are.",
 	"jobs": "Green: workplaces with free jobs. Amber: full.",
 	"territory": "Each town's land, coloured by its god. Homes show whom their people believe in most.",
+	"deposits": "Clay, iron ore, coal, sand, fertile soil and river power. Solid patches are rich, striped ones poor. Pits, mines and mills need one nearby.",
 }
+
+
+## SimDeposits.describe with translated words: "Rich: clay, iron ore · Poor: sand · None: river power".
+static func deposit_text(grades: Dictionary) -> String:
+	var rich: Array[String] = []
+	var poor: Array[String] = []
+	var none: Array[String] = []
+	for k in SimDeposits.kinds():
+		var g := int(grades.get(k, 0))
+		var name := TranslationServer.translate(SimDeposits.name_of(k))
+		if g >= 2:
+			rich.append(name)
+		elif g == 1:
+			poor.append(name)
+		else:
+			none.append(name)
+	var parts: Array[String] = []
+	if not rich.is_empty():
+		parts.append(TranslationServer.translate("Rich: %s") % ", ".join(rich))
+	if not poor.is_empty():
+		parts.append(TranslationServer.translate("Poor: %s") % ", ".join(poor))
+	if not none.is_empty():
+		parts.append(TranslationServer.translate("None: %s") % ", ".join(none))
+	return " · ".join(parts)
+
+
+## Tint of a deposit kind (faint ink for an unknown kind).
+static func deposit_color(kind: String) -> Color:
+	return DEPOSIT_COLORS.get(kind, GameUiStyle.INK_FAINT)
 
 
 ## Tile rectangle the overlay covers: the towns' land (all of it for territory).
 static func area(w: World, kind: String) -> Rect2i:
-	if kind == "territory" or w.towns.is_empty():
+	if kind == "territory" or kind == "deposits" or w.towns.is_empty():
 		return Rect2i(0, 0, w.size, w.size)
 	var r := Rect2i()
 	var first := true
@@ -78,7 +116,39 @@ static func build(w: World, kind: String, player_colors: Callable = Callable()) 
 			_jobs(w, rect, stride, img)
 		"territory":
 			_territory(w, rect, stride, img, player_colors)
+		"deposits":
+			_deposits(w, rect, stride, img)
 	return {"rect": rect, "image": img, "stride": stride}
+
+
+## Every deposit patch as a disc: rich solid with a darker rim, poor lighter
+## and hatched (diagonal stripes).
+static func _deposits(w: World, rect: Rect2i, stride: int, img: Image) -> void:
+	for d in w.deposits:
+		var c: Vector2i = d["tile"]
+		var r := int(d["radius"])
+		var rich := int(d["grade"]) >= 2
+		var col := deposit_color(str(d["kind"]))
+		var light := col.lightened(0.25)
+		var y0 := c.y - r - ((c.y - r - rect.position.y) % stride + stride) % stride
+		var x0 := c.x - r - ((c.x - r - rect.position.x) % stride + stride) % stride
+		for y in range(y0, c.y + r + 1, stride):
+			for x in range(x0, c.x + r + 1, stride):
+				if not w.in_bounds(x, y):
+					continue
+				var dist := Vector2(Vector2i(x, y) - c).length()
+				if dist > float(r):
+					continue
+				var rim := dist > float(r) - 1.2
+				var a: float
+				var tint := col
+				if rich:
+					a = 0.85 if rim else 0.55
+				else:
+					tint = light
+					var stripe := ((x + y) / stride) % 3 == 0
+					a = 0.7 if rim else (0.5 if stripe else 0.14)
+				_px(img, rect, stride, Vector2i(x, y), Color(tint, a))
 
 
 static func _px(img: Image, rect: Rect2i, stride: int, tile: Vector2i, c: Color) -> void:

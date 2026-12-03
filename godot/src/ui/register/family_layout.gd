@@ -3,12 +3,13 @@ extends RefCounted
 ## Layout of one family's tree: generations as rows, partners side by side,
 ## children centred below their parents (a tidy tree), deceased kept with
 ## their years, partners who married in marked with their own family so the
-## view can link to it.
+## view can link to it. Relatives living in another town keep their place
+## in the tree; the card names their town (town_caption, ui.md §11).
 ##
 ## compute() returns:
 ##   nodes:   { pid: { "x": float (slot units), "gen": int, "external": bool,
 ##                     "from": String (family of a married-in partner),
-##                     "dead": bool } }
+##                     "dead": bool, "town": int (where they live) } }
 ##   couples: [[a, b], ...]           partners next to each other
 ##   links:   [{ "parents": [a(, b)], "child": c }, ...]
 ##   width:   slots used, "gens": number of generation rows
@@ -151,7 +152,16 @@ static func _place(w: World, pid: int, blood: Dictionary, kids: Dictionary, part
 
 
 static func _node(w: World, p: Person, x: float, g: int, external: bool, from: String) -> Dictionary:
-	return {"x": x, "gen": g, "external": external, "from": from, "dead": not p.alive}
+	return {"x": x, "gen": g, "external": external, "from": from, "dead": not p.alive, "town": p.town_id}
+
+
+## "in Oakford" for a living person whose town is not `town_id` ("" otherwise,
+## and for the dead, who are remembered as before).
+static func town_caption(w: World, p: Person, town_id: int) -> String:
+	if p == null or not p.alive or p.town_id == town_id or p.town_id == 0:
+		return ""
+	var t: Town = w.towns.get(p.town_id)
+	return TranslationServer.translate("in %s") % t.name if t != null else ""
 
 
 ## Age or life span for the tree cards: "Age 28", "Y2 – Y64", "Died Y3, aged 71".
