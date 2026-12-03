@@ -6,11 +6,12 @@ extends SceneTree
 ##   godot --path godot -s res://tools/screenshot.gd -- [shots=wide,golden,night,street]
 ##         [preset=high] [size=1920x1080] [frames=120] [out=res://docs/screenshots]
 ##         [bench=20] [prefix=] [format=png|jpg] [world=demo|sim|file:<SimCodec file>] [seed=1] [days=6] [town=wagon|big_valley]
-##         [at=x,y|bridge|bridge:N] [yaw=] [dist=] [tilt=] [hour=]
+##         [at=x,y|bridge|bridge:N] [yaw=] [dist=] [tilt=] [hour=] [bridge_stage=0..3]
 ##
 ## `at` frames every shot on a tile instead of the town centre (`bridge`: the
 ## first `bridge` structure, `bridge:N` the N-th by id); yaw/dist/tilt/hour
-## override the shot's camera and time of day.
+## override the shot's camera and time of day; `bridge_stage` turns every
+## `bridge` of a sim/file world into a construction site of that stage.
 ##
 ## Shots are framed relative to the first town's centre (tile offsets, yaw in
 ## degrees, camera distance in metres, tilt in degrees, hour of day).
@@ -95,6 +96,15 @@ func _initialize() -> void:
 		_valley.set("preset_world", SimCodec.decode(FileAccess.get_file_as_bytes(world_arg.trim_prefix("file:"))))
 	elif world_arg == "sim":
 		_valley.set("preset_world", _sim_world(int(_args.get("seed", "1")), int(_args.get("days", "6")), str(_args.get("town", "wagon"))))
+	if _args.has("bridge_stage") and _valley.get("preset_world") != null:
+		# Visual review of the construction stages: every bridge as a site.
+		var pw: World = _valley.get("preset_world")
+		for id in pw.structures:
+			var st: Structure = pw.structures[id]
+			if st.type == "bridge":
+				st.stage = clampi(int(_args["bridge_stage"]), 0, 3)
+				st.state = Structure.State.BUILDING if st.stage < 3 else Structure.State.DONE
+				st.progress = float(st.stage) / 3.0
 	root.add_child(_valley)
 	_valley.set("clock_running", false)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
