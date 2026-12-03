@@ -23,6 +23,7 @@ var _ai_label: Label
 var _ai_icon: TextureRect
 var _players: HBoxContainer
 var _players_chip: PanelContainer
+var _faith_bar: ProgressBar
 var _last_speed := 1
 var _compact := false
 
@@ -121,6 +122,14 @@ func _chip(key: String, glyph: String, caption: String) -> PanelContainer:
 	var cap := GameUiStyle.label(caption, "HudCaption")
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(value)
+	if key == "faith":
+		# Pool against the soft cap (faith_and_goals.md §1b).
+		_faith_bar = GameUiStyle.need_bar(0.0, 4, GameUiStyle.GOLD)
+		_faith_bar.name = "FaithBar"
+		_faith_bar.custom_minimum_size = Vector2(64, 4)
+		_faith_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_faith_bar.add_theme_stylebox_override("background", GameUiStyle.flat(Color(1, 1, 1, 0.12), Color(0, 0, 0, 0), 0, 2, Vector4.ZERO))
+		v.add_child(_faith_bar)
 	v.add_child(cap)
 	h.add_child(v)
 	p.add_child(h)
@@ -317,6 +326,10 @@ func refresh() -> void:
 			_tier_bar.visible = true
 			_tier_bar.value = prog * 100.0
 		var tip := tr("%s, a %s") % [t.name, GameUiData.tier_name(t.tier).to_lower()]
+		var blessed := GameUiData.blessing_left(w, t)
+		if blessed > 0:
+			_tier_text.text += " · " + tr("Blessed")
+			tip += "\n" + tr("Blessed season: %s") % GameUiData.time_left_text(blessed)
 		if not checks.is_empty():
 			tip += "\n" + tr("Next: %s") % GameUiData.tier_name(t.tier + 1)
 			for c in checks:
@@ -343,14 +356,7 @@ func refresh() -> void:
 			tip += "\n" + tr("Building sites still need %d") % need
 		_set_chip(g, str(v), tip, 1 if need > v else 0)
 	_set_chip("coins", str(int(s["coins"])), tr("Town treasury: %d coins\nWages, rent and trade flow through it") % int(s["coins"]))
-	var faith := float(s["faith"])
-	var inc := float(s["faith_income"])
-	var ftxt := str(int(faith))
-	var ftip := tr("Faith: %d\nEarned when villagers pray at shrines. Spend it on miracles (F).") % int(faith)
-	if inc >= 0.0:
-		ftxt += "  +%d" % int(round(inc))
-		ftip += "\n" + tr("Income: +%d per day") % int(round(inc))
-	_set_chip("faith", ftxt, ftip)
+	refresh_faith(s)
 	var hp := float(s["happiness"])
 	_set_chip("happiness", str(int(hp)), tr("Average happiness %d / 100\nOpen the register to see who is unhappy and why") % int(hp),
 		2 if hp < 25.0 else (1 if hp < 40.0 else 0))
@@ -373,6 +379,28 @@ func refresh() -> void:
 	_sync_speed()
 	_refresh_ai()
 	_refresh_players()
+
+
+## Faith chip: "420 / 950", a bar against the soft cap, income as caption.
+func refresh_faith(s: Dictionary) -> void:
+	var faith := float(s["faith"])
+	var inc := float(s["faith_income"])
+	var cap := float(s.get("faith_cap", 0.0))
+	var level := GameUiData.faith_level(faith, cap)
+	_set_chip("faith", GameUiData.faith_text(faith, cap), GameUiData.faith_tooltip(faith, cap, inc), 1 if level >= 2 else 0)
+	var caption: Label = _chips["faith"]["caption"]
+	caption.text = tr("Faith +%d/day") % int(round(inc)) if inc >= 0.0 else tr("Faith")
+	_faith_bar.visible = cap > 0.0
+	_faith_bar.value = clampf(faith / cap, 0.0, 1.0) * 100.0 if cap > 0.0 else 0.0
+	GameUiStyle.set_bar_color(_faith_bar, GameUiStyle.faith_color(level))
+
+
+## The faith chip's text, caption, tooltip, bar and style (tests).
+func faith_chip() -> Dictionary:
+	var c: Dictionary = _chips["faith"]
+	return {"text": (c["value"] as Label).text, "caption": (c["caption"] as Label).text,
+		"tip": (c["panel"] as PanelContainer).tooltip_text, "bar": _faith_bar.value, "bar_visible": _faith_bar.visible,
+		"style": str((c["panel"] as PanelContainer).theme_type_variation)}
 
 
 func _site_need(w: World, t: Town, good: String) -> int:

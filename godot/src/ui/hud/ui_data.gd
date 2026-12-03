@@ -168,11 +168,74 @@ static func faith_income(w: World, town: Town, player: int) -> float:
 	return -1.0
 
 
+## Soft cap of a god's faith pool (faith_and_goals.md §1b; 0 = unknown).
+static func faith_cap(w: World, player: int) -> float:
+	if w == null:
+		return 0.0
+	return SimFaith.cap(w, player)
+
+
+## Faith fill levels for the HUD: 0 below the full-income line (60 % of the
+## cap), 1 while income slows, 2 above the fading line (80 %).
+static func faith_level(faith: float, cap: float) -> int:
+	if cap <= 0.0:
+		return 0
+	var fill := faith / cap
+	if fill > SimFaith.rv("decay_above", 0.8):
+		return 2
+	if fill > SimFaith.rv("full_income_below", 0.6):
+		return 1
+	return 0
+
+
+## "420 / 950" (just the pool when the cap is unknown).
+static func faith_text(faith: float, cap: float) -> String:
+	if cap <= 0.0:
+		return str(int(faith))
+	return "%d / %d" % [int(faith), int(round(cap))]
+
+
+## Tooltip for the faith display: pool, cap, income and how the reservoir works.
+static func faith_tooltip(faith: float, cap: float, income: float) -> String:
+	var tip := t("Faith: %d") % int(faith)
+	if cap > 0.0:
+		tip = t("Faith: %d of a soft cap of %d") % [int(faith), int(round(cap))]
+	if income >= 0.0:
+		tip += "\n" + t("Income: +%d per day") % int(round(income))
+	tip += "\n" + t("Earned when villagers pray at shrines. Spend it on miracles (F).")
+	if cap > 0.0:
+		tip += "\n" + t("Income slows above 60%% of the cap (%d) and faith above 80%% (%d) slowly fades. Spend it: it is worth more as a miracle than in the pool.") % [
+			int(round(cap * SimFaith.rv("full_income_below", 0.6))), int(round(cap * SimFaith.rv("decay_above", 0.8)))]
+		tip += "\n" + t("Believers, shrines, chapels and consecrated places raise the cap.")
+	return tip
+
+
+## Ticks left of a town's blessed season (0 = not blessed).
+static func blessing_left(w: World, town: Town) -> int:
+	if w == null or town == null:
+		return 0
+	return maxi(0, int(town.stats.get("blessed_until", 0)) - w.tick)
+
+
+## "2 days" / "5 hours" (whole days from one day up, else hours rounded up).
+static func duration_text(ticks: int) -> String:
+	if ticks >= World.TICKS_PER_DAY:
+		var d := int(round(float(ticks) / float(World.TICKS_PER_DAY)))
+		return t("1 day") if d == 1 else t("%d days") % d
+	var h := maxi(1, int(ceil(float(ticks) / float(World.TICKS_PER_HOUR))))
+	return t("1 hour") if h == 1 else t("%d hours") % h
+
+
+## "2 days left" / "5 hours left".
+static func time_left_text(ticks: int) -> String:
+	return t("%s left") % duration_text(ticks)
+
+
 ## Everything the HUD shows for a town (cheap enough for 4 Hz).
 static func summary(w: World, town: Town, player: int = 1) -> Dictionary:
 	var out := {
 		"people": 0, "beds": 0, "housed": 0, "free_beds": 0, "homeless": 0, "food_days": 0.0, "food": 0,
-		"wood": 0, "stone": 0, "tools": 0, "coins": 0, "faith": 0.0, "faith_income": -1.0, "happiness": 0.0,
+		"wood": 0, "stone": 0, "tools": 0, "coins": 0, "faith": 0.0, "faith_income": -1.0, "faith_cap": 0.0, "happiness": 0.0,
 		"attractiveness": 0.0, "tier": 0, "jobs": 0, "workers": 0, "unemployed": 0, "sites": 0, "waiting_sites": 0,
 		"children": 0, "elders": 0, "households": 0,
 	}
@@ -227,6 +290,7 @@ static func summary(w: World, town: Town, player: int = 1) -> Dictionary:
 	out["coins"] = town.treasury
 	out["faith"] = faith_of(w, town, player)
 	out["faith_income"] = faith_income(w, town, player)
+	out["faith_cap"] = faith_cap(w, player)
 	out["happiness"] = happy / float(people) if people > 0 else 0.0
 	out["attractiveness"] = town.attractiveness
 	out["tier"] = town.tier
