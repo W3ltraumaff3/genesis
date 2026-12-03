@@ -40,6 +40,15 @@ func _run() -> void:
 		elif a.begins_with("suffix="):
 			suffix = a.trim_prefix("suffix=")
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	var res := Vector2i(1920, 1080)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("size="):
+			var parts := a.trim_prefix("size=").split("x")
+			res = Vector2i(parts[0].to_int(), parts[1].to_int())
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_size(res)
+	root.size = res
+	await _frames(3)
 	for n in ["Settings", "Save"]:
 		if root.get_node_or_null(n) == null:
 			var node: Node = load("res://src/autoload/%s.gd" % n.to_lower()).new()
@@ -59,6 +68,11 @@ func _run() -> void:
 		if "time_override" in valley:
 			valley.set("time_override", 10.5)
 		rig = valley.get("camera_rig")
+		if rig != null:
+			if "edge_pan" in rig:
+				rig.set("edge_pan", false)
+			if "input_enabled" in rig:
+				rig.set("input_enabled", false)
 	else:
 		rig = _fallback_backdrop(w)
 	ui = (load("res://src/ui/game_ui.tscn") as PackedScene).instantiate() as GameUi
@@ -121,12 +135,28 @@ func _stage_world(w: World, t: Town) -> void:
 func _look_at(tile: Vector2, dist: float) -> void:
 	var w: World = game.get("world")
 	var pos := w.tile_to_world(tile)
+	# The yaw with the clearest view: the camera over low ground, no hill in between.
+	var best_yaw := 0.0
+	var best := INF
+	for k in 12:
+		var yaw := deg_to_rad(30.0 * k)
+		var pitch := deg_to_rad(42.0)
+		var worst := -INF
+		for i in range(1, 6):
+			var f := float(i) / 5.0
+			var p := pos + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * dist * f
+			var tx := int(p.x / World.TILE_SIZE)
+			var tz := int(p.z / World.TILE_SIZE)
+			worst = maxf(worst, w.height_at(tx, tz) - p.y)
+		if worst < best:
+			best = worst
+			best_yaw = yaw
 	if rig != null and "target" in rig:
 		rig.set("target", pos)
 		if "distance" in rig:
 			rig.set("distance", dist)
 		if "yaw" in rig:
-			rig.set("yaw", deg_to_rad(12.0))
+			rig.set("yaw", best_yaw)
 		if rig.has_method("snap"):
 			rig.call("snap")
 
@@ -242,19 +272,19 @@ func _scenes(w: World, t: Town) -> void:
 	for p2 in w.person_ids():
 		if (w.people[p2] as Person).stage == Person.Stage.CHILD:
 			kids.append(p2)
-	var offer := EventFeed.offer_card(w, {"id": 77, "town": t.id, "family_name": "Thornbury", "people": [
-		{"first_name": "Edda", "family_name": "Thornbury", "age": 31, "sex": 0, "skills": "baker"},
-		{"first_name": "Bram", "family_name": "Thornbury", "age": 34, "sex": 1, "skills": "woodcutter"},
-		{"first_name": "Lise", "family_name": "Thornbury", "age": 6, "sex": 0}],
-		"backstory": "They left the flooded river towns with a cart, a goat and a sack of seed barley, looking for higher ground."})
-	ui.cards.push(offer)
 	if not kids.is_empty():
 		ui.cards.push(EventFeed.make("birth", w.tick - 30, t.id, "%s is born" % GameUiData.display_name(w.people[kids[0]]),
 			"The whole lane came by with soup and blankets.", [kids[0]]))
 	ui.cards.push(EventFeed.make("tierup", w.tick, t.id, "%s is now a hamlet!" % t.name, "New buildings are unlocked and more settlers will come.", []))
+	ui.goals_panel.set_collapsed(true)
+	if GameUiData.has_sim("SimMigration", "make_group"):
+		GameUiData.sim_call("SimMigration", "make_group", [w, t, w.rng.stream("migration")])
+		ui.feed.poll(w)
 	ui.refresh_all()
+	await _frames(30)
 	await _shot("13_event_cards")
 	ui.cards.clear_all()
+	ui.goals_panel.set_collapsed(false)
 	# 10. Overlays.
 	ui.overlay_bar.set_overlay("water")
 	await _frames(6)

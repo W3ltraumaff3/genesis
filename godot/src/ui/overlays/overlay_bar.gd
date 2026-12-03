@@ -138,7 +138,12 @@ func _stats(w: World, kind: String) -> String:
 	return ""
 
 
+## Right edge of the toggle strip (UI units), for the build bar layout.
+func strip_right() -> float:
+	return position.x + size.x if visible else 0.0
+
+
 func _layout() -> void:
 	reset_size()
-	var vp := get_viewport_rect().size
+	var vp := ui.view_size()
 	position = Vector2(16, vp.y - size.y - 14)

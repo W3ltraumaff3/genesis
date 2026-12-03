@@ -154,12 +154,13 @@ static func _node(w: World, p: Person, x: float, g: int, external: bool, from: S
 	return {"x": x, "gen": g, "external": external, "from": from, "dead": not p.alive}
 
 
-## Birth and death years ("Y1–Y34", "b. Y3").
+## Age or life span for the tree cards: "Age 28", "Y2 – Y64", "Died Y3, aged 71".
 static func years_text(w: World, p: Person) -> String:
-	var born := GameUiData.year_of(p.birth_tick) if p.birth_tick >= 0 else 0
-	var b: String = TranslationServer.translate("Y%d") % born if p.birth_tick >= 0 else TranslationServer.translate("before the valley")
+	var age := GameUiData.age_years(w, p)
 	if p.alive:
-		return TranslationServer.translate("%s · age %d") % [b, GameUiData.age_years(w, p)]
+		return TranslationServer.translate("Age %d") % age
 	var dt: Variant = GameUiData.field(p, "death_tick")
-	var died := GameUiData.year_of(int(dt)) if dt != null else GameUiData.year_of(w.tick)
-	return "%s – Y%d" % [b, died]
+	var died := GameUiData.year_of(int(dt)) if dt != null and int(dt) >= 0 else GameUiData.year_of(w.tick)
+	if p.birth_tick >= 0:
+		return "Y%d – Y%d" % [GameUiData.year_of(p.birth_tick), died]
+	return TranslationServer.translate("Died Y%d, aged %d") % [died, age]

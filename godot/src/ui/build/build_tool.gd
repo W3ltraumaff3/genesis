@@ -549,8 +549,8 @@ func _show_tip(title: String, text: String, col: Color) -> void:
 func _place_tip() -> void:
 	if _tip == null or not _tip.visible:
 		return
-	var vp := ui.get_viewport_rect().size
-	var pos := _mouse + Vector2(22, 18)
+	var vp := ui.view_size()
+	var pos := ui.to_local_ui(_mouse) + Vector2(22, 18)
 	var sz := _tip.get_combined_minimum_size()
 	pos.x = minf(pos.x, vp.x - sz.x - 8.0)
 	pos.y = minf(pos.y, vp.y - sz.y - 8.0)

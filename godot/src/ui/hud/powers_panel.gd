@@ -318,7 +318,7 @@ func refresh() -> void:
 
 
 func _layout() -> void:
-	var vp := get_viewport_rect().size
+	var vp := ui.view_size()
 	var qp := quick_panel
 	if qp != null:
 		qp.reset_size()

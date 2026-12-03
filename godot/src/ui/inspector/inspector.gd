@@ -31,7 +31,7 @@ func _ready() -> void:
 	theme_type_variation = "GamePanel"
 	custom_minimum_size = Vector2(WIDTH, 0)
 	visible = false
-	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -66,6 +66,21 @@ func refresh() -> void:
 		_rebuild(w)
 	for u in _updaters:
 		u.call()
+	_fit_height()
+
+
+## As tall as the content, at most the free height of the left column.
+func _fit_height() -> void:
+	var col := get_parent() as Control
+	if col == null:
+		return
+	var used := 0.0
+	for c in col.get_children():
+		if c != self and (c as Control).visible:
+			used += (c as Control).size.y + 10.0
+	var avail := maxf(200.0, col.size.y - used - 36.0)
+	var want := _body.get_combined_minimum_size().y + 4.0
+	_scroll.custom_minimum_size.y = minf(want, avail)
 
 
 func _process(delta: float) -> void:
@@ -723,6 +738,7 @@ func demolish_selected() -> void:
 		dlg.queue_free())
 	dlg.canceled.connect(dlg.queue_free)
 	ui.add_child(dlg)
+	dlg.content_scale_factor = ui.scale.x
 	dlg.popup_centered()
 
 

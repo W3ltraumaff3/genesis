@@ -414,6 +414,10 @@ static func _game_variations(th: Theme) -> void:
 	_button(th, "BuildItem", flat(Color(0.98, 0.93, 0.82, 0.96), Color(PARCHMENT_EDGE, 0.9), 2, 12, ipad),
 		flat(Color("#fff8e6"), GOLD, 2, 12, ipad), flat(Color("#f6dfa8"), GOLD_DEEP, 3, 12, ipad),
 		flat(Color(0.86, 0.8, 0.7, 0.85), Color(0.5, 0.42, 0.32, 0.5), 2, 12, ipad), INK, WOOD_DEEP, WOOD_DEEP, "sans_bold", FONT_CAPTION)
+	_var(th, "FloatToggle", "Button")
+	_button(th, "FloatToggle", flat(Color(HUD_BG, 0.86), Color(HUD_EDGE, 0.6), 1, 9, hpad),
+		flat(Color(HUD_BG_SOFT, 0.95), GOLD, 1, 9, hpad), flat(Color(GOLD, 0.95), GOLD_BRIGHT, 1, 9, hpad),
+		flat(Color(HUD_BG, 0.5), Color(0, 0, 0, 0), 0, 9, hpad), CREAM_SOFT, CREAM, WOOD_DEEP, "sans_bold", FONT_SMALL)
 	_var(th, "CategoryTab", "Button")
 	var cpad := Vector4(12, 5, 14, 5)
 	_button(th, "CategoryTab", empty(cpad), flat(Color(1, 0.85, 0.55, 0.14), Color(0, 0, 0, 0), 0, 10, cpad),

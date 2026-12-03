@@ -61,7 +61,7 @@ func _panel_rect(vp: Vector2) -> Rect2:
 
 
 func _layout() -> void:
-	var r := _panel_rect(get_viewport_rect().size)
+	var r := _panel_rect(ui.view_size() if ui != null else get_viewport_rect().size)
 	panel.position = r.position
 	panel.size = r.size
 	panel.custom_minimum_size = r.size

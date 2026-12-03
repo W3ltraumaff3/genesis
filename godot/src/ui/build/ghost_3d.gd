@@ -242,8 +242,8 @@ func show_ghost(cells: Array, volume: float = 0.0, door: Vector2i = Vector2i(-1,
 		var r: Rect2i = c["rect"]
 		var col: Color = c["color"]
 		var rf := Rect2(r)
-		_add_area(st, rf, Color(col, 0.34), LIFT, 0.04)
-		_add_outline(st, rf, Color(col.lightened(0.25), 0.95), LIFT, 0.1)
+		_add_area(st, rf, Color(col, 0.55), LIFT, 0.04)
+		_add_outline(st, rf, Color(col.darkened(0.15), 1.0), LIFT, 0.16)
 	if door.x >= 0:
 		var dc: Color = (cells[0] as Dictionary)["color"]
 		_add_area(st, Rect2(Vector2(door) + Vector2(0.3, 0.3), Vector2(0.4, 0.4)), Color(dc.lightened(0.5), 0.9), LIFT + 0.02)
@@ -252,7 +252,7 @@ func show_ghost(cells: Array, volume: float = 0.0, door: Vector2i = Vector2i(-1,
 	if volume > 0.0:
 		var c0: Dictionary = cells[0]
 		var r0: Rect2i = c0["rect"]
-		_volume.mesh = _box_mesh(Rect2(r0), volume, Color(c0["color"], 0.2))
+		_volume.mesh = _box_mesh(Rect2(r0), volume, Color(c0["color"], 0.32))
 		_volume.visible = true
 	else:
 		_volume.visible = false

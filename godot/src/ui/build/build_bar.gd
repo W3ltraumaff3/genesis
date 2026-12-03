@@ -54,10 +54,10 @@ func _ready() -> void:
 		_tabs[cat] = b
 		head.add_child(b)
 	head.add_child(GameUiStyle.spacer())
-	_sites_btn = _tool_button("hourglass", tr("Sites"), tr("Construction queue: reorder or cancel sites"), _toggle_sites)
+	_sites_btn = _tool_button("hourglass", "", tr("Construction queue: reorder or cancel sites"), _toggle_sites)
 	head.add_child(_sites_btn)
-	_tools["upgrade"] = _tool_button("up", tr("Upgrade"), tr("Upgrade a building (U)"), func() -> void: ui.build_tool.start_tool("upgrade"))
-	_tools["demolish"] = _tool_button("x", tr("Remove"), tr("Demolish a building or cancel a blueprint (X)"), func() -> void: ui.build_tool.start_tool("demolish"))
+	_tools["upgrade"] = _tool_button("up", "", tr("Upgrade a building (U)"), func() -> void: ui.build_tool.start_tool("upgrade"))
+	_tools["demolish"] = _tool_button("x", "", tr("Demolish a building or cancel a blueprint (X)"), func() -> void: ui.build_tool.start_tool("demolish"))
 	head.add_child(_tools["upgrade"])
 	head.add_child(_tools["demolish"])
 	var fold := GameUiStyle.button("▾", "HudButton", toggle_collapsed, tr("Fold the build bar (B)"))
@@ -88,6 +88,7 @@ func _ready() -> void:
 	add_child(_sites_pop)
 	set_category("homes")
 	ui.tool_changed.connect(_on_tool_changed)
+	ui.selection_changed.connect(func(_k: String, _i: int) -> void: _layout.call_deferred())
 
 
 func _tool_button(glyph: String, text: String, tip: String, cb: Callable) -> Button:
@@ -287,7 +288,7 @@ func refresh() -> void:
 			var short := SimTowns.stock(t, str(g)) < int(cost[g])
 			l.add_theme_color_override("font_color", GameUiStyle.BERRY if short else GameUiStyle.INK_SOFT)
 	var n := (SimTowns.index(ui.world(), t.id)["sites"] as Array).size()
-	_sites_btn.text = tr("Sites (%d)") % n if n > 0 else tr("Sites")
+	_sites_btn.text = str(n) if n > 0 else ""
 	if _sites_pop.visible:
 		_fill_sites()
 	_layout()
@@ -295,10 +296,21 @@ func refresh() -> void:
 
 func _layout() -> void:
 	reset_size()
-	var vp := get_viewport_rect().size
+	var vp := ui.view_size()
+	# Sit between the overlay strip / inspector on the left and the quick bar /
+	# right column on the right; centred when there is room.
+	var lo := 16.0
+	var hi := vp.x - 16.0
+	if ui.overlay_bar != null:
+		lo = maxf(lo, ui.overlay_bar.strip_right() + 12.0)
+	if ui.inspector != null and ui.inspector.visible:
+		lo = maxf(lo, ui.left_column.get_global_rect().end.x / ui.scale.x + 12.0)
+	if ui.powers != null and ui.powers.quick_panel != null:
+		hi = minf(hi, ui.powers.quick_panel.position.x - 12.0)
 	var w := minf(get_combined_minimum_size().x, vp.x - 32.0)
-	offset_left = -w * 0.5
-	offset_right = w * 0.5
+	var cx := clampf(vp.x * 0.5, lo + w * 0.5, maxf(lo + w * 0.5, hi - w * 0.5))
+	offset_left = cx - vp.x * 0.5 - w * 0.5
+	offset_right = cx - vp.x * 0.5 + w * 0.5
 	offset_bottom = -12
 	offset_top = -12 - get_combined_minimum_size().y
 	if _sites_pop.visible:

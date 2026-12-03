@@ -29,10 +29,10 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bar := GameUiStyle.hbox(6)
 	bar.alignment = BoxContainer.ALIGNMENT_END
-	_more = GameUiStyle.button("", "HudToggle", _show_next, tr("Show the next waiting card"))
+	_more = GameUiStyle.button("", "FloatToggle", _show_next, tr("Show the next waiting card"))
 	_more.visible = false
 	bar.add_child(_more)
-	_hist_btn = GameUiStyle.button(tr("Chronicle"), "HudToggle", _toggle_history, tr("Everything that happened, newest first"))
+	_hist_btn = GameUiStyle.button(tr("Chronicle"), "FloatToggle", _toggle_history, tr("Everything that happened, newest first"))
 	_hist_btn.icon = UiIcons.glyph("scroll", 32)
 	_hist_btn.add_theme_constant_override("icon_max_width", 18)
 	bar.add_child(_hist_btn)

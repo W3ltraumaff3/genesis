@@ -62,7 +62,8 @@ var _cam_rig: Node = null
 
 func _ready() -> void:
 	name = "GameUi"
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_apply_scale()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = GameUiStyle.theme()
 	if game == null:
@@ -79,6 +80,39 @@ func _ready() -> void:
 		if game.has_signal("world_closed"):
 			game.connect("world_closed", _on_world_closed)
 	_on_world_started()
+
+
+## UI scale: the logical viewport height over 1080 (so 1440p and 4K stay
+## readable even without SHELL's canvas_items stretch, which makes this 1),
+## times the player's `Settings.ui_scale` when SHELL provides it.
+func ui_scale() -> float:
+	var vp := get_viewport_rect().size
+	var s := clampf(vp.y / 1080.0, 1.0, 2.5)
+	var settings := get_node_or_null("/root/Settings") if is_inside_tree() else null
+	if settings != null and "ui_scale" in settings:
+		s *= clampf(float(settings.get("ui_scale")), 0.75, 1.5)
+	return s
+
+
+func _apply_scale() -> void:
+	if not is_inside_tree():
+		return
+	var s := ui_scale()
+	var want := get_viewport_rect().size / s
+	if absf(scale.x - s) > 0.001 or not size.is_equal_approx(want):
+		scale = Vector2(s, s)
+		position = Vector2.ZERO
+		size = want
+
+
+## Size of the UI in its own (scaled) units.
+func view_size() -> Vector2:
+	return size if size.x > 0.0 else get_viewport_rect().size
+
+
+## Viewport position (mouse events) to UI units.
+func to_local_ui(p: Vector2) -> Vector2:
+	return p / maxf(scale.x, 0.001)
 
 
 ## Use a specific Game node (tests); call before adding to the tree.
@@ -240,6 +274,7 @@ func cycle_town(step: int) -> void:
 # --- refresh loop --------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_apply_scale()
 	var w := world()
 	if w != _world_ref:
 		_on_world_started()

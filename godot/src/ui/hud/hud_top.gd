@@ -12,6 +12,7 @@ var _town_menu: PopupMenu
 var _tier_icon: TextureRect
 var _tier_text: Label
 var _tier_bar: ProgressBar
+var _town_box: HBoxContainer
 var _chips: Dictionary = {}       ## key -> {panel, value, caption}
 var _date: Label
 var _clock: Label
@@ -93,6 +94,7 @@ func _build_town(row: HBoxContainer) -> void:
 	v.add_child(tier_row)
 	box.add_child(v)
 	box.mouse_filter = Control.MOUSE_FILTER_PASS
+	_town_box = box
 	box.tooltip_text = ""
 	row.add_child(box)
 	_town_menu = PopupMenu.new()
@@ -248,7 +250,8 @@ func _open_town_menu() -> void:
 			who = "  ·  " + ui.player_name(t.founder_player) if t.founder_player != 0 else ""
 		_town_menu.add_icon_item(UiIcons.glyph("crown", 24), "%s  (%s, %d)%s" % [t.name, GameUiData.tier_name(t.tier), t.population, who], tid)
 	_town_menu.reset_size()
-	_town_menu.position = Vector2i(_town_btn.get_screen_position() + Vector2(0, _town_btn.size.y + 4))
+	_town_menu.position = Vector2i(_town_btn.get_screen_position() + Vector2(0, (_town_btn.size.y + 4) * ui.scale.y))
+	_town_menu.content_scale_factor = ui.scale.x
 	_town_menu.popup()
 
 
@@ -275,7 +278,7 @@ func refresh() -> void:
 	var w := ui.world() if ui != null else null
 	if w == null:
 		return
-	_compact = get_viewport_rect().size.x < 1680.0
+	_compact = ui.view_size().x < 1680.0
 	var t := ui.town()
 	var s := ui.summary()
 	# Town and tier.
@@ -295,7 +298,7 @@ func refresh() -> void:
 			tip += "\n" + tr("Next: %s") % GameUiData.tier_name(t.tier + 1)
 			for c in checks:
 				tip += "\n  %s %s  (%s)" % ["✓" if bool(c["done"]) else "·", str(c["label"]), str(c["value"])]
-		(_tier_text.get_parent().get_parent().get_parent() as Control).tooltip_text = tip
+		_town_box.tooltip_text = tip
 		_tier_icon.modulate = [Color(0.8, 0.7, 0.6), Color.WHITE, Color(1.0, 0.95, 0.75), Color(1.0, 0.9, 0.55)][clampi(t.tier, 0, 3)]
 	# Chips.
 	var people := int(s["people"])

@@ -379,4 +379,5 @@ func _found_dialog(w: World, site: int) -> void:
 		dlg.queue_free())
 	dlg.canceled.connect(dlg.queue_free)
 	ui.add_child(dlg)
+	dlg.content_scale_factor = ui.scale.x
 	dlg.popup_centered()
