@@ -218,14 +218,13 @@ func refresh() -> void:
 		# below the screen, its buttons out of reach. Drop the pictures first;
 		# for a decision, fold the goals panel while the card is shown.
 		_over = 0
-		var dropped := false
 		for k in _widgets:
 			var art: Control = (_widgets[k] as Control).get_meta("art", null)
 			if art != null and is_instance_valid(art) and art.visible:
 				art.visible = false
-				dropped = true
-				break
-		if not dropped and _deciding() and ui != null and ui.goals_panel != null and not ui.goals_panel.collapsed:
+		# Still too tall without the pictures: fold the goals at once (one step,
+		# so the card settles within half a second of showing up).
+		if overflow() > 0.0 and _deciding() and ui != null and ui.goals_panel != null and not ui.goals_panel.collapsed:
 			ui.goals_panel.set_collapsed(true)
 			_folded_goals = true
 	if _folded_goals and not _deciding() and ui != null and ui.goals_panel != null:

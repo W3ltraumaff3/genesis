@@ -208,8 +208,15 @@ func _answer_settlers(accept: bool, timeout_s: float) -> bool:
 	if not got:
 		return false
 	await d.key(KEY_SPACE)   # pause while reading, like a player
-	await d.frames(30)
+	await d.seconds(1.5)
 	await d.shot("settler_card")
+	var col := u.right_column
+	var mins := PackedStringArray()
+	for c in col.get_children():
+		mins.append("%s=%d%s" % [c.name, int((c as Control).get_combined_minimum_size().y), "" if (c as Control).visible else "(hidden)"])
+	d.note("card layout: overflow %.0f, column offsets %.0f..%.0f size %s, ui size %s, mins %s, shown %d, goals folded %s" % [
+			u.cards.overflow(), col.offset_top, col.offset_bottom, col.size, u.size, ", ".join(mins), u.cards.shown.size(),
+			u.goals_panel.collapsed])
 	var pop := d.my_town().population
 	var ok := await d.click_text("Welcome them" if accept else "Decline", u.cards)
 	await d.key(KEY_SPACE)
