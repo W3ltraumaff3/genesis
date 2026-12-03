@@ -38,6 +38,12 @@ var _last_us := 0
 var _rows: Array[String] = []
 var _shots := ""
 var _shot_pending := ""
+## record=<fps>: saves frames while measuring (diagnosis) and logs the
+## effects started in between.
+var _record := 0.0
+var _record_t := 0.0
+var _record_n := 0
+var _fx_seen := 0
 var _shot_wait := 0
 # Per-phase samples.
 var _dt: PackedFloat32Array = []
@@ -48,6 +54,14 @@ var _view: PackedFloat32Array = []
 var _prof_last: Dictionary = {}
 var _prof_sum: Dictionary = {}
 var _spikes: Array[String] = []
+## Longest sim tick (incl. its commands and signal handlers) and the
+## autoplayer's time in the frame, for the spike causes.
+var _tick_prev_us := 0
+var _tick_max_ms := 0.0
+var _tick_frame_ms := 0.0
+var _bot_ms := 0.0
+var _bot_frame_ms := 0.0
+var _bot_end_us := 0
 var _ticks_start := 0
 var _draws := 0.0
 var _objects := 0.0
@@ -91,6 +105,7 @@ func _initialize() -> void:
 	_secs = float(_args.get("secs", "10"))
 	_phases = str(_args.get("phases", "1x,10x,10x_wide,night_10x")).split(",", false)
 	_shots = str(_args.get("shots", ""))
+	_record = float(_args.get("record", "0"))
 	if _shots != "":
 		DirAccess.make_dir_recursive_absolute(_shots)
 	var settings := root.get_node_or_null("Settings")
@@ -120,7 +135,15 @@ func _initialize() -> void:
 		root.add_child(sv)
 		cam.make_current()
 		_copies.append(sv)
-	RenderingServer.frame_pre_draw.connect(func() -> void: _proc_ms = float(Time.get_ticks_usec() - _frame_start_us) / 1000.0)
+	RenderingServer.frame_pre_draw.connect(func() -> void:
+		_proc_ms = float(Time.get_ticks_usec() - _frame_start_us) / 1000.0
+		_tick_frame_ms = _tick_max_ms
+		_tick_max_ms = 0.0
+		_bot_frame_ms = _bot_ms)
+	_game.connect("tick_advanced", func(_t: int) -> void:
+		var t := Time.get_ticks_usec()
+		_tick_max_ms = maxf(_tick_max_ms, float(t - maxi(_tick_prev_us, _bot_end_us)) / 1000.0)
+		_tick_prev_us = t)
 	print("BENCH world: %d people, %d structures, preset %s, window %s, adapter %s" % [w.people.size(), w.structures.size(),
 		str(_args.get("preset", "high")), res, RenderingServer.get_video_adapter_name()])
 
@@ -215,6 +238,8 @@ func _process(delta: float) -> bool:
 	var now := Time.get_ticks_usec()
 	_frame_start_us = now
 	_bot()
+	_bot_end_us = Time.get_ticks_usec()
+	_bot_ms = float(_bot_end_us - now) / 1000.0
 	var dt := float(now - _last_us) / 1000.0
 	_last_us = now
 	_phase_t += delta
@@ -238,6 +263,19 @@ func _process(delta: float) -> bool:
 			print("BENCH measure ", _phases[_phase])
 		return false
 	_sample(dt)
+	var fx: Array = (_valley.get("effects") as Node).get("played")
+	while _fx_seen < fx.size():
+		print("BENCH fx %.2f %s" % [_phase_t, fx[_fx_seen]])
+		_fx_seen += 1
+	if _record > 0.0 and _shots != "":
+		_record_t += delta
+		if _record_t >= 1.0 / _record:
+			_record_t = 0.0
+			var rimg := root.get_texture().get_image()
+			var rpath := _shots.path_join("rec_%s_%04d.png" % [_phases[_phase], _record_n])
+			rimg.save_png(rpath)
+			print("BENCH rec %.2f %s" % [_phase_t, rpath.get_file()])
+			_record_n += 1
 	if _phase_t >= _secs:
 		_report_phase()
 		if _shots != "":
@@ -314,7 +352,8 @@ func _sample(dt: float) -> void:
 	_view.append(frame_view)
 	var w: World = _game.get("world")
 	if dt > 33.0:
-		_spikes.append("%.0fms (proc %.1f view %.1f gpu %.1f%s%s)" % [dt, _proc[_proc.size() - 1], frame_view, _gpu[_gpu.size() - 1],
+		print("BENCH spike-at %.2f %.0fms" % [_phase_t, dt])
+		_spikes.append("%.0fms (proc %.1f view %.1f gpu %.1f tick %.1f bot %.1f%s%s)" % [dt, _proc[_proc.size() - 1], frame_view, _gpu[_gpu.size() - 1], _tick_frame_ms, _bot_frame_ms,
 			(" " + ", ".join(parts)) if not parts.is_empty() else "", " structures changed" if w.structures_revision != _structs_rev else ""])
 	_structs_rev = w.structures_revision
 

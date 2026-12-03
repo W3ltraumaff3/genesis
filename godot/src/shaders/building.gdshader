@@ -94,7 +94,7 @@ void fragment() {
 		}
 	}
 	// Vertex colours are authored in sRGB.
-	vec3 base = pow(COLOR.rgb, vec3(2.2));
+	vec3 base = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));   // see foliage.gdshader (MSAA extrapolation)
 	vec2 uv = UV;
 	float bh = hash12(floor(o_pos.xz * 0.37) + 0.5);
 	vec3 col = base;
@@ -285,7 +285,7 @@ void fragment() {
 	SPECULAR = spec;
 	METALLIC = metal;
 	EMISSION = emit;
-	AO = COLOR.a;
+	AO = clamp(COLOR.a, 0.0, 1.0);
 	AO_LIGHT_AFFECT = 0.25;
 	if (nmap_depth > 0.0) {
 		NORMAL_MAP = nmap;

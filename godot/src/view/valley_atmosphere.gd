@@ -26,6 +26,7 @@ const SUNSET := 20.3
 
 var env: Environment
 var world_env: WorldEnvironment
+var scrub: HdrScrub
 var sun: DirectionalLight3D
 var sky_mat: ShaderMaterial
 var night := 0.0            ## 0 day .. 1 full night (window lights)
@@ -130,6 +131,13 @@ func setup() -> void:
 	env.adjustment_color_correction = _luts[0]
 	world_env = WorldEnvironment.new()
 	world_env.environment = env
+	# NaN/Inf safety net before DOF and glow (needs a RenderingDevice:
+	# not in the Compatibility renderer or headless).
+	if RenderingServer.get_rendering_device() != null:
+		scrub = HdrScrub.new()
+		var comp := Compositor.new()
+		comp.compositor_effects = [scrub]
+		world_env.compositor = comp
 	add_child(world_env)
 
 	sun = DirectionalLight3D.new()
@@ -312,6 +320,8 @@ func apply_quality(q: Dictionary) -> void:
 	volumetric = bool(q.get("volumetric_fog", true))
 	env.volumetric_fog_enabled = volumetric
 	env.glow_enabled = bool(q.get("glow", true))
+	if scrub != null:
+		scrub.enabled = bool(q.get("hdr_scrub", true))
 	env.sdfgi_cascades = int(q.get("sdfgi_cascades", 5))
 	sun.directional_shadow_max_distance = float(q.get("shadow_distance", 320.0))
 	var splits := int(q.get("shadow_splits", 4))

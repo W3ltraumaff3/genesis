@@ -65,7 +65,10 @@ void fragment() {
 	if (use_leaf_tex) {
 		t = texture(leaf_tex, UV);
 	}
-	vec3 c = pow(COLOR.rgb, vec3(2.2)) * t.rgb * v_tint;
+	// With MSAA the shader runs at the pixel centre even where only a sample
+	// is covered, so attributes extrapolate past thin triangles (pine tips):
+	// a vertex colour below zero made pow() return NaN (the black dots).
+	vec3 c = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2)) * t.rgb * v_tint;
 	if (!use_leaf_tex) {
 		// Solid canopies: break the surface into leafy clumps.
 		float n1 = texture(noise_tex, v_wpos.xz * 0.35 + v_wpos.y * 0.21).g;
@@ -101,6 +104,6 @@ void fragment() {
 	ROUGHNESS = 0.78;
 	SPECULAR = 0.3;
 	BACKLIGHT = c * translucency;
-	AO = COLOR.a;
+	AO = clamp(COLOR.a, 0.0, 1.0);
 	AO_LIGHT_AFFECT = 0.6;
 }
