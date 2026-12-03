@@ -227,3 +227,190 @@ func test_clients_mirror_the_clock() -> void:
 	assert_eq((g.world as World).tick, 0, "clients never tick")
 	g.apply_remote_clock({"speed": 0, "waiting": false, "by": 1})
 	assert_eq(int(g.paused_by), 1, "paused by the host")
+
+
+# --- Reserved sites (one per player slot) --------------------------------------------------
+
+func test_reserved_sites_count_equals_max_players() -> void:
+	# A listen host (1 player) with 6 slots on a Region: 1 town + 5 reserved.
+	var w := SimSetup.start_new_world(384, 120, "coop", [{"id": 1, "name": "Host"}], "wagon", "normal", true, 6)
+	assert_eq(w.max_players, 6, "slots recorded")
+	assert_eq(w.reserved_sites.size(), 5, "a site kept for every other slot")
+	assert_eq(w.towns.size() + w.reserved_sites.size(), 6, "own towns + reserved = max players")
+	var seen := {}
+	for tid in w.towns:
+		seen[(w.towns[tid] as Town).site_id] = true
+	for sid in w.reserved_sites:
+		assert_false(seen.has(sid), "distinct from the host's site and each other")
+		seen[sid] = true
+	# A dedicated server (nobody yet) reserves every slot; rivals too.
+	var ded := SimSetup.start_new_world(192, 121, "coop", [], "wagon", "normal", true, 3)
+	assert_eq(ded.reserved_sites.size(), 3, "dedicated: all slots reserved")
+	assert_eq(ded.towns.size(), 0, "no town before the first player")
+	var riv := SimSetup.start_new_world(384, 122, "rivals", _players(2), "big_valley", "normal", false, 4)
+	assert_eq(riv.reserved_sites.size(), 2, "rival gods: 4 slots, 2 here")
+	# Solo, shared towns and internal calls reserve nothing.
+	assert_eq(SimSetup.start_new_world(192, 123, "solo", [1], "wagon", "normal", false, 4).reserved_sites.size(), 0, "solo")
+	assert_eq(SimSetup.start_new_world(192, 124, "coop", [1], "wagon", "normal", false, 4).reserved_sites.size(), 0, "shared")
+	assert_eq(SimSetup.start_new_world(192, 125, "coop", [1], "wagon", "normal", true).reserved_sites.size(), 0, "max 0")
+	# Saved and loaded.
+	var back := SimCodec.from_dict(SimCodec.to_dict(w))
+	assert_eq(Array(back.reserved_sites), Array(w.reserved_sites), "reserved sites saved")
+	assert_eq(back.max_players, 6, "slots saved")
+	assert_eq(SimCodec.state_hash(back), SimCodec.state_hash(w), "and hashed alike")
+
+
+func test_world_size_fits_max_players() -> void:
+	assert_eq(SimSetup.size_for_players(3, 192), 192)
+	assert_eq(SimSetup.size_for_players(4, 192), 384)
+	assert_eq(SimSetup.size_for_players(6, 192), 384)
+	assert_eq(SimSetup.size_for_players(8, 384), 512)
+	assert_eq(SimSetup.size_for_players(2, 512), 512, "never smaller than asked")
+	# Every size really holds its capacity with sites apart, across seeds.
+	for size in SimSetup.SIZES:
+		for seed_value in [1, 7]:
+			var cap := SimSetup.player_capacity(size)
+			var w := SimSetup.start_new_world(size, seed_value, "coop", [], "wagon", "normal", true, cap)
+			assert_eq(w.reserved_sites.size(), cap, "%d tiles, seed %d: %d slots" % [size, seed_value, cap])
+			assert_true(w.town_sites.size() > cap, "%d tiles: a site stays free for daughter towns" % size)
+			for a in w.reserved_sites:
+				for b in w.reserved_sites:
+					if a != b:
+						var sa: Dictionary = w.town_sites[a]
+						var sb: Dictionary = w.town_sites[b]
+						assert_true(Vector2((sa["tile"] as Vector2i) - (sb["tile"] as Vector2i)).length()
+								>= float(int(sa["radius"]) + int(sb["radius"])) - 0.01, "%d tiles: reserved sites apart" % size)
+
+
+func _structures_clear_of_reserves(w: World) -> bool:
+	for sid in World.sorted_ids(w.structures):
+		var s: Structure = w.structures[sid]
+		var town: Town = w.towns.get(s.town_id)
+		if town == null:
+			continue
+		for corner: Vector2i in [s.tile, s.tile + Vector2i(s.footprint.x - 1, 0), s.tile + Vector2i(0, s.footprint.y - 1),
+				s.tile + s.footprint - Vector2i.ONE]:
+			if SimSetup.reserved_at(w, corner, town) >= 0:
+				return false
+	return true
+
+
+func test_reserved_sites_not_consumed_by_other_towns() -> void:
+	var w := SimSetup.start_new_world(384, 126, "coop", [{"id": 1, "name": "Host"}], "big_valley", "normal", true, 4)
+	var kept := Array(w.reserved_sites).duplicate()
+	assert_eq(kept.size(), 3)
+	assert_true(_structures_clear_of_reserves(w), "the host's village stays off reserved land")
+	var host: Town = w.towns[SimSetup.home_town_id(w, 1)]
+	# Founding: neither found_town nor daughter towns (send_founders) take one.
+	host.tier = Town.Tier.HAMLET
+	var hhs: Array = []
+	for hid in World.sorted_ids(w.households):
+		if (w.households[hid] as Household).town_id == host.id:
+			hhs.append(hid)
+			break
+	for sid in kept:
+		assert_eq(str(SimCommands.validate(w, 0, {"type": "found_town", "site": sid})["code"]), "site_reserved", "found_town")
+		assert_eq(str(SimCommands.validate(w, 1, {"type": "found_town", "site": sid})["code"]), "site_reserved", "player")
+		assert_eq(str(SimCommands.validate(w, 1, {"type": "send_founders", "town": host.id, "site": sid, "households": hhs,
+				"cart": {"wood": 40, "food": 40}})["code"]), "site_reserved", "daughter town")
+	assert_false(kept.has(SimSetup.start_sites(w, 1)[0]), "fallback picks skip reserved sites")
+	# Expansion: even a town whose land reached over the whole map can't build there.
+	host.radius = w.size * 2
+	w.navs.erase(host.id)
+	for sid in kept:
+		var centre: Vector2i = w.town_sites[sid]["tile"]
+		assert_eq(str(SimCommands.check_placement(w, host, "garden", centre, 0)["code"]), "reserved_site", "placement")
+		var spot := SimSetup.find_spot(w, host, "garden", centre, 6)
+		assert_false(bool(spot["ok"]), "nothing to find on reserved land")
+		assert_eq(str(SimCommands.validate(w, 1, {"type": "place_blueprint", "building": "road_dirt", "tile": centre,
+				"town": host.id})["code"]), "reserved_site", "no roads either")
+	# The greedy bot plays the host's town for days with all that land.
+	for h in 48:
+		for cmd in SimAutoPlayer.think(w, host, "greedy"):
+			SimCommands.execute(w, 1, cmd)
+		Sim.run(w, World.TICKS_PER_HOUR)
+	assert_true(_structures_clear_of_reserves(w), "the bot built nothing on reserved land")
+	assert_eq(Array(w.reserved_sites), kept, "still reserved")
+	for tid in w.towns:
+		assert_false(kept.has((w.towns[tid] as Town).site_id), "no town on a reserved site")
+
+
+func test_late_joiners_up_to_max_always_get_own_site() -> void:
+	var w := SimSetup.start_new_world(384, 127, "coop", [{"id": 1, "name": "Host"}], "wagon", "normal", true, 6)
+	var kept := Array(w.reserved_sites).duplicate()
+	# Every free site is taken by other towns first (the world founds them).
+	while not SimSetup.start_sites(w, 1).is_empty():
+		var site: int = SimSetup.start_sites(w, 1)[0]
+		assert_true(bool(SimCommands.execute(w, 0, {"type": "found_town", "site": site})["ok"]), "free site founded")
+	assert_eq(w.towns.size(), w.town_sites.size() - kept.size(), "only reserved sites are left")
+	Sim.run(w, 120)
+	for k in kept.size():
+		var pid := k + 2
+		var res := SimCommands.execute(w, 0, {"type": "join_player", "player": pid, "name": "P%d" % pid})
+		assert_true(bool(res["ok"]) and not bool(res["full"]), "player %d gets a start: %s" % [pid, res])
+		assert_eq(int(res["site"]), int(kept[k]), "at the site kept for them")
+		assert_eq((w.towns[int(res["town"])] as Town).founder_player, pid, "their own town")
+		assert_eq(w.reserved_sites.size(), kept.size() - k - 1, "released on arrival")
+	# Beyond max players: the host's town as a co-builder (last resort).
+	var late := SimCommands.execute(w, 0, {"type": "join_player", "player": 99, "name": "Late"})
+	assert_true(bool(late["full"]), "beyond the cap the valley is full")
+	assert_eq(int(late["town"]), SimSetup.home_town_id(w, 1), "builds in the host's town")
+	# Deterministic: the replay with the same slots reaches the same world.
+	Sim.run(w, 30)
+	var r: World = load("res://src/autoload/game.gd").replay(384, 127, "coop", [{"id": 1, "name": "Host"}], "wagon",
+			w.command_log, w.tick, true, 6)
+	assert_eq(SimCodec.state_hash(r), SimCodec.state_hash(w), "replay with reservations")
+
+
+func _save_node() -> Node:
+	return (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Save")
+
+
+func test_dedicated_world_grows_to_fit_max_players() -> void:
+	var g := _game()
+	(Engine.get_main_loop() as SceneTree).root.add_child(g)
+	var save := _save_node()
+	assert_true(save != null and not bool(save.get("persist")), "tests save in memory only")
+	# The dedicated server's Session says co-op (a test tree may hold another one).
+	var session := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Session")
+	var old_mode := str(session.get("mode")) if session != null else ""
+	if session != null:
+		session.set("mode", "coop")
+	g.host_world({"world": "mp_fit_test", "max_players": 8, "towns": "own", "size": 384})
+	var w: World = g.world
+	assert_eq(w.size, 512, "8 own towns need the Highlands")
+	assert_eq(w.reserved_sites.size(), 8, "every slot reserved")
+	g.close_world()
+	g.host_world({"world": "mp_fit_shared", "max_players": 8, "towns": "shared", "size": 384})
+	assert_eq((g.world as World).size, 384, "a shared town needs no room for others")
+	assert_eq((g.world as World).reserved_sites.size(), 0, "and reserves nothing")
+	save.call("delete_world", "mp_fit_test")
+	save.call("delete_world", "mp_fit_shared")
+	if session != null:
+		session.set("mode", old_mode)
+
+
+func test_loaded_world_resumes_at_1x() -> void:
+	var g := _game()
+	(Engine.get_main_loop() as SceneTree).root.add_child(g)
+	var save := _save_node()
+	assert_true(save != null and not bool(save.get("persist")), "tests save in memory only")
+	var w := SimSetup.start_new_world(192, 128, "coop", [{"id": 1, "name": "Host"}], "wagon", "normal", true, 3)
+	Sim.run(w, 30)
+	# Saved while running at 20x.
+	var bytes: PackedByteArray = load("res://src/autoload/save.gd").to_bytes(w,
+			{"version": 1, "mode": "coop", "clock": {"speed": 20, "waiting": false, "by": 0}}, "fast")
+	(save.get("_memory") as Dictionary)["mp_resume_test"] = bytes
+	g.set_speed(5, 1)
+	assert_true(g.load_saved("mp_resume_test"), "loaded")
+	g.begin_waiting()
+	g.start_play(1)
+	assert_eq(int(g.speed), 1, "a loaded world starts at 1x, not its saved 20x or the last 5x")
+	g.set_speed(5, 1)
+	assert_eq(int(g.speed), 5, "players raise it afterwards")
+	# Same for a new world after a fast one.
+	g.start_new_world(192, 129, "coop", [{"id": 1, "name": "Host"}], "wagon", "", "normal", true, 3)
+	g.begin_waiting()
+	g.start_play(1)
+	assert_eq(int(g.speed), 1, "a new world starts at 1x")
+	save.call("delete_world", "mp_resume_test")

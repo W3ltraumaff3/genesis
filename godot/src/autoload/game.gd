@@ -46,7 +46,8 @@ var speed: int = 1
 var waiting: bool = false
 ## Player id who paused the world (0 = nobody, the server or solo).
 var paused_by: int = 0
-## Speed start_play() resumes at (the last speed above 0, or the saved one).
+## Speed start_play() resumes at (the last speed above 0; a new or loaded
+## world always starts at 1x).
 var resume_speed: int = 1
 ## Start by itself once this many players are connected while waiting
 ## (--start-when=N on a dedicated server or a host); -1 = only by hand.
@@ -94,10 +95,11 @@ func is_authority() -> bool:
 ## Creates a world and starts it. `mode`: "solo", "coop", "rivals" (or
 ## "big_valley" for the solo preset). `players`: Session ids or {id, name}.
 ## `own_towns`: co-op gives every player their own start (rival gods always).
+## `max_players` > 0: own-town sites are reserved for every player slot.
 func start_new_world(size: int, seed_value: int, mode: String = "solo", players: Array = [1], preset: String = "wagon",
-		name: String = "", difficulty: String = "normal", own_towns: bool = false) -> World:
+		name: String = "", difficulty: String = "normal", own_towns: bool = false, max_players: int = 0) -> World:
 	var t0 := Time.get_ticks_msec()
-	var w := SimSetup.start_new_world(size, seed_value, mode, players, preset, difficulty, own_towns)
+	var w := SimSetup.start_new_world(size, seed_value, mode, players, preset, difficulty, own_towns, max_players)
 	w.gen_ms = Time.get_ticks_msec() - t0
 	world_name = name
 	set_world(w, true)
@@ -110,6 +112,8 @@ func set_world(w: World, simulate: bool = true) -> void:
 	simulating = simulate
 	_accum = 0.0
 	_queue.clear()
+	# A new or loaded world starts at 1x, never at an old speed.
+	resume_speed = 1
 	if simulate and (waiting or paused_by != 0):
 		waiting = false
 		paused_by = 0
@@ -129,7 +133,8 @@ func adopt_remote_world(w: World) -> void:
 ## their own start when they join) or "shared" (co-op: one town founded by
 ## the world); `opts.preset` "wagon" (default) or "big_valley".
 ## `opts.start_when` N > 0: wait for players until N are connected; else the
-## world runs at once.
+## world runs at once. `opts.max_players`: own-town worlds reserve a site per
+## player slot and grow to a size that fits them (SimSetup.size_for_players).
 func host_world(opts: Dictionary) -> void:
 	var name := str(opts.get("world", "server"))
 	var start_when := int(opts.get("start_when", -1))
@@ -142,8 +147,13 @@ func host_world(opts: Dictionary) -> void:
 		# Nobody plays yet: towns come as players join (own starts), or co-op
 		# shares one town founded by the world (player 0).
 		var players: Array = []
-		start_new_world(int(opts.get("size", DEDICATED_SIZE)), seed_value, mode, players,
-				str(opts.get("preset", "wagon")), name, "normal", str(opts.get("towns", "own")) != "shared")
+		var own := mode == "rivals" or (mode == "coop" and str(opts.get("towns", "own")) != "shared")
+		var size := int(opts.get("size", DEDICATED_SIZE))
+		var cap := int(opts.get("max_players", 0))
+		if own and cap > 0:
+			size = SimSetup.size_for_players(cap, size)
+		start_new_world(size, seed_value, mode, players, str(opts.get("preset", "wagon")), name, "normal", own,
+				cap if own else 0)
 		save_current()
 	if start_when > 0:
 		autostart_players = start_when
@@ -175,12 +185,8 @@ func load_saved(name: String) -> bool:
 	if w == null:
 		return false
 	world_name = name
+	# Always 1x after Start (set_world), never the saved speed: players raise it.
 	set_world(w, true)
-	# The saved clock: the speed to resume at after waiting for players.
-	var last: Variant = save.get("last_session") if "last_session" in save else null
-	if last is Dictionary and (last as Dictionary).get("clock") is Dictionary:
-		var saved := int(((last as Dictionary)["clock"] as Dictionary).get("speed", 1))
-		resume_speed = saved if saved > 0 and SPEEDS.has(saved) else maxi(resume_speed, 1)
 	return true
 
 
@@ -377,8 +383,8 @@ func _process(delta: float) -> void:
 ## Replays a command log on a fresh world of the same size/seed/mode/preset.
 ## Returns the replayed world (compare SimCodec.state_hash with the original).
 static func replay(size: int, seed_value: int, mode: String, players: Array, preset: String, cmd_log: Array, until_tick: int,
-		own_towns: bool = false) -> World:
-	var w := SimSetup.start_new_world(size, seed_value, mode, players, preset, "normal", own_towns)
+		own_towns: bool = false, max_players: int = 0) -> World:
+	var w := SimSetup.start_new_world(size, seed_value, mode, players, preset, "normal", own_towns, max_players)
 	var k := 0
 	while w.tick < until_tick:
 		while k < cmd_log.size() and int(cmd_log[k]["tick"]) == w.tick:

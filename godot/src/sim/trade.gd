@@ -253,6 +253,8 @@ static func check_founders(w: World, player: int, c: Dictionary) -> Dictionary:
 	var site := int(c.get("site", -1))
 	if site < 0 or site >= w.town_sites.size():
 		return SimCommands.fail("no_site")
+	if SimSetup.is_reserved(w, site):
+		return SimCommands.fail("site_reserved")
 	var tile: Vector2i = w.town_sites[site]["tile"]
 	for tid in w.towns:
 		var t: Town = w.towns[tid]

@@ -68,6 +68,12 @@ var own_towns: bool = false
 ## Player id -> the town they play from: their own start, or the town they
 ## joined as a builder when no free site was left (SimSetup.join_player).
 var player_homes: Dictionary = {}
+## Player slots of this world (own towns): sites were reserved for up to this
+## many players when it was created (0 = no reservations).
+var max_players: int = 0
+## Site ids kept free for players still to come (best first); join_player takes
+## the first. Nobody may build on or found a town at them (SimSetup.reserved_at).
+var reserved_sites: Array[int] = []
 
 ## --- ECON additions (docs/specs/economy.md, faith_and_goals.md) -----------
 ## Difficulty preset id ("gentle", "normal", "hard"); see SimDifficulty.

@@ -6,6 +6,10 @@ extends RefCounted
 
 const PRESETS: Array[String] = ["wagon", "big_valley"]
 const MODES: Array[String] = ["solo", "coop", "rivals"]
+## Own towns that fit comfortably per world size (simulation.md §11a):
+## worldgen makes 4 / 8 / 12 sites, so one stays free for daughter towns.
+const PLAYER_CAPACITY := {192: 3, 384: 6, 512: 8}
+const SIZES: Array[int] = [192, 384, 512]
 
 
 ## Creates and populates a world. `players`: ids (int) or {id, name} dicts.
@@ -15,8 +19,11 @@ const MODES: Array[String] = ["solo", "coop", "rivals"]
 ## `own_towns` (co-op only; rival gods always): every player gets their own
 ## start of `preset` at their own fair site (start_sites); false = one shared
 ## town founded by the first player (or the world, player 0, without players).
+## `max_players` > 0 (own towns only): sites are reserved for every player
+## slot up to it (World.reserved_sites), so every later joiner up to the cap
+## gets their own start; 0 reserves nothing.
 static func start_new_world(size: int, seed_value: int, mode: String, players: Array, preset: String = "wagon",
-		difficulty: String = "normal", own_towns: bool = false) -> World:
+		difficulty: String = "normal", own_towns: bool = false, max_players: int = 0) -> World:
 	if mode == "big_valley":
 		mode = "solo"
 		preset = "big_valley"
@@ -38,7 +45,12 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 		var ids: Array[int] = []
 		for pl in w.players:
 			ids.append(int(pl["id"]))
-		var sites := start_sites(w, ids.size())
+		var sites := start_sites(w, maxi(ids.size(), max_players))
+		if max_players > 0:
+			w.max_players = max_players
+			# Reserved first, so the starting towns' buildings stay off them too.
+			for k in range(ids.size(), sites.size()):
+				w.reserved_sites.append(sites[k])
 		for k in ids.size():
 			if k < sites.size():
 				var town := start_town(w, sites[k], ids[k], w.start_preset)
@@ -66,14 +78,55 @@ static func start_town(w: World, site_id: int, player: int, preset: String) -> T
 	return found_wagon_town(w, site_id, "", player)
 
 
+## Own towns that fit comfortably on a world of `size` tiles.
+static func player_capacity(size: int) -> int:
+	return int(PLAYER_CAPACITY.get(size, PLAYER_CAPACITY[SIZES[0]]))
+
+
+## The smallest world size >= `size` with room for `players` own towns (the
+## largest size when none has).
+static func size_for_players(players: int, size: int = 0) -> int:
+	for s in SIZES:
+		if s >= size and player_capacity(s) >= players:
+			return s
+	return maxi(size, SIZES[SIZES.size() - 1])
+
+
+## True when `site_id` is kept for a player still to come.
+static func is_reserved(w: World, site_id: int) -> bool:
+	return w.reserved_sites.has(site_id)
+
+
+## The reserved site whose land holds `tile` and is nearer to it than
+## `town`'s centre (-1 = none). Placement refuses such tiles (reserved_site).
+static func reserved_at(w: World, tile: Vector2i, town: Town = null) -> int:
+	for sid in w.reserved_sites:
+		if sid < 0 or sid >= w.town_sites.size():
+			continue
+		var site: Dictionary = w.town_sites[sid]
+		var r := float(int(site["radius"]))
+		var d := Vector2(tile - (site["tile"] as Vector2i)).length_squared()
+		if d > r * r:
+			continue
+		if town != null and Vector2(tile - town.center).length_squared() <= d:
+			continue
+		return sid
+	return -1
+
+
 ## Fair start sites for `count` players: free sites (no town) of the best,
 ## most similar value (best score first), whose territories don't overlap a
 ## town or an earlier pick (overlapping ones only when nothing else is left).
-## Never one site twice; fewer when the world is full. Deterministic.
+## Never one site twice; fewer when the world is full. Reserved sites are
+## neither picked nor overlapped. Deterministic.
 static func start_sites(w: World, count: int) -> Array[int]:
 	var out: Array[int] = []
-	var centers: Array = []   # [tile, radius] of towns and picks
+	var centers: Array = []   # [tile, radius] of towns, reserved sites and picks
 	var taken: Dictionary = {}
+	for sid in w.reserved_sites:
+		if sid >= 0 and sid < w.town_sites.size():
+			taken[sid] = true
+			centers.append([w.town_sites[sid]["tile"], int(w.town_sites[sid]["radius"])])
 	for tid in World.sorted_ids(w.towns):
 		var t: Town = w.towns[tid]
 		taken[t.site_id] = true
@@ -140,7 +193,8 @@ static func host_town_id(w: World) -> int:
 
 ## A player joins a running world (command `join_player`, host only).
 ## Own-town worlds: a returning player keeps their town; a new one gets their
-## start of the world's preset at the best free site (the wagon rolls in from
+## start of the world's preset at their reserved site (the first of
+## World.reserved_sites), else the best free site (the wagon rolls in from
 ## the trail: event `player_arrived`); with no free site left they join the
 ## host's town as a builder (event `player_joined_town`, reason "world_full").
 ## Shared-town worlds: the player builds in the shared town.
@@ -156,7 +210,15 @@ static func join_player(w: World, player: int, player_name: String = "") -> Dict
 		var shared := host_town_id(w)
 		return {"town": shared, "site": (w.towns[shared] as Town).site_id if shared != 0 else -1, "existing": false,
 			"full": false}
-	var sites := start_sites(w, 1)
+	var sites: Array[int] = []
+	while sites.is_empty() and not w.reserved_sites.is_empty():
+		# Released for this player: their start goes where it was kept.
+		var sid := w.reserved_sites[0]
+		w.reserved_sites.remove_at(0)
+		if sid >= 0 and sid < w.town_sites.size() and not _site_has_town(w, sid):
+			sites.append(sid)
+	if sites.is_empty():
+		sites = start_sites(w, 1)
 	if sites.is_empty():
 		var host := host_town_id(w)
 		w.player_homes[player] = host
@@ -175,6 +237,13 @@ static func join_player(w: World, player: int, player_name: String = "") -> Dict
 	SimEvents.add(w, "player_arrived", town.id, text, town_people(w, town), [], {"player": player, "site": sites[0],
 		"preset": w.start_preset})
 	return {"town": town.id, "site": sites[0], "existing": false, "full": false}
+
+
+static func _site_has_town(w: World, site_id: int) -> bool:
+	for tid in w.towns:
+		if (w.towns[tid] as Town).site_id == site_id:
+			return true
+	return false
 
 
 static func _player_label(w: World, player: int) -> String:
