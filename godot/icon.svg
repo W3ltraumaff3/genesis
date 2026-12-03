@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- GENESIS app icon: a golden sun over a small half-timbered cottage on a green hill.
+       Original vector art for GENESIS (same license as the project). -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f08a6a"/>
+      <stop offset="0.55" stop-color="#f7c27a"/>
+      <stop offset="1" stop-color="#fbe3a8"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.45" r="0.55">
+      <stop offset="0" stop-color="#fff6c8"/>
+      <stop offset="0.55" stop-color="#ffd453"/>
+      <stop offset="1" stop-color="#f0a92a"/>
+    </radialGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8fbf4f"/>
+      <stop offset="1" stop-color="#4f8a35"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d0583a"/>
+      <stop offset="1" stop-color="#9c3424"/>
+    </linearGradient>
+    <clipPath id="badge">
+      <rect x="8" y="8" width="240" height="240" rx="52"/>
+    </clipPath>
+  </defs>
+
+  <!-- wooden frame and sky -->
+  <rect x="4" y="4" width="248" height="248" rx="56" fill="#4a2c14"/>
+  <g clip-path="url(#badge)">
+    <rect x="8" y="8" width="240" height="240" fill="url(#sky)"/>
+
+    <!-- sun with soft rays -->
+    <g fill="#ffe27a" opacity="0.55">
+      <path d="M128 92 L118 22 L138 22 Z"/>
+      <path d="M128 92 L64 40 L78 28 Z"/>
+      <path d="M128 92 L192 40 L178 28 Z"/>
+      <path d="M128 92 L36 92 L40 74 Z"/>
+      <path d="M128 92 L220 92 L216 74 Z"/>
+    </g>
+    <circle cx="128" cy="96" r="50" fill="url(#sun)"/>
+
+    <!-- back hill and front hill -->
+    <path d="M8 170 C 60 140, 110 150, 150 162 S 220 150, 248 140 L248 248 L8 248 Z" fill="#a9c96a"/>
+    <path d="M8 196 C 70 176, 150 176, 248 192 L248 248 L8 248 Z" fill="url(#hill)"/>
+
+    <!-- cottage -->
+    <g>
+      <!-- chimney -->
+      <rect x="150" y="96" width="16" height="34" fill="#a2735a"/>
+      <rect x="147" y="92" width="22" height="8" rx="2" fill="#7c523c"/>
+      <!-- walls (cream plaster) -->
+      <rect x="82" y="146" width="92" height="58" fill="#f5e6c6"/>
+      <!-- gable -->
+      <path d="M82 146 L128 112 L174 146 Z" fill="#f5e6c6"/>
+      <!-- timber frame -->
+      <g fill="#4a2c14">
+        <rect x="82" y="146" width="92" height="6"/>
+        <rect x="82" y="174" width="92" height="5"/>
+        <rect x="82" y="146" width="6" height="58"/>
+        <rect x="168" y="146" width="6" height="58"/>
+        <rect x="125" y="118" width="6" height="34"/>
+        <path d="M88 152 L94 152 L120 174 L114 174 Z"/>
+        <path d="M168 152 L162 152 L136 174 L142 174 Z"/>
+        <path d="M100 132 L106 128 L125 146 L119 146 Z"/>
+        <path d="M156 132 L150 128 L131 146 L137 146 Z"/>
+      </g>
+      <!-- roof -->
+      <path d="M70 152 L128 104 L186 152 L176 156 L128 118 L80 156 Z" fill="url(#roof)"/>
+      <path d="M70 152 L128 104 L186 152" fill="none" stroke="#6e2418" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- door -->
+      <path d="M118 204 L118 186 Q128 176 138 186 L138 204 Z" fill="#6b3f1f"/>
+      <!-- warm windows -->
+      <rect x="96" y="184" width="14" height="13" rx="2" fill="#ffd25e" stroke="#4a2c14" stroke-width="3"/>
+      <rect x="146" y="184" width="14" height="13" rx="2" fill="#ffd25e" stroke="#4a2c14" stroke-width="3"/>
+      <circle cx="128" cy="136" r="6" fill="#ffd25e" stroke="#4a2c14" stroke-width="3"/>
+    </g>
+
+    <!-- a little path to the door -->
+    <path d="M120 204 L136 204 L150 248 L106 248 Z" fill="#e2c98f" opacity="0.9"/>
+  </g>
+
+  <!-- thin gold rule inside the frame -->
+  <rect x="10" y="10" width="236" height="236" rx="50" fill="none" stroke="#e8b84a" stroke-width="3"/>
+</svg>

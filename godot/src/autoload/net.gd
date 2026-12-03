@@ -198,7 +198,9 @@ func _ready() -> void:
 		if a.begins_with("--player-key=") and _valid_key(a.get_slice("=", 1)):
 			player_key = a.get_slice("=", 1).to_lower()
 	# Autostart only in a normal game boot (not under -s tool scripts, which drive Net themselves).
-	if args.has("--server") and get_parent() == get_tree().root and get_tree().get_script() == null:
+	# A dedicated-server export (feature tag) serves without needing the flag.
+	var wants_server := args.has("--server") or OS.has_feature("dedicated_server")
+	if wants_server and get_parent() == get_tree().root and get_tree().get_script() == null:
 		_start_from_args.call_deferred(args)
 
 
