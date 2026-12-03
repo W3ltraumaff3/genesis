@@ -1,19 +1,44 @@
 # Release notes
 
-## GENESIS 2 (Godot) 0.2.0 — DRAFT
+## GENESIS 2 (Godot) 0.2.0-beta
 
-> **Draft.** Not tagged or released yet. Streams (3D view, HUD, assets) are still being integrated; this section is completed with the evidence of the actual release build before the tag is pushed.
+**Date:** 2026-12-03 · **Status:** public beta (pre-release), built locally with `release_local.py` and uploaded as a **draft** release; the maintainer publishes it after a final licence check.
 
 GENESIS 2 is the Godot 4.7 rewrite as a settlement builder with a life-sim heart ([ADR 0007](decisions/0007-godot-city-builder.md), [plan](../plans/CITY_BUILDER_PLAN.md)). Player guide: [`godot/README.md`](../godot/README.md).
 
 ### What's in it
 
-- Deterministic, command-driven simulation: people, households, needs, construction and hauling, social life, migration, several towns, economy with coverage, coins and traders, faith, powers, petitions, goals and tiers, difficulty and scenarios.
-- Multiplayer: solo, Co-op valley and Rival gods; listen host with UPnP and LAN discovery, join by address, passwords, join any time with snapshot + deltas + checksums, reconnect tokens, persistent player identities, dedicated server.
-- Optional local AI (Ollama or OpenAI-compatible, host only) through one bounded scheduler with player-first admission and deterministic fallbacks.
-- Original synthesised music, ambience and sound effects; parchment-and-wood menu shell with settings, load/save, lobby.
-- Release pipeline: export presets for Windows, Linux and dedicated servers, an app icon, packaged zips with the player guide, license and credits, plus the bare Windows exe.
-- **How this release is made:** public downloads are built on the maintainer's PC with `godot/tools/release/release_local.py` ([`godot/docs/specs/release.md`](../godot/docs/specs/release.md)) so that the licensed music (INeedMusic.co "Medieval Music"), footsteps (TomWinandySFX) and, once added, character packs (Superhive) are embedded in the game data under their licenses. They are never committed or uploaded as files. Builds from the repository (CI, the manual "Release (fallback assets, artifacts only)" workflow, self-builders) use the game's own fallback assets.
+- Deterministic, command-driven simulation: people, households, families, needs, construction and hauling, social life, migration, several towns, economy with coverage, coins, wages and traders, faith with a soft cap per god, miracles (incl. Bless the town, Consecrate, Sermon), petitions, goals and tiers, difficulty (Hard no longer stalls) and scenarios. New worlds start at 07:00; villagers have English (UK) names.
+- Game speed 1×/2×/5×/10× with automatic slow-down on important events, a speed lock and "Skip to morning"; in multiplayer only the host controls speed.
+- Multiplayer: solo, Co-op valley and Rival gods; listen host with UPnP and LAN discovery, passwords, join any time, reconnect, dedicated server. Every player gets their own wagon or village, including late joiners; a town site is reserved per player slot; worlds wait for players and the host starts, pauses and continues for everyone; a Players panel in the Esc menu.
+- A guided tutorial (10 chapters, main menu), one-time contextual tips in normal games and a searchable F1 guide.
+- Graphics presets Low/Medium/High/Ultra with a first-start recommendation (preset plus render resolution, upscaled with FSR); "Leave GPU room for local AI" switches on automatically when this PC also runs the AI model; 60 fps cap everywhere, lower frame rate in the background; a beta stutter log (`logs/hitches.log`, see the player guide).
+- New birds (five species with flocks, landing and roosting), natural fireflies and meadow flowers, merged building meshes, OpenGL fallback for very old GPUs.
+- Optional local AI (Ollama or OpenAI-compatible, host only) through one bounded scheduler with player-first admission and offline fallbacks.
+- Licensed music (INeedMusic.co "Medieval Music"), footsteps (TomWinandySFX) and stylised character bodies (Superhive) are embedded in the release build only; the repository builds use the game's own fallback assets.
+
+### Evidence for this release (2026-12-03, Windows 11, RX 9070 XT, Godot 4.7.2)
+
+| Check | Result |
+|---|---|
+| Headless Godot tests (`run_tests.gd`) | **834 passed, 0 failed** |
+| `tools/net_smoke.py --real` (host, clients, late joiner, reconnect, dedicated) | passed |
+| GitHub Actions on the integration branch | all 6 checks green (Godot tests, Godot export smoke, Browser E2E, lint/typecheck/test/build, CodeQL) |
+| Same-machine AI smoke (`tools/ai_live_smoke.gd`, qwen3.5:9b-q4_K_M via Ollama) | **LIVE SMOKE OK**: 5 concurrent chats from 2 players answered in 1.0–4.6 s, backstory, petition and chronicle through the scheduler; model unloaded afterwards. The heavier `real` mode (simulated big valley) did not finish within 15 min and was not repeated |
+| Full graphics matrix (`tools/screenshot_bench.py --matrix`, borderless 4K, render 720p–2160p, all presets, 133 villagers) | High 4K 11.8 ms GPU per frame (60 fps); Ultra 1440p→4K 15.4 ms (60 fps), Ultra native 4K 21.4 ms (~47 fps). No real frame over 50 ms in the share runs |
+| Game + model on one GPU (High, 4K output, "Leave GPU room" balanced) | game 60 fps, Godot ~51 % GPU, model 55 tok/s (76 tok/s alone) |
+| Black-dot check (5 min at 10×, automatic detector) | 0 dots in 297 frames |
+| Packaged build smoke (`smoke_export.py`, run by `release_local.py`) | recorded in the GitHub release description |
+
+**Estimated, not measured on real hardware** (GPU time here × relative performance): Steam Deck at Low/800p about 30 fps; GTX 1060 / RX 580 at Medium/1080p 57–60 fps; RTX 3060 / RX 7600 at High/1080p 58–60 fps (1440p output with 1080p render: 60 fps). No test on a real Steam Deck, other GPUs, older Windows versions or Linux desktops in this pass.
+
+### Known limits
+
+- Windows builds are not code-signed: SmartScreen shows a warning on first start (see the player guide).
+- Generated art uses the Flux 3 Klein model; its license must be checked before any commercial use.
+- The OpenGL fallback renders distant trees darker and greyer than Forward+.
+- The interface size is capped by the window size (e.g. 150 % shows as 140 % at 1080p and 4K) so the HUD always fits.
+- No macOS build yet. Players behind carrier-grade NAT cannot host for internet friends without a public IP or a dedicated server; there is no relay.
 
 ### Local release dry run (2026-12-03, `release_local.py --version v0.2.0-dryrun --no-upload --allow-missing`)
 
