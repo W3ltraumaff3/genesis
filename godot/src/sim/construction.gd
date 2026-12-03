@@ -1,0 +1,308 @@
+class_name SimConstruction
+extends RefCounted
+## Blueprints and construction sites (plan §4.1): materials are hauled from
+## the town stock to the site, then builders work. Progress can never run
+## ahead of the delivered share of materials. Visual stages: 0 stakes,
+## 1 foundation, 2 frame, 3 done.
+##
+## Accounting invariant per good: town stock + carried + delivered to open
+## sites only changes through production, eating and finished/refunded sites.
+
+
+static func entrance_for(tile: Vector2i, fp: Vector2i, rotation: int) -> Vector2i:
+	match rotation % 4:
+		1:
+			return Vector2i(tile.x - 1, tile.y + fp.y / 2)
+		2:
+			return Vector2i(tile.x + (fp.x - 1) / 2, tile.y - 1)
+		3:
+			return Vector2i(tile.x + fp.x, tile.y + (fp.y - 1) / 2)
+	return Vector2i(tile.x + fp.x / 2, tile.y + fp.y)
+
+
+static func create(w: World, town: Town, building_id: String, tile: Vector2i, rotation: int, player: int) -> Structure:
+	var b := SimCatalog.building(building_id)
+	var s := Structure.new()
+	s.id = w.new_id()
+	s.type = building_id
+	s.town_id = town.id
+	s.owner_player = player
+	s.tile = tile
+	s.rotation = rotation % 4
+	s.footprint = SimCatalog.footprint(b, s.rotation)
+	s.entrance = entrance_for(tile, s.footprint, s.rotation)
+	if SimCatalog.is_road(b) or SimCatalog.is_field(b):
+		s.entrance = tile + s.footprint / 2
+	s.state = Structure.State.PLANNED
+	s.stage = 0
+	s.placed_tick = w.tick
+	s.variant_seed = SimRng.hash_ints(w.seed, s.id, tile.x * 4096 + tile.y)
+	w.structures[s.id] = s
+	w.set_occupancy(s, s.id)
+	w.structures_revision += 1
+	return s
+
+
+## Builds a finished structure immediately (world setup and presets).
+static func create_done(w: World, town: Town, building_id: String, tile: Vector2i, rotation: int, player: int) -> Structure:
+	var s := create(w, town, building_id, tile, rotation, player)
+	var cost: Dictionary = SimCatalog.building(building_id).get("cost_int", {})
+	s.delivered = cost.duplicate()
+	_complete(w, s)
+	return s
+
+
+static func cost_of(s: Structure) -> Dictionary:
+	return SimCatalog.building(s.type).get("cost_int", {})
+
+
+static func total_cost(s: Structure) -> int:
+	var n := 0
+	var c := cost_of(s)
+	for g in c:
+		n += int(c[g])
+	return n
+
+
+static func delivered_total(s: Structure) -> int:
+	var n := 0
+	for g in s.delivered:
+		n += int(s.delivered[g])
+	return n
+
+
+## Share of materials on site (1.0 when the building costs nothing).
+static func material_fraction(s: Structure) -> float:
+	var t := total_cost(s)
+	return 1.0 if t == 0 else float(delivered_total(s)) / float(t)
+
+
+## Units of `good` still to be brought (cost - delivered - on the way).
+static func missing(s: Structure, good: String) -> int:
+	return int(cost_of(s).get(good, 0)) - int(s.delivered.get(good, 0)) - int(s.incoming.get(good, 0))
+
+
+## Readable status for UI: "Waiting for 8 stone", "Building (45%)".
+static func status_text(w: World, s: Structure) -> String:
+	if s.state == Structure.State.DONE:
+		return "Finished"
+	var town: Town = w.towns.get(s.town_id)
+	var short: Array[String] = []
+	for g in SimCatalog.GOODS:
+		var need := int(cost_of(s).get(g, 0)) - int(s.delivered.get(g, 0)) - int(s.incoming.get(g, 0))
+		if need > 0 and town != null and SimTowns.stock(town, g) < need:
+			short.append("%d %s" % [need - SimTowns.stock(town, g), g])
+	if not short.is_empty() and s.progress >= material_fraction(s) - 0.0001:
+		return "Waiting for " + ", ".join(short)
+	return "Building (%d%%)" % int(s.progress * 100.0)
+
+
+## Something a worker can do here right now: haul a good or build.
+static func has_work(w: World, town: Town, s: Structure) -> bool:
+	for g in SimCatalog.GOODS:
+		if missing(s, g) > 0 and SimTowns.stock(town, g) > 0:
+			return true
+	return s.progress < material_fraction(s) - 0.0001
+
+
+static func _workers_on(w: World, sid: int) -> int:
+	var n := 0
+	for pid in w.person_ids():
+		var p: Person = w.people[pid]
+		if p.target_id == sid and p.action == "build":
+			n += 1
+	return n
+
+
+## Picks a construction task for `p` and returns its steps (empty = none).
+## Haulers prefer hauling; everyone hauls before building when materials
+## are missing and in stock.
+static func plan_task(w: World, town: Town, p: Person) -> Array[Dictionary]:
+	var steps: Array[Dictionary] = []
+	var capacity := SimCatalog.bali("carry.capacity", 8)
+	for sid in SimTowns.sites_by_priority(w, town.id):
+		var s: Structure = w.structures[sid]
+		# Haul the first missing good that is in stock.
+		for g in SimCatalog.GOODS:
+			var need := missing(s, g)
+			var have := SimTowns.stock(town, g)
+			if need <= 0 or have <= 0:
+				continue
+			var amount := mini(mini(need, have), capacity)
+			s.incoming[g] = int(s.incoming.get(g, 0)) + amount
+			var store := SimTowns.storage_point(w, town, s.entrance)
+			p.action = "haul"
+			p.target_id = sid
+			var name := str(SimCatalog.building(s.type).get("name", s.type)).to_lower()
+			steps.append({"k": "walk", "to": store, "txt": "Fetching %s for the %s" % [g, name]})
+			steps.append({"k": "act", "t": 15, "fx": "pickup", "anim": "carry", "good": g, "n": amount, "id": sid,
+				"txt": "Loading %d %s" % [amount, g]})
+			steps.append({"k": "walk", "to": s.entrance, "txt": "Hauling %d %s to the %s" % [amount, g, name]})
+			steps.append({"k": "act", "t": 10, "fx": "deliver", "anim": "carry", "good": g, "n": amount, "id": sid,
+				"txt": "Unloading %s" % g})
+			return steps
+		if p.profession == "hauler":
+			continue
+		# Build when materials allow.
+		if s.progress < material_fraction(s) - 0.0001:
+			var max_workers := maxi(1, (s.footprint.x * s.footprint.y + 1) / 2)
+			if _workers_on(w, sid) >= mini(max_workers, 4):
+				continue
+			p.action = "build"
+			p.target_id = sid
+			var spot := work_spot(w, s, p)
+			var name := str(SimCatalog.building(s.type).get("name", s.type)).to_lower()
+			steps.append({"k": "walk", "to": spot, "txt": "Going to build the %s" % name})
+			steps.append({"k": "act", "t": SimCatalog.bali("schedule.build_chunk_ticks", 60), "fx": "build", "anim": "build",
+				"id": sid, "txt": "Building the %s" % name})
+			return steps
+	return steps
+
+
+## A tile next to (or on, for roads and fields) the site for this worker.
+static func work_spot(w: World, s: Structure, p: Person) -> Vector2i:
+	var b := SimCatalog.building(s.type)
+	if SimCatalog.is_walkable(b):
+		var k := SimRng.hash_ints(p.id, s.id, w.tick / 60)
+		return s.tile + Vector2i(k % s.footprint.x, (k / 7) % s.footprint.y)
+	# Around the perimeter, spread by person id.
+	var per := 2 * (s.footprint.x + s.footprint.y) + 4
+	var k := SimRng.hash_ints(p.id, s.id) % per
+	var x := s.tile.x - 1
+	var y := s.tile.y - 1
+	var wdt := s.footprint.x + 2
+	var hgt := s.footprint.y + 2
+	if k < wdt:
+		return Vector2i(x + k, y)
+	k -= wdt
+	if k < hgt:
+		return Vector2i(x + wdt - 1, y + k)
+	k -= hgt
+	if k < wdt:
+		return Vector2i(x + wdt - 1 - k, y + hgt - 1)
+	k -= wdt
+	return Vector2i(x, y + hgt - 1 - clampi(k, 0, hgt - 1))
+
+
+## Delivers carried goods; returns how many units the site accepted (the
+## rest goes back to the town stock).
+static func deliver(w: World, s: Structure, good: String, amount: int, reserved: int) -> int:
+	if s == null:
+		return 0
+	s.incoming[good] = maxi(0, int(s.incoming.get(good, 0)) - reserved)
+	if int(s.incoming[good]) == 0:
+		s.incoming.erase(good)
+	if s.state == Structure.State.DONE or s.state == Structure.State.RUIN:
+		return 0
+	var room := int(cost_of(s).get(good, 0)) - int(s.delivered.get(good, 0))
+	var took := clampi(amount, 0, maxi(0, room))
+	if took > 0:
+		s.delivered[good] = int(s.delivered.get(good, 0)) + took
+		if s.state == Structure.State.PLANNED:
+			_start(w, s)
+	return took
+
+
+## Adds worker-hours. Returns true when the building was finished.
+static func add_work(w: World, s: Structure, hours: float) -> bool:
+	if s.state == Structure.State.DONE or s.state == Structure.State.RUIN:
+		return false
+	var cap := material_fraction(s)
+	var wh := maxf(0.05, float(SimCatalog.building(s.type).get("work_hours", 1.0)))
+	if s.state == Structure.State.PLANNED:
+		_start(w, s)
+	s.progress = minf(cap, s.progress + hours / wh)
+	var stage := 1 if s.progress > 0.0 else 0
+	if s.progress >= SimCatalog.balf("construction.stage_frame_at", 0.45):
+		stage = 2
+	if stage != s.stage:
+		s.stage = stage
+		w.structures_revision += 1
+	if s.progress >= 1.0 - 0.00001 and cap >= 1.0:
+		_complete(w, s)
+		return true
+	return false
+
+
+static func _start(w: World, s: Structure) -> void:
+	s.state = Structure.State.BUILDING
+	w.clear_nature(Rect2i(s.tile, s.footprint))
+	w.structures_revision += 1
+
+
+static func _complete(w: World, s: Structure) -> void:
+	s.state = Structure.State.DONE
+	s.stage = 3
+	s.progress = 1.0
+	s.finished_tick = w.tick
+	s.incoming.clear()
+	w.clear_nature(Rect2i(s.tile, s.footprint))
+	var b := SimCatalog.building(s.type)
+	var g := -1
+	if SimCatalog.is_field(b):
+		g = World.Ground.FIELD
+	elif s.type == "road_paved":
+		g = World.Ground.ROAD_PAVED
+	elif SimCatalog.is_road(b):
+		g = World.Ground.ROAD_DIRT
+	if g >= 0:
+		for dy in s.footprint.y:
+			for dx in s.footprint.x:
+				var t := s.tile + Vector2i(dx, dy)
+				if w.in_bounds(t.x, t.y):
+					w.ground[w.index(t.x, t.y)] = g
+		w.terrain_revision += 1
+	var town: Town = w.towns.get(s.town_id)
+	if town != null:
+		town.stats["built"] = int(town.stats.get("built", 0)) + 1
+	w.structures_revision += 1
+
+
+## Cancels a blueprint: delivered materials go back to the stock.
+static func cancel(w: World, s: Structure) -> Dictionary:
+	var town: Town = w.towns.get(s.town_id)
+	var refund: Dictionary = {}
+	for g in s.delivered:
+		var n := int(round(float(s.delivered[g]) * SimCatalog.balf("construction.refund_cancel", 1.0)))
+		if n > 0 and town != null:
+			SimTowns.add_stock(town, g, n)
+			refund[g] = n
+	_remove(w, s)
+	return refund
+
+
+## Demolishes a finished building: half the cost comes back; residents and
+## workers lose home or job.
+static func demolish(w: World, s: Structure) -> Dictionary:
+	var town: Town = w.towns.get(s.town_id)
+	var refund: Dictionary = {}
+	var cost := cost_of(s)
+	for g in cost:
+		var n := int(floor(float(cost[g]) * SimCatalog.balf("construction.refund_demolish", 0.5)))
+		if n > 0 and town != null:
+			SimTowns.add_stock(town, g, n)
+			refund[g] = n
+	for hid in World.sorted_ids(w.households):
+		var hh: Household = w.households[hid]
+		if hh.home_id == s.id:
+			hh.home_id = 0
+	for pid in w.person_ids():
+		var p: Person = w.people[pid]
+		if p.workplace_id == s.id:
+			SimTowns.take_job(w, p, 0)
+	var b := SimCatalog.building(s.type)
+	if SimCatalog.is_road(b) or SimCatalog.is_field(b):
+		for dy in s.footprint.y:
+			for dx in s.footprint.x:
+				var t := s.tile + Vector2i(dx, dy)
+				if w.in_bounds(t.x, t.y):
+					w.ground[w.index(t.x, t.y)] = World.Ground.DIRT
+		w.terrain_revision += 1
+	_remove(w, s)
+	return refund
+
+
+static func _remove(w: World, s: Structure) -> void:
+	w.set_occupancy(s, 0)
+	w.structures.erase(s.id)
+	w.structures_revision += 1

@@ -10,3 +10,8 @@ var member_ids: PackedInt32Array = PackedInt32Array()
 var purse: int = 0
 var pantry: Dictionary = {}     ## good id -> int
 var mood: float = 50.0          ## 0..100
+
+## --- SIM additions ----------------------------------------------------------
+
+var founded_tick: int = 0
+var low_mood_days: int = 0      ## consecutive days with mood < threshold (emigration, plan §4.2)

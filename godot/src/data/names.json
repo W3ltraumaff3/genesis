@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "female": [
+    "Ada", "Agnes", "Alma", "Anna", "Annika", "Berta", "Brigid", "Clara", "Dora", "Edda",
+    "Elin", "Elise", "Emma", "Erna", "Esther", "Fenna", "Frida", "Gerda", "Greta", "Hanna",
+    "Helga", "Hilde", "Ida", "Ilse", "Ingrid", "Isolde", "Johanna", "Jule", "Karin", "Klara",
+    "Lena", "Liesel", "Lina", "Lotte", "Luise", "Magda", "Maren", "Marta", "Mathilde", "Mila",
+    "Nele", "Nora", "Olga", "Paula", "Rosa", "Ruth", "Sanne", "Selma", "Sigrid", "Sophie",
+    "Thea", "Tilda", "Ulla", "Vera", "Wilma", "Yrsa", "Zelda", "Mira", "Leni", "Hedda"
+  ],
+  "male": [
+    "Albert", "Anton", "Arne", "Bastian", "Benno", "Bernd", "Bruno", "Carl", "Conrad", "Dietrich",
+    "Edgar", "Emil", "Erik", "Ewald", "Falk", "Felix", "Finn", "Frederik", "Georg", "Gunnar",
+    "Hagen", "Hannes", "Harald", "Heiko", "Henrik", "Hugo", "Ivo", "Jakob", "Jannik", "Jonas",
+    "Jorin", "Kai", "Konrad", "Lars", "Lennart", "Leo", "Lukas", "Magnus", "Matthis", "Moritz",
+    "Nils", "Olaf", "Oskar", "Paul", "Rasmus", "Rolf", "Rune", "Sander", "Sven", "Theo",
+    "Till", "Tobias", "Ulf", "Valentin", "Vito", "Walter", "Wendel", "Willem", "Yorick", "Ansgar"
+  ],
+  "family": [
+    "Ackermann", "Amsel", "Bachmann", "Baker", "Birkner", "Brenner", "Brook", "Dachs", "Eichler", "Falkner",
+    "Feld", "Fichte", "Fischer", "Fuchs", "Gerber", "Hagedorn", "Haller", "Hartmann", "Heide", "Holm",
+    "Imker", "Jaeger", "Kessler", "Klee", "Krug", "Lerche", "Linde", "Marsh", "Meadow", "Moor",
+    "Mueller", "Nussbaum", "Ostwald", "Pfeiffer", "Quell", "Rabe", "Reed", "Ritter", "Rosen", "Sander",
+    "Schaefer", "Schilf", "Schmied", "Seeger", "Sommer", "Stein", "Storch", "Thorn", "Vogel", "Wagner",
+    "Weber", "Weide", "Wiese", "Winter", "Wolf", "Zimmer", "Ashdown", "Brightwater", "Hollow", "Millbrook"
+  ],
+  "town_prefix": [
+    "Ash", "Birch", "Bright", "Cold", "Elder", "Fair", "Fern", "Glen", "Green", "Hazel",
+    "High", "Holly", "Long", "Mill", "Moss", "Oak", "Red", "Rose", "Silver", "Stone",
+    "Sun", "Thorn", "West", "White", "Willow", "Wolf"
+  ],
+  "town_suffix": [
+    "brook", "bury", "dale", "field", "ford", "gate", "haven", "hill", "holm", "hollow",
+    "mere", "moor", "stead", "thorpe", "vale", "well", "wick", "wood"
+  ]
+}
