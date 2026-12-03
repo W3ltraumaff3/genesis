@@ -327,5 +327,12 @@ or materials.
 - **Portraits:** `UiIcons.portrait` takes `assets/portraits/<era>/` when the
   file exists (electric falls back to industrial, then modern; modern to
   electric), else the medieval set.
+- **Cost** (RX 9070 XT, High, 1920x1080, `people_shots.gd bench=15
+  crowd=400`, licensed bodies): medieval 18.0 ms average / 26.0 ms p99,
+  modern 18.3 ms / 24.9 ms (within run-to-run noise), +13 MB VRAM. Deriving
+  all era meshes for a 150-person modern town: ~0.3 s on licensed bodies,
+  ~0.15 s on the kit, once; during an era change at most one first-time
+  derivation runs per frame (`CharacterLibrary.is_cheap`).
 - Review and benchmark: `people_shots.gd -- era=<era> [hour=21.5] [lib=kit]`
-  (see the script header); tests: `test_view_outfits.gd`.
+  (see the script header; `docs/screenshots/view/people_era_*.jpg`); tests:
+  `test_view_outfits.gd`.
