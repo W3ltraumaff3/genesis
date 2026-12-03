@@ -158,7 +158,7 @@ func _add_crowd(n: int) -> void:
 	var hints := ["walk", "walk", "walk", "idle", "talk", "work_hoe", "build", "sit", "eat", "walk"]
 	for i in maxi(0, n - have):
 		var pos := _center + Vector2(_rng.randf_range(-16, 16), _rng.randf_range(-16, 16))
-		var stage := [Person.Stage.ADULT, Person.Stage.ADULT, Person.Stage.ADULT, Person.Stage.CHILD, Person.Stage.ELDER, Person.Stage.TEEN][i % 6]
+		var stage: int = [Person.Stage.ADULT, Person.Stage.ADULT, Person.Stage.ADULT, Person.Stage.CHILD, Person.Stage.ELDER, Person.Stage.TEEN][i % 6]
 		var hint: String = hints[i % hints.size()]
 		if stage == Person.Stage.CHILD:
 			hint = "play"
