@@ -123,4 +123,8 @@ func _run() -> void:
 				for f in t.failures:
 					printerr("  FAIL ", f)
 	print("\n%d tests, %d failed" % [total, failed])
+	# Sounds a test started (UI sounds, stingers through the Audio autoload)
+	# may still play: stop them like the game does at exit, or the leak
+	# report at shutdown flags their playbacks (flaky, timing dependent).
+	AppCleanup.stop_audio(root)
 	quit(1 if failed > 0 or total == 0 else 0)
