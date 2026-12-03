@@ -439,7 +439,8 @@ func _scenes(w: World, t: Town) -> void:
 	ui.help.open()
 	await _shot("19_help")
 	ui.help.visible = false
-	# 13. Toasts while the register is open stay below its title bar.
+	# 13. Toasts while the register is open stay below its title bar, tabs and
+	# filter pills.
 	ui.toggle_register(0)
 	ui.toast(tr("Saved Meadowbrook"), "ok")
 	ui.toast(tr("Not enough wood: the cart needs 30"), "error")
