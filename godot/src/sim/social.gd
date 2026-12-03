@@ -397,7 +397,7 @@ static func _room(w: World, home_id: int, extra: int) -> bool:
 	var s: Structure = w.structures.get(home_id)
 	if s == null:
 		return false
-	return SimTowns.home_load(w, home_id).x + extra <= int(SimCatalog.building(s.type).get("beds", 0))
+	return SimTowns.home_load(w, home_id).x + extra <= SimHomes.beds(s)
 
 
 ## Marries p and q if a home has room; otherwise a readable delay.
@@ -540,8 +540,9 @@ static func festival_spot(w: World, town: Town) -> Vector2i:
 
 ## Cost of a festival now: { food, coins }.
 static func festival_cost(w: World, town: Town) -> Dictionary:
-	return {"food": SimCatalog.bali("festival.food_per_person", 2) * SimTowns.residents(w, town.id).size(),
-		"coins": SimCatalog.bali("festival.coins", 10)}
+	var k := clampf(1.0 + SimProgress.effect(w, town, "festival_cost"), 0.0, 2.0)
+	return {"food": roundi(float(SimCatalog.bali("festival.food_per_person", 2) * SimTowns.residents(w, town.id).size()) * k),
+		"coins": roundi(float(SimCatalog.bali("festival.coins", 10)) * k)}
 
 
 static func hold_festival(w: World, town: Town) -> void:
@@ -557,7 +558,7 @@ static func hold_festival(w: World, town: Town) -> void:
 	var until := town.festival_until + 12 * World.TICKS_PER_HOUR
 	for pid in SimTowns.residents(w, town.id):
 		var p: Person = w.people[pid]
-		SimEvents.mood(p, "Festival!", SimCatalog.balf("festival.joy", 10.0), until)
+		SimEvents.mood(p, "Festival!", SimCatalog.balf("festival.joy", 10.0) * (1.0 + SimProgress.effect(w, town, "festival_joy")), until)
 		if p.stage >= Person.Stage.CHILD:
 			SimEvents.remember(w, p, "We held a festival in %s" % town.name)
 		# Drop small errands so people can join.

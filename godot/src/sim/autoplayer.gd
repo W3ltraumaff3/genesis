@@ -10,7 +10,9 @@ extends RefCounted
 ##
 ## Opening (plan §3): a roof for the founders, then a farm field and a
 ## woodcutter, then the homes still missing; later stone and tools, services
-## (well, storehouse), the next tier's buildings and room for newcomers.
+## (well, storehouse), then whatever the next stage asks for: its buildings,
+## the stage's landmark, services where homes lack coverage, research, the
+## production chains of stages 5-6 and home upgrades (auto-upgrade policy).
 
 
 ## Commands for this moment (usually 0 or 1). Call about once per game hour.
@@ -26,6 +28,7 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 		out.append_array(use_powers(w, town))
 		out.append_array(buy_materials(w, town))
 		out.append_array(maybe_upgrade(w, town))
+		out.append_array(progress_moves(w, town))
 	if (idx["sites"] as Array).size() >= 3:
 		return out
 	var want := _next_building(w, town, style)
@@ -34,7 +37,11 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 	if not _affordable(w, town, want):
 		return out
 	var near := town.center
-	if want == "farm_field" or want == "woodcutter":
+	var near_key := "ap_near_%d" % town.id
+	if w.cache.has(near_key):
+		near = w.cache[near_key]
+		w.cache.erase(near_key)
+	if want == "farm_field" or want == "woodcutter" or want == "sheep_farm":
 		near = town.center + Vector2i(SimRng.hash_ints(town.id, w.tick) % 13 - 6, SimRng.hash_ints(w.tick, town.id) % 13 - 6)
 	# A failed search is remembered until something changes (structures,
 	# terrain, territory): bots call this every hour.
@@ -61,7 +68,7 @@ static func answer_settlers(w: World, town: Town, style: String) -> Array[Dictio
 	for g: Dictionary in w.pending_settlers.get(town.id, []):
 		var fits := SimMigration.group_fits(w, town, g)
 		# Greedy also takes people into tents when it can build them a home soon.
-		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0 			and SimTowns.stock(town, "wood") >= 20
+		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0 			and SimTowns.stock(town, "wood") >= int(SimCatalog.building("cottage")["cost_int"].get("wood", 16))
 		if (fits and town.food_days > 1.5) or bold:
 			out.append({"type": "accept_settlers", "town": town.id, "group": g["id"]})
 			break   # one group per think: the next answer sees the new beds
@@ -133,24 +140,54 @@ static func use_powers(w: World, town: Town) -> Array[Dictionary]:
 	return out
 
 
-## Rebuilds a full cottage as a house once the Village can afford it
-## (one upgrade at a time).
+## Homes go up a level through the town's auto-upgrade policy (turned on
+## once the market town can afford houses).
 static func maybe_upgrade(w: World, town: Town) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if town.tier < Town.Tier.VILLAGE or SimTowns.stock(town, "wood") < 60 or SimTowns.stock(town, "stone") < 40:
+	if town.tier < Town.Tier.MARKET_TOWN or bool(town.policies.get("auto_upgrade_homes", false)):
 		return out
-	for sid in SimTowns.index(w, town.id)["sites"]:
-		if not (w.structures[sid] as Structure).upgrade_from.is_empty():
-			return out
-	var loads := SimTowns.home_loads(w, town.id)
-	for sid in SimTowns.index(w, town.id)["homes"]:
-		var s: Structure = w.structures[sid]
-		var load: Vector2i = loads.get(sid, Vector2i.ZERO)
-		if s.type == "cottage" and load.x >= int(SimCatalog.building("cottage").get("beds", 4)):
-			var cmd := {"type": "upgrade", "structure": sid, "building": "house"}
-			if bool(SimCommands.validate(w, town.founder_player if town.founder_player != 0 else 1, cmd)["ok"]):
-				out.append(cmd)
-				return out
+	var cmd := {"type": "set_policy", "town": town.id, "policy": "auto_upgrade_homes", "value": true}
+	if bool(SimCommands.validate(w, _god(town), cmd)["ok"]):
+		out.append(cmd)
+	return out
+
+
+static func _god(town: Town) -> int:
+	return town.founder_player if town.founder_player != 0 else 1
+
+
+## Research and landmark choices: the next required tech of the stage (else
+## any open one), and a landmark bonus as soon as one waits (by turns
+## economy, people, faith so bots try them all).
+static func progress_moves(w: World, town: Town) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	# Saving up for the stage's landmark: high taxes until its coins are there.
+	if SimCoins.active(w, town) and _count(w, town, "town_hall") > 0:
+		var lm := SimProgress.landmark_for_stage(town.tier)
+		var saving := not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) 			and SimCoins.build_fee(w, town, lm) > town.treasury
+		var want := "high" if saving else "normal"
+		if str(town.policies.get("tax", "normal")) != want:
+			out.append({"type": "set_policy", "town": town.id, "policy": "tax", "value": want})
+	var r := SimProgress.research(town)
+	if str(r.get("current", "")).is_empty():
+		var pick := ""
+		for st in range(0, town.tier + 1):
+			for t in SimProgress.required_techs(st):
+				if pick.is_empty() and SimProgress.research_fail(w, town, t).is_empty():
+					pick = t
+		if pick.is_empty():
+			for t in SimProgress.tech_ids():
+				if pick.is_empty() and SimProgress.research_fail(w, town, t).is_empty():
+					pick = t
+		if not pick.is_empty():
+			out.append({"type": "research", "town": town.id, "tech": pick})
+	for lm in SimProgress.pending_choices(w, town):
+		var opts := SimProgress.bonuses(lm)
+		if opts.is_empty():
+			continue
+		var k := (town.id + SimProgress.stage_index(str(SimProgress.landmark_def(lm).get("stage", "camp")))) % opts.size()
+		out.append({"type": "choose_landmark_bonus", "town": town.id, "landmark": lm, "bonus": str(opts[k]["id"])})
+		break
 	return out
 
 
@@ -199,32 +236,99 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		return "woodcutter"
 	if town.homeless > homes_planned * 3:
 		return "cottage"
-	if _count(w, town, "quarry") == 0 and SimTowns.stock(town, "stone") < 60 and in_reach(w, town, "rock"):
-		return "quarry"
 	if town.food_days < 6.0 and farms < 1 + pop / 6:
 		return "farm_field"
 	if style == "passive":
 		return ""
-	if _count(w, town, "workshop") == 0 and SimTowns.stock(town, "tools") < 6:
+	if _count(w, town, "quarry") == 0 and SimTowns.stock(town, "stone") < 60 and in_reach(w, town, "rock") and _can_build(town, "quarry"):
+		return "quarry"
+	if _count(w, town, "workshop") == 0 and SimTowns.stock(town, "tools") < 6 and _can_build(town, "workshop"):
 		return "workshop"
+	# The stage's landmark: the next stage needs it, so it starts early
+	# (after the first quarry and workshop: its phases want stone and tools).
+	var lm := SimProgress.landmark_for_stage(town.tier)
+	if pop >= 6 and not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm):
+		return lm
+	# A second (third) quarry while stone runs short: landmarks and services eat stone.
+	if SimTowns.stock(town, "stone") < 20 and _count(w, town, "quarry") in [1, 2] and _count(w, town, "quarry") < 1 + pop / 40 			and in_reach(w, town, "rock") and _can_build(town, "quarry"):
+		return "quarry"
 	if SimTowns.stock(town, "wood") < 30 and _count(w, town, "woodcutter") < 1 + pop / 15 and in_reach(w, town, "forest"):
 		return "woodcutter"
-	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40:
-		return "cottage"   # room for newcomers
+	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40 			and _affordable(w, town, "cottage"):
+		return "cottage"   # room for newcomers (else the stage's needs come first)
 	if pop >= 8 and _count(w, town, "well") == 0:
 		return "well"
-	if pop >= 8 and _count(w, town, "storehouse") == 0:
+	var stage_next := _stage_wants(w, town)
+	if not stage_next.is_empty():
+		return stage_next
+	if pop >= 8 and _count(w, town, "storehouse") == 0 and _can_build(town, "storehouse"):
 		return "storehouse"
-	if town.tier >= Town.Tier.VILLAGE:
-		# What the Town tier asks for, then services people enjoy.
-		for b in ["market", "school", "chapel", "tavern", "healer", "mill_bakery"]:
-			if _count(w, town, b) == 0:
-				return b
-	if town.tier >= Town.Tier.TOWN and _count(w, town, "town_hall") == 0:
-		return "town_hall"
+	for b in ["healer", "market", "school", "tavern", "mill_bakery", "chapel", "town_hall"]:
+		if _count(w, town, b) == 0 and _can_build(town, b):
+			return b
 	if SimTowns.stock(town, "wood") > 60 and _count(w, town, "garden") < pop / 8:
 		return "garden"
 	return ""
+
+
+static func _can_build(town: Town, id: String) -> bool:
+	return SimProgress.is_unlocked(town, SimCatalog.building(id))
+
+
+## The provider the autoplayer builds for a coverage kind.
+const COVERAGE_PROVIDER := {"water": "well", "faith": "shrine", "health": "healer", "school": "school",
+	"running_water": "aqueduct", "market": "market"}
+
+
+## What the next stage still lacks that a building fixes: listed buildings,
+## the stage's landmark, chain buildings for bricks and goods, services where
+## homes lack coverage (placed near an uncovered home), then more homes.
+static func _stage_wants(w: World, town: Town) -> String:
+	var next := town.tier + 1
+	if next > SimProgress.open_top():
+		next = town.tier
+	var req := SimProgress.stage_req(next)
+	for b in req.get("buildings", []):
+		var id := str(b)
+		if _count(w, town, id) == 0 and _can_build(town, id) and _chain_ready(w, town, id) and _affordable(w, town, id):
+			return id
+	var lm := SimProgress.landmark_for_stage(town.tier)
+	if not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm):
+		return lm   # (its coins first: an unaffordable want must not block the others)
+	# Chains of stages 5-6: raw material first, then the workshop.
+	for pair: Array in [["clay_pit", "brickworks"], ["iron_mine", "smithy"], ["sheep_farm", "weaver"], ["sand_pit", "glassworks"]]:
+		for id in pair:
+			if _count(w, town, str(id)) == 0 and _can_build(town, str(id)) and _chain_ready(w, town, str(id)) and _affordable(w, town, str(id)):
+				return str(id)
+	var cov: Dictionary = req.get("coverage", {})
+	for k in ["water", "faith", "health", "school", "running_water"]:
+		if not cov.has(k) or not COVERAGE_PROVIDER.has(k):
+			continue
+		var share := SimCoverage.homes_share(w, town.id, k)
+		if share.y == 0 or float(share.x) / float(share.y) >= float(cov[k]):
+			continue
+		var id := str(COVERAGE_PROVIDER[k])
+		if not _can_build(town, id) or not _affordable(w, town, id):
+			continue
+		# Near an uncovered home, a different one each day: a crowded corner
+		# with no free spot must not block the others.
+		var open: Array = []
+		for sid in SimTowns.index(w, town.id)["homes"]:
+			if not bool(SimCoverage.home(w, sid).get(k, false)):
+				open.append(sid)
+		if not open.is_empty():
+			var pick: int = open[SimRng.hash_ints(town.id, w.tick / World.TICKS_PER_DAY) % open.size()]
+			w.cache["ap_near_%d" % town.id] = (w.structures[pick] as Structure).entrance
+			return id
+	return ""
+
+
+## A chain workshop only after its raw material is dug (deposits exist).
+static func _chain_ready(w: World, town: Town, id: String) -> bool:
+	var raw := {"brickworks": "clay_pit", "smithy": "iron_mine", "weaver": "sheep_farm", "glassworks": "sand_pit"}
+	if raw.has(id):
+		return _count(w, town, str(raw[id])) > 0
+	return true
 
 
 ## Buys stone, wood or tools from a visiting trader when the town runs low
@@ -284,6 +388,14 @@ static func in_reach(w: World, town: Town, kind: String) -> bool:
 ## never stays stuck.
 static func _affordable(w: World, town: Town, building_id: String) -> bool:
 	if building_id == "woodcutter" and _count(w, town, building_id) == 0:
+		return true
+	if SimCoins.build_fee(w, town, building_id) > town.treasury:
+		return false
+	if SimCatalog.is_landmark(SimCatalog.building(building_id)):
+		return true   # built phase by phase: materials come as they are made
+	# Buildings the next stage asks for are staked out early: the waiting
+	# site gets its stone gathered by hand before quarries exist.
+	if (SimProgress.stage_req(town.tier + 1).get("buildings", []) as Array).has(building_id) and _count(w, town, building_id) == 0:
 		return true
 	var cost: Dictionary = SimDifficulty.scaled_cost(w, building_id)
 	for g in cost:

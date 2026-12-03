@@ -42,11 +42,20 @@ static func attractiveness(w: World, town: Town) -> float:
 
 ## Expected settler groups per day at the current attractiveness and tier.
 static func daily_rate(w: World, town: Town) -> float:
-	if SimTowns.residents(w, town.id).size() >= SimCatalog.bali("migration.max_population", 150):
+	if SimTowns.residents(w, town.id).size() >= max_population(town):
 		return 0.0
 	var caps: Array = SimCatalog.bal("migration.tier_caps", [1.0, 1.0, 2.0, 3.0])
 	var cap := float(caps[clampi(town.tier, 0, caps.size() - 1)])
 	return cap * pow(town.attractiveness / 100.0, SimCatalog.balf("migration.rate_exponent", 1.25)) * SimHooks.immigration_factor(w, town)
+
+
+## Named residents a town of this stage takes in (performance guard; dense
+## homes add tenants from stage 7 instead).
+static func max_population(town: Town) -> int:
+	var per: Array = SimCatalog.bal("migration.max_population_per_stage", [])
+	if per.is_empty():
+		return SimCatalog.bali("migration.max_population", 150)
+	return int(per[clampi(town.tier, 0, per.size() - 1)])
 
 
 # --- Daily / hourly -------------------------------------------------------------
@@ -97,7 +106,7 @@ static func _first_settlers(w: World, town: Town) -> void:
 	if town.stats.has("first_settlers") or int(town.stats.get("made_food", 0)) <= 0 or town.homeless > 0:
 		return
 	town.stats["first_settlers"] = w.tick
-	if SimTowns.residents(w, town.id).size() >= SimCatalog.bali("migration.max_population", 150):
+	if SimTowns.residents(w, town.id).size() >= max_population(town):
 		return
 	make_group(w, town, w.rng.stream("migration"))
 
@@ -223,10 +232,10 @@ static func group_fits(w: World, town: Town, g: Dictionary) -> bool:
 	var loads := SimTowns.home_loads(w, town.id)
 	var free: Array[int] = []
 	for sid in SimTowns.index(w, town.id)["homes"]:
-		var b := SimCatalog.building((w.structures[sid] as Structure).type)
+		var cap := SimHomes.capacity(w.structures[sid])
 		var load: Vector2i = loads.get(sid, Vector2i.ZERO)
-		if load.y < int(b.get("households", 0)):
-			free.append(int(b.get("beds", 0)) - load.x)
+		if load.y < cap.y:
+			free.append(cap.x - load.x)
 	free.sort()
 	var need: Array = sizes.values()
 	need.sort()
