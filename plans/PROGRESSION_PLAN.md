@@ -28,9 +28,9 @@ Population numbers count named residents plus tenants. Days are pacing targets a
 | 2 | `hamlet` | medieval | 12 | ~3 | `cottage`, `farm_field`, `woodcutter`, `well`, `shrine`, `road_dirt`, `garden`, `bench`, `lantern`, `flower_bed`, landmark `stone_circle` | food, water |
 | 3 | `village` | medieval | 30 | ~12 | `storehouse`, `quarry`, `workshop`, `healer`, `bridge`, landmark `bell_tower` | stone, tools, health |
 | 4 | `market_town` | medieval | 60 | ~30 | `house` (home lv2), `mill_bakery`, `market`, `tavern`, `school`, `fountain`, landmark `clock_tower` | bread, trade, schooling, knowledge |
-| 5 | `town` | medieval | 100 | ~60 | `townhouse` (lv3), `town_hall`, `chapel`, `road_paved`, `clay_pit`, `brickworks`, `iron_mine`, `smithy`, landmark `cathedral` | bricks, iron |
-| 6 | `city` | early modern | 180 | ~100 | `rowhouse` (lv4), `guild_hall`, `library`, `aqueduct`, `sand_pit`, `glassworks`, `sheep_farm`, `weaver`, landmark `observatory` | glass, cloth, running water |
-| 7 | `industrial_city` | industrial | 300 | ~150 | `tenement` (lv5, tenants), `factory`, `coal_mine`, `steel_mill`, `rail_station`, `rail`, `hospital`, landmark `crystal_palace` | coal, steel, rail transport |
+| 5 | `town` | medieval | 100 | ~60 | `townhouse` (lv3), `town_hall`, `chapel`, `road_paved`, `clay_pit`, `brickworks`, `iron_mine`, `smithy`, landmark `cathedral` | bricks, better tools |
+| 6 | `city` | early modern | 180 | ~100 | `rowhouse` (lv4), `guild_hall`, `library`, `aqueduct`, `sand_pit`, `glassworks`, `sheep_farm`, `weaver`, landmark `observatory` | goods (cloth, glass), running water |
+| 7 | `industrial_city` | industrial | 300 | ~150 | `tenement` (lv5, tenants), `factory`, `coal_mine`, `steel_mill`, `rail_station`, `rail`, `hospital`, landmark `crystal_palace` | steel, rail transport |
 | 8 | `electric_city` | electric | 500 | ~210 | `apartment` (lv6), `power_plant`, `power_line`, `tram_stop`, `department_store`, `fire_station`, `police_station`, landmark `radio_tower` | electricity, safety |
 | 9 | `metropolis` | modern | 800 | ~280 | `highrise` (lv7), `office`, `cement_works`, `university`, `stadium`, `road_avenue`, landmark `grand_opera` | concrete, higher education |
 | 10 | `megacity` | modern | 1200 | ~360 | `skyscraper` (lv8), `monorail`, `park_plaza`, landmark and Great Work `sky_spire` | - |
@@ -38,6 +38,13 @@ Population numbers count named residents plus tenants. Days are pacing targets a
 Old ids keep their meaning. Existing buildings move to the stage in the table (e.g. `house`, `school`, `market` now need stage 4; `chapel` needs stage 5).
 
 **Stage requirements** (data-driven per stage): population, average happiness, a few key buildings, and from stage 4 on **service coverage** (share of homes covered by water, health, education, faith; later transport, power, safety; `coverage.gd` exists). No requirement may be "just wait".
+
+**Goods budget (owner: no clutter).** The player manages **at most 8 materials, ever**: Food, Goods, Wood, Stone, Tools, Bricks (stage 5), Steel (stage 7), Concrete (stage 9). Each era adds at most one.
+- **Intermediates stay inside their chain**: clay, iron ore, coal, sand, wool (and glass) are carried between the chain's buildings but never appear in the HUD materials bar, the trader, player trade or build costs. They show only in the chain buildings' panels.
+- **Goods** is one consumer good whose look rises with the eras (cloth → glassware → furniture → appliances); the weaver, glassworks and factory all produce Goods. Higher home levels need a Goods supply.
+- **Electricity and running water are coverage services**, not stockpiled goods. **Knowledge** is a research currency shown only in the Research panel. Bread stays a food bonus, not a good.
+- Chains: bricks = `clay_pit` → `brickworks`; tools = `iron_mine` → `smithy` (better tools); goods = `sheep_farm` → `weaver`, `sand_pit` → `glassworks`, later `factory`; steel = `iron_mine` + `coal_mine` → `steel_mill`; concrete = `quarry` + `coal_mine` → `cement_works`.
+- Co-op trade moves finished materials only; a town's deposits decide which finished materials it can make.
 
 **Save migration:** old tiers map to new stages so no unlocked building is lost: camp→`camp`, hamlet→`hamlet`, village→`market_town`, town→`town`.
 
@@ -86,7 +93,7 @@ All features keep the AI rules in `godot/docs/specs/ai.md`: host only, bounded s
 ## 7. Co-op: reasons to play together
 
 1. **Resource sites.** Worldgen places deposits (clay, ore, coal, sand, fertile soil, river power) unevenly; every town site is strong in some and lacks others. From stage 5 the new chains need materials a single site rarely has.
-2. **Player trade.** Offers ("40 bricks for 10 iron") and standing contracts ("20 food every 5 days") between players. Goods travel as real caravans on roads, later rail. Automatic caravans between one player's own towns stay.
+2. **Player trade.** Offers ("40 bricks for 10 steel") and standing contracts ("20 food every 5 days") between players. Goods travel as real caravans on roads, later rail. Automatic caravans between one player's own towns stay.
 3. **Shared Great Work and valley stage.** Wonders and the Great Work accept contributions from every town; the finale needs a part from each active town. A shared valley stage sits on top of each town's own stage.
 4. **Cross-town families.** Villagers court and marry across towns and move between them; a cross-town wedding blesses both towns; Nudge hearts works across towns.
 5. **Shared services.** A hospital, university, aqueduct, power plant or rail station serves connected neighbour towns (coverage over roads and rail), with upkeep shared.
