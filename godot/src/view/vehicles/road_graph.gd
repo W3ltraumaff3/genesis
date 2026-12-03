@@ -14,6 +14,8 @@ const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), 
 var size := 0
 var mask := PackedByteArray()        ## 1 = road
 var links := PackedByteArray()       ## bit d = linked to the neighbour in DIRS[d]
+var deg := PackedByteArray()         ## number of links per tile
+var open := PackedByteArray()        ## 1 = plaza tile (road all around)
 var town := PackedInt32Array()       ## owning town id per tile (0 = open country)
 var parking := PackedByteArray()     ## 1 = a kerb next to a building (shops, homes)
 var tiles := PackedInt32Array()      ## every road tile index, ascending
@@ -37,11 +39,13 @@ static func from_world(w: World) -> RoadGraph:
 	var n := w.size * w.size
 	g.mask.resize(n)
 	g.mask.fill(0)
-	var grounds := road_grounds()
 	if w.ground.size() == n:
-		for i in n:
-			if grounds.has(w.ground[i]):
+		# Native search: a few thousand road tiles among up to 262k.
+		for gv in road_grounds():
+			var i := w.ground.find(gv)
+			while i >= 0:
 				g.mask[i] = 1
+				i = w.ground.find(gv, i + 1)
 	var buildings: Array[Structure] = []
 	for id in World.sorted_ids(w.structures):
 		var st: Structure = w.structures[id]
@@ -95,6 +99,10 @@ func _link() -> void:
 	var n := size * size
 	links.resize(n)
 	links.fill(0)
+	deg.resize(n)
+	deg.fill(0)
+	open.resize(n)
+	open.fill(0)
 	tiles = PackedInt32Array()
 	var h := 17
 	for i in n:
@@ -112,6 +120,16 @@ func _link() -> void:
 			if is_road(t + o) and not is_road(t + Vector2i(o.x, 0)) and not is_road(t + Vector2i(0, o.y)):
 				bits |= 1 << d
 		links[i] = bits
+		var c := 0
+		for d in 8:
+			if bits & (1 << d):
+				c += 1
+		deg[i] = c
+		var around := 0
+		for o in DIRS:
+			if is_road(t + o):
+				around += 1
+		open[i] = 1 if around >= 7 else 0
 	signature = h ^ tiles.size()
 
 
@@ -168,23 +186,12 @@ func neighbours(t: Vector2i) -> Array[Vector2i]:
 
 
 func degree(t: Vector2i) -> int:
-	if not is_road(t):
-		return 0
-	var bits := links[idx(t)]
-	var c := 0
-	for d in 8:
-		if bits & (1 << d):
-			c += 1
-	return c
+	return deg[idx(t)] if is_road(t) else 0
 
 
 ## A plaza tile: road all around (vehicles avoid crossing squares).
 func is_open(t: Vector2i) -> bool:
-	var c := 0
-	for o in DIRS:
-		if is_road(t + o):
-			c += 1
-	return c >= 7
+	return is_road(t) and open[idx(t)] == 1
 
 
 ## The shortest road path between two areas: from any road tile within

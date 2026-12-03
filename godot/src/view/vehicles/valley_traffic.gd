@@ -46,10 +46,58 @@ var draw_tracks := {}
 var clock_scale := 1.0                   ## traffic time per real second (follows the game speed)
 var enabled := true
 
-var _pools: Dictionary = {}              ## "kind/variant/lod" -> {mmi, buf, n, cap}
-var _glow: MultiMeshInstance3D
-var _glow_buf := PackedFloat32Array()
+var _pools: Dictionary = {}              ## "kind/variant/lod" -> Pool
+var _glow: Pool
 var _glow_n := 0
+var _frustum: Array[Plane] = []
+
+
+## One MultiMesh and its instance buffer (written in place each frame).
+class Pool:
+	var mmi: MultiMeshInstance3D
+	var buf := PackedFloat32Array()
+	var n := 0
+	var cap := 0
+
+	func put(xf: Transform3D, custom: Color) -> void:
+		if n >= cap:
+			cap = maxi(8, cap * 2)
+			buf.resize(cap * STRIDE)
+		var at := n * STRIDE
+		var bs := xf.basis
+		var o := xf.origin
+		buf[at] = bs.x.x
+		buf[at + 1] = bs.y.x
+		buf[at + 2] = bs.z.x
+		buf[at + 3] = o.x
+		buf[at + 4] = bs.x.y
+		buf[at + 5] = bs.y.y
+		buf[at + 6] = bs.z.y
+		buf[at + 7] = o.y
+		buf[at + 8] = bs.x.z
+		buf[at + 9] = bs.y.z
+		buf[at + 10] = bs.z.z
+		buf[at + 11] = o.z
+		buf[at + 12] = 1.0
+		buf[at + 13] = 1.0
+		buf[at + 14] = 1.0
+		buf[at + 15] = 1.0
+		buf[at + 16] = custom.r
+		buf[at + 17] = custom.g
+		buf[at + 18] = custom.b
+		buf[at + 19] = custom.a
+		n += 1
+
+	func flush() -> void:
+		var mm := mmi.multimesh
+		if n == 0:
+			mmi.visible = false
+			return
+		mmi.visible = true
+		if mm.instance_count != cap:
+			mm.instance_count = cap
+		mm.buffer = buf
+		mm.visible_instance_count = n
 var _graph_sig := -1
 var _seen_rev := Vector2i(-1, -1)
 var _graph_timer := 0.0
@@ -63,6 +111,8 @@ var _track_nodes: Array[Node] = []
 var _drawn := 0
 var _cue_rng := RandomNumberGenerator.new()
 var _night := 0.0
+## CPU time of the last update() in microseconds (benchmarks).
+var last_update_us := 0
 
 
 func setup(w: World, t: ValleyTerrain, b: ValleyBuildings = null, quality: Dictionary = {}) -> void:
@@ -72,16 +122,17 @@ func setup(w: World, t: ValleyTerrain, b: ValleyBuildings = null, quality: Dicti
 	sim = TrafficSim.new(w.seed)
 	_cue_rng.seed = w.seed ^ 0x7a11
 	set_quality(quality)
-	_glow = MultiMeshInstance3D.new()
-	_glow.name = "HeadlightGlow"
+	_glow = Pool.new()
+	_glow.mmi = MultiMeshInstance3D.new()
+	_glow.mmi.name = "HeadlightGlow"
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
 	mm.use_custom_data = true
 	mm.mesh = VehicleKit.glow_mesh()
-	_glow.multimesh = mm
-	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_glow)
+	_glow.mmi.multimesh = mm
+	_glow.mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_glow.mmi)
 	refresh(true)
 
 
@@ -293,7 +344,7 @@ func _sync_tracks() -> void:
 				stage = maxi(stage, 6)
 			else:
 				stage = maxi(stage, 9)
-			var count := 1 if not line.loop else maxi(1, int(line.length / 60.0))
+			var count := 1 if not line.loop else clampi(int(line.length / 160.0), 1, 4)
 			sim.add_trains(line, mode, stage, count, stops, base)
 			base += 16
 			if _wants_track(mode):
@@ -382,6 +433,7 @@ func _ground(x: float, z: float) -> float:
 func update(delta: float, cam: Vector3, night: float, game_speed := 1) -> void:
 	if world == null or sim == null:
 		return
+	var t0 := Time.get_ticks_usec()
 	_night = night
 	_graph_timer -= delta
 	if _graph_timer <= 0.0:
@@ -406,19 +458,25 @@ func update(delta: float, cam: Vector3, night: float, game_speed := 1) -> void:
 	visible = true
 	_draw(cam)
 	_ambient_cues(delta, cam)
+	last_update_us = Time.get_ticks_usec() - t0
 
 
 func _begin() -> void:
 	for k in _pools:
-		(_pools[k] as Dictionary)["n"] = 0
-	_glow_n = 0
+		(_pools[k] as Pool).n = 0
+	_glow.n = 0
 	_drawn = 0
+	_frustum.clear()
+	var cam3d := get_viewport().get_camera_3d() if is_inside_tree() and get_viewport() != null else null
+	if cam3d != null:
+		_frustum.assign(cam3d.get_frustum())
 
 
-func _pool(kind: String, variant: int, lod: int) -> Dictionary:
-	var key := "%s/%d/%d" % [kind, variant, lod]
-	if _pools.has(key):
-		return _pools[key]
+func _pool(kind: String, variant: int, lod: int, key0 := "") -> Pool:
+	var key := ("%s/%d" % [kind, variant] if key0 == "" else key0) + ("/0" if lod == 0 else "/1")
+	var found: Variant = _pools.get(key)
+	if found != null:
+		return found
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = key.replace("/", "_")
 	var mm := MultiMesh.new()
@@ -429,75 +487,51 @@ func _pool(kind: String, variant: int, lod: int) -> Dictionary:
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lod == 0 and shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
-	var p := {"mmi": mmi, "buf": PackedFloat32Array(), "n": 0, "cap": 0}
+	var p := Pool.new()
+	p.mmi = mmi
 	_pools[key] = p
 	return p
 
 
-static func _put(buf: PackedFloat32Array, at: int, xf: Transform3D, custom: Color) -> void:
-	var bs := xf.basis
-	var o := xf.origin
-	buf[at] = bs.x.x
-	buf[at + 1] = bs.y.x
-	buf[at + 2] = bs.z.x
-	buf[at + 3] = o.x
-	buf[at + 4] = bs.x.y
-	buf[at + 5] = bs.y.y
-	buf[at + 6] = bs.z.y
-	buf[at + 7] = o.y
-	buf[at + 8] = bs.x.z
-	buf[at + 9] = bs.y.z
-	buf[at + 10] = bs.z.z
-	buf[at + 11] = o.z
-	buf[at + 12] = 1.0
-	buf[at + 13] = 1.0
-	buf[at + 14] = 1.0
-	buf[at + 15] = 1.0
-	buf[at + 16] = custom.r
-	buf[at + 17] = custom.g
-	buf[at + 18] = custom.b
-	buf[at + 19] = custom.a
+## Outside the camera's view (a sphere of `r` metres around p)?
+func _culled(p: Vector3, r: float) -> bool:
+	for pl in _frustum:
+		if pl.distance_to(p) > r:
+			return true
+	return false
 
 
-func _add(kind: String, variant: int, front: Vector2, rear: Vector2, lift: float, cam: Vector3, custom: Color, glow := 0.0) -> void:
+func _add(kind: String, variant: int, front: Vector2, rear: Vector2, lift: float, cam: Vector3, custom: Color, glow := 0.0, key := "") -> void:
 	var mid := (front + rear) * 0.5
+	var dx := mid.x - cam.x
+	var dz := mid.y - cam.z
+	if dx * dx + dz * dz > far_m * far_m:
+		return
 	var yf := _ground(front.x, front.y) + lift
 	var yr := _ground(rear.x, rear.y) + lift
-	var ym := maxf((yf + yr) * 0.5, _ground(mid.x, mid.y) + lift)
-	var pos := Vector3(mid.x, ym, mid.y)
+	var pos := Vector3(mid.x, (yf + yr) * 0.5, mid.y)
+	var d2 := front - rear
+	var flat := d2.length()
+	if not _frustum.is_empty() and _culled(pos, flat + 4.0 + glow * 8.0):
+		return
 	var dist := pos.distance_to(cam)
 	if dist > far_m:
 		return
 	var lod := 0 if dist < LOD_NEAR else 1
-	var d2 := front - rear
-	if d2.length_squared() < 1e-8:
+	if flat < 1e-4:
 		d2 = Vector2(0, -1)
-	var flat := d2.length()
+		flat = 1.0
 	var fwd := Vector3(d2.x, clampf(yf - yr, -flat * 0.35, flat * 0.35), d2.y).normalized()
 	var z := -fwd
 	var x := Vector3.UP.cross(z).normalized()
 	var y := z.cross(x)
-	var xf := Transform3D(Basis(x, y, z), pos)
-	var p := _pool(kind, variant, lod)
-	var n: int = p["n"]
-	var buf: PackedFloat32Array = p["buf"]
-	if n >= int(p["cap"]):
-		var cap := maxi(8, int(p["cap"]) * 2)
-		buf.resize(cap * STRIDE)
-		p["cap"] = cap
-	_put(buf, n * STRIDE, xf, custom)
-	p["buf"] = buf
-	p["n"] = n + 1
+	_pool(kind, variant, lod, key).put(Transform3D(Basis(x, y, z), pos), custom)
 	_drawn += 1
 	if glow > 0.0 and _night > 0.12 and dist < 160.0:
 		var length_m := 7.0 * glow + 1.5
 		var width_m := 3.0 * glow + 0.8
-		var front3 := Vector3(front.x, yf, front.y)
-		var gxf := Transform3D(Basis(x * width_m, y, z * length_m), front3 + Vector3(0, 0.06, 0))
-		if _glow_n * STRIDE >= _glow_buf.size():
-			_glow_buf.resize(maxi(16, _glow_n * 2) * STRIDE)
-		_put(_glow_buf, _glow_n * STRIDE, gxf, Color(glow, 1.0, 0.93, 0.78))
-		_glow_n += 1
+		var gxf := Transform3D(Basis(x * width_m, y, z * length_m), Vector3(front.x, yf + 0.06, front.y))
+		_glow.put(gxf, Color(glow, 1.0, 0.93, 0.78))
 
 
 func _custom(paint: Color, tint: int, bits: int, phase: float) -> Color:
@@ -508,18 +542,13 @@ func _draw(cam: Vector3) -> void:
 	_begin()
 	var lead := sim.lead() * clock_scale
 	for a in sim.agents:
-		var extra := a.v * lead if a.state == TrafficSim.DRIVE else 0.0
+		var extra := a.v * sim.lead_of(a) * clock_scale if a.state == TrafficSim.DRIVE else 0.0
 		a.u += extra
 		var front := sim.sample(a, a.length * 0.12)
 		var rear := sim.sample(a, a.length * 0.88)
 		a.u -= extra
-		var stride := VehicleKit.stride(a.kind)
-		var phase := (a.odo + extra) / stride if stride > 0.0 else 0.0
-		var bits := sim.light_bits(a)
-		var glow := 0.0
-		if VehicleKit.lights(a.kind) == "lamps":
-			glow = 0.35 if a.kind == "bicycle" else 1.0
-		_add(a.kind, a.variant, front, rear, 0.0, cam, _custom(a.paint, a.tint, bits, phase), glow)
+		var phase := (a.odo + extra) / a.stride if a.stride > 0.0 else 0.0
+		_add(a.kind, a.variant, front, rear, 0.0, cam, _custom(a.paint, a.tint, sim.light_bits(a), phase), a.glow, a.key)
 	for tr in sim.trains:
 		var lift := float(TRACK_HEIGHT.get(tr.mode, 0.0))
 		var lead_s := tr.v * lead * tr.dir
@@ -541,29 +570,9 @@ func _draw(cam: Vector3) -> void:
 
 func _flush() -> void:
 	for k in _pools:
-		var p: Dictionary = _pools[k]
-		var mmi: MultiMeshInstance3D = p["mmi"]
-		var mm := mmi.multimesh
-		var n: int = p["n"]
-		var cap: int = p["cap"]
-		if n == 0:
-			mmi.visible = false
-			continue
-		mmi.visible = true
-		if mm.instance_count != cap:
-			mm.instance_count = cap
-		mm.buffer = p["buf"]
-		mm.visible_instance_count = n
-	var gm := _glow.multimesh
-	if _glow_n == 0:
-		_glow.visible = false
-	else:
-		_glow.visible = true
-		var cap2 := _glow_buf.size() / STRIDE
-		if gm.instance_count != cap2:
-			gm.instance_count = cap2
-		gm.buffer = _glow_buf
-		gm.visible_instance_count = _glow_n
+		(_pools[k] as Pool).flush()
+	_glow.flush()
+	_glow_n = _glow.n
 
 
 # --- caravans ------------------------------------------------------------------------------
@@ -664,6 +673,6 @@ func drawn_count() -> int:
 func draw_calls() -> int:
 	var n := 0
 	for k in _pools:
-		if (_pools[k]["mmi"] as MultiMeshInstance3D).visible:
+		if (_pools[k] as Pool).mmi.visible:
 			n += 1
-	return n + (1 if _glow != null and _glow.visible else 0)
+	return n + (1 if _glow != null and _glow.mmi.visible else 0)

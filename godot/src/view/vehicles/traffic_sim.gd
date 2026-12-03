@@ -13,8 +13,9 @@ extends RefCounted
 ## and then park at a kerb next to a building. Trains, trams and monorail cars
 ## run on `TrackLine`s fed by ValleyTraffic.
 
-const STEP := 1.0 / 15.0
-const MAX_STEPS := 8                 ## per update (a long frame does not snowball)
+const STEP := 1.0 / 30.0
+const ADT := STEP * 2.0              ## each vehicle moves every other step (half the work per frame)
+const MAX_STEPS := 12                ## per update (a long frame does not snowball)
 const HISTORY := 7                   ## tiles of path kept behind each vehicle
 const ACCEL := 1.6
 const DECEL := 4.0
@@ -37,8 +38,12 @@ class Agent:
 	var tint := 0
 	var rng := RandomNumberGenerator.new()
 	var tiles: Array[Vector2i] = []   ## path: history .. prev, cur, next
-	var segs: Array = []              ## [p0, p1, p2, len] per tile in `tiles` except the last
-	var u := 0.0                      ## metres into the current tile (segs[-1])
+	## Curve of each tile in `tiles` except the last (control points, length).
+	var c0 := PackedVector2Array()
+	var c1 := PackedVector2Array()
+	var c2 := PackedVector2Array()
+	var ln := PackedFloat32Array()
+	var u := 0.0                      ## metres into the current tile (the last curve)
 	var v := 0.0
 	var vmax := 2.0
 	var length := 3.0
@@ -51,6 +56,12 @@ class Agent:
 	var reserved := -1
 	var kerb := 0.0
 	var parked_at := -1
+	## Cached for drawing: mesh key, leg stride, lamp bit, headlight strength.
+	var key := ""
+	var stride := 0.0
+	var lamps := 0
+	var glow := 0.0
+	var last_step := 0                ## the step that last moved it (drawing extrapolates from there)
 
 	func cur() -> Vector2i:
 		return tiles[tiles.size() - 2]
@@ -61,8 +72,20 @@ class Agent:
 	func prev() -> Vector2i:
 		return tiles[tiles.size() - 3] if tiles.size() >= 3 else cur()
 
-	func seg() -> Array:
-		return segs[segs.size() - 1]
+	func seg_len() -> float:
+		return ln[ln.size() - 1]
+
+	func push_seg(cv: Array) -> void:
+		c0.append(cv[0])
+		c1.append(cv[1])
+		c2.append(cv[2])
+		ln.append(cv[3])
+
+	func drop_first() -> void:
+		c0.remove_at(0)
+		c1.remove_at(0)
+		c2.remove_at(0)
+		ln.remove_at(0)
 
 
 class Train:
@@ -124,6 +147,7 @@ func set_graph(g: RoadGraph) -> void:
 		else:
 			_release(a)
 	agents = keep
+	_agents_rev += 1
 
 
 ## Villagers on the road (tile coordinates); vehicles slow down for them.
@@ -170,6 +194,7 @@ func populate(wanted: Dictionary) -> void:
 		if a != null:
 			agents.append(a)
 	agents.sort_custom(func(x: Agent, y: Agent) -> bool: return x.id < y.id)
+	_agents_rev += 1
 
 
 func _pick_kind(rng: RandomNumberGenerator, stage: int) -> String:
@@ -205,6 +230,11 @@ func _spawn(id: int, town_id: int, stage: int) -> Agent:
 	a.length = VehicleKit.length_of(a.kind)
 	var w := float(VehicleKit.info(a.kind)["width"])
 	a.lane = clampf(w * 0.5 - 0.25, 0.18, 0.5)
+	a.key = "%s/%d" % [a.kind, a.variant]
+	a.stride = VehicleKit.stride(a.kind)
+	a.lamps = 1 if VehicleKit.lights(a.kind) != "" else 0
+	if VehicleKit.lights(a.kind) == "lamps":
+		a.glow = 0.35 if a.kind == "bicycle" else 1.0
 	# Start tile: by hash, probing past tiles another vehicle already holds.
 	var taken := {}
 	for o in agents:
@@ -244,11 +274,10 @@ func _spawn(id: int, town_id: int, stage: int) -> Agent:
 	a.tiles = back
 	var nx := _choose(a, a.cur(), a.prev())
 	a.tiles.append(nx)
-	a.segs = []
 	for i in range(0, a.tiles.size() - 1):
 		var p := a.tiles[i - 1] if i > 0 else a.tiles[i]
-		a.segs.append(TrackLine.curve(p, a.tiles[i], a.tiles[i + 1], a.lane))
-	a.u = a.rng.randf() * float(a.seg()[3])
+		a.push_seg(TrackLine.curve(p, a.tiles[i], a.tiles[i + 1], a.lane))
+	a.u = a.rng.randf() * a.seg_len()
 	a.v = 0.0
 	if graph.parking[graph.idx(a.cur())] == 1 and a.rng.randf() < VehicleEra.PARKED_SHARE[a.era] * 3.0 and not _parked.has(graph.idx(a.cur())):
 		a.state = PARKED
@@ -269,34 +298,45 @@ func _release(a: Agent) -> void:
 ## Next tile after `cur` coming from `prev`: straight on preferred, the own
 ## town preferred, plazas avoided, a U-turn only at a dead end.
 func _choose(a: Agent, cur: Vector2i, prev: Vector2i) -> Vector2i:
-	var nb := graph.neighbours(cur)
-	var opts: Array[Vector2i] = []
-	var weights: Array[float] = []
+	var g := graph
+	var ci := cur.y * g.size + cur.x
+	var bits := g.links[ci]
 	var din := cur - prev
 	var total := 0.0
-	for n2 in nb:
-		if n2 == prev and nb.size() > 1:
+	var count := g.deg[ci]
+	_opt_n = 0
+	for d in 8:
+		if (bits & (1 << d)) == 0:
 			continue
-		var w := 1.0
-		if n2 - cur == din:
-			w = 2.5
-		if absi(n2.x - cur.x) + absi(n2.y - cur.y) == 2:
+		var o := RoadGraph.DIRS[d]
+		var n2 := cur + o
+		if n2 == prev and count > 1:
+			continue
+		var ni := n2.y * g.size + n2.x
+		var w := 2.5 if o == din else 1.0
+		if d >= 4:
 			w *= 0.6
-		if a.town != 0 and graph.town[graph.idx(n2)] != a.town:
+		if a.town != 0 and g.town[ni] != a.town:
 			w *= 0.12
-		if graph.is_open(n2):
+		if g.open[ni] == 1:
 			w *= 0.25
-		opts.append(n2)
-		weights.append(w)
+		_opts[_opt_n] = n2
+		_weights[_opt_n] = w
+		_opt_n += 1
 		total += w
-	if opts.is_empty():
+	if _opt_n == 0:
 		return prev if prev != cur else cur
 	var r := a.rng.randf() * total
-	for i in opts.size():
-		r -= weights[i]
+	for i in _opt_n:
+		r -= _weights[i]
 		if r <= 0.0:
-			return opts[i]
-	return opts[opts.size() - 1]
+			return _opts[i]
+	return _opts[_opt_n - 1]
+
+
+var _opts: Array[Vector2i] = [Vector2i.ZERO, Vector2i.ZERO, Vector2i.ZERO, Vector2i.ZERO, Vector2i.ZERO, Vector2i.ZERO, Vector2i.ZERO, Vector2i.ZERO]
+var _weights := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
+var _opt_n := 0
 
 
 # --- stepping --------------------------------------------------------------------------
@@ -319,110 +359,157 @@ func lead() -> float:
 	return _acc
 
 
+## Seconds of travel a vehicle has not been moved for (drawing extrapolates).
+func lead_of(a: Agent) -> float:
+	return _acc + float(steps - a.last_step) * STEP
+
+
 func step() -> void:
 	steps += 1
 	time += STEP
 	if graph != null and not agents.is_empty():
-		_step_agents()
+		_step_agents(steps % 2)
 	for tr in trains:
 		_step_train(tr)
 
 
-func _step_agents() -> void:
-	# Bucket fronts and rears by tile for the look-ahead.
-	var buckets := {}
-	var fronts: Array[Vector2] = []
-	var rears: Array[Vector2] = []
-	var heads: Array[Vector2] = []
-	for i in agents.size():
+func _step_agents(parity: int) -> void:
+	# Fronts and rears of every vehicle, bucketed by tile for the look-ahead.
+	var n := agents.size()
+	# Only the half that moved last step needs new fronts and rears.
+	var full := _fronts.size() != n or _cache_rev != _agents_rev
+	_fronts.resize(n)
+	_rears.resize(n)
+	_heads.resize(n)
+	_stamp.resize(n)
+	_stamp.fill(-1)
+	_buckets.clear()
+	_ent_agent.resize(0)
+	_ent_next.resize(0)
+	_cache_rev = _agents_rev
+	for i in n:
 		var a := agents[i]
-		var f := sample(a, 0.0)
-		var r := sample(a, a.length)
-		fronts.append(f)
-		rears.append(r)
-		heads.append((f - r).normalized() if f.distance_squared_to(r) > 1e-6 else Vector2(0, -1))
-		for p in [f, r, (f + r) * 0.5]:
-			var k := _bucket(p)
-			if not buckets.has(k):
-				buckets[k] = []
-			if not (buckets[k] as Array).has(i):
-				(buckets[k] as Array).append(i)
-	for i in agents.size():
+		if full or i % 2 != parity:
+			var f0 := sample(a, 0.0)
+			var r0 := sample(a, a.length)
+			_fronts[i] = f0
+			_rears[i] = r0
+			var d := f0 - r0
+			_heads[i] = d / sqrt(d.length_squared()) if d.length_squared() > 1e-6 else Vector2(0, -1)
+		var f := _fronts[i]
+		var r := _rears[i]
+		var kf := _bucket(f)
+		var kr := _bucket(r)
+		_bucket_add(kf, i)
+		if kr != kf:
+			_bucket_add(kr, i)
+	# Half of the vehicles move per step (alternating), each at ADT.
+	for i in range(parity, n, 2):
 		var a := agents[i]
+		a.last_step = steps
 		match a.state:
 			PARKED:
 				a.v = 0.0
 				a.braking = false
-				a.timer -= STEP
+				a.timer -= ADT
 				if a.timer <= 0.0:
 					a.state = LEAVING
 				continue
 			PARKING:
-				a.kerb = minf(KERB, a.kerb + STEP * 0.5)
-				a.v = maxf(0.0, a.v - DECEL * STEP)
-				a.u = minf(a.u + a.v * STEP, float(a.seg()[3]) - 0.05)
+				a.kerb = minf(KERB, a.kerb + ADT * 0.5)
+				a.v = maxf(0.0, a.v - DECEL * ADT)
+				a.u = minf(a.u + a.v * ADT, a.seg_len() - 0.05)
 				a.braking = true
 				if a.v <= 0.01 and a.kerb >= KERB:
 					a.state = PARKED
 				continue
 			LEAVING:
-				a.kerb = maxf(0.0, a.kerb - STEP * 0.4)
+				a.kerb = maxf(0.0, a.kerb - ADT * 0.4)
 				if a.kerb <= 0.0:
 					a.state = DRIVE
 					if int(_parked.get(a.parked_at, -1)) == a.id:
 						_parked.erase(a.parked_at)
 					a.parked_at = -1
 				continue
-		_drive(a, i, fronts, rears, heads, buckets)
+		_drive(a, i)
+
+
+var _fronts := PackedVector2Array()
+var _agents_rev := 0                 ## bumped when the vehicle list changes
+var _cache_rev := -1
+var _rears := PackedVector2Array()
+var _heads := PackedVector2Array()
+var _stamp := PackedInt32Array()
+var _buckets: Dictionary = {}        ## tile key -> first entry in _ent_agent / _ent_next
+var _ent_agent := PackedInt32Array()
+var _ent_next := PackedInt32Array()
+
+
+func _bucket_add(k: int, i: int) -> void:
+	_ent_agent.append(i)
+	_ent_next.append(int(_buckets.get(k, -1)))
+	_buckets[k] = _ent_agent.size() - 1
 
 
 func _bucket(p: Vector2) -> int:
-	return int(floor(p.y / World.TILE_SIZE)) * 4096 + int(floor(p.x / World.TILE_SIZE))
+	return int(floor(p.y * 0.5)) * 4096 + int(floor(p.x * 0.5))
 
 
-func _drive(a: Agent, i: int, fronts: Array[Vector2], rears: Array[Vector2], heads: Array[Vector2], buckets: Dictionary) -> void:
-	var sg := a.seg()
-	var seg_len: float = sg[3]
+## Slows `want` for a vehicle ahead in the same lane found in bucket `k`.
+func _follow(i: int, k: int, f: Vector2, h: Vector2, look: float, want: float) -> float:
+	var e := int(_buckets.get(k, -1))
+	while e >= 0:
+		var j := _ent_agent[e]
+		e = _ent_next[e]
+		if j == i or _stamp[j] == i:
+			continue
+		_stamp[j] = i
+		var b := agents[j]
+		if b.state == PARKED or (b.state != DRIVE and b.kerb > KERB * 0.6):
+			continue
+		if _heads[j].dot(h) < 0.2:
+			continue
+		var r := _rears[j]
+		var q := (r + _fronts[j]) * 0.5
+		for pass_i in 2:
+			var rel := (r if pass_i == 0 else q) - f
+			var along := rel.dot(h)
+			if along <= -0.2 or along > look:
+				continue
+			if absf(rel.cross(h)) > 0.75:
+				continue
+			want = minf(want, maxf(0.0, along - GAP) * 1.3)
+	return want
+
+
+func _drive(a: Agent, i: int) -> void:
+	var seg_len := a.seg_len()
 	var want := a.vmax
-	var turning := (a.nxt() - a.cur()) != (a.cur() - a.prev())
-	if turning:
+	var nx := a.nxt()
+	var cur := a.cur()
+	if (nx - cur) != (cur - a.prev()):
 		want *= 0.6
-	var f := fronts[i]
-	var h := heads[i]
+	var f := _fronts[i]
+	var h := _heads[i]
 	var look := maxf(2.2, a.v * 1.4 + 1.6)
 	# The vehicle ahead in the same lane.
-	var seen := {}
-	for p in [f, f + h * look * 0.5, f + h * look]:
-		var k := _bucket(p)
-		for j: int in buckets.get(k, []):
-			if j == i or seen.has(j):
-				continue
-			seen[j] = true
-			var b := agents[j]
-			if b.state == PARKED or (b.state != DRIVE and b.kerb > KERB * 0.6):
-				continue
-			if heads[j].dot(h) < 0.2:
-				continue
-			for q in [rears[j], (rears[j] + fronts[j]) * 0.5]:
-				var rel: Vector2 = q - f
-				var along := rel.dot(h)
-				if along <= -0.2 or along > look:
-					continue
-				var side := absf(rel.cross(h))
-				if side > 0.75:
-					continue
-				var gap := along - GAP
-				want = minf(want, maxf(0.0, gap) * 1.3)
+	var k0 := _bucket(f)
+	want = _follow(i, k0, f, h, look, want)
+	var k1 := _bucket(f + h * (look * 0.5))
+	if k1 != k0:
+		want = _follow(i, k1, f, h, look, want)
+	var k2 := _bucket(f + h * look)
+	if k2 != k1 and k2 != k0:
+		want = _follow(i, k2, f, h, look, want)
+	var ni := graph.idx(nx)
 	# Villagers on the next tiles: crawl.
 	if not _walkers.is_empty():
-		if _walkers.has(graph.idx(a.nxt())) or (_walkers.has(graph.idx(a.cur())) and a.u < seg_len * 0.5):
+		if _walkers.has(ni) or (_walkers.has(graph.idx(cur)) and a.u < seg_len * 0.5):
 			want = minf(want, maxf(0.35, a.vmax * 0.3))
 	# Junctions: one vehicle in the junction tile at a time.
 	var blocked := false
-	var nx := a.nxt()
-	var ni := graph.idx(nx)
 	var stop_dist := a.v * a.v / (2.0 * DECEL) + 0.6
-	if graph.degree(nx) >= 3 and seg_len - a.u < stop_dist + 0.4:
+	if seg_len - a.u < stop_dist + 0.4 and graph.deg[ni] >= 3:
 		var holder := int(_reserve.get(ni, -1))
 		if holder == -1 or holder == a.id:
 			_reserve[ni] = a.id
@@ -433,17 +520,17 @@ func _drive(a: Agent, i: int, fronts: Array[Vector2], rears: Array[Vector2], hea
 			blocked = true
 			want = minf(want, maxf(0.0, seg_len - a.u - 0.15) * 1.2)
 	# Integrate.
-	var dv := clampf(want - a.v, -DECEL * STEP, ACCEL * STEP)
+	var dv := clampf(want - a.v, -DECEL * ADT, ACCEL * ADT)
 	a.braking = dv < -0.02 or a.v < 0.05
 	a.v = maxf(0.0, a.v + dv)
-	var move := a.v * STEP
+	var move := a.v * ADT
 	if blocked:
 		move = minf(move, maxf(0.0, seg_len - 0.05 - a.u))
 	a.u += move
 	a.odo += move
-	a.waited = a.waited + STEP if a.v < 0.05 else 0.0
-	while a.u >= float(a.seg()[3]):
-		a.u -= float(a.seg()[3])
+	a.waited = a.waited + ADT if a.v < 0.05 else 0.0
+	while a.u >= a.seg_len():
+		a.u -= a.seg_len()
 		_advance(a)
 
 
@@ -452,10 +539,10 @@ func _advance(a: Agent) -> void:
 	var prev := a.cur()
 	var nx := _choose(a, cur, prev)
 	a.tiles.append(nx)
-	a.segs.append(TrackLine.curve(prev, cur, nx, a.lane))
+	a.push_seg(TrackLine.curve(prev, cur, nx, a.lane))
 	while a.tiles.size() > HISTORY + 1:
 		a.tiles.pop_front()
-		a.segs.pop_front()
+		a.drop_first()
 	# Left a junction: free it once the tail is out.
 	if a.reserved >= 0:
 		var rt := graph.tile(a.reserved)
@@ -470,7 +557,7 @@ func _advance(a: Agent) -> void:
 			a.reserved = -1
 	# Now and then pull in at a kerb.
 	var ci := graph.idx(cur)
-	if graph.parking[ci] == 1 and not _parked.has(ci) and a.reserved < 0 and graph.degree(cur) <= 2 and a.rng.randf() < PARK_CHANCE:
+	if graph.parking[ci] == 1 and not _parked.has(ci) and a.reserved < 0 and graph.deg[ci] <= 2 and a.rng.randf() < PARK_CHANCE:
 		a.state = PARKING
 		a.timer = a.rng.randf_range(PARK_TIME.x, PARK_TIME.y)
 		a.parked_at = ci
@@ -479,30 +566,38 @@ func _advance(a: Agent) -> void:
 
 ## Position on the ground (x, z metres) `back` metres behind the front.
 func sample(a: Agent, back: float) -> Vector2:
-	var k := a.segs.size() - 1
+	var k := a.ln.size() - 1
 	var u := a.u - back
 	while u < 0.0 and k > 0:
 		k -= 1
-		u += float(a.segs[k][3])
-	var sg: Array = a.segs[k]
-	var ln: float = sg[3]
+		u += a.ln[k]
+	var p0 := a.c0[k]
+	var p1 := a.c1[k]
+	var p2 := a.c2[k]
 	var p: Vector2
-	var d: Vector2
 	if u < 0.0:
-		d = TrackLine.bezier_dir(sg[0], sg[1], sg[2], 0.0)
-		p = (sg[0] as Vector2) + d * u
-	else:
-		var t := clampf(u / maxf(ln, 1e-4), 0.0, 1.0)
-		p = TrackLine.bezier(sg[0], sg[1], sg[2], t)
-		d = TrackLine.bezier_dir(sg[0], sg[1], sg[2], t)
+		var d0 := p1 - p0
+		if d0.length_squared() < 1e-10:
+			d0 = p2 - p0
+		var dn := d0.normalized()
+		p = p0 + dn * u
+		if a.kerb > 0.0:
+			p += Vector2(-dn.y, dn.x) * a.kerb
+		return p
+	var t := minf(u / maxf(a.ln[k], 1e-4), 1.0)
+	var s := 1.0 - t
+	p = p0 * (s * s) + p1 * (2.0 * s * t) + p2 * (t * t)
 	if a.kerb > 0.0:
-		p += TrackLine.right_of(d) * a.kerb
+		var d := (p1 - p0) * (2.0 * s) + (p2 - p1) * (2.0 * t)
+		if d.length_squared() > 1e-10:
+			d = d.normalized()
+			p += Vector2(-d.y, d.x) * a.kerb
 	return p
 
 
 ## Light bits for the shader: 1 lamps, 2 braking.
 func light_bits(a: Agent) -> int:
-	return (1 if VehicleKit.lights(a.kind) != "" else 0) | (2 if a.braking and a.state != PARKED else 0)
+	return a.lamps | (2 if a.braking and a.state != PARKED else 0)
 
 
 # --- trains, trams and monorail ------------------------------------------------------------

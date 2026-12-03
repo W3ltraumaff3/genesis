@@ -238,9 +238,9 @@ func test_vehicles_stay_on_the_road() -> void:
 		assert_true(s.agents.size() >= 10, "stage %d spawned (%d)" % [stage, s.agents.size()])
 		var bad := 0
 		var checks := 0
-		for i in 900:   # 60 s
+		for i in 1800:   # 60 s
 			s.step()
-			if i % 15 != 0:
+			if i % 30 != 0:
 				continue
 			for a in s.agents:
 				for back in [0.0, a.length * 0.5, a.length]:
@@ -257,7 +257,7 @@ func test_vehicles_move_and_keep_their_distance() -> void:
 		start[a.id] = s.sample(a, 0.0)
 	var overlaps := 0
 	var pairs := 0
-	for i in 1800:   # 2 min
+	for i in 3600:   # 2 min
 		s.step()
 		if i % 30 != 0:
 			continue
@@ -288,7 +288,7 @@ func test_vehicles_move_and_keep_their_distance() -> void:
 func test_vehicles_park_at_kerbs() -> void:
 	var s := _sim(5, 8, 20)
 	var parked := 0
-	for i in 2700:   # 3 min
+	for i in 5400:   # 3 min
 		s.step()
 		for a in s.agents:
 			if a.state == TrafficSim.PARKED:
@@ -304,7 +304,7 @@ func test_walkers_slow_vehicles_down() -> void:
 	for i in busy.graph.tiles:
 		everyone.append(Vector2(busy.graph.tile(i)))
 	busy.set_walkers(everyone)
-	for i in 450:
+	for i in 900:
 		free.step()
 		busy.step()
 	var d_free := 0.0
@@ -410,7 +410,7 @@ func test_trains_run_on_a_fed_track() -> void:
 	var reversed_seen := false
 	var min_s := INF
 	var max_s := -INF
-	for i in 15 * 240:   # 4 min
+	for i in 30 * 240:   # 4 min
 		vt.sim.step()
 		min_s = minf(min_s, tr.s)
 		max_s = maxf(max_s, tr.s)
@@ -468,7 +468,7 @@ func test_trams_follow_roads_between_stops() -> void:
 		for t in tram.line.tiles:
 			assert_true(g.is_road(t), "tram track on the road at %s" % t)
 		var halted := false
-		for i in 15 * 90:
+		for i in 30 * 90:
 			vt.sim.step()
 			halted = halted or tram.dwell > 0.0
 			var p: Vector2 = vt.sim.train_car(tram, 0)[0]
