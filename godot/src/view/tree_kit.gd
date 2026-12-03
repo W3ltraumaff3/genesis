@@ -392,29 +392,29 @@ static func flower(kind: int) -> ArrayMesh:
 	var heads := 3
 	var petal := Color(1, 1, 1)
 	var center := Color(0.95, 0.75, 0.1)
-	var h := 0.28
-	var size := 0.07
+	var h := 0.3
+	var size := 0.095
 	match kind:
 		1:
 			petal = Color(0.88, 0.1, 0.06)
 			center = Color(0.1, 0.08, 0.06)
-			h = 0.42
-			size = 0.08
-			heads = 2
+			h = 0.45
+			size = 0.115
+			heads = 3
 		2:
 			heads = 9
 			h = 0.5
 		3:
 			petal = Color(1.0, 0.85, 0.12)
 			center = Color(0.9, 0.6, 0.05)
-			size = 0.045
-			heads = 4
+			size = 0.065
+			heads = 5
 		4:
 			petal = Color(0.3, 0.42, 0.95)
 			center = Color(0.2, 0.2, 0.5)
-			size = 0.05
+			size = 0.075
 			heads = 3
-			h = 0.36
+			h = 0.38
 	for i in heads:
 		var a := rng.randf_range(0.0, TAU)
 		var r := rng.randf_range(0.0, 0.14 if kind != 2 else 0.12)
@@ -430,7 +430,7 @@ static func flower(kind: int) -> ArrayMesh:
 				var t := 0.55 + float(k) * 0.08
 				var p := base.lerp(top, t)
 				var c := Color(0.55, 0.38, 0.85).lerp(Color(0.38, 0.22, 0.7), float(k) / 6.0)
-				var s := 0.035 * (1.0 - float(k) * 0.1)
+				var s := 0.05 * (1.0 - float(k) * 0.1)
 				b.quad("f", p + Vector3(-s, s, 0), p + Vector3(s, s, 0), p + Vector3(s, -s, 0), p + Vector3(-s, -s, 0), c)
 				b.quad("f", p + Vector3(0, s, -s), p + Vector3(0, s, s), p + Vector3(0, -s, s), p + Vector3(0, -s, -s), c)
 		else:

@@ -83,7 +83,7 @@ func _build_grass() -> void:
 	_grass_mat = _grass_material(0)
 	_grass_mat.set_shader_parameter("blade_height", 0.4)
 	# Flowers: (kind, spacing, patchiness, freq, seed)
-	var flower_defs := [[0, 1.7, 0.8, 0.05, 1.3], [1, 2.6, 0.9, 0.035, 7.1], [2, 2.2, 0.95, 0.03, 3.7], [3, 1.9, 0.75, 0.06, 9.2], [4, 3.2, 0.85, 0.05, 5.5]]
+	var flower_defs := [[0, 1.35, 0.8, 0.05, 1.3], [1, 2.0, 0.9, 0.035, 7.1], [2, 1.7, 0.95, 0.03, 3.7], [3, 1.5, 0.75, 0.06, 9.2], [4, 2.5, 0.85, 0.05, 5.5]]
 	var flower_patterns: Array[MultiMesh] = []
 	_flower_mats.clear()
 	for fd in flower_defs:

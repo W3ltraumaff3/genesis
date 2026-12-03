@@ -15,6 +15,7 @@ uniform float translucency = 0.55;
 uniform float saturation = 1.0;
 
 varying vec3 v_tint;
+varying vec3 v_wpos;
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -30,6 +31,7 @@ void vertex() {
 	float fl = sin(t * 6.0 + VERTEX.x * 3.1 + VERTEX.z * 2.3 + phase) * 0.03 * wind_strength * step(0.01, h);
 	VERTEX.y += fl;
 	v_tint = vec3(1.0);
+	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (instanced_tint) {
 		v_tint = INSTANCE_CUSTOM.rgb * 2.0;
 	}
@@ -41,6 +43,12 @@ void fragment() {
 		t = texture(leaf_tex, UV);
 	}
 	vec3 c = pow(COLOR.rgb, vec3(2.2)) * t.rgb * v_tint;
+	if (!use_leaf_tex) {
+		// Solid canopies: break the surface into leafy clumps.
+		float n1 = texture(noise_tex, v_wpos.xz * 0.35 + v_wpos.y * 0.21).g;
+		float n2 = texture(noise_tex, v_wpos.xy * 0.9 + v_wpos.zz * 0.4).r;
+		c *= 0.62 + 0.55 * smoothstep(0.15, 0.85, n1 * 0.6 + n2 * 0.5);
+	}
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
 	c = mix(vec3(l), c, saturation);
 	ALBEDO = c;

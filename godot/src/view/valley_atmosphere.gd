@@ -100,7 +100,7 @@ func setup() -> void:
 	env.fog_height_density = 0.004
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = 0.006
-	env.volumetric_fog_anisotropy = 0.65
+	env.volumetric_fog_anisotropy = 0.5
 	env.volumetric_fog_length = 140.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_sky_affect = 0.0
@@ -128,7 +128,7 @@ func setup() -> void:
 	sun.shadow_normal_bias = 1.2
 	sun.light_angular_distance = 1.2
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
-	sun.light_volumetric_fog_energy = 1.6
+	sun.light_volumetric_fog_energy = 0.8
 	add_child(sun)
 	set_hour(10.0)
 
