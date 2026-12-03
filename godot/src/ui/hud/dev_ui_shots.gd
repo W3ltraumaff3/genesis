@@ -466,6 +466,43 @@ func _scenes(w: World, t: Town) -> void:
 			if c is ConfirmationDialog:
 				c.queue_free()
 	ui.world_map.close()
+	# 15. Miracles on a person picked in the register, and the partner chooser.
+	await _miracle_target_shots(w, t)
+
+
+func _miracle_target_shots(w: World, t: Town) -> void:
+	if not only.is_empty() and not only.has("22") and not only.has("23") and not only.has("24"):
+		return
+	var single := 0
+	for pid in SimTowns.residents(w, t.id):
+		if SimSocial.can_court(w, w.people[pid]) and MiracleTargets.nudge_partners(w, w.people[pid]).size() >= 2:
+			single = pid
+			break
+	if single == 0:
+		# Newcomers looking for love, so the chooser has choices.
+		var hh := SimPeople.create_household(w, t, "Ashdown")
+		single = SimPeople.create(w, t, hh, Person.Sex.FEMALE, 24.0, t.center).id
+		for k in 3:
+			var hk := SimPeople.create_household(w, t, ["Brook", "Cole", "Marsh"][k])
+			var q := SimPeople.create(w, t, hk, Person.Sex.MALE, 22.0 + k * 5.0, t.center)
+			SimEcon.add_affection(w, w.people[single], q, 10.0 + 20.0 * k)
+		w.mark_people_changed()
+	w.faith_pools[ui.player_id()] = maxf(200.0, SimFaith.pool(w, ui.player_id()))
+	ui.powers.open_for(single)
+	await _shot("22_miracles_target")
+	ui.powers.use("nudge")
+	await _frames(4)
+	await _shot("23_miracles_choice")
+	ui.powers.choice_menu.hide()
+	ui.powers.visible = false
+	# The register: Single filter, a faith button on every row.
+	ui.toggle_register(0)
+	ui.register.people.filter = "single"
+	(ui.register.people._filter_btns["single"] as Button).button_pressed = true
+	ui.register.people.rebuild()
+	await _shot("24_register_single")
+	ui.register.people.filter = "all"
+	ui.register.close()
 
 
 func _pick_adult(w: World, t: Town) -> int:
