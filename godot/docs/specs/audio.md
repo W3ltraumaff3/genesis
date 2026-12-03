@@ -18,8 +18,10 @@ feel the day pass (morning flute, evening cello, night celesta and crickets). Bi
    ambience only (like Banished or Stardew Valley); the menu loops with a short breath.
 4. **The world is heard where it happens.** World sounds are 3D-positional; the listener sits
    between the camera and the point it looks at, so zooming out does not mute the village.
-5. **Original content only.** Every file is rendered by the deterministic generators in
-   `tools/audio/` (no samples, no downloaded music). See `assets/audio/CREDITS.md`.
+5. **Original content in the repository.** Every committed file is rendered by the
+   deterministic generators in `tools/audio/` (no samples, no downloaded music). The owner's
+   licensed "Medieval Music" pack is used when present locally but is never committed (§5.4).
+   See `assets/audio/CREDITS.md`.
 
 ## 2. Buses
 
@@ -28,18 +30,20 @@ so tests and headless runs need nothing extra). All send to Master.
 
 | Bus | Carries | Default slider | Default gain |
 |---|---|---|---|
-| Master | everything; `AudioEffectHardLimiter` at -0.5 dBFS | 1.0 | 0 dB |
-| Music | the 2 music players and the stinger player | 0.75 | -5.0 dB |
-| Ambience | the looping ambience layers | 0.8 | -3.9 dB |
-| SFX | world sounds (2D and 3D pools, construction loops) | 0.9 | -1.8 dB |
-| UI | interface sounds | 0.8 | -3.9 dB |
+| Master | everything; `AudioEffectHardLimiter` at -0.5 dBFS | 0.8 | -1.9 dB |
+| Music | the 2 music players and the stinger player | 0.65 | -3.7 dB |
+| Ambience | the looping ambience layers | 0.8 | -1.9 dB |
+| SFX | world sounds (2D and 3D pools, construction loops) | 0.8 | -1.9 dB |
+| UI | interface sounds | 0.8 | -1.9 dB |
 
-- **Sliders are 0..1** and map to `gain_dB = 40·log10(slider)` (amplitude = slider², so 0.5 is
-  -12 dB, which feels like "half"). 0 mutes the bus.
-- **Settings:** `Audio.apply_settings()` reads `volume_master`, `volume_music`,
-  `volume_ambience`, `volume_sfx`, `volume_ui` from the `Settings` autoload when those
-  properties exist, otherwise the defaults above. If `Settings` has a `changed` signal, Audio
-  re-applies on it; otherwise the options screen calls `Audio.set_volume(key, value)` directly.
+- **Sliders are 0..1** and map to `gain_dB = 20·log10(slider)` (amplitude = slider, the same
+  mapping as `ShellPrefs.linear_to_bus_db`, so the settings screen's live preview and Audio
+  agree). 0 mutes the bus. Defaults equal the `ShellPrefs` "audio" defaults.
+- **Settings:** `Audio.apply_settings()` takes, per bus, `Settings.volume_<key>` if that field
+  exists, else the `ShellPrefs` "audio" section (master, music, ambience, sfx; what the
+  settings screen writes), else the defaults above. It re-applies on `Settings.changed` (if
+  that signal exists) and on `ShellPrefs.notifier.changed` for the "audio" section. ShellPrefs
+  is looked up by class name, so Audio still works without it.
 
 ## 3. Loudness tiers
 
@@ -125,15 +129,84 @@ written ending. `Audio.MUSIC` maps a mood to a list, so more tracks per mood can
 
 ### 5.2 Playlist behaviour
 
-- `set_music_mood(m)` starts mood `m` ("" stops). The first track starts after 3 s.
-- `set_time_of_day(hour)` picks the mood from the table (unless the menu is playing).
-- **Mood change while a track plays:** crossfade to the new mood's track over 4 s
-  (equal power: out = cos(u·π/2), in = sin(u·π/2)).
+- `set_music_mood(m)` starts mood `m` ("" stops). The first track starts after 3 s. Outside
+  headless runs Audio starts the `menu` mood by itself at startup.
+- `set_time_of_day(hour)` picks the mood from the table. Its **first call after the menu
+  counts as entering a world**: the menu theme gives way and the clock drives the music
+  (`enter_world()` does the same explicitly; `leave_world()` returns to the menu).
+- **Mood change while a track plays:** crossfade to the new mood's track over 4 s (equal
+  power: out = cos(u·π/2), in = sin(u·π/2)), but only once the track has played
+  `MIN_PLAY` = 75 s. A game day lasts about 5 real minutes at 1x, so without this the music
+  would be reshuffled every minute. Changes to or from the menu crossfade at once.
 - **Mood change during a gap:** the gap is shortened to at most 8 s.
 - **Track ends:** silence (ambience only) for 25-70 s (random), then the next track of the
-  current mood (never the same one twice in a row when the mood has several). The menu loops
-  after 4 s.
+  current mood: a weighted pick that is never the same track twice in a row when the mood has
+  several. The menu loops after 4 s.
+- **Loop versions** (`*_loop.ogg` of the pack) are seamless: they play one pass and fade out
+  over their last 6 s across the loop point (no hard cut, no restart click).
 - Music keeps playing while the game is paused (`PROCESS_MODE_ALWAYS`).
+
+### 5.4 Licensed music: INeedMusic.co "Medieval Music" pack
+
+The owner bought the pack (8 tracks, each as a seamless loop and a full version with an
+ending). **License:** use inside the game, commercial use allowed, no attribution required;
+**non-transferable; the tracks must not be distributed as individual or standalone tracks.**
+The repository is public, so the files are **never committed or uploaded**:
+
+- `tools/audio/import_licensed_music.py [--src DIR]` converts the purchased WAVs (48 kHz,
+  24-bit) into `assets/audio/licensed/medieval/<track>_loop.ogg` / `<track>_full.ogg`: 48 kHz
+  OGG Vorbis q5, one plain gain per file to -18 LUFS (the original score's level) capped at
+  -1 dBTP. No limiter and no fades, so the loop points are untouched; the tool measures the
+  seam before and after encoding (all ≤ 0.3× a typical sample step). `--analyze` prints tempo,
+  brightness, key and loudness range. Default source: `C:/PythonProjekte/genesis/licensed-audio/medieval`
+  (`loop/` + `full/`), else `D:/Game Dev Assets/Music/medieval/Medieval Music` (`Loop/` + `No Loop/`).
+- Git safety: `assets/audio/licensed/.gitignore` ignores everything but itself and its
+  README; the root `.gitignore` repeats the rule; the import tool writes a `.gitignore` (`*`)
+  into `medieval/` too, so even an older checkout ignores the files.
+- Exports: the client presets use `all_resources`, so a build made where the files exist
+  includes them and a CI build ships the original score only. The server presets remove
+  `assets/audio/` entirely.
+
+**Analysis and mood mapping** (`import_licensed_music.py --analyze`; tempo from spectral-flux
+autocorrelation, so a half/double-time reading is possible; brightness = spectral centroid):
+
+| Track | Tempo | Brightness | Loudness in / range | Character | Used for |
+|---|---|---|---|---|---|
+| **July** | ~71 (142) | 1830 Hz | -14.8 LUFS, LRA 3.4 | gentle, even, warm | **main track**: first in every world, day (weight 3), morning |
+| Howdy (Main) | ~71 | 1720 Hz | -11.5, LRA 5.9-8.1 | busy, friendly, the pack's main theme | menu (full version), day |
+| Dublin | ~156 | 2560 Hz | -12.3, LRA 3.6 | bright, lively | day |
+| Kingdom | ~141 | 2510 Hz | -12.4, LRA 5.5 | bright, grand | day (weight 0.7), celebration (tier-up) |
+| Iris | ~152 (76) | 1610 Hz | -13.6, LRA 6.5 | soft, quieter | morning, night |
+| Lilly | ~82 | 1570 Hz | -11.3, LRA 7.5 | darker, most dynamic | evening, night |
+| Justice | ~120 | 1450 Hz | -10.7, LRA 2.9 | darkest, steady | evening |
+| Newport | ~75 | 1890 Hz | -7.9, LRA 5.4 | loudest and densest | celebration (festival) |
+
+`Audio.MEDIEVAL` (mood → [track, weight]):
+
+| Mood | Tracks |
+|---|---|
+| menu | `howdy_full` |
+| morning | `iris_loop`, `july_loop` |
+| day | `july_loop` ×3, `dublin_loop`, `howdy_loop`, `kingdom_loop` ×0.7 |
+| evening | `lilly_loop`, `justice_loop` |
+| night | `iris_loop`, `lilly_loop` |
+| celebration | `newport_loop`, `kingdom_loop` |
+
+- **Music style** setting: `Audio.music_style` is `"medieval"` (default) or `"original"`.
+  With "medieval", each mood uses the pack tracks that are imported and falls back to the
+  original score when there are none (fresh clone, CI). `Audio.music_styles()` lists
+  `{"id", "name", "available"}` for a settings screen; `Audio.set_music_style(id)` switches
+  (the playing track crossfades at once) and saves `music_style` in `user://settings.cfg`
+  `[audio]`. At startup the value comes from `Settings.music_style` (if that field exists),
+  else `ShellPrefs` "audio"/"music_style", else the file, else "medieval". A
+  `ShellPrefs.set_value("audio", "music_style", id)` from the settings screen is picked up
+  through its notifier.
+- **First track in a world:** with the pack, `july_loop` plays first whatever the hour.
+- **Celebrations** (pack only): `on_event("festival")` crossfades to `newport_loop` for one
+  pass instead of the original `sting_festival` (the pack is in another key); `tier_up` plays
+  `sting_tier_up` and then `kingdom_loop` once the stinger is over. After one pass the clock's
+  mood returns after 2 s. `Audio.celebrate(track)` does this on demand.
+- `Audio.scan_licensed()` re-checks the folder (called at startup).
 
 ### 5.3 Stingers and ducking
 
@@ -218,7 +291,9 @@ All calls are safe at any time, headless included; a missing file is skipped (re
 | `Audio.start_loop("site:%d" % id, "construction_loop", pos)` / `Audio.stop_loop(key)` | VIEW | a structure enters / leaves BUILDING |
 | `Audio.on_event(kind, {"pos": pos})` | Game / UI | sim events, see below |
 | `Audio.play_stinger(name)` | anyone | only for cues not covered by `on_event` |
-| `Audio.set_volume(key, slider)` / `Audio.apply_settings()` | UI options | slider moved / settings loaded |
+| `Audio.set_volume(key, slider)` / `Audio.apply_settings()` | UI options | slider moved / settings loaded (also automatic via ShellPrefs) |
+| `Audio.music_styles()` / `Audio.set_music_style(id)` / `Audio.music_style` | UI options | "Music style: Medieval pack / Original score" (§5.4) |
+| `Audio.celebrate(track)` | Game / UI | a festive moment not covered by `on_event` (pack only) |
 | `Audio.music_changed(track)` | signal | for a "now playing" line if wanted |
 
 **Event kinds for `on_event`** (`Audio.EVENTS`):
@@ -251,4 +326,8 @@ rows point at known sounds; unknown and missing sounds are harmless; every SFX p
 and at a tile; caps, gaps and variant rotation; crossfade equal power; duck envelope; hour →
 mood and day weight; music crossfade on a mood change; stinger ducking and repeat limit;
 ambience day→night crossfade and layer release; construction loops (reuse, move, cap, stop).
-Generator determinism is checked in Python: `build_all.py --verify`.
+Licensed music (§5.4): playlist selection and fallback, weighted picks without repeats,
+July first in a world, the style setting, loop versions fading out across their seam,
+celebrations only with the pack, and (only where the pack is imported) that every pack track
+loads and loops. The suite passes with and without the pack. Generator determinism is checked
+in Python: `build_all.py --verify`.
