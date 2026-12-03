@@ -400,6 +400,10 @@ static func person_facts(world: World, person_id: int) -> Dictionary:
 		"where": "",
 		"carrying": "",
 		"memories": [],
+		"goal": "",
+		"goal_hint": "",
+		"goal_past": "",
+		"prayer": "",
 	}
 	for k in NEED_ORDER:
 		f["needs"][k] = roundi(float(p.needs.get(k, 50.0)))
@@ -527,7 +531,25 @@ static func person_facts(world: World, person_id: int) -> Dictionary:
 		if line.strip_edges() != "" and mem.size() < 5:
 			mem.append(sanitize(line, 120))
 	f["memories"] = mem
+	_life_facts(world, p, f)
 	return f
+
+
+## The villager's dream (life goal) and their open prayer (ai.md §12).
+static func _life_facts(world: World, p: Person, f: Dictionary) -> void:
+	if SimLifeGoals.has_goal(p):
+		f["goal"] = sanitize(SimLifeGoals.dream(world, p), 100)
+		f["goal_hint"] = sanitize(SimLifeGoals.hint(world, p), 100)
+	elif not p.goal_history.is_empty():
+		var h: Dictionary = p.goal_history[-1]
+		var what := sanitize(SimLifeGoals.dream_of(world, {"id": h.get("id", "")}), 100)
+		f["goal_past"] = ("came true: " if str(h.get("state", "")) == "fulfilled" else "given up: ") + what
+	var town := world.towns.get(p.town_id) as Town
+	if town != null:
+		for pe in town.petitions:
+			if str(pe.get("state", "")) == "open" and int(pe.get("person", 0)) == p.id:
+				f["prayer"] = sanitize(str(pe.get("text", "")), 120)
+				break
 
 
 ## Best friend (highest affection >= friend threshold, not family), crush
@@ -666,6 +688,12 @@ static func facts_text(f: Dictionary) -> String:
 		lines.append("Waiting on: " + str(f["status_note"]))
 	if not (f["household_leaving"] as Array).is_empty():
 		lines.append("Your household is thinking of leaving the valley: " + "; ".join(f["household_leaving"]))
+	if str(f.get("goal", "")) != "":
+		lines.append("Your dream: " + str(f["goal"]) + ((" (" + str(f["goal_hint"]) + ")") if str(f.get("goal_hint", "")) != "" else ""))
+	elif str(f.get("goal_past", "")) != "":
+		lines.append("A dream that " + str(f["goal_past"]))
+	if str(f.get("prayer", "")) != "":
+		lines.append("You prayed to the god: \"%s\" (still waiting)" % f["prayer"])
 	if not (f["memories"] as Array).is_empty():
 		lines.append("Recent memories: " + "; ".join(f["memories"]))
 	if not (f["news"] as Array).is_empty():
@@ -690,6 +718,7 @@ static func dialogue(world: World, person_id: int, question: String, history: Ar
 		"Stay fully in character as this one person: first person, plain spoken English, one to three short sentences, under 60 words.",
 		"Let your personality (%s; you tend to %s) and your mood (%s) colour every word." % [", ".join(f["traits"]), f["quirk"], f["mood"]],
 		"Answer what the god actually asked, drawing on your own life when it fits: your family by name, your home, your work, what you are doing right now and what worries you.",
+		"If you have a dream or a prayer still waiting, you may bring it up when it fits; recent memories are things that really happened to you.",
 		voice,
 		"Use only the facts given. Never invent people, children, buildings, events, weather or numbers, never mention game mechanics, and never promise that anything in the world changes.",
 		"If the god asks something you cannot know, say so in character. No stage directions, no asterisks, no lists, no quotation marks around the reply.",
@@ -736,6 +765,7 @@ const _TOPICS := {
 	"mood": ["how are you", "how do you", "feel", "feeling", "happy", "sad", "well"],
 	"town": ["village", "town", "neighbour", "neighbor", "people", "here"],
 	"friends": ["friend", "friends", "enemy", "enemies", "rival", "crush", "sweetheart", "like anyone", "get along"],
+	"dream": ["dream", "dreams", "goal", "goals", "hope", "hopes", "future", "plans", "plan", "ambition", "wish for", "long for"],
 }
 
 
@@ -775,18 +805,38 @@ static func dialogue_fallback(world: World, person_id: int, question: String) ->
 				line = _town_line(f, key)
 			"friends":
 				line = _friends_line(f, key)
+			"dream":
+				line = _dream_line(f, key)
 			"needs":
 				line = _pick(["I have what I need today. Watch over the others, if you would.",
 						"Nothing for myself. A good harvest for everyone, maybe."], key)
 			_:
 				line = _mood_line(f, key)
+				# Now and then villagers bring up what they hope for or prayed for.
+				if str(f.get("goal", "")) != "" and _stable_index(key + "|dream", 3) == 0:
+					line = _dream_line(f, key)
+				elif str(f.get("prayer", "")) != "" and _stable_index(key + "|prayer", 3) == 0:
+					line = "I prayed to you: %s. Did you hear me?" % _lower_first(str(f["prayer"]).trim_suffix("."))
 	return _flavour(f, line, key)
+
+
+static func _dream_line(f: Dictionary, key: String) -> String:
+	var goal := str(f.get("goal", ""))
+	if goal == "":
+		if str(f.get("goal_past", "")).begins_with("came true"):
+			return "My dream already came true: %s. I am content." % str(f["goal_past"]).trim_prefix("came true: ")
+		return _pick(["I have not thought much about tomorrow. Today is enough.",
+				"Dreams? I just hope for a good season."], key)
+	var hint := str(f.get("goal_hint", ""))
+	var line := _pick(["What I want most is %s." % goal, "I dream of %s, if you must know." % goal,
+			"Every night I think about %s." % goal], key)
+	return line + ((" " + hint + ".") if hint != "" else "")
 
 
 static func _topic(question: String) -> String:
 	# Whole words only ("there" must not match "here").
 	var q := " %s " % " ".join(RegEx.create_from_string("[^a-z]+").sub(question.to_lower(), " ", true).split(" ", false))
-	for topic in ["friends", "family", "faith", "mood", "work", "home", "needs", "town"]:
+	for topic in ["dream", "friends", "family", "faith", "mood", "work", "home", "needs", "town"]:
 		for word in _TOPICS[topic]:
 			if q.contains(" %s " % str(word)):
 				return topic
