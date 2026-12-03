@@ -12,6 +12,10 @@ const MAX_DIST := 70.0
 const FADE_FROM := 40.0
 const FADE_S := 0.35
 const HEAD := 2.35
+## Characters per bubble line (text is wrapped by hand, see wrap_text()).
+const LINE_CHARS := 30
+## Pixels kept free at the screen edges.
+const EDGE := 6.0
 
 var world: World
 var people: ValleyPeople
@@ -71,8 +75,9 @@ func _make_panel() -> PanelContainer:
 	panel.add_theme_stylebox_override("panel", sb)
 	var label := Label.new()
 	label.name = "Text"
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(0, 0)
+	# No autowrap: an autowrapped label in a pooled panel measures its height
+	# against a stale width and the panel grows into a tall empty box.
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_color_override("font_color", Color("#3a2a18"))
 	label.add_theme_font_size_override("font_size", 15)
@@ -137,12 +142,11 @@ func _draw_bubbles(camera: Camera3D) -> void:
 		var panel := _pool[k]
 		k += 1
 		var label := panel.get_node("Text") as Label
-		if label.text != str(b["text"]):
-			label.text = str(b["text"])
-			label.custom_minimum_size.x = 0.0
-			var width := minf(260.0, 18.0 + 8.0 * float(label.text.length()))
-			label.custom_minimum_size.x = maxf(60.0, width - 20.0)
+		var text := wrap_text(str(b["text"]))
+		if label.text != text:
+			label.text = text
 			panel.reset_size()
+			panel.size = panel.get_combined_minimum_size()
 		var age := _now - float(b["born"])
 		var life := float(b["life"])
 		var a := clampf(minf(age / FADE_S, (life - age) / FADE_S), 0.0, 1.0)
@@ -150,10 +154,30 @@ func _draw_bubbles(camera: Camera3D) -> void:
 		a *= clampf(1.0 - (dist - FADE_FROM) / (MAX_DIST - FADE_FROM) * 0.7, 0.3, 1.0)
 		panel.modulate = Color(1, 1, 1, a)
 		var at := camera.unproject_position(head)
-		panel.position = Vector2(at.x - panel.size.x * 0.5, at.y - panel.size.y - 12.0 + (1.0 - a) * 6.0)
+		var pos := Vector2(at.x - panel.size.x * 0.5, at.y - panel.size.y - 12.0 + (1.0 - a) * 6.0)
+		var screen := get_viewport().get_visible_rect().size
+		pos.x = clampf(pos.x, EDGE, maxf(EDGE, screen.x - panel.size.x - EDGE))
+		pos.y = clampf(pos.y, EDGE, maxf(EDGE, screen.y - panel.size.y - EDGE))
+		panel.position = pos
 		panel.visible = a > 0.01
 	for i in range(k, _pool.size()):
 		_pool[i].visible = false
+
+
+## Breaks `text` into lines of at most LINE_CHARS at word boundaries (a word
+## longer than a line stays whole).
+static func wrap_text(text: String, line_chars: int = LINE_CHARS) -> String:
+	var lines: PackedStringArray = []
+	var cur := ""
+	for word in text.strip_edges().split(" ", false):
+		if cur != "" and cur.length() + 1 + word.length() > line_chars:
+			lines.append(cur)
+			cur = word
+		else:
+			cur = word if cur == "" else cur + " " + word
+	if cur != "":
+		lines.append(cur)
+	return "\n".join(lines)
 
 
 ## Bubbles drawn right now (tests).

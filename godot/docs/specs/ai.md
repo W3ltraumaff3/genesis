@@ -43,7 +43,7 @@ Priority 0 is a player waiting for an answer; higher numbers are background work
 | `petition` (petition wording, vows, eulogies) | P1 | `household:<id>:<need>` | `{"text": str}` ≤ 240 chars | Templates per need |
 | `petition` (a SIM prayer's wording and the villager's reaction, §12.1) | P1 | `petition:<id>:<state>` | `{"text": str}` ≤ 160 chars | The SIM's own template text (`Town.petitions[].text`, the event's thanks/sigh line) |
 | `strategy` (life goal choice, §12.2) | P2 | `person:<id>` | `{"goal": str}`, one id of the SIM's whitelist | SIM utility pick at the offer's deadline |
-| `bubble` (speech bubbles on the map, §12.3) | P3 | `bubbles:<first key>` | `{"lines": [{"k": str, "text": str}]}`, ≤ 4 lines of ≤ 90 chars | Templates per bubble kind |
+| `bubble` (speech bubbles on the map, §12.3) | P3 | `bubbles:<first key>` | `{"lines": [{"k": "<line number>", "text": str}]}` (`k` an enum of the numbers shown), ≤ 4 lines of ≤ 90 chars | Templates per bubble kind |
 | `chronicle` (weekly newsletter) | P4 | `town:<id>:<day>` | `{"text": str}` ≤ 900 chars | Event-log summary |
 
 `purpose` is cut to 80 chars, `subject_key` to 120 chars. Reserved purposes have no helper yet; they go through `Ai.request()` with the priority above. Response bodies over 2 MB are refused.
@@ -200,7 +200,7 @@ The SIM decides **that** something happens and **what** it is about (a typed pra
 
 ### 12.3 Bubbles (`bubble`)
 
-- The view picks bubbles from real state (ui.md §11) and shows a template line at once. On the host it calls `Ai.bubble_line(...)`: a cached AI line for that key, else the fallback, and the key is queued. The director batches up to 4 queued keys into one request (P3) at most `bubble_calls_per_minute` (2) times a real minute, only while background AI is allowed; the answer's lines are sanitised (≤ 90 chars, no names other than the two people of the line) and cached (64 keys, LRU). Keys of people off screen are never queued (the view asks only for bubbles it shows). Clients use the templates.
+- The view picks bubbles from real state (ui.md §11) and shows a template line at once. On the host it calls `Ai.bubble_line(...)`: a cached AI line for that key, else the fallback, and the key is queued. The director batches up to 4 queued keys into one request (P3) at most `bubble_calls_per_minute` (2) times a real minute, only while background AI is allowed; the answer's lines are sanitised (≤ 90 chars, no names other than the two people of the line) and cached (64 keys, LRU). The prompt numbers the villagers 1..n and the answer names lines by number (mapped back to the bubble keys); live, qwen echoed names instead of opaque keys, so an answer with exactly one entry per line is also placed by position. Keys of people off screen are never queued (the view asks only for bubbles it shows). Clients use the templates.
 - Prompt per line: speaker's name, traits and mood, the other person's name and their relation (friend, crush, rival, family, stranger), the situation (chatting, flirting, an insult, a feud, a miracle they saw, a prayer, a dream come true, a newborn). Answer `{"lines": [{"k", "text"}]}`; unknown keys are ignored.
 
 ### 12.4 Tests

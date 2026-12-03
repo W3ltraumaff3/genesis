@@ -176,6 +176,9 @@ func _living() -> void:
 		if int(ai.director.stats["bubble_calls"]) > 0 and not ai.director._bubble_busy:
 			break
 	print("\n[bubbles P3] %d ms, %d calls" % [Time.get_ticks_msec() - t0, int(ai.director.stats["bubble_calls"])])
+	var lb: Dictionary = ai.director.last_bubble
+	print("  call: ok %s, %s ms, %s lines kept, error %s" % [lb.get("ok"), lb.get("ms"), lb.get("lines"), lb.get("error")])
+	print("  raw: %s" % str(lb.get("raw", "")).replace("\n", " "))
 	var got := 0
 	for k in keys.size():
 		var line := str(ai.director.bubble_cache.get(keys[k], ""))

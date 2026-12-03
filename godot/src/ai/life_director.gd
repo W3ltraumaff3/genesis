@@ -34,6 +34,8 @@ var _bubble_calls: Array[int] = []
 ## Keys already sent in a batch (never queued twice).
 var _bubble_tried: Dictionary = {}
 ## Counters for tests and diagnostics.
+## The last bubble call: {ok, error, raw (clipped), lines, ms} (smoke, debugging).
+var last_bubble: Dictionary = {}
 var stats := {"petition_asks": 0, "goal_asks": 0, "goal_commands": 0, "goal_invalid": 0, "bubble_calls": 0, "bubble_lines": 0}
 
 
@@ -191,11 +193,14 @@ func _bubbles(world: World, now_ms: int) -> void:
 	var t: AiTicket = ai.call("request", spec["purpose"], spec["priority"], 0, spec["subject_key"], spec["system"], spec["prompt"],
 		spec["schema"], {"max_output_tokens": spec["max_output_tokens"], "temperature": spec["temperature"]})
 	var keys: Array = spec["keys"]
-	var settle := func(ok: bool, text: String, _err: String) -> void:
+	var started := Time.get_ticks_msec()
+	var settle := func(ok: bool, text: String, err: String) -> void:
 		_bubble_busy = false
+		last_bubble = {"ok": ok, "error": err, "raw": text.left(400), "lines": 0, "ms": Time.get_ticks_msec() - started}
 		if not ok:
 			return
-		var lines := AiLifePrompts.parse_bubbles(text, keys, forbidden)
+		var lines := AiLifePrompts.parse_bubbles(text, keys, forbidden, spec.get("tags", []))
+		last_bubble["lines"] = lines.size()
 		for k in lines:
 			cache_bubble(str(k), str(lines[k]))
 			stats["bubble_lines"] = int(stats["bubble_lines"]) + 1

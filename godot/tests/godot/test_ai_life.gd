@@ -207,7 +207,7 @@ func test_bubbles_batch_cache_and_cap() -> void:
 	answers["bubble"] = func(req: Dictionary) -> String:
 		var lines: Array = []
 		for line in str(req["prompt"]).split("\n"):
-			if line.begins_with("b"):
+			if line.get_slice(":", 0).is_valid_int():
 				lines.append({"k": line.get_slice(":", 0), "text": "Fine weather for it!"})
 		return JSON.stringify({"lines": lines})
 	for i in 10:
@@ -240,6 +240,14 @@ func test_bubble_parser_drops_bad_lines() -> void:
 	var out := AiLifePrompts.parse_bubbles(raw, ["a", "b", "c", "d"], ["Gregor"])
 	assert_eq(out, {"a": "Hello there!"}, "only clean, known, short lines without other names")
 	assert_eq(AiLifePrompts.parse_bubbles("nope", ["a"]), {}, "no JSON")
+	# The model answers with the line numbers it was shown ...
+	var tagged := JSON.stringify({"lines": [{"k": "2", "text": "Second!"}, {"k": "1", "text": "First!"}]})
+	assert_eq(AiLifePrompts.parse_bubbles(tagged, ["x:9", "y:4"], [], ["1", "2"]), {"x:9": "First!", "y:4": "Second!"}, "numbers map to keys")
+	# ... or (seen live with qwen) with names: one entry per line, so position decides.
+	var named := JSON.stringify({"lines": [{"k": "Winifred Larkin", "text": "Hello, Edwin."}, {"k": "Edwin Wrenley", "text": "Lovely day."}]})
+	assert_eq(AiLifePrompts.parse_bubbles(named, ["x:9", "y:4"], [], ["1", "2"]), {"x:9": "Hello, Edwin.", "y:4": "Lovely day."}, "names fall back to order")
+	var short := JSON.stringify({"lines": [{"k": "Winifred Larkin", "text": "Hello."}]})
+	assert_eq(AiLifePrompts.parse_bubbles(short, ["x:9", "y:4"], [], ["1", "2"]), {}, "names with a missing line can't be placed")
 
 
 func test_bubble_templates_are_deterministic() -> void:

@@ -115,7 +115,13 @@ func _run() -> void:
 		rig = _fallback_backdrop(w)
 	ui = (load("res://src/ui/game_ui.tscn") as PackedScene).instantiate() as GameUi
 	ui.bind_game(game)
-	root.add_child(ui)
+	# Like main.gd: the HUD sits on its own canvas layer above the valley's
+	# speech bubbles (layer 1).
+	var hud_layer := CanvasLayer.new()
+	hud_layer.name = "HudRoot"
+	hud_layer.layer = 10
+	root.add_child(hud_layer)
+	hud_layer.add_child(ui)
 	ui.tutorial.persist = false
 	_look_at(Vector2(t.center) + Vector2(0, 4), 80.0)
 	await _frames(40)
@@ -557,6 +563,10 @@ func _living_shots(w: World, t: Town) -> void:
 	ui.powers._tab_prayers.button_pressed = true
 	ui.powers._tab_prayers.pressed.emit()
 	ui.powers._sig = ""
+	await _frames(4)
+	var sc := ui.powers._prayers_box.get_parent() as ScrollContainer
+	if sc != null:
+		sc.scroll_vertical = int(sc.get_v_scroll_bar().max_value)
 	await _shot("27_prayer_thanks")
 	ui.powers.visible = false
 	# 28: dreams in the register and the inspector.

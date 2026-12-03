@@ -184,6 +184,15 @@ func test_line_fn_replaces_and_clips() -> void:
 	assert_eq(str(calls[0][4]).length() > 0, true, "the template is the fallback")
 
 
+func test_wrap_breaks_lines_at_words() -> void:
+	assert_eq(ValleyBubbles.wrap_text("Busy, busy, always busy."), "Busy, busy, always busy.", "short text stays one line")
+	var long := ValleyBubbles.wrap_text("I will not be alone much longer, I can feel it in my bones today")
+	for line in long.split("\n"):
+		assert_true(line.length() <= ValleyBubbles.LINE_CHARS, "line fits: " + line)
+	assert_eq(long.replace("\n", " "), "I will not be alone much longer, I can feel it in my bones today", "no words lost")
+	assert_eq(ValleyBubbles.wrap_text(""), "", "empty stays empty")
+
+
 func test_layer_draws_capped_honours_setting_and_is_cheap() -> void:
 	var d := DemoWorld.create(5)
 	var t := ValleyTerrain.new()
@@ -224,6 +233,14 @@ func test_layer_draws_capped_honours_setting_and_is_cheap() -> void:
 		total += b.last_usec
 		frames += 1
 	assert_true(b.shown() >= 1, "people chatting on screen get bubbles (%d people)" % ids.size())
+	var screen := root.get_visible_rect().size
+	for c in b.get_children():
+		var panel := c as PanelContainer
+		if panel != null and panel.visible:
+			assert_true(panel.size.y < 110.0, "a bubble stays small (%s)" % str(panel.size))
+			assert_true(panel.size.x <= 340.0, "a bubble stays narrow (%s)" % str(panel.size))
+			if screen.x >= 400.0 and screen.y >= 300.0:
+				assert_true(Rect2(Vector2.ZERO, screen).encloses(Rect2(panel.position, panel.size)), "a bubble stays on screen (%s %s in %s)" % [str(panel.position), str(panel.size), str(screen)])
 	var avg_ms := float(total) / float(frames) / 1000.0
 	assert_true(avg_ms < 0.5, "bubbles cost %.3f ms per frame" % avg_ms)
 	ShellPrefs.set_value("gameplay", "bubbles", false)
