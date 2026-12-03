@@ -1,8 +1,10 @@
 class_name ValleyWater
 extends Node3D
 ## Water surfaces. Rivers descend, so the surface height comes per tile from
-## `world.water_surface` (SIM; 0 on dry land), falling back to the global
-## `water_level` for tiles below it (older/demo worlds). The mesh is a tile
+## `world.water_surface` (SIM; 0 on dry land) or `ground == WATER`. The global
+## `water_level` floods tiles below it only in worlds without a ground layer:
+## it is the lowest surface (the river mouth), and land lower than that is
+## still land (it had drawn as a white sheet of shore foam). The mesh is a tile
 ## grid over water tiles (plus a one-tile skirt under the banks); corner
 ## heights average the neighbouring surfaces. COLOR.rg carries the flow
 ## direction (downhill along the surface), COLOR.b the steepness (rapids
@@ -22,13 +24,14 @@ static func surfaces(w: World) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(s * s)
 	var has_ws := w.water_surface.size() == s * s
+	var has_ground := w.ground.size() == s * s
 	for i in s * s:
 		var v := 0.0
 		if has_ws and w.water_surface[i] > 0.0:
 			v = w.water_surface[i]
-		elif w.ground.size() == s * s and w.ground[i] == World.Ground.WATER:
+		elif has_ground and w.ground[i] == World.Ground.WATER:
 			v = maxf(w.water_level, w.height[i] + 0.4)
-		elif w.height[i] < w.water_level:
+		elif not has_ground and w.height[i] < w.water_level:
 			v = w.water_level
 		out[i] = v
 	return out
@@ -103,6 +106,16 @@ func build(w: World, terrain: ValleyTerrain) -> void:
 					if xx >= 0 and yy >= 0 and xx < n and yy < n:
 						best = maxf(best, src[yy * n + xx])
 				corner[cy * n + cx] = best
+	# Skirt corners over land lower than the water (a hollow beside the river)
+	# sink below the ground there, so the surface meets the land along the
+	# shore instead of covering it with a sheet of shallow foam.
+	for cy in n:
+		for cx in n:
+			var i := cy * n + cx
+			if corner[i] < 0.0 or _touches_water(cx, cy, s):
+				continue
+			var g := terrain.height_at(float(cx) * ts, float(cy) * ts) if terrain != null else corner[i]
+			corner[i] = minf(corner[i], g - 0.15)
 	var verts := PackedVector3Array()
 	var cols := PackedColorArray()
 	var idx := PackedInt32Array()
@@ -163,6 +176,16 @@ func build(w: World, terrain: ValleyTerrain) -> void:
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mesh_instance.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(mesh_instance)
+
+
+## True when grid corner (cx, cy) touches a water tile.
+func _touches_water(cx: int, cy: int, s: int) -> bool:
+	for o in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
+		var tx: int = cx + o.x
+		var ty: int = cy + o.y
+		if tx >= 0 and ty >= 0 and tx < s and ty < s and surface[ty * s + tx] > 0.0:
+			return true
+	return false
 
 
 ## Water surface height at a tile (0 = dry).
