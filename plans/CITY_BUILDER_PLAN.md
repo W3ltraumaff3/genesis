@@ -378,7 +378,7 @@ Target: `references/02-settlement-art-direction.png`, warm storybook realism wit
 
 ## 8. Asset pipeline: Flux 3 Klein + Pixal3D (local)
 
-The local Flux setup (`C:\PythonProjekte\flux3-klein`, scripts in `The Retreat\Tools\AssetGen\`) produces images; Pixal3D (WSL) turns single-object images into textured GLB meshes.
+The maintainer's local asset toolchain produces images with Flux 3 Klein (scripted batch jobs, no UI); Pixal3D (in WSL) turns single-object images into textured GLB meshes; Blender scripts clean them up. Generated files and their captions are committed under `godot/assets/`; the toolchain itself stays outside this repository.
 
 | Asset | Route |
 |---|---|
