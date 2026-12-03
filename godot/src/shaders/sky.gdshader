@@ -2,7 +2,6 @@
 // warm glow around the sun, sun disc, drifting fbm clouds lit from the sun
 // side (golden at dusk), stars and a moon at night.
 shader_type sky;
-render_mode use_debanding;
 
 uniform vec3 zenith_color : source_color = vec3(0.25, 0.48, 0.85);
 uniform vec3 horizon_color : source_color = vec3(0.75, 0.85, 0.95);
