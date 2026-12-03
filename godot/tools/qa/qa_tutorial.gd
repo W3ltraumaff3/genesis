@@ -8,6 +8,7 @@ extends RefCounted
 ## remembered progress, the F1 guide's search and a contextual tip in a
 ## normal game. A screenshot per chapter (step and end card).
 ##   python godot/tools/qa/run_qa.py tutorial --lock-owner TUTORIAL --out <dir>
+## Options: chapters=N (stop after N chapters), ui_scale=1.5 (interface size).
 
 var d: QaDriver
 var _skipped: Array[String] = []
@@ -23,6 +24,12 @@ func guided() -> TutorialGuided:
 
 
 func run() -> void:
+	var scale := float(d.opt("ui_scale", "0"))
+	if scale > 0.0:
+		ShellPrefs.set_value("gameplay", "ui_scale", scale)
+		ShellPrefs.apply_ui_scale(d.get_tree().root)
+		d.note("interface size %d %%" % int(scale * 100.0))
+	var limit := int(d.opt("chapters", "0"))
 	if not await d.to_menu():
 		return
 	d.set_stage("tutorial menu")
@@ -57,7 +64,10 @@ func run() -> void:
 		if not TutorialStore.is_done(ch):
 			d.issue("chapter %s not marked done after finishing it" % ch)
 		var nxt := g.director.next_chapter_id()
-		if nxt == "":
+		if nxt == "" or (limit > 0 and n >= limit):
+			if nxt != "":
+				d.note("stopped after %d chapters (chapters=%d)" % [n, limit])
+				return
 			break
 		var same := g.director.next_continues_here()
 		await d.click(g.action_buttons.get("next"), "Next chapter")

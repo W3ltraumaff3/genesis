@@ -265,3 +265,27 @@ func test_goal_cards_point_at_their_controls() -> void:
 	assert_eq(cards.step, 0, "Back")
 	cards.refresh()
 	assert_true(cards.tips.covered.has("first_homeless"), "tips the cards teach wait while the cards run")
+
+
+## 1280x720 at 150 % interface size leaves an 853x480 HUD; 4K at 75 % a
+## 2560x1440 one. The panel and the tip fit either way.
+func test_panel_and_tip_fit_small_and_large_screens() -> void:
+	_start("wagon", "camera")
+	var g := ui.tutorial.guided
+	for vs: Vector2 in [Vector2(853, 480), Vector2(1920, 1080), Vector2(2560, 1440)]:
+		ui.size = vs
+		g.place()
+		assert_true(g.position.x >= 16.0 and g.position.x + TutorialGuided.WIDTH <= vs.x - 15.0, "panel inside %s: %s" % [vs, g.position])
+		assert_true(g.spacer.visible, "the right column keeps room for it")
+		ui.tutorial.tips._layout()
+		assert_true(ui.tutorial.tips.custom_minimum_size.x <= vs.x - 40.0, "tip fits %s" % vs)
+	ui.size = Vector2(1920, 1080)
+	ui.powers.visible = true
+	ui.powers._layout()
+	g.place()
+	assert_true(g.position.x + TutorialGuided.WIDTH <= ui.powers.position.x - 11.0, "left of the Miracles panel")
+	assert_false(g.spacer.visible, "no room held while it stands aside")
+	ui.powers.visible = false
+	ui.toggle_register()
+	g.place()
+	assert_eq(g.position.x, 16.0, "at the left while the register is open")
