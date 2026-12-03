@@ -1,0 +1,364 @@
+class_name MiracleTargets
+extends RefCounted
+## Miracles on a chosen person (ui.md §10, "Targeting a person"): which powers
+## apply to them, the commands they build and the second-target choices
+## (nudge partners, feuds to mediate, workplaces to command), each validated
+## as the full command on the (replica) world with PowersPanel.check_command.
+## Pure and static: candidate lists come from the local world, the host
+## validates the command again. Courtship rules are SIM's own helpers
+## (SimSocial.can_court, are_kin, crush_of), never copied here.
+
+## Power targets that act on a person (or, for "household", their household).
+const PERSON_KINDS: Array[String] = ["person", "household"]
+
+
+static func _t(text: String) -> String:
+	return TranslationServer.translate(text)
+
+
+## The living person `pid`, or null.
+static func person(w: World, pid: int) -> Person:
+	if w == null or pid == 0:
+		return null
+	var p: Person = w.people.get(pid)
+	return p if p != null and p.alive else null
+
+
+## True when a power acts on a person or their household (so a chosen
+## person can be its target).
+static func applies(d: Dictionary) -> bool:
+	return PERSON_KINDS.has(str(d.get("target", "")))
+
+
+## The first target of a power on `p`: the person, or their household.
+static func first_target(d: Dictionary, p: Person) -> Dictionary:
+	var tile := Vector2i(p.pos.round())
+	if str(d.get("target", "")) == "household":
+		return {"kind": "household", "id": p.household_id, "tile": tile}
+	return {"kind": "person", "id": p.id, "tile": tile}
+
+
+## The command of a power on a picked target (the panel's command path).
+static func build_command(w: World, town_id: int, type: String, d: Dictionary, target: Dictionary) -> Dictionary:
+	var cmd := {"type": type, "power": d["id"], "town": town_id, "target_kind": target["kind"],
+		"target": int(target.get("id", 0))}
+	var tile: Vector2i = target.get("tile", Vector2i(-1, -1))
+	if tile.x >= 0:
+		cmd["tile"] = [tile.x, tile.y]
+	match str(target["kind"]):
+		"person":
+			cmd["person"] = int(target["id"])
+			var p: Person = w.people.get(int(target["id"])) if w != null else null
+			if p != null:
+				cmd["town"] = p.town_id
+		"structure":
+			cmd["structure"] = int(target["id"])
+			var s: Structure = w.structures.get(int(target["id"])) if w != null else null
+			if s != null:
+				cmd["town"] = s.town_id
+		"household":
+			cmd["household"] = int(target["id"])
+			var hh: Household = w.households.get(int(target["id"])) if w != null else null
+			if hh != null:
+				cmd["town"] = hh.town_id
+		"town":
+			cmd["town"] = int(target["id"])
+			cmd.erase("tile")
+	if d.has("amount"):
+		cmd["amount"] = int(d["amount"])
+	return cmd
+
+
+# --- nudge hearts -----------------------------------------------------------------------
+
+## Why `p` can't be matched ("" when SimSocial.can_court says they can).
+static func court_block(w: World, p: Person) -> String:
+	if SimSocial.can_court(w, p):
+		return ""
+	if not p.alive:
+		return _t("Not among the living")
+	if p.leaving:
+		return _t("Leaving the valley")
+	if p.partner_id != 0:
+		return _t("Already married")
+	if p.stage < Person.Stage.ADULT:
+		return _t("Too young to court")
+	if p.stage > Person.Stage.ADULT:
+		return _t("Too old to court")
+	if float(SimPeople.age_years(w, p)) < SimCatalog.balf("social.marry_min_age", 18):
+		return _t("Too young to court")
+	return _t("Too old to court")
+
+
+## Mutual affection: both directions averaged.
+static func mutual_affection(a: Person, b: Person) -> float:
+	return (SimSocial.affection(a, b.id) + SimSocial.affection(b, a.id)) * 0.5
+
+
+static func affection_word(v: float) -> String:
+	if v >= SimCatalog.balf("social.friend_affection", 60.0):
+		return _t("Close")
+	if v >= SimCatalog.balf("social.crush_affection", 25.0):
+		return _t("Fond of each other")
+	if v >= 5.0:
+		return _t("Friendly")
+	if v <= -20.0:
+		return _t("Dislike each other")
+	return _t("Barely know each other")
+
+
+## How `q` stands towards `p` in love: sweet on p, courting p, also looking,
+## or fond of someone else.
+static func looking_hint(w: World, p: Person, q: Person) -> String:
+	var crush := SimSocial.crush_of(w, q)
+	if crush != null and crush.id == p.id:
+		return _t("Sweet on %s") % p.first_name
+	var r: Dictionary = q.relations.get(p.id, {})
+	if int(r.get("courtship", 0)) > 0:
+		return _t("Courting %s") % p.first_name
+	if crush == null:
+		return _t("Also looking")
+	return _t("Fond of someone else")
+
+
+## People `p` could marry (SIM's courtship rules: both free to court, not
+## kin, same town), best mutual affection first, then by name.
+static func nudge_partners(w: World, p: Person) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if p == null or not SimSocial.can_court(w, p):
+		return out
+	for qid in SimTowns.residents(w, p.town_id):
+		var q: Person = w.people.get(qid)
+		if q == null or q.id == p.id or q.town_id != p.town_id or not SimSocial.can_court(w, q) or SimSocial.are_kin(p, q):
+			continue
+		var aff := mutual_affection(p, q)
+		var hint := looking_hint(w, p, q)
+		var family := GameUiData.household_name(w, q)
+		var text := "%s, %d" % [GameUiData.display_name(q), GameUiData.age_years(w, q)]
+		if family != "":
+			text += " · " + _t("the %s") % family
+		text += " · %s · %s (%d)" % [hint, affection_word(aff), int(round(aff))]
+		out.append({"id": q.id, "person": q.id, "affection": aff, "short": _t("%s and %s") % [p.first_name, q.first_name], "hint": hint, "family": family,
+			"sort": (q.family_name + " " + q.first_name).to_lower(), "text": text, "extra": {"other": q.id},
+			"tip": _t("%s and %s: affection %d / %d") % [p.first_name, q.first_name, int(round(SimSocial.affection(p, q.id))),
+				int(round(SimSocial.affection(q, p.id)))]})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if absf(float(a["affection"]) - float(b["affection"])) > 0.001:
+			return float(a["affection"]) > float(b["affection"])
+		if str(a["sort"]) != str(b["sort"]):
+			return str(a["sort"]) < str(b["sort"])
+		return int(a["id"]) < int(b["id"]))
+	return out
+
+
+# --- mediate --------------------------------------------------------------------------
+
+## A household's representative: its eldest living adult (or elder), else its
+## eldest living member; 0 when empty.
+static func representative(w: World, hid: int) -> int:
+	var hh: Household = w.households.get(hid)
+	if hh == null:
+		return 0
+	var best: Person = null
+	var best_adult := false
+	for q in SimTowns.members(w, hh):
+		if not q.alive:
+			continue
+		var adult := q.stage >= Person.Stage.ADULT
+		if best == null or (adult and not best_adult) or (adult == best_adult and (q.birth_tick < best.birth_tick
+				or (q.birth_tick == best.birth_tick and q.id < best.id))):
+			best = q
+			best_adult = adult
+	return best.id if best != null else 0
+
+
+static func cause_text(cause: String) -> String:
+	match cause:
+		"theft":
+			return _t("over a theft")
+		"insult":
+			return _t("over an insult")
+		"broken_promise":
+			return _t("over a broken promise")
+	return _t("over %s") % cause.replace("_", " ") if cause != "" else ""
+
+
+## The feuds of `p`'s household, hottest first: {feud, household, person, text}.
+static func feud_options(w: World, p: Person) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if p == null or p.household_id == 0:
+		return out
+	for f in SimSocial.feuds_of(w, p.household_id):
+		var other := int(f["b"]) if int(f["a"]) == p.household_id else int(f["a"])
+		var hh: Household = w.households.get(other)
+		var rep := representative(w, other)
+		var name := hh.name if hh != null else "?"
+		var parts: Array[String] = [_t("The %s") % name]
+		var cause := cause_text(str(f.get("cause", "")))
+		if cause != "":
+			parts.append(cause)
+		parts.append(_t("heat %d") % int(round(float(f.get("heat", 0.0)))))
+		out.append({"id": int(f["id"]), "feud": int(f["id"]), "household": other,
+			"short": _t("the %s and the %s") % [GameUiData.household_name(w, p), name], "person": rep, "heat": float(f.get("heat", 0.0)),
+			"text": " · ".join(parts), "extra": {"feud": int(f["id"]), "other": rep},
+			"tip": _t("End the feud between the %s and the %s families") % [GameUiData.household_name(w, p), name]})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if absf(float(a["heat"]) - float(b["heat"])) > 0.001:
+			return float(a["heat"]) > float(b["heat"])
+		return int(a["feud"]) < int(b["feud"]))
+	return out
+
+
+# --- command ----------------------------------------------------------------------------
+
+## Finished workplaces of `p`'s town other than their own, open slots first:
+## {structure, used, slots, text}.
+static func workplace_options(w: World, p: Person) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if p == null:
+		return out
+	for sid in SimTowns.index(w, p.town_id)["workplaces"]:
+		if int(sid) == p.workplace_id:
+			continue
+		var s: Structure = w.structures[sid]
+		var slots := SimCatalog.job_slots(SimCatalog.building(s.type))
+		var used := SimTowns.workers_of(w, sid)
+		var name := GameUiData.building_name(s.type)
+		var text := _t("%s · %d of %d jobs free") % [name, slots - used, slots] if used < slots \
+			else _t("%s · full (%d/%d), someone is let go") % [name, used, slots]
+		out.append({"id": int(sid), "structure": int(sid), "type": s.type, "short": _t("%s to the %s") % [p.first_name, name.to_lower()], "used": used, "slots": slots, "text": text,
+			"extra": {"workplace": int(sid)}, "tip": _t("Order %s to work at the %s") % [p.first_name, name.to_lower()]})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var fa := int(a["used"]) < int(a["slots"])
+		var fb := int(b["used"]) < int(b["slots"])
+		if fa != fb:
+			return fa
+		return int(a["structure"]) < int(b["structure"]))
+	return out
+
+
+# --- one power on one person --------------------------------------------------------------
+
+## The second-target choices of a power on `p` (before validation); empty
+## for powers without a listed second target.
+static func second_options(w: World, d: Dictionary, p: Person) -> Array[Dictionary]:
+	match str(d.get("id", "")):
+		"nudge":
+			return nudge_partners(w, p)
+		"mediate":
+			return feud_options(w, p)
+		"command":
+			return workplace_options(w, p)
+	var none: Array[Dictionary] = []
+	return none
+
+
+## True when the power's second target is chosen from a list.
+static func lists_second(d: Dictionary) -> bool:
+	return str(d.get("id", "")) in ["nudge", "mediate", "command"]
+
+
+## Why a list power has nothing to offer for `p` before any option exists.
+static func block_reason(w: World, d: Dictionary, p: Person) -> String:
+	var town: Town = w.towns.get(p.town_id)
+	var tname := town.name if town != null else _t("this town")
+	match str(d.get("id", "")):
+		"nudge":
+			var why := court_block(w, p)
+			return why if why != "" else _t("Nobody in %s is free to court") % tname
+		"mediate":
+			return _t("No feud")
+		"command":
+			if not SimTowns.can_work(p):
+				return _t(str(SimCommands.REASONS.get("too_young", "Children and babies can't work"))) if not p.leaving \
+					else _t("Leaving the valley")
+			return _t("No workplace in %s yet") % tname
+	return ""
+
+
+## Which reason explains a power best when no option works (faith first).
+const REASON_ORDER: Array[String] = ["not_enough_faith", "low_trust", "PERM_POWERS"]
+
+
+## A power on person `pid` for the god `player`:
+## {applies, ok, code, reason, cost, cost_text, options, valid, second, target}.
+## `options` (list powers) are validated commands: each gets ok, code,
+## reason, cost, cost_text and the full `cmd`. `second` is "list", "tile" or "".
+static func check(w: World, player: int, town_id: int, d: Dictionary, pid: int) -> Dictionary:
+	var out := {"applies": applies(d), "ok": false, "code": "", "reason": "", "cost": -1, "cost_text": "",
+		"options": [], "valid": 0, "second": "", "target": {}}
+	if not bool(out["applies"]) or w == null:
+		return out
+	var p := person(w, pid)
+	if p == null:
+		out["code"] = "no_person"
+		out["reason"] = _t("Not among the living")
+		return out
+	var type := PowersPanel.command_for(d)
+	if type == "":
+		out["code"] = "no_command"
+		out["reason"] = _t("Miracles arrive with the faith update")
+		return out
+	var target := first_target(d, p)
+	out["target"] = target
+	if str(target["kind"]) == "household" and p.household_id == 0:
+		out["code"] = "no_household"
+		out["reason"] = _t("They have no household")
+		return out
+	var base := build_command(w, town_id, type, d, target)
+	if lists_second(d):
+		out["second"] = "list"
+		var opts := second_options(w, d, p)
+		if opts.is_empty():
+			out["code"] = "no_choice"
+			out["reason"] = block_reason(w, d, p)
+			return out
+		var first_fail: Dictionary = {}
+		for o in opts:
+			var cmd := base.duplicate()
+			cmd.merge(o["extra"], true)
+			var r := PowersPanel.check_command(w, player, cmd)
+			o["cmd"] = cmd
+			o["ok"] = r["ok"]
+			o["code"] = r["code"]
+			o["reason"] = r["reason"]
+			o["cost"] = r["cost"]
+			o["cost_text"] = r["cost_text"]
+			if bool(r["ok"]):
+				out["valid"] = int(out["valid"]) + 1
+				if int(out["cost"]) < 0 or int(r["cost"]) < int(out["cost"]):
+					out["cost"] = r["cost"]
+					out["cost_text"] = r["cost_text"]
+			elif first_fail.is_empty() or (REASON_ORDER.has(str(r["code"])) and not REASON_ORDER.has(str(first_fail["code"]))):
+				first_fail = r
+		out["options"] = opts
+		if int(out["valid"]) > 0:
+			out["ok"] = true
+			return out
+		out["code"] = first_fail["code"]
+		out["reason"] = first_fail["reason"]
+		if int(out["cost"]) < 0:
+			out["cost"] = first_fail["cost"]
+			out["cost_text"] = first_fail["cost_text"]
+		return out
+	if str(d.get("second", "")) == "tile":
+		# Lift a person: the place is picked on the map; check what we can now.
+		out["second"] = "tile"
+		var probe := base.duplicate()
+		var r := PowersPanel.check_command(w, player, probe)
+		out["cost"] = r["cost"]
+		out["cost_text"] = r["cost_text"]
+		if bool(r["ok"]) or str(r["code"]) in ["bad_target", "out_of_bounds"]:
+			out["ok"] = true
+			out["code"] = ""
+			return out
+		out["code"] = r["code"]
+		out["reason"] = r["reason"]
+		return out
+	var res := PowersPanel.check_command(w, player, base)
+	out["ok"] = res["ok"]
+	out["code"] = res["code"]
+	out["reason"] = res["reason"]
+	out["cost"] = res["cost"]
+	out["cost_text"] = res["cost_text"]
+	return out
