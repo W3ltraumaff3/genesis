@@ -221,9 +221,12 @@ func test_backlog() -> void:
 
 
 func test_sim_added_fields_and_net_skip() -> void:
-	# A SIM-like subclass with an extra field, a host-only field and an object field.
-	var src := """extends Person
+	# A SIM-like entity class with an extra field, a host-only field and an
+	# object field. Standalone (not a Person subclass), because Person itself
+	# now declares NET_SKIP and a subclass may not redeclare a constant.
+	var src := """extends RefCounted
 const NET_SKIP: Array[String] = ["secret"]
+var id: int = 0
 var devotion: Dictionary = {}
 var secret: int = 0
 var _private: int = 0
