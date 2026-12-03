@@ -30,7 +30,7 @@ so tests and headless runs need nothing extra). All send to Master.
 
 | Bus | Carries | Default slider | Default gain |
 |---|---|---|---|
-| Master | everything; `AudioEffectHardLimiter` at -0.5 dBFS | 0.8 | -1.9 dB |
+| Master | everything; `AudioEffectHardLimiter` at -0.5 dBFS | 0.5 (first start at half volume) | -6.0 dB |
 | Music | the 2 music players and the stinger player | 0.65 | -3.7 dB |
 | Ambience | the looping ambience layers | 0.8 | -1.9 dB |
 | SFX | world sounds (2D and 3D pools, construction loops) | 0.8 | -1.9 dB |
