@@ -339,7 +339,8 @@ func _site_at(w: World, pos: Vector2) -> int:
 		for tid in w.towns:
 			if (w.towns[tid] as Town).site_id == int(site["id"]):
 				taken = true
-		if not taken and not w.reserved_sites.has(int(site["id"])) \n				and _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5)).distance_to(pos) < 14.0:
+		if not taken and not w.reserved_sites.has(int(site["id"])) \
+				and _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5)).distance_to(pos) < 14.0:
 			return int(site["id"])
 	return -1
 
