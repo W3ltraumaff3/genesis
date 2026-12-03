@@ -6,6 +6,7 @@ extends SceneTree
 ##   godot --headless --path godot -s res://tools/ai_live_smoke.gd
 ##   godot ... -s res://tools/ai_live_smoke.gd -- endpoint=http://127.0.0.1:11434 model=qwen3.5:9b-q4_K_M
 ##   godot ... -s res://tools/ai_live_smoke.gd -- preview     (no network: prompts + fallbacks only)
+##   godot ... -s res://tools/ai_live_smoke.gd -- real [preview]  (villagers from a simulated big valley)
 ##
 ## Checks: model discovery, a warm-up dialogue, two players chatting at once
 ## (fair share, player-first), backstory, petition and chronicle through the
@@ -15,6 +16,13 @@ extends SceneTree
 var ai: Node
 var world: World
 var failures: Array[String] = []
+## Villagers the smoke talks to: [parent, partner, child, homeless or other
+## family, notable believer/doubter]; chronicle town and events.
+var cast: Array[int] = [3, 4, 5, 8, 7]
+var town_id: int = 1
+var events: Array = ["Ben Miller was born to Mara and Tom", "The Baker cottage was finished on the river road",
+		"Old Anna Miller died in her sleep", "The wheat harvest came in early"]
+var petition_need: String = "hunger"
 
 
 func _initialize() -> void:
@@ -29,7 +37,10 @@ func _arg(name: String, fallback: String) -> String:
 
 
 func _run() -> void:
-	_build_world()
+	if OS.get_cmdline_user_args().has("real"):
+		_real_world()
+	else:
+		_build_world()
 	if OS.get_cmdline_user_args().has("preview"):
 		_preview()
 		quit(0)
@@ -56,22 +67,24 @@ func _run() -> void:
 	if not models.has(model):
 		failures.append("model %s not listed" % model)
 
-	var warm := await _timed(ai.dialogue(world, 3, "Good morning, Mara. Are you awake?", 1))
-	print("\n[warm-up, includes model load] %d ms (%s)\n  Mara: %s" % [warm["ms"], warm["source"], warm["text"]])
+	var first: Person = world.people[cast[0]]
+	var warm := await _timed(ai.dialogue(world, cast[0], "Good morning, %s. Are you awake?" % first.first_name, 1))
+	print("\n[warm-up, includes model load] %d ms (%s)\n  %s: %s" % [warm["ms"], warm["source"], first.first_name, warm["text"]])
 
 	# Two players chat at the same time: player 1 asks three villagers,
 	# player 2 asks one. Fair share serves player 2 second, not fourth.
 	var asks := [
-		[1, 3, "How is your family doing?"],
-		[1, 4, "What do you think of the new cottage?"],
-		[1, 5, "Do you like living here?"],
-		[2, 8, "Is the farm feeding everyone?"],
+		[1, cast[0], "How is your family doing?"],
+		[1, cast[1], "What do you think of the village so far?"],
+		[1, cast[2], "Do you like living here?"],
+		[2, cast[3], "Is there enough food for everyone?"],
+		[2, cast[4], "Do you still believe in me?"],
 	]
 	var tickets: Array = []
 	var started := Time.get_ticks_msec()
 	for a in asks:
 		tickets.append([a, ai.dialogue(world, a[1], a[2], a[0]), started])
-	print("\n[4 concurrent player chats, 2 players]")
+	print("\n[%d concurrent player chats, 2 players]" % asks.size())
 	var order: Array[String] = []
 	var latencies: Array[int] = []
 	for entry in tickets:
@@ -87,12 +100,11 @@ func _run() -> void:
 	if order.size() >= 2 and not order[1].begins_with("p2"):
 		failures.append("fair share: player 2 was not served second (%s)" % ", ".join(order))
 
-	var story := await _timed(ai.backstory(world, 4))
+	var story := await _timed(ai.backstory(world, cast[1]))
 	print("\n[backstory P1] %d ms (%s)\n  %s" % [story["ms"], story["source"], story["text"]])
-	var plea := await _timed(ai.petition(world, 3, "hunger"))
+	var plea := await _timed(ai.petition(world, cast[3], petition_need))
 	print("\n[petition P1] %d ms (%s)\n  %s" % [plea["ms"], plea["source"], plea["text"]])
-	var news := await _timed(ai.chronicle(world, 1, ["Ben Miller was born to Mara and Tom", "The Baker cottage was finished on the river road",
-			"Old Anna Miller died in her sleep", "The wheat harvest came in early"]))
+	var news := await _timed(ai.chronicle(world, town_id, events))
 	print("\n[chronicle P4] %d ms (%s)\n  %s" % [news["ms"], news["source"], news["text"]])
 
 	var s: Dictionary = ai.status()
@@ -101,7 +113,7 @@ func _run() -> void:
 			s["duty_fraction"], str(s["last_latency_ms"]), str(s["last_error"]), s["rejected_last_hour"]])
 	latencies.sort()
 	if not latencies.is_empty():
-		print("chat latency since submit (4 queued at once): min %d ms, max %d ms" % [latencies[0], latencies[-1]])
+		print("chat latency since submit (%d queued at once): min %d ms, max %d ms" % [latencies.size(), latencies[0], latencies[-1]])
 	if failures.is_empty():
 		print("\nLIVE SMOKE OK")
 	else:
@@ -121,16 +133,55 @@ func _timed(t: AiTicket, since := -1) -> Dictionary:
 
 
 func _preview() -> void:
-	var spec := AiPrompts.dialogue(world, 3, "How is your family doing?")
+	var spec := AiPrompts.dialogue(world, cast[0], "How is your family doing?")
 	print("== SYSTEM\n%s\n\n== PROMPT\n%s\n" % [spec["system"], spec["prompt"]])
-	for id in [3, 4, 5, 7, 8]:
+	for id in cast:
 		var p: Person = world.people[id]
 		print("-- %s %s" % [p.first_name, p.family_name])
 		for q in ["How is your family doing?", "What is your work?", "Do you pray?", "How are you?", "Hello there"]:
 			print("   %s -> %s" % [q, AiPrompts.dialogue_fallback(world, id, q)])
 		print("   backstory: %s" % AiPrompts.backstory_fallback(world, id))
-		print("   petition:  %s" % AiPrompts.petition_fallback(world, id, "hunger"))
-	print("chronicle: %s" % AiPrompts.chronicle_fallback(world, 1, ["Ben Miller was born", "The wheat harvest came in early"]))
+		print("   petition:  %s" % AiPrompts.petition_fallback(world, id, petition_need))
+	print("chronicle: %s" % AiPrompts.chronicle_fallback(world, town_id, events))
+
+
+## A simulated big valley after a day and a half: picks a housed parent with
+## children, their partner and a child, a homeless adult and the strongest
+## believer or doubter.
+func _real_world() -> void:
+	world = SimSetup.start_new_world(192, int(_arg("seed", "71")), "solo", [1], "big_valley")
+	Sim.run(world, World.TICKS_PER_DAY + 10 * World.TICKS_PER_HOUR)
+	var parent := 0
+	var homeless := 0
+	var believer := 0
+	var best := -1.0
+	var ids := world.people.keys()
+	ids.sort()
+	for id in ids:
+		var p: Person = world.people[id]
+		if not p.alive:
+			continue
+		var hh: Household = world.households[p.household_id]
+		if parent == 0 and p.stage == Person.Stage.ADULT and hh.home_id != 0 and p.partner_id != 0 \
+				and not AiPrompts.children_of(world, p).is_empty():
+			parent = p.id
+		if homeless == 0 and p.stage == Person.Stage.ADULT and hh.home_id == 0:
+			homeless = p.id
+		var dev := absf(float(p.traits.get("pious", 50)) - 50.0)
+		if p.stage >= Person.Stage.ADULT and dev > best:
+			best = dev
+			believer = p.id
+	var mum: Person = world.people[parent]
+	cast = [parent, mum.partner_id, AiPrompts.children_of(world, mum)[0].id, homeless, believer]
+	town_id = mum.town_id
+	petition_need = "home"
+	var town: Town = world.towns[town_id]
+	events = ["%d settlers arrived in %s with their carts" % [town.population, town.name],
+			"%d of them still sleep under the open sky" % town.homeless,
+			"The first fields were tended and the woodcutters went to work"]
+	for n in AiPrompts.person_facts(world, parent)["town_buildings"]:
+		events.append("The %s stands finished" % n)
+	print("real valley: %s, %d people, %d homeless, cast %s" % [town.name, town.population, town.homeless, cast])
 
 
 ## A small valley: the Millers (three generations) and the Bakers.

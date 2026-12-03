@@ -185,7 +185,17 @@ static func _structure_name(world: World, id: int) -> String:
 	if world == null or id == 0:
 		return ""
 	var s := world.structures.get(id) as Structure
-	return "" if s == null else _clean_name(_humanize(s.type))
+	return "" if s == null else building_name(s.type)
+
+
+## Player-facing building name from the catalog ("Woodcutter's lodge" ->
+## "woodcutter's lodge"), falling back to the humanized id.
+static func building_name(type_id: String) -> String:
+	if SimCatalog.has_building(type_id):
+		var n := str(SimCatalog.building(type_id).get("name", ""))
+		if n != "":
+			return _clean_name(n.left(1).to_lower() + n.substr(1))
+	return _clean_name(_humanize(type_id))
 
 
 static func age_years(world: World, p: Person) -> int:
@@ -237,22 +247,68 @@ static func worries(p: Person) -> Array[String]:
 	return out
 
 
-## Two traits and a speech quirk: SIM's `traits` (Array of String) when the
-## Person has one, otherwise a stable pick from the appearance seed.
+## SIM trait (0..100, 50 = average) -> [[strong high, mild high], [strong low, mild low]].
+## "their" is replaced by the person's pronoun.
+const TRAIT_WORDS := {
+	"diligent": [["very hard-working", "hard-working"], ["easily distracted", "rather easygoing"]],
+	"sociable": [["very sociable", "outgoing"], ["very private", "reserved"]],
+	"pious": [["deeply devout", "devout"], ["openly doubtful of the gods", "skeptical"]],
+	"curious": [["endlessly curious", "curious"], ["set in their ways", "practical-minded"]],
+	"kind": [["very kind-hearted", "kind"], ["blunt and prickly", "gruff"]],
+}
+## Trait value -> tag used by the fallback openers.
+const TRAIT_TAGS := {
+	"pious": ["devout", "skeptical"],
+	"sociable": ["talkative", "shy"],
+	"kind": ["warm", "gruff"],
+	"diligent": ["hard-working", "easygoing"],
+	"curious": ["curious", "set"],
+}
+
+
+## Up to three descriptors from SIM's `traits` (trait -> 0..100), strongest
+## deviation from 50 first ("very hard-working", "easily distracted"), plus
+## tags for the fallback voice and a speech habit from the appearance seed.
+## Without SIM traits, two stable picks from the appearance seed.
 static func personality(p: Person) -> Dictionary:
-	var traits: Array[String] = []
-	if "traits" in p and p.get("traits") is Array:
-		for t in p.get("traits"):
-			if traits.size() < 3:
-				traits.append(_clean_name(str(t)))
 	var key := "%d:%d" % [p.appearance_seed, p.id]
-	if traits.is_empty():
+	var her := "her" if p.sex == Person.Sex.FEMALE else "his"
+	var traits: Array[String] = []
+	var tags: Array[String] = []
+	var values: Dictionary = p.traits if p.traits is Dictionary else {}
+	if not values.is_empty():
+		var ranked: Array = []
+		for t in values:
+			var v := float(values[t])
+			ranked.append([absf(v - 50.0), str(t), v])
+		var stronger := func(a: Array, b: Array) -> bool:
+			return float(a[0]) > float(b[0]) or (float(a[0]) == float(b[0]) and str(a[1]) < str(b[1]))
+		ranked.sort_custom(stronger)
+		for r in ranked:
+			var dev: float = r[0]
+			var name: String = r[1]
+			var v: float = r[2]
+			if TRAIT_TAGS.has(name) and dev >= 15.0:
+				tags.append(str(TRAIT_TAGS[name][0 if v > 50.0 else 1]))
+			if dev < 10.0 or traits.size() >= 3:
+				continue
+			var strong := dev >= 25.0
+			if TRAIT_WORDS.has(name):
+				var words: Array = TRAIT_WORDS[name][0 if v > 50.0 else 1]
+				traits.append(str(words[0 if strong else 1]).replace("their", her))
+			else:
+				var plain := _clean_name(_humanize(name))
+				traits.append(("very " if strong else "") + plain if v > 50.0 else "not very " + plain)
+		if traits.is_empty():
+			traits.append("even-tempered")
+	else:
 		var a := _stable_index("t1" + key, TRAITS.size())
 		var b := _stable_index("t2" + key, TRAITS.size() - 1)
 		if b >= a:
 			b += 1
 		traits = [TRAITS[a], TRAITS[b]]
-	return {"traits": traits, "quirk": _pick(QUIRKS, "q" + key)}
+		tags = traits.duplicate()
+	return {"traits": traits, "tags": tags, "quirk": _pick(QUIRKS, "q" + key)}
 
 
 ## Children, sorted by id, living or not.
@@ -288,6 +344,7 @@ static func person_facts(world: World, person_id: int) -> Dictionary:
 		"profession": _clean_name(p.profession),
 		"workplace": _structure_name(world, p.workplace_id),
 		"activity": sanitize(p.activity, 120),
+		"action": p.action,
 		"needs": {},
 		"happiness": roundi(p.happiness),
 		"mood": mood_word(p.happiness),
@@ -309,6 +366,13 @@ static func person_facts(world: World, person_id: int) -> Dictionary:
 		"town": "",
 		"town_tier": "",
 		"town_population": 0,
+		"town_homeless": 0,
+		"town_food_days": -1.0,
+		"town_buildings": [],
+		"town_building_now": [],
+		"household_mood": -1,
+		"where": "",
+		"carrying": "",
 		"memories": [],
 	}
 	for k in NEED_ORDER:
@@ -363,29 +427,54 @@ static func person_facts(world: World, person_id: int) -> Dictionary:
 		if q.activity.strip_edges() != "":
 			doing.append("%s: %s" % [_clean_name(q.first_name), sanitize(q.activity, 80)])
 	f["family_now"] = doing
-	if world != null:
-		var hh := world.households.get(p.household_id) as Household
-		if hh != null:
-			f["household"] = _clean_name(hh.name)
-			f["household_size"] = hh.member_ids.size()
-			f["purse"] = hh.purse
-			f["home"] = _structure_name(world, hh.home_id)
-		var town := world.towns.get(p.town_id) as Town
-		if town != null:
-			f["town"] = _clean_name(town.name)
-			f["town_tier"] = TIER_NAMES[clampi(town.tier, 0, 3)]
-			var pop := 0
+	if p.inside != 0:
+		f["where"] = _structure_name(world, p.inside)
+	if p.carry_amount > 0 and p.carry_good != "":
+		f["carrying"] = "%d %s" % [p.carry_amount, _clean_name(p.carry_good)]
+	var hh := world.households.get(p.household_id) as Household
+	if hh != null:
+		f["household"] = _clean_name(hh.name)
+		f["household_size"] = hh.member_ids.size()
+		f["purse"] = hh.purse
+		f["home"] = _structure_name(world, hh.home_id)
+		f["household_mood"] = roundi(hh.mood)
+	var town := world.towns.get(p.town_id) as Town
+	if town != null:
+		f["town"] = _clean_name(town.name)
+		f["town_tier"] = TIER_NAMES[clampi(town.tier, 0, 3)]
+		var pop := town.population
+		if pop <= 0:
 			for id in world.people:
 				var q := world.people[id] as Person
 				if q != null and q.alive and q.town_id == town.id:
 					pop += 1
-			f["town_population"] = pop
-	if "memories" in p and p.get("memories") is Array:
-		var mem: Array[String] = []
-		for m in p.get("memories"):
-			if mem.size() < 5:
-				mem.append(sanitize(str(m), 120))
-		f["memories"] = mem
+		f["town_population"] = pop
+		f["town_homeless"] = town.homeless
+		f["town_food_days"] = town.food_days
+		var built: Array[String] = []
+		var building: Array[String] = []
+		var sids := world.structures.keys()
+		sids.sort()
+		for sid in sids:
+			var st := world.structures[sid] as Structure
+			if st == null or st.town_id != town.id:
+				continue
+			if SimCatalog.has_building(st.type) and SimCatalog.is_road(SimCatalog.building(st.type)):
+				continue
+			var n := building_name(st.type)
+			if st.state == Structure.State.DONE and not built.has(n) and built.size() < 10:
+				built.append(n)
+			elif (st.state == Structure.State.BUILDING or st.state == Structure.State.PLANNED) and not building.has(n) and building.size() < 6:
+				building.append(n)
+		f["town_buildings"] = built
+		f["town_building_now"] = building
+	var mem: Array[String] = []
+	for i in range(p.memories.size() - 1, -1, -1):
+		var m: Variant = p.memories[i]
+		var line := str(m.get("text", "")) if m is Dictionary else str(m)
+		if line.strip_edges() != "" and mem.size() < 5:
+			mem.append(sanitize(line, 120))
+	f["memories"] = mem
 	return f
 
 
@@ -402,7 +491,7 @@ static func facts_text(f: Dictionary) -> String:
 	elif int(f["stage_id"]) >= Person.Stage.ADULT:
 		lines.append("Work: none at the moment")
 	if str(f["household"]) != "":
-		var home := ("in a " + str(f["home"])) if str(f["home"]) != "" else "without a home of their own (camping)"
+		var home := ("in a " + str(f["home"])) if str(f["home"]) != "" else "without a house yet, camping in the open"
 		lines.append("Home: %s household, %d people, living %s; savings %d coins" % [f["household"], int(f["household_size"]), home, int(f["purse"])])
 	var family: Array[String] = []
 	if str(f["partner"]) != "":
@@ -417,8 +506,23 @@ static func facts_text(f: Dictionary) -> String:
 	if not (f["family_now"] as Array).is_empty():
 		lines.append("Family right now: " + "; ".join(f["family_now"]))
 	if str(f["town"]) != "":
-		lines.append("Settlement: %s, a %s of %d souls" % [f["town"], f["town_tier"], int(f["town_population"])])
-	lines.append("Right now: %s (%s, day %d of year %d)" % [str(f["activity"]) if str(f["activity"]) != "" else "resting", f["day_part"], int(f["day"]), int(f["year"])])
+		var town := "Settlement: %s, a %s of %d souls" % [f["town"], f["town_tier"], int(f["town_population"])]
+		if float(f["town_food_days"]) >= 0.0:
+			var days := float(f["town_food_days"])
+			town += "; food stores for %s" % ("less than a day" if days < 1.0 else ("about %d days" % roundi(days)))
+		if int(f["town_homeless"]) > 0:
+			town += "; %d without a roof" % int(f["town_homeless"])
+		lines.append(town)
+		if not (f["town_buildings"] as Array).is_empty():
+			lines.append("Buildings: " + ", ".join(f["town_buildings"]))
+		if not (f["town_building_now"] as Array).is_empty():
+			lines.append("Being built: " + ", ".join(f["town_building_now"]))
+	var now := str(f["activity"]) if str(f["activity"]) != "" else "resting"
+	if str(f["carrying"]) != "":
+		now += ", carrying " + str(f["carrying"])
+	if str(f["where"]) != "":
+		now += ", inside the " + str(f["where"])
+	lines.append("Right now: %s (%s, day %d of year %d)" % [now, f["day_part"], int(f["day"]), int(f["year"])])
 	var needs: Array[String] = []
 	for k in NEED_ORDER:
 		needs.append("%s %d" % [k, int(f["needs"][k])])
@@ -426,7 +530,10 @@ static func facts_text(f: Dictionary) -> String:
 	lines.append("Needs (0 desperate, 100 fine): " + ", ".join(needs))
 	var w: Array[String] = []
 	for k in f["worries"]:
-		w.append(WORRY.get(k, k))
+		if k == "comfort" and str(f["home"]) == "":
+			w.append("sleeping out in the open")
+		else:
+			w.append(WORRY.get(k, k))
 	if not w.is_empty():
 		lines.append("Worries: " + ", ".join(w))
 	if not (f["memories"] as Array).is_empty():
@@ -560,6 +667,9 @@ static func _worry_line(f: Dictionary, need: String, key: String) -> String:
 			return _pick(["I am so tired I could sleep standing up. There is always one more load to carry.",
 					"My bones are heavy. Let me rest a little before you ask anything of me."], key)
 		"comfort":
+			if str(f["home"]) == "":
+				return _pick(["We sleep under the open sky. The ground is hard and the nights are cold.",
+						"A roof, holy one. Any roof. The camp is no place to rest."], key)
 			return _pick(["Our home is cold and cramped. A proper roof would change everything.",
 					"I sleep badly. The wind finds every crack in the walls."], key)
 		"social":
@@ -587,8 +697,9 @@ static func _family_line(f: Dictionary, key: String) -> String:
 	if str(f["partner"]) != "" and bool(f["partner_alive"]):
 		var partner_first := str(f["partner"]).get_slice(" ", 0)
 		if kid != "":
+			var growing := ("little %s grows every day" % kid) if _first_child_stage(f) in ["baby", "child"] else ("%s is nearly grown" % kid)
 			return _pick(["%s and I keep the household together, and %s keeps us both on our toes." % [partner_first, kid],
-					"My family is everything. %s works as hard as I do, and little %s grows every day." % [partner_first, kid]], key)
+					"My family is everything. %s works as hard as I do, and %s." % [partner_first, growing]], key)
 		return _pick(["%s is my rock. We hope for children one day, if you allow it." % partner_first,
 				"I share my life with %s. We argue about the firewood, but never about what matters." % partner_first], key)
 	if str(f["partner"]) != "":
@@ -614,9 +725,13 @@ static func _work_line(f: Dictionary, key: String) -> String:
 					"I help where I can. One day I will have a trade of my own!"], key)
 		return "I have no work at the moment. Any honest trade would do, if one opens up."
 	var place := (" at the " + str(f["workplace"])) if str(f["workplace"]) != "" else ""
-	if act != "":
+	var working := str(f["action"]) in ["work", "haul", "build", "stock_pantry"]
+	if act != "" and working:
 		return _pick(["I am a %s%s. Right now? %s." % [prof, place, act.trim_suffix(".")],
 				"Being a %s is hard work but honest. Today it is %s." % [prof, _lower_first(act).trim_suffix(".")]], key)
+	if act != "":
+		return _pick(["I am a %s%s, though right now I am %s." % [prof, place, _lower_first(act).trim_suffix(".")],
+				"A %s, holy one. Even a %s needs a moment off now and then." % [prof, prof]], key)
 	return "I work as a %s%s. It feeds my family and I am good at it." % [prof, place]
 
 
@@ -632,6 +747,13 @@ static func _faith_line(f: Dictionary, key: String) -> String:
 	var faith := int(f["needs"]["faith"])
 	if int(f["stage_id"]) == Person.Stage.CHILD:
 		return _pick(["I say my prayers every night! Did you hear the one about the goat?", "They say you can see everything. Even under the bed?"], key)
+	# Character first: a doubter stays a doubter even when things go well.
+	if (f["tags"] as Array).has("skeptical"):
+		if faith >= 70:
+			return _pick(["I will not complain about the heavens lately. Still, I trust my own two hands more.",
+					"Things go well, so perhaps you deserve some thanks. Do not expect me at the shrine every day."], key)
+		return _pick(["Pray? I trust my own two hands more. No offence meant.",
+				"The others pray. I keep busy. You can judge me by my work."], key)
 	if faith >= 70:
 		return _pick(["I pray every evening and I feel you near. Thank you for watching over us.",
 				"Your voice! I knew you were listening. I will tell everyone at the shrine."], key)
@@ -673,15 +795,15 @@ static func _flavour(f: Dictionary, line: String, key: String) -> String:
 	var stage := int(f["stage_id"])
 	if stage == Person.Stage.CHILD:
 		return _pick(["Are you really a god? ", "Whoa, a god! ", ""], key + "c") + line
-	var traits: Array = f["traits"]
+	var tags: Array = f["tags"]
 	var opener := ""
-	if traits.has("devout"):
+	if tags.has("devout"):
 		opener = _pick(["Blessed be. ", "Holy one. ", ""], key + "o")
-	elif traits.has("gruff") or traits.has("wry"):
+	elif tags.has("gruff") or tags.has("wry"):
 		opener = _pick(["Hm. ", "Well. ", ""], key + "o")
-	elif traits.has("shy") or traits.has("anxious"):
+	elif tags.has("shy") or tags.has("anxious"):
 		opener = _pick(["Oh! I... ", "Forgive me. ", ""], key + "o")
-	elif traits.has("cheerful") or traits.has("talkative"):
+	elif tags.has("cheerful") or tags.has("talkative"):
 		opener = _pick(["Ah, hello! ", "What a day! ", ""], key + "o")
 	if stage == Person.Stage.ELDER:
 		opener = _pick(["In all my years... ", "Ah, the old voice. ", opener], key + "e")
@@ -690,6 +812,15 @@ static func _flavour(f: Dictionary, line: String, key: String) -> String:
 
 static func _lower_first(text: String) -> String:
 	return text.left(1).to_lower() + text.substr(1)
+
+
+## Stage name of the first living child ("" if none).
+static func _first_child_stage(f: Dictionary) -> String:
+	for c in f["children"]:
+		var s := str(c)
+		if not s.contains("died"):
+			return s.get_slice(" (", 1).get_slice(")", 0).get_slice(",", 0)
+	return ""
 
 
 ## True when the first living child is an adult or elder.
