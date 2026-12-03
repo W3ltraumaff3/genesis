@@ -1,4 +1,290 @@
 extends Node
-## Ai: host-only local AI (Ollama over HTTP) behind one bounded, player-first scheduler. Owner: stream AI.
-## Stub created by the foundation commit; owned and filled by the stream named
-## in docs/specs/README.md.
+## Ai: host-only local AI (Ollama over HTTP) behind one bounded, player-first
+## scheduler. Owner: stream AI. Spec: docs/specs/ai.md.
+##
+##   Ai.configure({"provider": "ollama", "endpoint": "http://127.0.0.1:11434",
+##                 "model": "qwen3.5:9b-q4_K_M", "profile": "sameMachinePlayerFirst"})
+##   var t: AiTicket = Ai.dialogue(world, person_id, "How is the harvest?", player_id)
+##   var r: Dictionary = await t.wait()   # {ok, text, error, source, latency_ms}
+
+signal configured
+
+const DEFAULTS := {
+	"provider": "ollama",          ## ollama | openai | mock | disabled
+	"endpoint": "http://127.0.0.1:11434",
+	"model": "qwen3.5:9b-q4_K_M",
+	"profile": "sameMachinePlayerFirst",
+	"api_key": "",
+	"world_id": "world",
+	"allow_background_headless": false,
+	"mock": {},                    ## AiMockProvider options when provider == "mock"
+}
+const CLIENT_MESSAGE := "AI runs on the host."
+
+var settings: Dictionary = DEFAULTS.duplicate(true)
+var scheduler: AiScheduler = null
+var game_speed: float = 1.0
+## Monotonic clock for the scheduler; tests inject a fake before configure().
+var clock: Callable = Callable(Time, "get_ticks_msec")
+## -1 = ask the MultiplayerAPI, 0 = force client, 1 = force host (tests, tools).
+var host_override: int = -1
+
+
+class _Waiter extends RefCounted:
+	signal finished
+	var done: bool = false
+	var value: Array[String] = []
+
+	func resolve(models: Array[String]) -> void:
+		if done:
+			return
+		value = models
+		done = true
+		finished.emit()
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if scheduler != null:
+		return
+	var s := get_node_or_null("/root/Settings")
+	if s != null and "ai" in s and s.get("ai") is Dictionary:
+		configure(s.get("ai"))
+	else:
+		configure({})
+
+
+func _process(_delta: float) -> void:
+	if scheduler != null:
+		scheduler.pump()
+
+
+func is_host() -> bool:
+	if host_override >= 0:
+		return host_override == 1
+	if not is_inside_tree():
+		return true
+	return multiplayer.multiplayer_peer == null or multiplayer.is_server()
+
+
+## Applies AI settings; missing keys keep their current value. Never starts
+## inference by itself.
+func configure(new_settings: Dictionary) -> void:
+	var provider_changed := scheduler == null
+	for k in new_settings:
+		if not DEFAULTS.has(k):
+			continue
+		if k in ["provider", "endpoint", "model", "api_key", "mock"] and str(settings.get(k)) != str(new_settings[k]):
+			provider_changed = true
+		settings[k] = new_settings[k]
+	var profile := AiScheduler.profile_named(str(settings["profile"]))
+	if scheduler == null:
+		scheduler = AiScheduler.new(null, profile, str(settings["profile"]), str(settings["world_id"]), clock)
+	else:
+		scheduler.set_profile(profile, str(settings["profile"]))
+		scheduler.world_id = str(settings["world_id"])
+	if provider_changed:
+		scheduler.set_provider(make_provider(settings, profile))
+	elif scheduler.provider is AiOllamaProvider:
+		(scheduler.provider as AiOllamaProvider).keep_alive = str(profile["keep_alive"])
+	scheduler.provider.attach(self)
+	configured.emit()
+
+
+## Replaces the provider directly (tests and tools).
+func use_provider(provider: AiProvider) -> void:
+	if scheduler == null:
+		configure({})
+	provider.attach(self)
+	scheduler.set_provider(provider)
+
+
+func make_provider(s: Dictionary, profile: Dictionary) -> AiProvider:
+	var options := {"api_key": str(s.get("api_key", "")), "keep_alive": str(profile.get("keep_alive", "5m")), "num_ctx": int(profile.get("context_tokens", 4096))}
+	match str(s.get("provider", "ollama")):
+		"ollama":
+			return AiOllamaProvider.new(str(s.get("endpoint", "")), str(s.get("model", "")), options)
+		"openai", "llamacpp":
+			return AiOpenAiCompatProvider.new(str(s.get("endpoint", "")), str(s.get("model", "")), options)
+		"mock":
+			var mock_options: Dictionary = (s.get("mock", {}) as Dictionary).duplicate() if s.get("mock") is Dictionary else {}
+			if not mock_options.has("now"):
+				mock_options["now"] = clock
+			return AiMockProvider.new(mock_options)
+	return AiDisabledProvider.new()
+
+
+func profile() -> Dictionary:
+	return scheduler.profile if scheduler != null else AiScheduler.normalize_profile({})
+
+
+# --- requests ---------------------------------------------------------------
+
+## Raw request through the scheduler. options: max_output_tokens,
+## context_tokens, timeout_ms, temperature, json_format.
+func request(purpose: String, priority: int, player_id: int, subject_key: String, system: String,
+		prompt: String, schema: Dictionary = {}, options: Dictionary = {}) -> AiTicket:
+	if not is_host():
+		return AiTicket.rejected(CLIENT_MESSAGE, purpose, priority, player_id)
+	if scheduler == null:
+		configure({})
+	if priority > 0:
+		var why := background_block_reason()
+		if why != "":
+			return AiTicket.rejected(why, purpose, priority, player_id)
+	var opts := options.duplicate()
+	opts["purpose"] = purpose
+	opts["priority"] = priority
+	opts["player_id"] = player_id
+	opts["subject_key"] = subject_key
+	opts["system"] = system
+	opts["prompt"] = prompt
+	opts["json_schema"] = schema
+	if not opts.has("json_format"):
+		opts["json_format"] = not schema.is_empty()
+	return scheduler.submit(opts)
+
+
+## Why background work (priority > 0) is refused right now, "" if allowed.
+func background_block_reason() -> String:
+	var p := profile()
+	if game_speed > float(p["disable_background_above_speed"]):
+		return "Background AI rests at this game speed."
+	if bool(p["disable_background_in_headless"]) and DisplayServer.get_name() == "headless" \
+			and not bool(settings.get("allow_background_headless", false)):
+		return "Background AI is off in headless mode."
+	return ""
+
+
+func set_game_speed(speed: float) -> void:
+	game_speed = speed
+
+
+func pause() -> void:
+	if scheduler != null:
+		scheduler.pause()
+
+
+func resume() -> void:
+	if scheduler != null:
+		scheduler.resume()
+
+
+func cancel_queued(player_id := -1) -> int:
+	return scheduler.cancel_queued(player_id) if scheduler != null else 0
+
+
+func status() -> Dictionary:
+	if not is_host():
+		return {"role": "client", "enabled": false, "message": CLIENT_MESSAGE}
+	if scheduler == null:
+		configure({})
+	var s := scheduler.status()
+	s["role"] = "host"
+	var why := background_block_reason()
+	s["background_blocked"] = null if why == "" else why
+	return s
+
+
+## Model discovery: `var models: Array[String] = await Ai.list_models()`.
+## Pass settings (provider, endpoint, api_key) to probe an endpoint before
+## applying it.
+func list_models(probe: Dictionary = {}) -> Array[String]:
+	var none: Array[String] = []
+	if not is_host():
+		return none
+	var provider: AiProvider = null
+	if probe.is_empty():
+		if scheduler == null:
+			configure({})
+		provider = scheduler.provider
+	else:
+		var merged := settings.duplicate()
+		merged.merge(probe, true)
+		provider = make_provider(merged, profile())
+		provider.attach(self)
+	var w := _Waiter.new()
+	provider.list_models(w.resolve)
+	if not w.done:
+		await w.finished
+	return w.value
+
+
+# --- feature helpers (always end with usable text) --------------------------
+
+## Villager chat (P0). The ticket ends ok with the villager's reply;
+## source "ai" or "fallback". history: [{"god": str, "reply": str}].
+func dialogue(world: World, person_id: int, question: String, player_id: int, history: Array = []) -> AiTicket:
+	var fallback := AiPrompts.dialogue_fallback(world, person_id, question)
+	var spec := AiPrompts.dialogue(world, person_id, question, history)
+	if spec.is_empty():
+		return _finished(fallback, "Unknown person.")
+	var first: String = spec["first_name"]
+	return _run(spec, player_id, fallback, func(raw: String) -> String: return AiPrompts.parse_dialogue(raw, first))
+
+
+## Settler card backstory (P1).
+func backstory(world: World, person_id: int) -> AiTicket:
+	var fallback := AiPrompts.backstory_fallback(world, person_id)
+	var spec := AiPrompts.backstory(world, person_id)
+	if spec.is_empty():
+		return _finished(fallback, "Unknown person.")
+	return _run(spec, 0, fallback, _field_parser(spec))
+
+
+## Petition wording (P1). need: hunger, health, energy, comfort, social,
+## fun, faith, home, work, rain.
+func petition(world: World, person_id: int, need: String) -> AiTicket:
+	var fallback := AiPrompts.petition_fallback(world, person_id, need)
+	var spec := AiPrompts.petition(world, person_id, need)
+	if spec.is_empty():
+		return _finished(fallback, "Unknown person.")
+	return _run(spec, 0, fallback, _field_parser(spec))
+
+
+## Weekly chronicle (P4) from public event lines.
+func chronicle(world: World, town_id: int, events: Array) -> AiTicket:
+	var fallback := AiPrompts.chronicle_fallback(world, town_id, events)
+	var spec := AiPrompts.chronicle(world, town_id, events)
+	return _run(spec, 0, fallback, _field_parser(spec, true))
+
+
+func _field_parser(spec: Dictionary, newlines := false) -> Callable:
+	var field: String = spec["field"]
+	var max_chars: int = spec["max_chars"]
+	return func(raw: String) -> String: return AiPrompts.extract_text(raw, field, max_chars, newlines)
+
+
+func _finished(text: String, error: String) -> AiTicket:
+	var t := AiTicket.new()
+	t.source = "fallback"
+	t.finish(true, text, error)
+	return t
+
+
+func _run(spec: Dictionary, player_id: int, fallback: String, parse: Callable) -> AiTicket:
+	var raw := request(spec["purpose"], spec["priority"], player_id, spec["subject_key"], spec["system"],
+			spec["prompt"], spec["schema"], {"max_output_tokens": spec["max_output_tokens"], "temperature": spec["temperature"]})
+	var out := AiTicket.new()
+	out.id = raw.id
+	out.purpose = raw.purpose
+	out.priority = raw.priority
+	out.player_id = player_id
+	out.subject_key = raw.subject_key
+	out.accepted = raw.accepted
+	out.reason = raw.reason
+	var settle := func(ok: bool, text: String, error: String) -> void:
+		var parsed := ""
+		if ok:
+			parsed = parse.call(text)
+		if parsed != "":
+			out.source = "ai"
+			out.finish(true, parsed, "", raw.latency_ms)
+		else:
+			out.source = "fallback"
+			out.finish(true, fallback, error if not ok else "The answer was not usable.", raw.latency_ms)
+	if raw.done:
+		settle.call(raw.ok, raw.text, raw.error)
+	else:
+		raw.completed.connect(settle, CONNECT_ONE_SHOT)
+	return out
