@@ -223,6 +223,8 @@ static func make(stage: int, sex: int, profession: String, appearance_seed: int)
 		"blink": rng.randf(),
 		"build": build,
 		"body": _body_type(stage, profession, rng),
+		# Elder women wear a shawl over the shoulders (accent colour).
+		"shawl": stage == Person.Stage.ELDER and female,
 	}
 
 

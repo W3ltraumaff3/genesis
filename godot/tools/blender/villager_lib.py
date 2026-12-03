@@ -19,7 +19,7 @@ from mathutils.bvhtree import BVHTree
 # fixed colour for prop materials. Keep in sync with
 # godot/src/view/characters/villager.gdshader.
 SKIN, TOP, FOREARM, ACCENT, BOTTOM, SHIN, SHOES, BELT, APRON, HAIR, HAT, HAT2 = range(12)
-METAL, WOOD, STRAW, LINEN, STONE, DARKWOOD, BREAD, RED, GREEN, ORANGE, SOLE, BABYFACE, APRON_BIB, EYE_WHITE, IRIS, PUPIL = range(12, 28)
+METAL, WOOD, STRAW, LINEN, STONE, DARKWOOD, BREAD, RED, GREEN, ORANGE, SOLE, BABYFACE, APRON_BIB, EYE_WHITE, IRIS, PUPIL, SHAWL = range(12, 29)
 # Body zones the shader can collapse (toggle without extra draw calls).
 COLLAPSE_APRON = APRON
 

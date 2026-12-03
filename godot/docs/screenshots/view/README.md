@@ -63,11 +63,11 @@ godot --path godot -s res://src/view/characters/people_shots.gd -- shots=lineup,
 godot --path godot -s res://src/view/characters/people_shots.gd -- bench=20 crowd=150 preset=medium size=2560x1440 dist=40
 ```
 
-150 villagers, RX 9070 XT, 2560x1440 (camera orbiting the plaza; vsync off):
+150 villagers (clothing geometry, strand-card hair), RX 9070 XT, 2560x1440
+(camera orbiting the plaza; vsync off):
 
 | Preset, camera distance | Avg fps | 1% low | VRAM |
 |---|---|---|---|
-| Medium, 40 m | 114 | 76 | 1.0 GB |
-| Medium, 25 m (94 villagers at LOD0) | 103 | 66 | 1.0 GB |
-| Medium, 70 m | 126 | 86 | 1.0 GB |
-| High, 40 m | 87 | 59 | 1.7 GB |
+| Medium, 40 m | 80 | 77 | 0.7 GB |
+| Medium, 25 m (94 villagers at LOD0) | 106 | 75 | 0.7 GB |
+| Medium, 70 m | 124 | 94 | 0.7 GB |

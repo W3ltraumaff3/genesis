@@ -17,7 +17,7 @@ instance uniform vec4 c_apron : source_color = vec4(0.94, 0.92, 0.86, 1.0);
 instance uniform vec4 c_hair : source_color = vec4(0.35, 0.2, 0.1, 1.0);
 instance uniform vec4 c_hat : source_color = vec4(0.85, 0.7, 0.35, 1.0);
 instance uniform vec4 c_hat2 : source_color = vec4(0.6, 0.2, 0.15, 1.0);
-// x: face (0..7), y: rolled sleeves (0/1), z: apron bits (1 waist, 2 bib), w: blink phase.
+// x: face (0..7), y: rolled sleeves (0/1), z: bits (1 waist apron, 2 bib, 4 shawl), w: blink phase.
 instance uniform vec4 opts = vec4(0.0);
 instance uniform float eyes_closed = 0.0;
 instance uniform float highlight = 0.0;
@@ -52,7 +52,7 @@ void vertex() {
 	zone = int(UV2.x + 0.5);
 	ao = UV2.y;
 	int bits = int(opts.z + 0.5);
-	if ((zone == 8 && (bits & 1) == 0) || (zone == 24 && (bits & 2) == 0)) {
+	if ((zone == 8 && (bits & 1) == 0) || (zone == 24 && (bits & 2) == 0) || (zone == 28 && (bits & 4) == 0)) {
 		// Unused apron: collapse to a point (no extra mesh or draw call).
 		VERTEX = vec3(0.0);
 	}
@@ -63,7 +63,7 @@ void fragment() {
 	if (zone == 0 || zone == 23) c = c_skin.rgb;
 	else if (zone == 1) c = c_top.rgb;
 	else if (zone == 2) c = mix(c_top.rgb, c_skin.rgb, opts.y);
-	else if (zone == 3) c = c_accent.rgb;
+	else if (zone == 3 || zone == 28) c = c_accent.rgb;
 	else if (zone == 4) c = c_bottom.rgb;
 	else if (zone == 5) c = c_shin.rgb;
 	else if (zone == 6) c = c_shoes.rgb;
