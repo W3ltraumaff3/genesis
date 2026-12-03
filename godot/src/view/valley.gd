@@ -37,6 +37,9 @@ const DEMO_STEP := 0.1
 
 func _ready() -> void:
 	quality = _settings_quality()
+	var settings := get_node_or_null("/root/Settings")
+	if settings != null and settings.has_signal("graphics_changed"):
+		settings.connect("graphics_changed", _on_graphics_changed)
 	atmosphere = ValleyAtmosphere.new()
 	atmosphere.name = "Atmosphere"
 	add_child(atmosphere)
@@ -82,6 +85,14 @@ func _apply_viewport_quality() -> void:
 	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 
 
+func _on_graphics_changed() -> void:
+	quality = _settings_quality()
+	atmosphere.apply_quality(quality)
+	_apply_viewport_quality()
+	if world != null:
+		show_world(world, true)
+
+
 func _on_world_started(_a = null, _b = null) -> void:
 	var game := get_node_or_null("/root/Game")
 	if game == null:
@@ -93,7 +104,7 @@ func _on_world_started(_a = null, _b = null) -> void:
 
 
 ## Builds every layer for a world (replaces a previous one).
-func show_world(w: World) -> void:
+func show_world(w: World, keep_camera := false) -> void:
 	world = w
 	if _content != null:
 		_content.queue_free()
@@ -111,10 +122,12 @@ func show_world(w: World) -> void:
 	nature = ValleyNature.new()
 	nature.name = "Nature"
 	nature.density = float(quality.get("foliage_density", 1.0))
+	nature.grass_distance = float(quality.get("grass_distance", 120.0))
 	_content.add_child(nature)
 	nature.build(w, terrain)
 	buildings = ValleyBuildings.new()
 	buildings.name = "Buildings"
+	buildings.smoke_enabled = bool(quality.get("smoke", true))
 	_content.add_child(buildings)
 	buildings.setup(w, terrain)
 	people = ValleyPeople.new()
@@ -142,8 +155,9 @@ func show_world(w: World) -> void:
 		c = Vector3(tile.x * 2.0 + 1.0, 0, tile.y * 2.0 + 1.0)
 	c.y = terrain.height_at(c.x, c.z)
 	ambient.setup(ext, c, w.seed)
-	camera_rig.set_view(c, deg_to_rad(10.0), 95.0)
-	camera_rig.snap()
+	if not keep_camera:
+		camera_rig.set_view(c, deg_to_rad(10.0), 95.0)
+		camera_rig.snap()
 	view_ready.emit()
 
 
@@ -165,7 +179,7 @@ func _process(delta: float) -> void:
 	atmosphere.set_hour(h)
 	ViewMaterials.set_night(atmosphere.night)
 	if world.terrain_revision != _terrain_rev:
-		show_world(world)
+		show_world(world, true)
 		return
 	if world.structures_revision != _structures_rev:
 		_structures_rev = world.structures_revision
