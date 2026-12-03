@@ -153,6 +153,7 @@ var _pending_checksums: Array = []  # [[seq, hash], ...]
 var _last_resync_request: float = -1000.0
 var _camera_tile := Vector2.ZERO
 var _camera_dirty: bool = false
+var _camera_set: bool = false
 var _camera_sent_at: float = -1000.0
 var _reconnect_deadline: float = 0.0
 var _retry_at: float = 0.0
@@ -412,6 +413,7 @@ func submit_command(cmd: Dictionary) -> int:
 func set_camera_tile(tile: Vector2) -> void:
 	if not tile.is_finite():
 		return
+	_camera_set = true
 	if tile.distance_squared_to(_camera_tile) > 0.25 or _camera_sent_at < 0.0:
 		_camera_tile = tile
 		_camera_dirty = true
@@ -715,6 +717,11 @@ func _is_hosting() -> bool:
 
 func _create_server(port: int, players: int) -> Error:
 	max_players = clampi(players, 1, MAX_PLAYERS)
+	# A peer we just left may still hold the port (its goodbye was flushed already).
+	_finish_close()
+	for p in _lingering:
+		p.close()
+	_lingering.clear()
 	var peer := ENetMultiplayerPeer.new()
 	# Slack above max_players so a client of a full world still gets a reason.
 	var err := peer.create_server(port, max_players + 4, CHANNELS)
@@ -1312,7 +1319,7 @@ func _rpc_00_welcome(player_id: Variant, token: Variant, session_state: Variant,
 		s.apply_public_state(session_state)
 	_save_last_server()
 	_camera_sent_at = -1000.0
-	_camera_dirty = true
+	_camera_dirty = _camera_set   # the host forgot it with the old connection
 	if was == Mode.RECONNECTING:
 		_log("Reconnected as player %d (%s)" % [_player_id, str(inf.get("sync", ""))])
 		reconnected.emit()

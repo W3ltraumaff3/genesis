@@ -328,3 +328,21 @@ func test_baseline_kept_for_quick_returns_then_dropped() -> void:
 	assert_false(hn._tracker.active, "dropped after the reconnect window")
 	_join(c)
 	assert_true(_pump(func() -> bool: return _synced(c)), "a fresh join still works")
+
+
+func test_rehost_same_port_and_camera_only_when_known() -> void:
+	_start_host()
+	var hn: Node = host["net"]
+	var c := _client("Client", "22222222222222222222222222222222")
+	_join(c)
+	assert_true(_pump(func() -> bool: return _synced(c)), "joined")
+	_pump(func() -> bool: return false, 10)
+	assert_false(hn._clients.values()[0]["has_camera"], "no camera reported before VIEW sets one")
+	# Leaving and hosting again on the same port right away must work.
+	hn.leave()
+	assert_eq(hn.host("Host", {"port": port, "upnp": false, "lan": false}), OK, "rehost on the same port")
+	# Rehosting at once cuts the goodbye short: the client either hears "host
+	# closed" or, if it lost the connection first, reconnects into the new world.
+	var handled := func() -> bool:
+		return _has_event(["Client", "disconnected", "NET_ERR_HOST_CLOSED"]) 				or (_has_event(["Client", "reconnected"]) and _synced(c))
+	assert_true(_pump(handled), "client handled it: %s" % [events])
