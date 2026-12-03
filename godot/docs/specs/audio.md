@@ -194,13 +194,32 @@ ending). **License:** use inside the game, commercial use allowed, no attributio
 **non-transferable; the tracks must not be distributed as individual or standalone tracks.**
 The repository is public, so the files are **never committed or uploaded**:
 
-- `tools/audio/import_licensed_music.py [--src DIR]` converts the purchased WAVs (48 kHz,
-  24-bit) into `assets/audio/licensed/medieval/<track>_loop.ogg` / `<track>_full.ogg`: 48 kHz
-  OGG Vorbis q5, one plain gain per file to -18 LUFS (the original score's level) capped at
+- `tools/audio/import_licensed_music.py [--src DIR] [--quality Q] [--full ids|all|none]
+  [--verify] [--verify-only] [--analyze]` converts the purchased WAVs (48 kHz, 24-bit) into
+  `assets/audio/licensed/medieval/`: **all 8 loops** (`<track>_loop.ogg`, they carry the
+  in-game moods) and **only the full versions the game plays** (`FULL_USED`, today
+  `howdy_full.ogg` for the menu); outputs no longer selected are deleted with their
+  `.import` files. Encoding: OGG Vorbis **q4 (~120-145 kbps)** at the source's 48 kHz (no
+  resampling), one plain gain per file to -18 LUFS (the original score's level) capped at
   -1 dBTP. No limiter and no fades, so the loop points are untouched; the tool measures the
-  seam before and after encoding (all ≤ 0.3× a typical sample step). `--analyze` prints tempo,
-  brightness, key and loudness range. Default source: `C:/PythonProjekte/genesis/licensed-audio/medieval`
-  (`loop/` + `full/`), else `D:/Game Dev Assets/Music/medieval/Medieval Music` (`Loop/` + `No Loop/`).
+  seam before and after encoding (all ≤ 0.32× a typical sample step: no click). `--analyze`
+  prints tempo, brightness, key and loudness range. Default source:
+  `C:/PythonProjekte/genesis/licensed-audio/medieval` (`loop/` + `full/`), else
+  `D:/Game Dev Assets/Music/medieval/Medieval Music` (`Loop/` + `No Loop/`).
+- **Size:** 16 files / 83 MB (q5, all full versions) → 9 files / 39 MB (q4, loops + Howdy full).
+- **Transparency, measured** (`--verify`, encode vs the gain-matched source; q5 in brackets):
+
+  | Check | q4 result | Reading |
+  |---|---|---|
+  | Alignment / length | lag 0, identical length | sample-exact, loops stay seamless |
+  | Loudness change | -0.01 to -0.09 LU (≤ 0.07) | unchanged |
+  | Third-octave bands 1-16 kHz | worst -0.24 to -0.43 dB (same with q5) | no band-limiting below 16 kHz |
+  | 20 kHz band | -2 to -15 dB (-0.2 to -6) | the encoder's lowpass starts above 16 kHz; content there is tiny and beyond most listeners |
+  | Pre-echo (coding noise > 2 kHz in the 10 ms before the 50 strongest attacks, vs the attack) | median -26 to -33 dB, worst -22 dB (-27 to -35 / -25) | well inside backward masking; ~2 dB from q5 |
+  | Null (difference) level | -20 to -26 dB (-22 to -27) | normal for a perceptual codec: the residual is shaped noise under the masking threshold, not an artefact by itself |
+
+  The original score and ambience are already at or below this rate (music 68-113 kbps at
+  44.1 kHz q4, ambience 104-109 kbps q3), so they stay as they are.
 - Git safety: `assets/audio/licensed/.gitignore` ignores everything but itself and its
   README; the root `.gitignore` repeats the rule; the import tool writes a `.gitignore` (`*`)
   into `medieval/` too, so even an older checkout ignores the files.
