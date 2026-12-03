@@ -701,7 +701,7 @@ func _unhook_game() -> void:
 		game.disconnect("command_applied", _on_command_applied)
 
 
-func _on_world_started(_a: Variant = null) -> void:
+func _on_world_started(_a: Variant = null, _b: Variant = null) -> void:
 	_world = null   # next host tick takes the new world and resends snapshots
 
 
@@ -992,6 +992,26 @@ func _execute_command(pid: int, cmd: Variant) -> Dictionary:
 	if res is Dictionary:
 		return res
 	return {"ok": bool(res), "reason": ""}
+
+
+## A copy without Objects (they can't cross the wire), for command results.
+static func plain(v: Variant) -> Variant:
+	match typeof(v):
+		TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID:
+			return null
+		TYPE_DICTIONARY:
+			var out := {}
+			var d: Dictionary = v
+			for k in d:
+				if typeof(k) != TYPE_OBJECT:
+					out[k] = plain(d[k])
+			return out
+		TYPE_ARRAY:
+			var out2: Array = []
+			for x in v:
+				out2.append(plain(x))
+			return out2
+	return v
 
 
 static func _fail(reason: String) -> Dictionary:
@@ -1441,7 +1461,8 @@ func _rpc_command(request_id: Variant, cmd: Variant) -> void:
 		res = _fail("NET_ERR_RATE")
 	else:
 		res = _execute_command(pid, cmd)
-	# Results must stay plain data.
+	# Results must stay plain, small data.
+	res = plain(res)
 	if var_to_bytes(res).size() > CMD_MAX_BYTES * 4:
 		res = {"ok": bool(res.get("ok", false)), "reason": str(res.get("reason", ""))}
 	_rpc_command_result.rpc_id(peer, request_id, res)

@@ -336,3 +336,26 @@ func test_sliced_rounds_with_sim_running_in_between() -> void:
 		if not fin.is_empty():
 			assert_false(rep.apply_delta(fin).has("error"), "final step %d" % i)
 	assert_eq(rep.state_hash(), NetCodec.world_hash(host), "converges to the host world")
+
+
+func test_typed_containers_round_trip() -> void:
+	# SIM may use typed arrays/dictionaries; decoding must keep them assignable.
+	var src := """extends RefCounted
+var tags: Array[String] = []
+var weights: Dictionary[int, float] = {}
+var sites: Array[Dictionary] = []
+"""
+	var s := GDScript.new()
+	s.source_code = src
+	assert_eq(s.reload(), OK, "compiles")
+	var a: Object = s.new()
+	a.tags.assign(["x", "y"])
+	a.weights[3] = 0.5
+	a.sites.append({"id": 1})
+	var b: Object = s.new()
+	for n in ["tags", "weights", "sites"]:
+		NetCodec.set_prop(b, n, bytes_to_var(var_to_bytes(NetCodec.quant(a.get(n), 1.0 / 64.0))))
+	assert_eq(b.tags, a.tags, "typed array")
+	assert_eq(b.weights[3], 0.5, "typed dictionary")
+	assert_eq(b.sites[0]["id"], 1, "array of dictionaries")
+	assert_true(b.tags.is_typed() and b.weights.is_typed(), "still typed")

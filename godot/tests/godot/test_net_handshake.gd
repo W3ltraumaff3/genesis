@@ -223,3 +223,10 @@ func test_leave_resets() -> void:
 	assert_eq(net.local_player_id(), 0, "no player")
 	assert_eq(ended, ["left"], "session_ended")
 	assert_eq(session.connected_ids(), [], "players marked disconnected")
+
+
+func test_plain_strips_objects() -> void:
+	var n := Node.new()
+	var res: Dictionary = NetScript.plain({"ok": true, "node": n, "list": [1, n, {"x": n}], "id": 4})
+	assert_eq(res, {"ok": true, "node": null, "list": [1, null, {"x": null}], "id": 4})
+	n.free()
