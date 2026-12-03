@@ -12,10 +12,10 @@ Decided by the product owner on 2026-12-03 after playing a long save (stuck at V
 | Big populations | **Hybrid**: named families stay full Sims (register, family tree, miracles); dense homes (stage 7+) add *tenants* counted in numbers (taxes, workers, stage targets), only a sample of them walks |
 | Generations gate | Removed as a stage gate; "a family with 3 living generations" becomes an optional milestone with a reward |
 | Homes | **Upgrade in place**, like SimCity: the family stays, the building grows when the street has the services and goods it needs |
-| End goal | **Era wonders** (stages 3, 5, 7, 9) and the **Great Work** at stage 10: a valley megaproject built in phases from every production chain plus faith. Finishing it shows an AI-written *Book of the Valley* epilogue; play continues afterwards |
+| End goal | **One landmark per stage** that must be built to finish the stage (it is a requirement of the next stage); on completion the player **chooses one of three bonuses**. Stage 10's landmark is the **Great Work** (`sky_spire`): a valley megaproject built in phases from every production chain plus faith; finishing it shows an AI-written *Book of the Valley* epilogue; play continues afterwards |
 | AI | **Prayers to answer** (specific requests become cards whose Answer button opens the right miracle, already targeted), **life goals** (ambitions with small story arcs, shown in the register), **bubbles on the map** (gossip, flirting, feuds flaring, reactions to miracles) |
 | Co-op | **Resource sites + player trade**, **shared Great Work**, **cross-town families**, **shared services** between connected towns, and towns that **grow towards each other and merge** through the stages |
-| Building art | **Procedural `BuildingKit` for every regular building** (construction stages, light/smoke anchors, home levels growing in height, shared materials for frame rate, LOD for dense districts). **Flux** makes the new facade textures (brick, glass, concrete, office windows). **Pixal3D models only for the one-off landmarks** (era wonders and the Sky Spire) |
+| Building art | **Procedural `BuildingKit` for every regular building** (construction stages, light/smoke anchors, home levels growing in height, shared materials for frame rate, LOD for dense districts). **Flux** makes the new facade textures (brick, glass, concrete, office windows). **Pixal3D models only for the ten stage landmarks** (procedural scaffolding while they are built) |
 | Targeting | Select a person in the register or inspector, open Miracles, pick the power; second targets (partner, feud, workplace) come from a list (branch `godot/targeting`) |
 
 ## 2. The ten stages
@@ -24,16 +24,16 @@ Population numbers count named residents plus tenants. Days are pacing targets a
 
 | # | id | Era | ~Pop | Target day | Unlocks (building ids) | New chain / service |
 |---|---|---|---|---|---|---|
-| 1 | `camp` | medieval | start | 1 | wagon, `stockpile`, `tent`, `campfire`, `cemetery` | - |
-| 2 | `hamlet` | medieval | 12 | ~3 | `cottage`, `farm_field`, `woodcutter`, `well`, `shrine`, `road_dirt`, `garden`, `bench`, `lantern`, `flower_bed` | food, water |
-| 3 | `village` | medieval | 30 | ~12 | `storehouse`, `quarry`, `workshop`, `healer`, `bridge`, wonder `stone_circle` | stone, tools, health |
-| 4 | `market_town` | medieval | 60 | ~30 | `house` (home lv2), `mill_bakery`, `market`, `tavern`, `school`, `fountain` | bread, trade, schooling, knowledge |
-| 5 | `town` | medieval | 100 | ~60 | `townhouse` (lv3), `town_hall`, `chapel`, `road_paved`, `clay_pit`, `brickworks`, `iron_mine`, `smithy`, wonder `cathedral` | bricks, iron |
-| 6 | `city` | early modern | 180 | ~100 | `rowhouse` (lv4), `guild_hall`, `library`, `aqueduct`, `sand_pit`, `glassworks`, `sheep_farm`, `weaver` | glass, cloth, running water |
-| 7 | `industrial_city` | industrial | 300 | ~150 | `tenement` (lv5, tenants), `factory`, `coal_mine`, `steel_mill`, `rail_station`, `rail`, `hospital`, wonder `crystal_palace` | coal, steel, rail transport |
-| 8 | `electric_city` | electric | 500 | ~210 | `apartment` (lv6), `power_plant`, `power_line`, `tram_stop`, `department_store`, `fire_station`, `police_station` | electricity, safety |
-| 9 | `metropolis` | modern | 800 | ~280 | `highrise` (lv7), `office`, `cement_works`, `university`, `stadium`, `road_avenue`, wonder `radio_tower` | concrete, higher education |
-| 10 | `megacity` | modern | 1200 | ~360 | `skyscraper` (lv8), `monorail`, `park_plaza`, the Great Work `sky_spire` | - |
+| 1 | `camp` | medieval | start | 1 | wagon, `stockpile`, `tent`, `campfire`, `cemetery`, landmark `founders_totem` | - |
+| 2 | `hamlet` | medieval | 12 | ~3 | `cottage`, `farm_field`, `woodcutter`, `well`, `shrine`, `road_dirt`, `garden`, `bench`, `lantern`, `flower_bed`, landmark `stone_circle` | food, water |
+| 3 | `village` | medieval | 30 | ~12 | `storehouse`, `quarry`, `workshop`, `healer`, `bridge`, landmark `bell_tower` | stone, tools, health |
+| 4 | `market_town` | medieval | 60 | ~30 | `house` (home lv2), `mill_bakery`, `market`, `tavern`, `school`, `fountain`, landmark `clock_tower` | bread, trade, schooling, knowledge |
+| 5 | `town` | medieval | 100 | ~60 | `townhouse` (lv3), `town_hall`, `chapel`, `road_paved`, `clay_pit`, `brickworks`, `iron_mine`, `smithy`, landmark `cathedral` | bricks, iron |
+| 6 | `city` | early modern | 180 | ~100 | `rowhouse` (lv4), `guild_hall`, `library`, `aqueduct`, `sand_pit`, `glassworks`, `sheep_farm`, `weaver`, landmark `observatory` | glass, cloth, running water |
+| 7 | `industrial_city` | industrial | 300 | ~150 | `tenement` (lv5, tenants), `factory`, `coal_mine`, `steel_mill`, `rail_station`, `rail`, `hospital`, landmark `crystal_palace` | coal, steel, rail transport |
+| 8 | `electric_city` | electric | 500 | ~210 | `apartment` (lv6), `power_plant`, `power_line`, `tram_stop`, `department_store`, `fire_station`, `police_station`, landmark `radio_tower` | electricity, safety |
+| 9 | `metropolis` | modern | 800 | ~280 | `highrise` (lv7), `office`, `cement_works`, `university`, `stadium`, `road_avenue`, landmark `grand_opera` | concrete, higher education |
+| 10 | `megacity` | modern | 1200 | ~360 | `skyscraper` (lv8), `monorail`, `park_plaza`, landmark and Great Work `sky_spire` | - |
 
 Old ids keep their meaning. Existing buildings move to the stage in the table (e.g. `house`, `school`, `market` now need stage 4; `chapel` needs stage 5).
 
@@ -53,9 +53,24 @@ Old ids keep their meaning. Existing buildings move to the stage in the table (e
 - **Hybrid population:** levels 1-4 hold named households only. From level 5 a home also holds tenants (`Structure.tenants`), counted for population, taxes, the workforce of industrial and office jobs and stage targets. Tenants have aggregate happiness per building (from services, goods, jobs, pollution), not individual needs. A small sample of tenants is spawned as walkers for life on the streets. Named families can still live in dense homes.
 - Grown children keep moving out when a home is free (exists: `life.leave_home_*`); dense homes give them room.
 
-## 5. End goal
+## 5. Landmarks and the end goal
 
-- **Era wonders** at stages 3, 5, 7 and 9 (`stone_circle`, `cathedral`, `crystal_palace`, `radio_tower`): big multi-phase builds with a lasting town bonus and a festival when finished.
+- **One landmark per stage**, unlocked with the stage and **required for the next stage** (stage N's landmark is part of stage N+1's requirements). Each is a big, multi-phase build (several material deliveries, the later ones need goods from the stage's new chains) and a Pixal3D model; while it is being built it shows procedural scaffolding with the model revealed bottom-up.
+
+| Stage | id | Landmark | Footprint |
+|---|---|---|---|
+| 1 | `founders_totem` | Founders' Totem: carved pole and fire ring with the god's sign | 3x3 |
+| 2 | `stone_circle` | Stone Circle | 5x5 |
+| 3 | `bell_tower` | Timber Bell Tower | 3x3 |
+| 4 | `clock_tower` | Market Clock Tower | 4x4 |
+| 5 | `cathedral` | Cathedral | 6x8 |
+| 6 | `observatory` | Observatory | 5x5 |
+| 7 | `crystal_palace` | Crystal Palace: cast-iron and glass exhibition hall | 8x5 |
+| 8 | `radio_tower` | Radio Tower | 4x4 |
+| 9 | `grand_opera` | Grand Opera | 7x6 |
+| 10 | `sky_spire` | Sky Spire, the Great Work | 8x8 |
+
+- **Chosen bonus.** When a landmark is finished, the player picks **one of three permanent town bonuses**, one each from economy, people and faith (e.g. Stone Circle: richer harvests / happier people nearby / more faith per day; Clock Tower: more market income / nobody late to work / market days become festivals; Radio Tower: wider service coverage / faster research / sermons that reach every town). Data in `src/data/landmarks.json`; a choice is a sim command (works in multiplayer; in a shared co-op town any god may choose, first come). It can be changed later for a large faith cost.
 - **The Great Work** (`sky_spire`, stage 10): phases that each need goods from every chain plus faith. In co-op every active town supplies parts (§7). Completion: victory screen, valley statistics and the *Book of the Valley*, an AI-written chronicle of the founding families, their feuds, weddings and miracles (deterministic fallback from the event log). Play continues.
 - Milestones keep coming between stages (`goals.json`), including "a family with 3 living generations".
 
@@ -82,9 +97,10 @@ All features keep the AI rules in `godot/docs/specs/ai.md`: host only, bounded s
 |---|---|---|---|---|
 | 1 | Register-targeted miracles | `godot/targeting` | `src/ui/register`, `src/ui/hud/powers_panel.gd`, inspector chat-free parts | - |
 | 2 | Stages, research, home levels, chains (stages 1-6 content, data for 7-10) | `godot/progression` | `src/sim`, `src/data`, HUD stage/research UI, build bar | - |
-| 3 | Era buildings in `BuildingKit` (all new ids, home levels, modern materials, LOD; Flux facade textures; wonders as Pixal3D models later) | `godot/eras` | `src/view` | building ids in §2 |
+| 3 | Era buildings in `BuildingKit` (all new ids, home levels, modern materials, LOD; Flux facade textures; landmark scaffolding + model loading) | `godot/eras` | `src/view` | building ids in §2 |
+| 3b | Landmark models: Flux concept art → Pixal3D GLB, cleanup, LODs | `godot/landmarks` | `godot/assets/models/landmarks/` | §5 list |
 | 4 | Living villagers (prayers, life goals, bubbles) | `godot/ailife` | `src/ai`, `src/autoload/ai.gd`, prayer cards, bubbles | 1, 2 |
-| 5 | Stages 7-10: tenants, power, rail, Great Work, wonders | `godot/modern` | `src/sim`, `src/data` | 2, 3 |
+| 5 | Stages 7-10: tenants, power, rail, Great Work | `godot/modern` | `src/sim`, `src/data` | 2, 3 |
 | 6 | Co-op: resource sites, player trade, cross-town families, shared services, merging | `godot/coopplay` | `src/sim/trade.gd`, worldgen deposits, trade UI, `src/net` codec | 2 |
 
 Every stream updates its spec in `godot/docs/specs/`, adds headless tests and merges into `release/*` only after the full suite is green.
