@@ -18,6 +18,7 @@ var nature: ValleyNature
 var buildings: ValleyBuildings
 var people: ValleyPeople
 var lights: NightLights
+var ambient: ValleyAmbient
 var camera_rig: CameraRig
 var quality: Dictionary = {}
 ## Hour override for screenshots and menus (< 0 follows world.time_of_day()).
@@ -124,6 +125,9 @@ func show_world(w: World) -> void:
 	lights.name = "NightLights"
 	lights.max_lights = int(quality.get("night_lights", 24))
 	_content.add_child(lights)
+	ambient = ValleyAmbient.new()
+	ambient.name = "Ambient"
+	_content.add_child(ambient)
 	_structures_rev = w.structures_revision
 	_terrain_rev = w.terrain_revision
 	var ext := terrain.extent_m()
@@ -137,6 +141,7 @@ func show_world(w: World) -> void:
 		var tile: Vector2i = w.town_sites[0]["tile"]
 		c = Vector3(tile.x * 2.0 + 1.0, 0, tile.y * 2.0 + 1.0)
 	c.y = terrain.height_at(c.x, c.z)
+	ambient.setup(ext, c, w.seed)
 	camera_rig.set_view(c, deg_to_rad(10.0), 95.0)
 	camera_rig.snap()
 	view_ready.emit()
@@ -170,6 +175,8 @@ func _process(delta: float) -> void:
 	people.update(alpha, delta, camera_rig.camera.global_position)
 	buildings.animate(delta)
 	lights.update(atmosphere.night, camera_rig.camera.global_position, buildings, delta)
+	ambient.update(delta, camera_rig.target, atmosphere.night, camera_rig.distance)
+	buildings.set_smoke_tint(Color(0.9, 0.9, 0.92).lerp(Color(0.25, 0.27, 0.35), atmosphere.night).lerp(atmosphere.sun_color, 0.25 * (1.0 - atmosphere.night)))
 
 
 ## Fraction of the current tick elapsed, for interpolating prev_pos -> pos.

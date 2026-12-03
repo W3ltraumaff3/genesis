@@ -94,3 +94,14 @@ func test_graphics_presets() -> void:
 	assert_false(bool(GraphicsPresets.params("low")["volumetric_fog"]), "low has no volumetrics")
 	assert_true(bool(GraphicsPresets.params("high")["sdfgi"]), "high uses SDFGI")
 	assert_eq(str(GraphicsPresets.params("nonsense")["name"]), "high", "unknown preset falls back")
+
+
+func test_settings_graphics_and_ai_defaults() -> void:
+	var s: Node = load("res://src/autoload/settings.gd").new()
+	var ai: Dictionary = s.get("ai")
+	for key in ["provider", "endpoint", "model", "profile"]:
+		assert_true(ai.has(key), "Settings.ai has %s" % key)
+	assert_eq(str(s.get("player_name")), "", "player name defaults empty")
+	var g: Dictionary = s.call("graphics_params")
+	assert_eq(str(g["name"]), "high", "default preset high")
+	s.free()
