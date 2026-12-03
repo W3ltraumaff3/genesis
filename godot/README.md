@@ -102,6 +102,7 @@ Press **F1** in game for the Guide: search any topic, building or key (its Contr
 | `M` | World map |
 | `G` | Goals |
 | `F` | Faith and god powers |
+| `T` | Trade and the valley: offers, contracts, caravans, towns, the Great Work |
 | `O` | Cycle map overlays (water, faith, market, beauty, happiness, jobs, ...) |
 
 | Time and game | |
@@ -155,6 +156,17 @@ One player **hosts** the valley; the world lives on the host's PC. Friends can j
 While connecting you see the progress of the world download. Short connection drops reconnect by themselves ("Reconnecting ..."). If joining fails, the message says why: different version, wrong password, world full, or "Could not reach the host" (check the address, that the host is still in the game, and the host's port forwarding/firewall).
 
 The **host** simulates the world and runs the AI; joining players only need the game itself.
+
+### Why play together
+
+- **Resource sites.** Every town site is rich in some deposits (clay, iron ore, coal, sand, fertile soil, river power), poor in others and lacks two; all start sites are worth the same. Overlay **Deposits** (`O`) and the world map show them. Later production chains need deposits your site may not have.
+- **Trade (`T`).** Offer goods for goods or coins ("40 bricks for 10 steel"), send gifts, or agree standing contracts ("20 food every 5 days for 30 coins"). Goods and coins travel as caravans on the roads; only the eight materials and coins can be traded. Only a town's own god decides for it.
+- **Families across towns.** Villagers of towns linked by a road visit each other, court and marry; the couple settles where there is room, and a wedding blesses both towns. Nudge hearts lists singles of linked towns too.
+- **Shared services.** A healer, school or chapel (later hospital, university, aqueduct ...) also serves a linked neighbour's homes nearby; the neighbour pays a share each day. Its god can switch sharing off in the building's panel.
+- **Help build.** Send materials to a friend's construction site ("Send materials..." in its panel). The Great Work of the last stage needs a part from every town in co-op.
+- **Growing together.** Towns grow with every stage. When their land touches and a road links them, their gods may merge them into one town (both must agree) from the Trade window's Towns tab.
+
+In **Rival gods** the same systems are competition: trade only while both borders are open, and merging only when both gods agree.
 
 ## 7. Dedicated server
 

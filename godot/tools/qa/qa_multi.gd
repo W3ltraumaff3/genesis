@@ -308,6 +308,7 @@ func client(how: String, name: String) -> void:
 			d.issue("client could not place a cottage")
 		await d.shot("client_blueprint")
 	mark("client_built")
+	await _trade_checks()
 	# Chat with a villager: the host answers (AI or fallback).
 	d.set_stage("client chat")
 	var pid := _adult(d.world(), d.my_town())
@@ -361,6 +362,57 @@ func client(how: String, name: String) -> void:
 	await _leave()
 	mark("client_done")
 	await wait_mark("host_done", 120.0)
+
+
+## Co-op (ui.md §11): the Trade window opens with T on a client, its tabs
+## render, and a gift of food to another god's town leaves as a caravan the
+## host simulates (when a road links the towns).
+func _trade_checks() -> void:
+	d.set_stage("client trade")
+	var u := d.ui()
+	await d.key(KEY_T)
+	await d.seconds(1.0)
+	if not u.trade.visible:
+		d.issue("T did not open the Trade window on a client")
+		return
+	await d.shot("client_trade_offers")
+	var w := d.world()
+	var mine := u.trade.my_towns(w)
+	var target := 0
+	for tid in World.sorted_ids(w.towns):
+		if not mine.has(int(tid)) and not mine.is_empty() and SimTrade.connected(w, w.towns[mine[0]], w.towns[tid]):
+			target = int(tid)
+			break
+	if mine.is_empty() or target == 0:
+		d.note("no road-linked town of another god yet: gift skipped (%d own towns)" % mine.size())
+	else:
+		u.trade.offer_from = mine[0]
+		u.trade.offer_to = target
+		u.trade.offer_give = "food"
+		u.trade.offer_give_n = 5
+		u.trade.offer_want = ""
+		u.trade.offer_want_n = 0
+		u.trade.show_tab(0)
+		await d.frames(3)
+		if not bool(u.trade.last_check.get("ok", false)):
+			d.issue("gift refused on the replica: %s" % u.trade.last_check.get("reason", ""))
+		else:
+			var before := w.caravans.size()
+			await d.click_text("Send gift", u.trade)
+			if await d.until(func() -> bool:
+				for c in d.world().caravans:
+					if str(c.get("kind", "")) == "deal":
+						return true
+				return false, 20.0, "gift caravan on the road"):
+				d.note("gift caravan replicated (%d -> %d caravans)" % [before, d.world().caravans.size()])
+	for t in [2, 3, 4]:
+		u.trade.show_tab(t)
+		await d.seconds(0.6)
+		await d.shot("client_trade_tab_%d" % t)
+	await d.key(KEY_T)
+	await d.seconds(0.5)
+	if u.trade.visible:
+		d.issue("T did not close the Trade window")
 
 
 ## MP-START: own towns (rivals, co-op "own town per player") come with the
