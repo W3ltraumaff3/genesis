@@ -20,6 +20,9 @@ uniform float wetness = 0.0;
 // highlight for hover/selection.
 instance uniform float lit = 1.0;
 instance uniform float highlight = 0.0;
+// Merged town blocks (ValleyBuildings): CUSTOM0.x = the building's slot in
+// this texture (lit, highlight, origin x, origin z); 0 = a mesh of its own.
+uniform sampler2D state_tex : filter_nearest, repeat_disable;
 // See-through (bark only): matches foliage.gdshader.
 uniform vec3 focus_pos = vec3(0.0);
 uniform float see_through = 0.0;
@@ -31,6 +34,8 @@ float ign(vec2 p) {
 varying vec3 w_pos;
 varying vec3 w_nrm;
 varying vec3 o_pos;
+varying float v_lit;
+varying float v_high;
 
 const int PLASTER = 0;
 const int TIMBER = 1;
@@ -58,6 +63,22 @@ void vertex() {
 	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	w_nrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	o_pos = MODEL_MATRIX[3].xyz;
+	v_lit = lit;
+	v_high = highlight;
+	if (CUSTOM0.x > 0.5) {
+		int s = int(CUSTOM0.x + 0.5);
+		ivec2 px = ivec2((s % 256) * 2, s / 256);
+		vec4 st = texelFetch(state_tex, px, 0);
+		v_lit = st.x;
+		v_high = st.y;
+		o_pos = vec3(st.z, 0.0, st.w);
+		// Tangents are kept in the building's own space: turn them by its yaw.
+		vec2 cs = texelFetch(state_tex, px + ivec2(1, 0), 0).xy;
+		// The engine built BINORMAL from the unturned tangent: keep its sign only.
+		float w = dot(BINORMAL, cross(NORMAL, TANGENT)) < 0.0 ? -1.0 : 1.0;
+		TANGENT = vec3(cs.x * TANGENT.x + cs.y * TANGENT.z, TANGENT.y, -cs.y * TANGENT.x + cs.x * TANGENT.z);
+		BINORMAL = normalize(cross(NORMAL, TANGENT)) * w;
+	}
 }
 
 void fragment() {
@@ -193,7 +214,7 @@ void fragment() {
 		float bar = (1.0 - smoothstep(0.0, 0.07, min(pg.x, 1.0 - pg.x))) + (1.0 - smoothstep(0.0, 0.07, min(pg.y, 1.0 - pg.y)));
 		bar = clamp(bar, 0.0, 1.0);
 		// Some windows stay dark even in a lit house; `lit` (per building) gates all.
-		float lw = step(0.22, hash12(floor(w_pos.xz * 0.8) + floor(w_pos.y * 0.4))) * clamp(lit, 0.0, 1.0);
+		float lw = step(0.22, hash12(floor(w_pos.xz * 0.8) + floor(w_pos.y * 0.4))) * clamp(v_lit, 0.0, 1.0);
 		vec3 glass = vec3(0.05, 0.07, 0.09);
 		col = mix(glass, vec3(0.16, 0.1, 0.06), bar);
 		rough = mix(0.08, 0.8, bar);
@@ -255,9 +276,9 @@ void fragment() {
 		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 		emit += vec3(0.32, 0.42, 0.68) * col * fr * 0.9 * night;
 	}
-	if (highlight > 0.0) {
+	if (v_high > 0.0) {
 		float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
-		emit += vec3(1.0, 0.82, 0.45) * (0.08 + f * 0.9) * highlight;
+		emit += vec3(1.0, 0.82, 0.45) * (0.08 + f * 0.9) * v_high;
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;

@@ -419,3 +419,105 @@ func test_foliage_meshes_have_no_degenerate_normals() -> void:
 			assert_true(_worst_normal_dot(TreeKit.flower(k, far)) > -0.5, "flower %d far %s" % [k, far])
 	assert_true(_worst_normal_dot(TreeKit.reeds(1)) > -0.5, "reeds")
 	assert_true(_worst_normal_dot(TreeKit.grass_clump(14, 0.32, 0.26, 11)) > -0.5, "grass")
+
+
+# --- merged building blocks ---------------------------------------------------------
+
+func _finished_house(w: World) -> int:
+	for id in World.sorted_ids(w.structures):
+		var st: Structure = w.structures[id]
+		if st.state != Structure.State.BUILDING and st.stage >= 3 and not ViewCatalog.is_road(st.type):
+			return id
+	return 0
+
+
+func _block_triangles(b: ValleyBuildings) -> int:
+	var n := 0
+	for key in b._blocks:
+		for inst in (b._blocks[key] as Array):
+			if inst is MeshInstance3D:
+				var m: Mesh = (inst as MeshInstance3D).mesh
+				for si in m.get_surface_count():
+					n += (m.surface_get_arrays(si)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	return n
+
+
+func test_finished_buildings_merge_into_blocks() -> void:
+	var w := _world()
+	var t := ValleyTerrain.new()
+	t.build(w)
+	var solo := ValleyBuildings.new()
+	solo.merge_enabled = false
+	solo.setup(w, t)
+	var b := ValleyBuildings.new()
+	b.setup(w, t)
+	assert_false(b.merge_busy(), "setup merges everything at once")
+	assert_true(b.instance_count() * 4 < solo.instance_count(), "far fewer instances (%d vs %d)" % [b.instance_count(), solo.instance_count()])
+	assert_true(_block_triangles(b) > 0, "blocks hold geometry")
+	# Every finished structure is in a block; construction sites and bridges
+	# draw themselves.
+	for id in w.structures:
+		var st: Structure = w.structures[id]
+		var own := st.state == Structure.State.BUILDING or b.bridge_decks.has(st.tile)
+		assert_eq(b._parts.has(id), not own, "structure %d merged unless a site or bridge" % id)
+		assert_false(b._solo.has(id), "nothing waits for its block after setup (%d)" % id)
+	solo.free()
+	b.free()
+	t.free()
+
+
+func test_merged_buildings_keep_lights_and_highlight() -> void:
+	var w := _world()
+	var t := ValleyTerrain.new()
+	t.build(w)
+	var b := ValleyBuildings.new()
+	b.setup(w, t)
+	var id := _finished_house(w)
+	var slot: int = b._slots[id]
+	var px := Vector2i((slot % ValleyBuildings.STATE_W) * 2, slot / ValleyBuildings.STATE_W)
+	b.set_highlight(id, 0.45)
+	assert_near(b._state_img.get_pixelv(px).g, 0.45, 0.001, "hover glow reaches the merged block")
+	b.set_highlight(id, 0.0)
+	assert_near(b._state_img.get_pixelv(px).g, 0.0, 0.001, "glow off")
+	b.update_occupancy(3.0)
+	assert_near(b._state_img.get_pixelv(px).r, float(b.lit_state.get(id, 1.0)), 0.001, "night windows follow occupancy")
+	var st: Structure = w.structures[id]
+	var xf := b.node_for(id).transform
+	assert_near(b._state_img.get_pixelv(px).b, xf.origin.x, 0.01, "origin for the colour variation")
+	assert_near(b._state_img.get_pixelv(px + Vector2i(1, 0)).r, xf.basis.x.x, 0.001, "yaw for the tangents")
+	assert_true(b.node_for(st.id) != null, "inspection still finds the structure node")
+	b.free()
+	t.free()
+
+
+func test_changed_building_is_remerged_within_budget() -> void:
+	var w := _world()
+	var t := ValleyTerrain.new()
+	t.build(w)
+	var b := ValleyBuildings.new()
+	b.setup(w, t)
+	var id := _finished_house(w)
+	var st: Structure = w.structures[id]
+	var before := b.instance_count()
+	st.variant_seed += 1
+	b.sync(ValleyBuildings.SYNC_BUDGET_MS)
+	assert_true(b._solo.has(id), "the new version shows at once on its own")
+	assert_true(b.merge_busy(), "its block is rebuilt in the background")
+	var frames := 0
+	while b.process_merge(0.0):
+		frames += 1
+		assert_true(frames < 200, "merge finishes")
+	assert_false(b._solo.has(id), "the block took over")
+	assert_eq(b.instance_count(), before, "no instances left over")
+	# Removed: the block is rebuilt without it.
+	w.structures.erase(id)
+	b.sync()
+	while b.process_merge(-1.0):
+		pass
+	assert_false(b._parts.has(id), "gone from the blocks")
+	assert_false(b._slots.has(id), "slot freed")
+	w.structures[id] = st
+	st.variant_seed -= 1
+	b.sync()
+	b.free()
+	t.free()

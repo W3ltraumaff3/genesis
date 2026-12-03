@@ -288,7 +288,7 @@ func _apply_settings_now() -> void:
 	if terrain != null and float(old.get("terrain_lod_distance", 190.0)) != float(quality.get("terrain_lod_distance", 190.0)):
 		terrain.set_lod_distance(float(quality.get("terrain_lod_distance", 190.0)))
 	var nature_changed := false
-	for k in ["foliage_density", "grass_distance", "grass_near", "grass_far_blades", "tree_near", "tree_shadow_proxy", "horizon_density"]:
+	for k in ["foliage_density", "grass_distance", "grass_near", "grass_far_blades", "tree_near", "tree_shadow_proxy", "horizon_density", "horizon_detail"]:
 		if old.get(k) != quality.get(k):
 			nature_changed = true
 	if nature_changed:
@@ -309,6 +309,7 @@ func _build_nature(w: World) -> void:
 	nature.tree_near = float(quality.get("tree_near", ValleyNature.TREE_NEAR))
 	nature.tree_shadow_proxy = bool(quality.get("tree_shadow_proxy", false))
 	nature.horizon_density = float(quality.get("horizon_density", 1.0))
+	nature.horizon_detail = bool(quality.get("horizon_detail", true))
 	_content.add_child(nature)
 	nature.build(w, terrain)
 
@@ -451,6 +452,8 @@ func _process(delta: float) -> void:
 		_pmark("sync_nature")
 	if buildings.sync_pending(ValleyBuildings.SYNC_BUDGET_MS):
 		_pmark("sync_buildings")
+	elif buildings.process_merge(ValleyBuildings.SYNC_BUDGET_MS):
+		_pmark("merge_buildings")
 	_occ_timer -= delta
 	if _occ_timer <= 0.0:
 		_occ_timer = 1.0
