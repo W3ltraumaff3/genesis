@@ -280,6 +280,11 @@ func cycle_town(step: int) -> void:
 
 func _process(delta: float) -> void:
 	_apply_scale()
+	# Autowrap labels can grow a panel while they are measured at zero width;
+	# re-sorting the columns shrinks it back to its real minimum.
+	if left_column != null:
+		left_column.queue_sort()
+		right_column.queue_sort()
 	var w := world()
 	if w != _world_ref:
 		_on_world_started()
@@ -403,9 +408,9 @@ func focus_tile(tile: Vector2, zoom_in: bool = true) -> void:
 	var w := world()
 	if w == null:
 		return
-	var pos := w.tile_to_world(tile.floor())
-	pos.x = (tile.x + 0.5) * World.TILE_SIZE
-	pos.z = (tile.y + 0.5) * World.TILE_SIZE
+	var pos := Vector3((tile.x + 0.5) * World.TILE_SIZE, 0.0, (tile.y + 0.5) * World.TILE_SIZE)
+	# The rendered surface (VIEW may scale heights), not World.height.
+	pos.y = ghost.height_at(pos.x, pos.z) if ghost != null else w.tile_to_world(tile.floor()).y
 	var rig := camera_rig()
 	if rig == null:
 		return

@@ -26,9 +26,16 @@ func _frames(n: int) -> void:
 
 func _shot(name: String) -> void:
 	await _frames(6)
-	var img := root.get_texture().get_image()
 	var path := out_dir.path_join("game_" + name + suffix + ".png")
-	img.save_png(path)
+	if DisplayServer.get_name() != "headless":
+		root.get_texture().get_image().save_png(path)
+	else:
+		var sizes := ""
+		for c in ui.right_column.get_children():
+			sizes += " %s=%s%s" % [c.name, (c as Control).size, "" if (c as Control).visible else "(hidden)"]
+		print("layout ", name, sizes, " tool=", ui.tool, " hover=", ui.build_tool.hover, " tip=", ui.build_tool._tip.visible, ui.build_tool._tip.position, " ghost=", ui.ghost._ghost.visible, " screen=", ui.ghost.tile_to_screen(Vector2(ui.build_tool.hover)))
+		if name.begins_with("02"):
+			_dump(ui.goals_panel, 0)
 	var cam := root.get_viewport().get_camera_3d()
 	print("shot ", path, " cam ", cam.global_position if cam != null else Vector3.ZERO,
 		" target ", rig.get("target") if rig != null else null, " dist ", rig.get("distance") if rig != null else null)
@@ -136,7 +143,8 @@ func _stage_world(w: World, t: Town) -> void:
 
 func _look_at(tile: Vector2, dist: float) -> void:
 	var w: World = game.get("world")
-	var pos := w.tile_to_world(tile)
+	var pos := Vector3((tile.x + 0.5) * World.TILE_SIZE, 0.0, (tile.y + 0.5) * World.TILE_SIZE)
+	pos.y = ui.ghost.height_at(pos.x, pos.z) if ui != null else w.tile_to_world(tile).y
 	# Look down steeply (the towns sit in valleys), then pick the yaw with the
 	# clearest view: the camera over low ground, no hill or tree in between.
 	if rig != null and "pitch_offset" in rig:
@@ -158,7 +166,8 @@ func _look_at(tile: Vector2, dist: float) -> void:
 			var p := pos + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * dist * f
 			var tx := clampi(int(p.x / World.TILE_SIZE), 0, w.size - 1)
 			var tz := clampi(int(p.z / World.TILE_SIZE), 0, w.size - 1)
-			var top := w.height_at(tx, tz) + (14.0 if trees[w.index(tx, tz)] != 0 else 0.0)
+			var ground := ui.ghost.height_at(p.x, p.z) if ui != null else w.height_at(tx, tz)
+			var top := ground + (14.0 if trees[w.index(tx, tz)] != 0 else 0.0)
 			worst = maxf(worst, top - p.y)
 		if worst < best:
 			best = worst
@@ -422,3 +431,10 @@ func _rig_script() -> GDScript:
 		"func _process(_d: float) -> void:\n\tsnap()\n"
 	s.reload()
 	return s
+
+
+func _dump(n: Node, d: int) -> void:
+	if n is Control and (n as Control).visible and (n as Control).get_combined_minimum_size().y > 120:
+		print("  ".repeat(d), n.get_class(), " ", n.name, " size ", (n as Control).size, " min ", (n as Control).get_combined_minimum_size(), " ", (n as Label).text.left(30) if n is Label else "")
+	for c in n.get_children():
+		_dump(c, d + 1)

@@ -93,6 +93,10 @@ func push(card: Dictionary) -> void:
 
 
 func _show(card: Dictionary) -> void:
+	if shown.size() >= 1 and overflow() > 0.0 and not bool(card.get("actionable", false)):
+		queue.push_front(card)
+		_update_bar()
+		return
 	shown.append(card)
 	var w := _card_widget(card)
 	_widgets[str(card["key"])] = w
@@ -150,7 +154,32 @@ func _update_bar() -> void:
 	_more.text = tr("%d more") % queue.size()
 
 
+## Pixels the cards stick out below the right column (0 = fits).
+func overflow() -> float:
+	var col := get_parent() as Control
+	if col == null:
+		return 0.0
+	var used := 0.0
+	for c in col.get_children():
+		if (c as Control).visible:
+			used += (c as Control).get_combined_minimum_size().y + 10.0
+	return maxf(0.0, used - col.size.y)
+
+
 func refresh() -> void:
+	# Too tall for the column: the oldest small news wait in the queue.
+	if overflow() > 0.0 and shown.size() > 1:
+		for c in shown:
+			if not bool(c.get("actionable", false)):
+				var key := str(c["key"])
+				shown.erase(c)
+				var wdg: Control = _widgets.get(key)
+				_widgets.erase(key)
+				if wdg != null and is_instance_valid(wdg):
+					wdg.queue_free()
+				queue.push_front(c)
+				_update_bar()
+				break
 	# Informational cards retire on their own.
 	var now := Time.get_ticks_msec()
 	for c in shown.duplicate():
