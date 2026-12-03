@@ -593,7 +593,7 @@ static func _era(w: World, h: Dictionary, tid: int, idx: int) -> Dictionary:
 			"From %d people the town had grown to %d." % [pop0, pop1]]))
 	elif not closed:
 		paras.append(_pick(k + "e", ["This chapter is still being written.", "The story of these days is not over yet."]))
-	var art: Array = ["arrival"] if idx == 0 else ["stage_" + era_id(s), "era_" + era_id(s), "tierup"]
+	var art: Array = ["arrival"] if idx == 0 else ["stage_up_" + era_id(s), "tierup"]
 	if after:
 		art = ["great_work"]
 	return {"title": title, "subtitle": subtitle, "facts": facts, "fallback": "\n\n".join(paras), "art": _art(art),
@@ -863,7 +863,7 @@ static func _miracles(w: World, h: Dictionary) -> Dictionary:
 		paras.append(_pick(k + "w", ["Not every sign was gentle, and the people learned to fear as well as to love.",
 			"Some remembered the god's anger longer than its gifts."]))
 	return {"title": "Miracles and prayers", "subtitle": "What the gods did", "facts": facts, "fallback": "\n\n".join(paras),
-		"art": _art(["petition"]), "portraits": []}
+		"art": _art(["prayer_answered", "petition"]), "portraits": []}
 
 
 static func _count_parts(mir: int, wrath: int, pr: int) -> Array:
