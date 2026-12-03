@@ -25,6 +25,9 @@ const LEAF := Color(0.2, 0.42, 0.12)
 
 class Ctx:
 	var b := MeshBuilder.new()
+	## Near-only detail (sills, balconies, rooftop clutter): its own mesh that
+	## the view hides beyond ValleyBuildings.DETAIL_RANGE (graphics.md §7).
+	var d := MeshBuilder.new()
 	var rng := RandomNumberGenerator.new()
 	var plaster := Color.WHITE
 	var timber := Color.BLACK
@@ -43,9 +46,11 @@ class Ctx:
 	func push(origin: Vector3, yaw := 0.0) -> void:
 		_stack.append(b.xform)
 		b.xform = b.xform * Transform3D(Basis(Vector3.UP, yaw), origin)
+		d.xform = b.xform
 
 	func pop() -> void:
 		b.xform = _stack.pop_back()
+		d.xform = b.xform
 
 	func light(p: Vector3) -> void:
 		lights.append(b.xform * p)
@@ -61,7 +66,21 @@ class Ctx:
 ## every catalog id is here; anything else is a neutral placeholder).
 const BUILDERS := ["cottage", "house", "townhouse", "tavern", "healer", "workshop", "storehouse", "woodcutter",
 	"mill_bakery", "market", "well", "fountain", "shrine", "chapel", "town_hall", "school", "quarry", "farm_field",
-	"garden", "lantern", "bench", "flower_bed", "road_dirt", "road_paved", "stockpile", "cemetery", "bridge"]
+	"garden", "lantern", "bench", "flower_bed", "road_dirt", "road_paved", "stockpile", "cemetery", "bridge",
+	# Later homes (levels 4-8; graphics.md §7).
+	"rowhouse", "tenement", "apartment", "highrise", "skyscraper",
+	# Camp and the later eras (KitEras).
+	"tent", "campfire", "clay_pit", "brickworks", "iron_mine", "smithy", "guild_hall", "library", "aqueduct",
+	"sand_pit", "glassworks", "sheep_farm", "weaver", "factory", "coal_mine", "steel_mill", "rail_station", "rail",
+	"hospital", "power_plant", "power_line", "tram_stop", "department_store", "fire_station", "police_station",
+	"office", "cement_works", "university", "stadium", "road_avenue", "monorail", "park_plaza",
+	# Stage landmarks (procedural stand-ins until their GLB exists; KitLandmarks).
+	"founders_totem", "stone_circle", "bell_tower", "clock_tower", "cathedral", "observatory", "crystal_palace",
+	"radio_tower", "grand_opera", "sky_spire"]
+
+## Home level of each home id (upgrade in place, plan §4). A structure's own
+## `level` (opts "level") can raise it: the same lot grows level by level.
+const HOME_LEVELS := {"cottage": 1, "house": 2, "townhouse": 3, "rowhouse": 4, "tenement": 5, "apartment": 6, "highrise": 7, "skyscraper": 8}
 
 static var _warned: Dictionary = {}
 
@@ -69,7 +88,13 @@ static var _warned: Dictionary = {}
 ## Result: {"mesh": ArrayMesh, "lights": PackedVector3Array (windows/doors),
 ## "glows": PackedVector3Array (lanterns, forge), "smoke": PackedVector3Array,
 ## "spinners": Array of {mesh, pos, axis, speed}, "height": float,
-## "placeholder": bool (true: no builder for this id)}.
+## "placeholder": bool (true: no builder for this id), "detail": ArrayMesh or
+## null (near-only parts)}.
+## opts: "near_water", "ruin", "no_fence"; "level" (home level 1-8), "size"
+## (Vector2i tiles, unrotated: joined home lots or a footprint that differs
+## from the catalog), "lots" (Array of Rect2i, the original lots of a joined
+## home in local tiles), "links" (int mask E1 W2 S4 N8 of linked neighbours
+## for rails, power lines, avenues and the monorail).
 static func build(type: String, stage: int, variant_seed: int, opts: Dictionary = {}) -> Dictionary:
 	var c := Ctx.new()
 	c.rng.seed = variant_seed
@@ -81,6 +106,9 @@ static func build(type: String, stage: int, variant_seed: int, opts: Dictionary 
 	c.door = DOORS[c.rng.randi_range(0, DOORS.size() - 1)]
 	c.no_fence = bool(opts.get("no_fence", false))
 	var size := ViewCatalog.size_of(type)
+	var osize: Variant = opts.get("size", null)
+	if osize is Vector2i and (osize as Vector2i).x > 0 and (osize as Vector2i).y > 0:
+		size = osize
 	var w := float(size.x) * T
 	var d := float(size.y) * T
 	stage = clampi(stage, 0, 3)
@@ -88,9 +116,9 @@ static func build(type: String, stage: int, variant_seed: int, opts: Dictionary 
 		stage = 1
 	var placeholder := false
 	match type:
-		"cottage": _cottage(c, w, d, stage)
-		"house": _house(c, w, d, stage, 2, false)
-		"townhouse": _house(c, w, d, stage, 3, true)
+		"cottage", "house", "townhouse", "rowhouse", "tenement", "apartment", "highrise", "skyscraper":
+			var lv := maxi(int(HOME_LEVELS[type]), int(opts.get("level", 0)))
+			KitHomes.home(c, size, stage, clampi(lv, 1, 8), opts.get("lots", []))
 		"tavern": _tavern(c, w, d, stage)
 		"healer": _healer(c, w, d, stage)
 		"workshop": _workshop(c, w, d, stage)
@@ -118,6 +146,10 @@ static func build(type: String, stage: int, variant_seed: int, opts: Dictionary 
 			# The valley passes the real neighbours and heights (ValleyBuildings).
 			return bridge(true, BRIDGE_CLEARANCE, -0.8, variant_seed, {"sides": [SIDE_LAND, SIDE_LAND, SIDE_WATER, SIDE_WATER],
 				"banks": [0.2, 0.2, 0.0, 0.0], "stage": stage, "ruin": bool(opts.get("ruin", false))})
+		_ when KitEras.IDS.has(type):
+			KitEras.build(c, type, w, d, stage, opts)
+		_ when KitLandmarks.IDS.has(type):
+			KitLandmarks.build(c, type, w, d, stage, opts)
 		_:
 			if not _warned.has(type):
 				_warned[type] = true
@@ -128,8 +160,9 @@ static func build(type: String, stage: int, variant_seed: int, opts: Dictionary 
 		_stakes(c, 0.2, 0.2, w - 0.4, d - 0.4)
 	var mats := ViewMaterials.building_materials()
 	var mesh := c.b.commit(mats)
+	var detail: ArrayMesh = c.d.commit(mats) if c.d.has_geometry() else null
 	return {"mesh": mesh, "lights": c.lights, "glows": c.glows, "smoke": c.smoke, "spinners": c.spinners, "height": maxf(c.height, 0.5),
-		"placeholder": placeholder}
+		"placeholder": placeholder, "detail": detail}
 
 
 # =============================================================================
