@@ -226,6 +226,7 @@ func _process(delta: float) -> void:
 	buildings.animate(delta)
 	lights.update(atmosphere.night, camera_rig.camera.global_position, buildings, delta)
 	ambient.update(delta, camera_rig.target, atmosphere.night, camera_rig.distance)
+	ViewMaterials.set_focus(camera_rig.target + Vector3(0, 1.0, 0))
 	_update_audio(delta, h)
 	buildings.set_smoke_tint(Color(0.9, 0.9, 0.92).lerp(Color(0.25, 0.27, 0.35), atmosphere.night).lerp(atmosphere.sun_color, 0.25 * (1.0 - atmosphere.night)))
 

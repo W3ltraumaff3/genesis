@@ -117,6 +117,20 @@ static func shader(name: String) -> Shader:
 	return _cache[key]
 
 
+## Foliage materials whose see-through fade follows the camera focus.
+static var _foliage_materials: Array[ShaderMaterial] = []
+
+
+static func register_foliage(m: ShaderMaterial) -> void:
+	if not _foliage_materials.has(m):
+		_foliage_materials.append(m)
+
+
+static func set_focus(p: Vector3) -> void:
+	for m in _foliage_materials:
+		m.set_shader_parameter("focus_pos", p)
+
+
 static func register_night(m: ShaderMaterial) -> void:
 	if not _night_materials.has(m):
 		_night_materials.append(m)
@@ -177,6 +191,7 @@ static func building_materials() -> Dictionary:
 	leaf.set_shader_parameter("noise_tex", noise_texture())
 	leaf.set_shader_parameter("wind_strength", 0.25)
 	_building["leaf"] = leaf
+	register_foliage(leaf)
 	var crop := ShaderMaterial.new()
 	crop.shader = shader("foliage")
 	crop.set_shader_parameter("noise_tex", noise_texture())
