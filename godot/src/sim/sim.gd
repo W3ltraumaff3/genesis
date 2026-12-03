@@ -5,6 +5,17 @@ extends RefCounted
 ## Commands are applied by the caller (Game) before the step.
 
 
+## The day's rules run spread over the morning so no tick carries them all
+## (plan §6.3 performance): hourly bookkeeping at 06:00, then from 06:01
+## DAILY_SLICES minutes of per-person slices (life, weddings, faith drift),
+## then one minute per town for migration, then feuds, tiers and ECON's
+## late daily rules. Same order every day: deterministic.
+const DAILY_START := 6 * World.TICKS_PER_HOUR
+const DAILY_SLICES := 20
+const MIGRATION_START := DAILY_START + 1 + DAILY_SLICES        ## 06:21
+const LATE_MINUTE := DAILY_START + 50                          ## 06:50
+
+
 static func step(w: World) -> void:
 	var tick := w.tick
 	if tick % World.TICKS_PER_HOUR == 0:
@@ -13,8 +24,7 @@ static func step(w: World) -> void:
 			SimTowns.hourly(w, town)
 			SimSocial.hourly(w, town)
 			SimMigration.hourly(w, town)
-		if tick % World.TICKS_PER_DAY == 6 * World.TICKS_PER_HOUR:
-			daily(w)
+	_daily_schedule(w, tick % World.TICKS_PER_DAY)
 	SimEcon.step(w)   # economy, faith, goals, trade (stream SIM-ECON)
 	for pid in w.person_ids():
 		var p: Person = w.people.get(pid)
@@ -30,13 +40,35 @@ static func step(w: World) -> void:
 	w.tick += 1
 
 
-## Once per day at 06:00: life cycle, society, migration, tiers.
+static func _daily_schedule(w: World, minute: int) -> void:
+	if minute < DAILY_START + 1 or minute > LATE_MINUTE:
+		return
+	var k := minute - DAILY_START - 1
+	if k < DAILY_SLICES:
+		SimLife.daily_slice(w, k, DAILY_SLICES)
+		SimSocial.weddings_slice(w, k, DAILY_SLICES)
+		SimFaith.daily(w, k, DAILY_SLICES)
+		return
+	var ids := World.sorted_ids(w.towns)
+	var t := minute - MIGRATION_START
+	if t >= 0 and t < ids.size():
+		SimMigration.daily_town(w, w.towns[ids[t]])
+	if minute == LATE_MINUTE:
+		SimSocial.feuds_daily(w)
+		for tid in ids:
+			SimTowns.update_tier(w, w.towns[tid])
+		SimEcon.daily_late(w)
+
+
+## All daily rules at once, in schedule order (tests, tools).
 static func daily(w: World) -> void:
 	SimLife.daily(w)
 	SimSocial.daily(w)
+	SimFaith.daily(w)
 	SimMigration.daily(w)
 	for tid in World.sorted_ids(w.towns):
 		SimTowns.update_tier(w, w.towns[tid])
+	SimEcon.daily_late(w)
 
 
 ## Runs `ticks` steps (tests, tools, catch-up).

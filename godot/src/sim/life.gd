@@ -73,9 +73,20 @@ static func random_skills(r: RandomNumberGenerator, age: float) -> Dictionary:
 
 # --- Daily ------------------------------------------------------------------
 
+## All daily life rules at once (tests, tools). The tick loop runs them in
+## slices instead (Sim.DAILY_SLICES), see daily_slice.
 static func daily(w: World) -> void:
+	for k in Sim.DAILY_SLICES:
+		daily_slice(w, k, Sim.DAILY_SLICES)
+
+
+## The daily rules for the people and households whose id % `slices` ==
+## `slice`: aging, death, births, leaving home. Deterministic per slice.
+static func daily_slice(w: World, slice: int, slices: int) -> void:
 	var r := w.rng.stream("life")
 	for pid in w.person_ids():
+		if pid % slices != slice:
+			continue
 		var p: Person = w.people.get(pid)
 		if p == null or not p.alive:
 			continue
@@ -88,10 +99,12 @@ static func daily(w: World) -> void:
 		if not cause.is_empty():
 			die(w, p, cause)
 	for hid in World.sorted_ids(w.households):
+		if hid % slices != slice:
+			continue
 		var hh: Household = w.households.get(hid)
 		if hh != null:
 			_births(w, hh, r)
-	_leave_home(w, r)
+	_leave_home(w, r, slice, slices)
 
 
 ## Yearly death hazard at an age, interpolated from life.death_hazard.
@@ -343,9 +356,11 @@ static func birth(w: World, mother: Person, father: Person, hh: Household, r: Ra
 # --- Leaving home -----------------------------------------------------------
 
 ## Unmarried adult children move out, more readily when a home is free.
-static func _leave_home(w: World, r: RandomNumberGenerator) -> void:
+static func _leave_home(w: World, r: RandomNumberGenerator, slice: int, slices: int) -> void:
 	var min_age := SimCatalog.balf("life.leave_home_age", 18)
 	for pid in w.person_ids():
+		if pid % slices != slice:
+			continue
 		var p: Person = w.people.get(pid)
 		if p == null or not p.alive or p.leaving or p.stage != Person.Stage.ADULT or p.partner_id != 0:
 			continue

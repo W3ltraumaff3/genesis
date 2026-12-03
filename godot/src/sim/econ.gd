@@ -21,8 +21,8 @@ static func step(w: World) -> void:
 	if t % World.TICKS_PER_HOUR != 0:
 		return
 	var hour := (t % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR
-	if hour == 6:
-		daily(w)
+	# The daily rules (daily_late, SimFaith.daily) are scheduled by Sim.step
+	# over the morning so no single tick carries the whole day's work.
 	SimFaith.world_hourly(w)
 	for tid in World.sorted_ids(w.towns):
 		var town: Town = w.towns[tid]
@@ -34,13 +34,20 @@ static func step(w: World) -> void:
 	SimScenarios.check(w, false)
 
 
-## Once per day at 06:00 (after SIM's daily rules: stages and tiers).
+## All daily rules at once (tests, tools). The tick loop runs them spread
+## over the morning: SimFaith.daily in slices, then daily_late (Sim.step).
 static func daily(w: World) -> void:
+	SimFaith.daily(w)
+	daily_late(w)
+
+
+## Economy and goals per town, rival standings, scenario checks (after SIM's
+## daily rules: stages, tiers, faith drift).
+static func daily_late(w: World) -> void:
 	for tid in World.sorted_ids(w.towns):
 		var town: Town = w.towns[tid]
 		SimEconomy.daily(w, town)
 		SimGoals.daily(w, town)
-	SimFaith.daily(w)
 	SimRivals.daily(w)
 	SimScenarios.check(w, true)
 

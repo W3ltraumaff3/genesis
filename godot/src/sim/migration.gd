@@ -52,19 +52,23 @@ static func daily_rate(w: World, town: Town) -> float:
 # --- Daily / hourly -------------------------------------------------------------
 
 static func daily(w: World) -> void:
-	var r := w.rng.stream("migration")
 	for tid in World.sorted_ids(w.towns):
-		var town: Town = w.towns[tid]
-		SimTowns.update_stats(w, town)
-		attractiveness(w, town)
-		town.immigration_progress += daily_rate(w, town)
-		var waiting: Array = w.pending_settlers.get(town.id, [])
-		while town.immigration_progress >= 1.0 and waiting.size() < 3:
-			town.immigration_progress -= 1.0
-			make_group(w, town, r)
-			waiting = w.pending_settlers.get(town.id, [])
-		town.immigration_progress = minf(town.immigration_progress, 1.0)
-		_emigration(w, town)
+		daily_town(w, w.towns[tid])
+
+
+## One town's daily migration rules (the tick loop runs one town per minute).
+static func daily_town(w: World, town: Town) -> void:
+	var r := w.rng.stream("migration")
+	SimTowns.update_stats(w, town)
+	attractiveness(w, town)
+	town.immigration_progress += daily_rate(w, town)
+	var waiting: Array = w.pending_settlers.get(town.id, [])
+	while town.immigration_progress >= 1.0 and waiting.size() < 3:
+		town.immigration_progress -= 1.0
+		make_group(w, town, r)
+		waiting = w.pending_settlers.get(town.id, [])
+	town.immigration_progress = minf(town.immigration_progress, 1.0)
+	_emigration(w, town)
 
 
 static func hourly(w: World, town: Town) -> void:
