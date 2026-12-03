@@ -439,10 +439,20 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 		return fail("slope")
 	if not is_road and not SimCatalog.is_walkable(b):
 		var rect := Rect2i(tile, fp)
-		for sid in SimTowns.index(w, town.id)["all"]:
-			var other: Structure = w.structures[sid]
-			if sid != ignore_id and rect.has_point(other.entrance) and not SimCatalog.is_walkable(SimCatalog.building(other.type)):
-				return fail("blocks_door")
+		# A door lies next to its own footprint, so only structures touching
+		# the ring around the rectangle can have a door inside it.
+		var seen := {}
+		for y in range(tile.y - 1, tile.y + fp.y + 1):
+			for x in range(tile.x - 1, tile.x + fp.x + 1):
+				if not w.in_bounds(x, y) or w.occupancy.size() != w.size * w.size:
+					continue
+				var sid := w.occupancy[w.index(x, y)]
+				if sid == 0 or sid == ignore_id or seen.has(sid):
+					continue
+				seen[sid] = true
+				var other: Structure = w.structures.get(sid)
+				if other != null and rect.has_point(other.entrance) and not SimCatalog.is_walkable(SimCatalog.building(other.type)):
+					return fail("blocks_door")
 		var door := SimConstruction.entrance_for(tile, fp, rotation)
 		if not w.in_bounds(door.x, door.y):
 			return fail("door_blocked")
