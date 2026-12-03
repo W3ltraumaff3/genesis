@@ -164,6 +164,17 @@ void fragment() {
 			nmap_depth = 1.0;
 		}
 		rough = kind == ROOF ? 0.72 : 0.88;
+		if (kind == IRON || kind == STEEL) {
+			metal = 0.5;
+			rough = 0.5;
+			spec = 0.5;
+		} else if (kind == COPPER) {
+			metal = 0.25;
+			rough = 0.6;
+		} else if (kind == SLATE) {
+			rough = 0.6;
+			spec = 0.45;
+		}
 	} else if (kind == PLASTER) {
 		float blot = texture(noise_tex, uv * 0.23 + bh).r;
 		col *= 0.9 + 0.2 * blot;

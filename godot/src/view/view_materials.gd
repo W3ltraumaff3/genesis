@@ -199,16 +199,17 @@ const FACADES := {
 ## Metres covered by one texture repeat, and the palette colour the texture
 ## already represents (vertex tints are applied relative to it).
 const KIND_SCALE := {"plaster": 3.0, "timber": 1.6, "roof": 6.5, "stone": 4.0, "planks": 3.0, "thatch": 3.0, "cobble": 2.5,
-	"brick": 2.4, "ashlar": 3.0, "iron": 2.0, "concrete": 4.0, "steel": 3.0, "asphalt": 6.0, "slate": 3.0, "copper": 3.0,
-	"paving": 3.0, "ballast": 2.0}
+	"brick": 2.6, "ashlar": 3.2, "iron": 2.0, "concrete": 4.0, "steel": 3.0, "asphalt": 6.0, "slate": 3.0, "copper": 3.0,
+	"paving": 5.0, "ballast": 2.5}
+## Mean colour of each texture (vertex tints are applied relative to it).
 const KIND_REF := {
 	"plaster": Color(0.94, 0.86, 0.7), "timber": Color(0.26, 0.16, 0.1), "roof": Color(0.74, 0.37, 0.22),
 	"stone": Color(0.71, 0.67, 0.59), "planks": Color(0.55, 0.4, 0.25), "thatch": Color(0.85, 0.7, 0.38),
 	"cobble": Color(0.65, 0.62, 0.56),
-	"brick": Color(0.62, 0.3, 0.2), "ashlar": Color(0.82, 0.78, 0.68), "iron": Color(0.18, 0.2, 0.19),
-	"concrete": Color(0.68, 0.67, 0.64), "steel": Color(0.6, 0.62, 0.64), "asphalt": Color(0.22, 0.22, 0.23),
-	"slate": Color(0.3, 0.32, 0.36), "copper": Color(0.4, 0.64, 0.55), "paving": Color(0.7, 0.68, 0.64),
-	"ballast": Color(0.45, 0.42, 0.38),
+	"brick": Color(0.6, 0.38, 0.22), "ashlar": Color(0.73, 0.69, 0.62), "iron": Color(0.26, 0.22, 0.18),
+	"concrete": Color(0.59, 0.56, 0.5), "steel": Color(0.56, 0.57, 0.53), "asphalt": Color(0.35, 0.32, 0.29),
+	"slate": Color(0.26, 0.27, 0.29), "copper": Color(0.49, 0.48, 0.32), "paving": Color(0.66, 0.61, 0.53),
+	"ballast": Color(0.42, 0.36, 0.29),
 }
 
 
