@@ -1,4 +1,327 @@
 extends Node
-## Session: players in the world, roles and permissions, game mode (solo, coop, rivals). Owner: stream NET.
-## Stub created by the foundation commit; owned and filled by the stream named
-## in docs/specs/README.md.
+## Session: players in the world, roles and permissions, game mode (solo,
+## coop, rivals) and persistent identities (docs/specs/networking.md §6).
+## Owner: stream NET.
+##
+## Player ids are Session ids (1, 2, ...), stable per world through the
+## player's per-install key; they are never ENet peer ids. The host's Session
+## is authoritative; clients hold the public copy (no keys) sent by Net.
+
+signal players_changed
+signal mode_changed(mode: String)
+
+const STATE_VERSION := 1
+const MODES: Array[String] = ["solo", "coop", "rivals"]
+const ROLES: Array[String] = ["host", "builder", "visitor"]
+## Toggleable permissions. "admin" (speed, pause, permissions, kicks) belongs to the host role only.
+const PERMS: Array[String] = ["build", "demolish", "spend", "powers"]
+const RIVALS_MAX_GODS := 4
+const NAME_MAX_LEN := 24
+
+## Eight distinct, colour-blind friendly god colours.
+const COLORS: Array[Color] = [
+	Color("#e69f00"), Color("#56b4e9"), Color("#009e73"), Color("#f0e442"),
+	Color("#0072b2"), Color("#d55e00"), Color("#cc79a7"), Color("#999999"),
+]
+
+## Command type -> permission. Unknown types need none (SIM validates them).
+const COMMAND_PERMS := {
+	"place": "build", "place_structure": "build", "build": "build", "plan": "build",
+	"build_road": "build", "road": "build", "upgrade": "build", "move_structure": "build",
+	"cancel": "build", "cancel_structure": "build", "found_town": "build", "set_priority": "build",
+	"demolish": "demolish", "remove": "demolish", "remove_structure": "demolish",
+	"spend": "spend", "trade": "spend", "transfer": "spend", "set_policy": "spend", "set_wage": "spend",
+	"power": "powers", "miracle": "powers", "cast": "powers",
+	"set_speed": "admin", "pause": "admin", "save": "admin", "set_permission": "admin",
+}
+## Prefix rules for types not listed above (checked in order).
+const PREFIX_PERMS: Array = [
+	["place", "build"], ["build", "build"], ["plan", "build"], ["road", "build"], ["upgrade", "build"],
+	["move_building", "build"], ["move_structure", "build"],
+	["demolish", "demolish"], ["remove", "demolish"],
+	["spend", "spend"], ["trade", "spend"], ["transfer", "spend"], ["set_policy", "spend"],
+	["power", "powers"], ["miracle", "powers"],
+	["admin", "admin"],
+]
+
+var mode: String = "solo"
+## id -> {id, name, key, color, role, connected, perms: {perm: bool}, data: {}}
+var players: Dictionary = {}
+var next_id: int = 1
+var bans: Dictionary = {}        # key -> name at ban time
+var authoritative: bool = true   # false on clients (public copy, no keys)
+
+
+## Clears everything and starts a session in `new_mode`.
+func reset(new_mode: String = "solo") -> void:
+	mode = new_mode if MODES.has(new_mode) else "solo"
+	players = {}
+	next_id = 1
+	bans = {}
+	authoritative = true
+	mode_changed.emit(mode)
+	players_changed.emit()
+
+
+func set_mode(new_mode: String) -> void:
+	if not MODES.has(new_mode) or new_mode == mode:
+		return
+	mode = new_mode
+	for id in players:
+		var p: Dictionary = players[id]
+		p["perms"] = default_perms(mode, p["role"])
+	mode_changed.emit(mode)
+	players_changed.emit()
+
+
+static func default_perms(for_mode: String, role: String) -> Dictionary:
+	if role == "visitor":
+		return {"build": false, "demolish": false, "spend": false, "powers": false}
+	if role == "host" or for_mode == "solo" or for_mode == "rivals":
+		return {"build": true, "demolish": true, "spend": true, "powers": true}
+	# coop builder: everything but demolishing until the host allows it.
+	return {"build": true, "demolish": false, "spend": true, "powers": true}
+
+
+static func clean_name(raw: Variant) -> String:
+	return str(raw).replace("|", "/").replace("\n", " ").replace("\r", " ").replace("\t", " ") \
+			.strip_edges().left(NAME_MAX_LEN)
+
+
+static func valid_key(key: Variant) -> bool:
+	if typeof(key) != TYPE_STRING:
+		return false
+	var k: String = key
+	return k.length() >= 16 and k.length() <= 64 and k.is_valid_hex_number(false)
+
+
+## Host: the player for `key` (returning gods keep id, colour, role,
+## permissions and data); a new player otherwise. `role` "" = default for the mode.
+func register(key: String, player_name: String, wanted_role: String = "") -> int:
+	var id := id_for_key(key)
+	if id != 0:
+		var p: Dictionary = players[id]
+		p["name"] = clean_name(player_name) if clean_name(player_name) != "" else p["name"]
+		p["connected"] = true
+		if wanted_role == "host" and p["role"] != "host":
+			p["role"] = "host"
+			p["perms"] = default_perms(mode, "host")
+		players_changed.emit()
+		return id
+	id = next_id
+	next_id += 1
+	var r := wanted_role if ROLES.has(wanted_role) else _default_role()
+	players[id] = {"id": id, "name": clean_name(player_name), "key": key, "color": _free_color(),
+			"role": r, "connected": true, "perms": default_perms(mode, r), "data": {}}
+	players_changed.emit()
+	return id
+
+
+func _default_role() -> String:
+	if mode == "rivals":
+		var gods := 0
+		for id in players:
+			if players[id]["role"] != "visitor":
+				gods += 1
+		return "builder" if gods < RIVALS_MAX_GODS else "visitor"
+	return "builder"
+
+
+func _free_color() -> Color:
+	var used := {}
+	for id in players:
+		used[(players[id]["color"] as Color).to_html()] = true
+	for c in COLORS:
+		if not used.has(c.to_html()):
+			return c
+	return COLORS[players.size() % COLORS.size()]
+
+
+func id_for_key(key: String) -> int:
+	if key == "":
+		return 0
+	for id in players:
+		if players[id].get("key", "") == key:
+			return int(id)
+	return 0
+
+
+func has_player(id: int) -> bool:
+	return players.has(id)
+
+
+func player_name(id: int) -> String:
+	return str(players[id]["name"]) if players.has(id) else ""
+
+
+func player_color(id: int) -> Color:
+	return players[id]["color"] if players.has(id) else Color.WHITE
+
+
+func role_of(id: int) -> String:
+	return str(players[id]["role"]) if players.has(id) else ""
+
+
+## Mode data of a player (faith pool choice, starting town ...). Mutable.
+func data(id: int) -> Dictionary:
+	return players[id]["data"] if players.has(id) else {}
+
+
+func set_connected(id: int, on: bool) -> void:
+	if players.has(id) and players[id]["connected"] != on:
+		players[id]["connected"] = on
+		players_changed.emit()
+
+
+func connected_ids() -> Array[int]:
+	var out: Array[int] = []
+	for id in players:
+		if players[id]["connected"]:
+			out.append(int(id))
+	out.sort()
+	return out
+
+
+func set_role(id: int, new_role: String) -> bool:
+	if not players.has(id) or not ROLES.has(new_role):
+		return false
+	players[id]["role"] = new_role
+	players[id]["perms"] = default_perms(mode, new_role)
+	players_changed.emit()
+	return true
+
+
+func set_permission(id: int, perm: String, on: bool) -> bool:
+	if not players.has(id) or not PERMS.has(perm):
+		return false
+	if players[id]["role"] == "host":
+		return false   # the host always may
+	players[id]["perms"][perm] = on
+	players_changed.emit()
+	return true
+
+
+func can(id: int, perm: String) -> bool:
+	if not players.has(id):
+		return false
+	var p: Dictionary = players[id]
+	if p["role"] == "host" or mode == "solo":
+		return true
+	if perm == "admin" or perm == "":
+		return perm == ""
+	return bool((p["perms"] as Dictionary).get(perm, false))
+
+
+## The permission a command needs ("" = none).
+static func permission_for(cmd: Dictionary) -> String:
+	var t := str(cmd.get("type", ""))
+	if COMMAND_PERMS.has(t):
+		return COMMAND_PERMS[t]
+	for rule in PREFIX_PERMS:
+		if t.begins_with(rule[0]):
+			return rule[1]
+	return ""
+
+
+## "" when `id` may issue `cmd`, else a reason key.
+func check_command(id: int, cmd: Dictionary) -> String:
+	if not players.has(id):
+		return "NET_ERR_NO_PLAYER"
+	var perm := permission_for(cmd)
+	if perm == "" or can(id, perm):
+		return ""
+	return "PERM_" + perm.to_upper()
+
+
+func ban(key: String) -> void:
+	var id := id_for_key(key)
+	bans[key] = player_name(id) if id != 0 else ""
+
+
+func unban(key: String) -> void:
+	bans.erase(key)
+
+
+func is_banned(key: String) -> bool:
+	return bans.has(key)
+
+
+# --- Persistence and replication ---------------------------------------------------
+
+## Host: everything to store with the world save (SIM's Save keeps it).
+func export_state() -> Dictionary:
+	var ps := {}
+	for id in players:
+		var p: Dictionary = (players[id] as Dictionary).duplicate(true)
+		p["color"] = (p["color"] as Color).to_html()
+		p.erase("connected")
+		ps[str(id)] = p
+	return {"version": STATE_VERSION, "mode": mode, "next_id": next_id, "players": ps, "bans": bans.duplicate()}
+
+
+## Host: restores a saved session; every player starts disconnected.
+func import_state(d: Dictionary) -> bool:
+	if int(d.get("version", 0)) != STATE_VERSION or not (d.get("players") is Dictionary):
+		return false
+	mode = str(d.get("mode", "coop")) if MODES.has(str(d.get("mode", ""))) else "coop"
+	players = {}
+	var max_id := 0
+	var src: Dictionary = d["players"]
+	for k in src:
+		var p: Variant = src[k]
+		if not (p is Dictionary) or not str(k).is_valid_int():
+			continue
+		var id := int(k)
+		var r := str(p.get("role", "builder"))
+		if not ROLES.has(r):
+			r = "builder"
+		var perms := default_perms(mode, r)
+		if p.get("perms") is Dictionary:
+			for perm in PERMS:
+				if (p["perms"] as Dictionary).has(perm):
+					perms[perm] = bool(p["perms"][perm])
+		players[id] = {"id": id, "name": clean_name(p.get("name", "")), "key": str(p.get("key", "")),
+				"color": Color.from_string(str(p.get("color", "")), COLORS[(id - 1) % COLORS.size()]),
+				"role": r, "connected": false, "perms": perms,
+				"data": (p.get("data", {}) as Dictionary).duplicate(true) if p.get("data") is Dictionary else {}}
+		max_id = maxi(max_id, id)
+	next_id = maxi(int(d.get("next_id", 1)), max_id + 1)
+	bans = (d.get("bans", {}) as Dictionary).duplicate() if d.get("bans") is Dictionary else {}
+	authoritative = true
+	mode_changed.emit(mode)
+	players_changed.emit()
+	return true
+
+
+## What clients may see: no keys, no bans.
+func public_state() -> Dictionary:
+	var ps := {}
+	for id in players:
+		var p: Dictionary = players[id]
+		ps[int(id)] = {"id": int(id), "name": p["name"], "color": (p["color"] as Color).to_html(),
+				"role": p["role"], "connected": p["connected"], "perms": (p["perms"] as Dictionary).duplicate(),
+				"data": (p["data"] as Dictionary).duplicate(true)}
+	return {"mode": mode, "players": ps}
+
+
+## Client: replaces the local copy with the host's public state.
+func apply_public_state(d: Dictionary) -> void:
+	var old_mode := mode
+	mode = str(d.get("mode", mode)) if MODES.has(str(d.get("mode", ""))) else mode
+	players = {}
+	var src: Variant = d.get("players", {})
+	if src is Dictionary:
+		for k in src:
+			var p: Variant = src[k]
+			if not (p is Dictionary):
+				continue
+			var id := int(k)
+			players[id] = {"id": id, "name": clean_name(p.get("name", "")), "key": "",
+					"color": Color.from_string(str(p.get("color", "")), Color.WHITE),
+					"role": str(p.get("role", "visitor")), "connected": bool(p.get("connected", false)),
+					"perms": p.get("perms", {}) if p.get("perms") is Dictionary else {},
+					"data": p.get("data", {}) if p.get("data") is Dictionary else {}}
+	authoritative = false
+	if old_mode != mode:
+		mode_changed.emit(mode)
+	players_changed.emit()
