@@ -18,7 +18,10 @@ updates:
       - security
 
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/setup-godot
+      - /.github/actions/setup-godot-templates
     schedule:
       interval: weekly
       day: monday
