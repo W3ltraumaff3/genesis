@@ -34,11 +34,11 @@ orbiting the demo village, vsync off, no frame cap), RX 9070 XT:
 | Preset | Avg fps | 1% low | VRAM |
 |---|---|---|---|
 | Low | 140 | 119 | 0.43 GB |
-| Medium | 144 | 128 | 0.65 GB |
-| High | 95 | 82 | 1.36 GB |
-| High, rain | 94 | 81 | 1.36 GB |
+| Medium | 144 | 143 | 1.00 GB |
+| High | 95 | 82 | 1.71 GB |
+| High, rain | 94 | 81 | 1.71 GB |
 | Ultra | 55 | 51 | 1.71 GB |
 
-Low and Medium are CPU-bound around 140 fps. Measured without the Ollama
+VRAM includes the ASSETS textures and Pixal3D props. Low and Medium are CPU-bound around 140 fps. Measured without the Ollama
 model loaded; the plan budget (Medium >= 60 fps at 1440p with the 9B model
 loaded, rendering VRAM <= 3 GB) has ample headroom.
