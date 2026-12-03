@@ -1,0 +1,144 @@
+extends TestCase
+## In-game UI against a real world: every panel instantiates and refreshes,
+## inspector views, overlays, windows, and 200 simulated ticks with the UI
+## attached produce no script errors.
+
+const AREAS := ["ui"]
+
+var game: Node
+var ui: GameUi
+
+
+func before_each() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	game = load("res://src/autoload/game.gd").new()
+	game.name = "Game"
+	tree.root.add_child(game)
+	game.call("start_new_world", 192, 7)
+	ui = (load("res://src/ui/game_ui.tscn") as PackedScene).instantiate() as GameUi
+	ui.bind_game(game)
+	tree.root.add_child(ui)
+	ui.tutorial.persist = false
+	ui.tutorial.on_world_started()
+
+
+func after_each() -> void:
+	ui.free()
+	game.free()
+
+
+func _world() -> World:
+	return game.get("world")
+
+
+func test_scene_instantiates_with_every_panel() -> void:
+	assert_true(ui != null, "game_ui.tscn instantiates as GameUi")
+	for p in [ui.hud_top, ui.alerts, ui.goals_panel, ui.powers, ui.toasts, ui.build_bar, ui.inspector, ui.register,
+			ui.cards, ui.overlay_bar, ui.world_map, ui.tutorial, ui.help, ui.ghost, ui.build_tool]:
+		assert_true(p != null and (p as Node).is_inside_tree(), "panel in tree: %s" % p)
+	assert_true(ui.town_id != 0, "a town is selected")
+	ui.refresh_all()
+	var s := ui.summary()
+	assert_true(int(s["people"]) >= 5, "wagon start has people: %s" % s["people"])
+	assert_true(ui.tutorial.visible, "tutorial shows on a fresh wagon start")
+	assert_true(ui.theme != null, "theme applied")
+
+
+func test_inspector_views() -> void:
+	var w := _world()
+	var t: Town = w.towns[ui.town_id]
+	var pid := int(SimTowns.residents(w, t.id)[0])
+	ui.select_person(pid, false)
+	ui.refresh_all()
+	assert_true(ui.inspector.visible, "inspector opens for a person")
+	assert_eq(ui.inspector.kind, "person")
+	var sid := int(SimTowns.index(w, t.id)["all"][0])
+	ui.select_structure(sid, false)
+	ui.refresh_all()
+	assert_eq(ui.inspector.kind, "structure")
+	ui.select("town", t.id)
+	ui.refresh_all()
+	assert_eq(ui.inspector.kind, "town")
+	var hid := (w.people[pid] as Person).household_id
+	ui.select("household", hid)
+	ui.refresh_all()
+	assert_eq(ui.inspector.kind, "household")
+	ui.select("", 0)
+	assert_false(ui.inspector.visible, "closes with no selection")
+
+
+func test_chat_fallback_without_ai() -> void:
+	var w := _world()
+	var pid := int(w.person_ids()[0])
+	ui.select_person(pid, false)
+	ui.refresh_all()
+	var r: Dictionary = await ui.inspector.ask(pid, "How is the harvest?")
+	assert_true(str(r.get("text", "")) != "", "fallback answer without the Ai autoload")
+
+
+func test_windows_and_overlays() -> void:
+	ui.toggle_register(0)
+	assert_true(ui.register.visible, "register opens")
+	for i in 3:
+		ui.register.tabs.current_tab = i
+		ui.register.refresh()
+	assert_true(ui.register.people.tree.get_root().get_child_count() > 0, "people rows")
+	ui.toggle_world_map()
+	assert_true(ui.world_map.visible and not ui.register.visible, "map replaces the register")
+	ui.world_map.refresh()
+	ui.world_map.close()
+	for k in OverlayGrids.KINDS:
+		ui.overlay_bar.set_overlay(k)
+		ui.overlay_bar.refresh()
+		assert_eq(ui.overlay_bar.current, k)
+	ui.overlay_bar.set_overlay("")
+	ui.powers.toggle()
+	assert_true(ui.powers.visible, "miracles panel opens")
+	ui.powers.refresh()
+	ui.help.visible = true
+	assert_true(ui.close_top(), "Esc closes the help")
+	assert_false(ui.help.visible)
+
+
+func test_hotkeys_and_speed() -> void:
+	var k := InputEventKey.new()
+	k.pressed = true
+	k.keycode = KEY_3
+	ui._unhandled_input(k)
+	assert_eq(int(game.get("speed")), 5, "3 sets 5x")
+	k.keycode = KEY_SPACE
+	ui._unhandled_input(k)
+	assert_eq(int(game.get("speed")), 0, "space pauses")
+	ui._unhandled_input(k)
+	assert_eq(int(game.get("speed")), 5, "space resumes the last speed")
+	k.keycode = KEY_P
+	ui._unhandled_input(k)
+	assert_true(ui.register.visible, "P opens the register")
+	k.keycode = KEY_ESCAPE
+	ui._unhandled_input(k)
+	assert_false(ui.register.visible, "Esc closes it")
+	game.call("set_speed", 0)
+
+
+func test_200_ticks_with_ui_attached() -> void:
+	var w := _world()
+	var t: Town = w.towns[ui.town_id]
+	# Plan a few things through the UI's own command path.
+	var spot := SimSetup.find_spot(w, t, "cottage", t.center, 20)
+	ui.submit({"type": "place_blueprint", "building": "cottage", "tile": [spot["tile"].x, spot["tile"].y],
+		"rotation": spot["rotation"], "town": t.id})
+	var spot2 := SimSetup.find_spot(w, t, "farm_field", t.center, 24)
+	ui.submit({"type": "place_blueprint", "building": "farm_field", "tile": [spot2["tile"].x, spot2["tile"].y],
+		"rotation": spot2["rotation"], "town": t.id})
+	ui.toggle_register(0)
+	ui.overlay_bar.set_overlay("happiness")
+	var pid := int(w.person_ids()[0])
+	ui.select_person(pid, false)
+	for i in 200:
+		game.call("step_tick")
+		if i % 10 == 0:
+			ui.refresh_all()
+	ui.select_structure(int(SimTowns.index(w, t.id)["all"][0]), false)
+	ui.refresh_all()
+	assert_eq(w.tick, 200)
+	assert_true((SimTowns.index(w, t.id)["all"] as Array).size() >= 2, "blueprints placed through the UI")
