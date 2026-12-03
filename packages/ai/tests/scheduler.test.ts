@@ -89,7 +89,10 @@ class ManualProvider implements ReasoningProvider {
     return [this.model];
   }
 
+  started = 0;
+
   complete(): Promise<ProviderCompletion> {
+    this.started += 1;
     this.active += 1;
     this.maxActive = Math.max(this.maxActive, this.active);
     return new Promise((resolve) => {
@@ -173,7 +176,8 @@ describe('AiScheduler', () => {
     const provider = new InstantProvider(clock, 1000);
     const scheduler = makeScheduler(provider, clock, {
       maxStartsRollingHour: 2,
-      targetDutyFraction: 0.95
+      targetDutyFraction: 0.95,
+      playerReserveFraction: 0
     });
     const promises = [1, 2, 3, 4, 5].map((index) =>
       scheduler.submit(job({ subjectKey: `char_${index}` })).promise
@@ -216,6 +220,66 @@ describe('AiScheduler', () => {
     await scheduler.pump();
     await second.promise;
     expect(provider.calls).toBe(2);
+  });
+
+  it('lets player requests skip the start interval and duty rest', async () => {
+    const clock = new FakeClock();
+    const provider = new InstantProvider(clock, 10_000);
+    const scheduler = makeScheduler(provider, clock, {
+      minStartIntervalSeconds: 60,
+      targetDutyFraction: 0.2
+    });
+    await scheduler.submit(job({ subjectKey: 'bg' })).promise;
+    // Background is now resting (40 s duty rest, 60 s interval).
+    const background = scheduler.submit(job({ subjectKey: 'bg2' }));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(provider.calls).toBe(1);
+    const player = await scheduler.submit(job({ priority: 0, purpose: 'dialogue', subjectKey: 'p' })).promise;
+    expect(player.ok).toBe(true);
+    expect(provider.calls).toBe(2);
+    // The waiting background job still honors its pacing.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(provider.calls).toBe(2);
+    background.promise.catch(() => undefined);
+  });
+
+  it('never interrupts an in-flight request for a player request', async () => {
+    const clock = new FakeClock();
+    const provider = new ManualProvider();
+    const scheduler = makeScheduler(provider, clock);
+    const background = scheduler.submit(job({ subjectKey: 'bg' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const player = scheduler.submit(job({ priority: 0, purpose: 'dialogue', subjectKey: 'p' }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(provider.started).toBe(1);
+    expect(scheduler.status().inFlightPurpose).toBe('strategy');
+    provider.resolveNext();
+    expect((await background.promise).ok).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(provider.started).toBe(2);
+    provider.resolveNext();
+    expect((await player.promise).ok).toBe(true);
+  });
+
+  it('keeps a share of the hourly caps in reserve for the player', async () => {
+    const clock = new FakeClock();
+    const provider = new InstantProvider(clock, 100);
+    const scheduler = makeScheduler(provider, clock, {
+      maxStartsRollingHour: 10,
+      playerReserveFraction: 0.2,
+      maxQueue: 20,
+      // No duty rest, so only the start cap decides what runs.
+      targetDutyFraction: 1
+    });
+    const background = Array.from({ length: 10 }, (_, index) =>
+      scheduler.submit(job({ subjectKey: `bg_${index}` })).promise.catch(() => undefined)
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(provider.calls).toBe(8);
+    const player = await scheduler.submit(job({ priority: 0, purpose: 'dialogue', subjectKey: 'p' })).promise;
+    expect(player.ok).toBe(true);
+    expect(provider.calls).toBe(9);
+    void background;
   });
 
   it('bounds the queue and reserves slots for player requests', () => {

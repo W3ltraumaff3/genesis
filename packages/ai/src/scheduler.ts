@@ -270,26 +270,43 @@ export class AiScheduler {
     return estimateTokens(job.request.system + job.request.prompt) + job.request.maxOutputTokens;
   }
 
+  /**
+   * Player-first admission. Player requests (priority 0) sit at the head of
+   * the queue and skip the background pacing gates (minimum start interval,
+   * duty rest and duty window), so a chat never waits on a cool-down. They
+   * never interrupt a request already in flight, and every hard limit still
+   * applies to them: pause, circuit breaker, single in-flight call, hourly
+   * start cap, hourly token budget, timeouts and per-request token bounds.
+   * Background work may only use the hourly caps up to
+   * (1 - playerReserveFraction), so the player always has headroom left.
+   */
   private nextEligibleReason(now: number): string | null {
     if (this.paused) return 'paused';
     if (this.provider.kind === 'disabled') return 'disabled';
     if (this.inFlight) return 'in-flight';
     if (this.queue.length === 0) return 'queue-empty';
     if (now < this.circuitOpenUntilMs) return 'circuit-open';
-    if (now < this.restUntilMs) return 'duty-rest';
-    if (now - this.lastStartAtMs < this.profile.minStartIntervalSeconds * 1000) return 'min-interval';
-    if (this.startsLastHour(now) >= this.profile.maxStartsRollingHour) return 'hourly-start-cap';
-    const estimated = this.estimatedTokens(this.queue[0]);
+    const head = this.queue[0];
+    const isPlayer = head.request.priority === 0;
+    const capShare = isPlayer ? 1 : 1 - Math.min(0.9, Math.max(0, this.profile.playerReserveFraction));
+    if (!isPlayer) {
+      if (now < this.restUntilMs) return 'duty-rest';
+      if (now - this.lastStartAtMs < this.profile.minStartIntervalSeconds * 1000) return 'min-interval';
+    }
+    if (this.startsLastHour(now) >= Math.floor(this.profile.maxStartsRollingHour * capShare)) {
+      return 'hourly-start-cap';
+    }
+    const estimated = this.estimatedTokens(head);
     if (
       this.profile.maxTotalTokensRollingHour > 0 &&
-      this.tokensLastHour(now) + estimated > this.profile.maxTotalTokensRollingHour
+      this.tokensLastHour(now) + estimated > this.profile.maxTotalTokensRollingHour * capShare
     ) {
       return 'token-budget';
     }
-    const dutyBudget = this.profile.targetDutyFraction * HOUR_MS;
     if (this.profile.targetDutyFraction <= 0) return 'duty-disabled';
+    const dutyBudget = this.profile.targetDutyFraction * HOUR_MS;
     const assumedDuration = 15_000;
-    if (this.busyMsLastHour(now) + assumedDuration > dutyBudget) return 'duty-window';
+    if (!isPlayer && this.busyMsLastHour(now) + assumedDuration > dutyBudget) return 'duty-window';
     const active = (this.inFlight ? 1 : 0) + this.records.filter((record) => record.endedAtMs === null).length;
     if (active >= this.maxConcurrent) return 'concurrency';
     return null;

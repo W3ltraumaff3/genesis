@@ -107,6 +107,8 @@ Every request — player dialogue, god console, oracle, private thoughts, chroni
 - one in-flight request, bounded queue, reserved player slots, dedupe/coalescing;
 - real-time background expiry and timeouts with endpoint quarantine;
 - rolling-hour starts and token budgets, minimum start interval and duty rest;
+- player-first admission: your dialogue and commands go to the head of the queue and skip the background pacing, but wait for an in-flight request and stay within the hourly caps (background leaves `playerReserveFraction` free);
+- profiles `sameMachineEco`, `sameMachineBalanced`, `sameMachinePlayerFirst` (generous same-machine headroom for a fast local model), `remoteBalanced`, `dedicatedIntensive`;
 - explicit pause, full telemetry, and **no cloud fallback**.
 
 If a model answers with malformed JSON or an empty response, the game falls back to deterministic in-world text. Nothing is faked as a model answer.

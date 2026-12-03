@@ -24,7 +24,9 @@ export const aiProfileSchema = z.object({
   maxGeneratedTokens: z.number().int().min(32).max(8192),
   maxTotalTokensRollingHour: z.number().int().min(0).max(10_000_000),
   keepAlive: z.string().min(1).max(16),
-  suggestedFpsCap: z.number().int().min(15).max(144)
+  suggestedFpsCap: z.number().int().min(15).max(144),
+  /** Share of the hourly start and token caps that background work may not use. */
+  playerReserveFraction: z.number().min(0).max(0.9).default(0.2)
 });
 
 export type AiProfile = z.infer<typeof aiProfileSchema>;
@@ -48,7 +50,8 @@ export const DEFAULT_AI_PROFILES: Record<string, AiProfile> = {
     maxGeneratedTokens: 256,
     maxTotalTokensRollingHour: 24_000,
     keepAlive: '2m',
-    suggestedFpsCap: 30
+    suggestedFpsCap: 30,
+    playerReserveFraction: 0.2
   },
   sameMachineBalanced: {
     maxConcurrent: 1,
@@ -68,7 +71,29 @@ export const DEFAULT_AI_PROFILES: Record<string, AiProfile> = {
     maxGeneratedTokens: 512,
     maxTotalTokensRollingHour: 100_000,
     keepAlive: '5m',
-    suggestedFpsCap: 30
+    suggestedFpsCap: 30,
+    playerReserveFraction: 0.2
+  },
+  sameMachinePlayerFirst: {
+    maxConcurrent: 1,
+    maxQueue: 40,
+    reservedPlayerQueueSlots: 5,
+    requestTimeoutSeconds: 90,
+    backgroundExpirySeconds: 300,
+    retries: 0,
+    maxStrategicRequestsPerCitizenPerGameDay: 2,
+    disableBackgroundAboveSpeed: 5,
+    disableBackgroundInHeadless: true,
+    cloudFallback: false,
+    maxStartsRollingHour: 240,
+    targetDutyFraction: 0.35,
+    minStartIntervalSeconds: 5,
+    contextTokens: 8192,
+    maxGeneratedTokens: 512,
+    maxTotalTokensRollingHour: 600_000,
+    keepAlive: '30m',
+    suggestedFpsCap: 60,
+    playerReserveFraction: 0.2
   },
   remoteBalanced: {
     maxConcurrent: 1,
@@ -88,7 +113,8 @@ export const DEFAULT_AI_PROFILES: Record<string, AiProfile> = {
     maxGeneratedTokens: 512,
     maxTotalTokensRollingHour: 100_000,
     keepAlive: '15m',
-    suggestedFpsCap: 60
+    suggestedFpsCap: 60,
+    playerReserveFraction: 0.2
   },
   dedicatedIntensive: {
     maxConcurrent: 1,
@@ -108,7 +134,8 @@ export const DEFAULT_AI_PROFILES: Record<string, AiProfile> = {
     maxGeneratedTokens: 512,
     maxTotalTokensRollingHour: 250_000,
     keepAlive: '15m',
-    suggestedFpsCap: 60
+    suggestedFpsCap: 60,
+    playerReserveFraction: 0.2
   }
 };
 
