@@ -32,6 +32,7 @@ obvious toggles:
 | `tree_near`, `tree_shadow_proxy` | leaf-card trees up to `tree_near`, blob trees beyond; near trees cast their shadow from a proxy with a third of the cards (larger), horizon trees beyond the first 60 m outside the valley are three blobs and a trunk without shadows |
 | `sky_radiance` | sky reflection/ambient cubemap size |
 | `horizon_density` | share of the horizon forest beyond the first 60 m outside the valley (Low 0.35, Medium 0.6, otherwise 1); the remaining trees are scaled up a little so the hills stay covered |
+| `horizon_detail` | the first horizon rows (within 60 m of the valley) as blob trees with shadows; off (Low, Medium, High) uses the lightest tree mesh without shadows there too (no visible difference in the review shots, -0.2 to -0.3 ms) |
 | `terrain_lod_distance` | where the full-resolution terrain chunks hand over to the coarse ones (default 200 m) |
 | `terrain_detail_distance` | the terrain's close-up detail (anti-tiling second sample, detail normals) fades out between 75 % and 100 % of this distance; beyond it the ground uses the macro colours only |
 
@@ -84,6 +85,17 @@ The game must run on modest hardware, not only on high-end cards.
   stays on (`rendering/driver/depth_prepass/enable` default): without it
   High at 1080p goes from 6.5 to 10.7 ms and Medium from 4.2 to 5.6 ms
   (overdraw of foliage and buildings).
+- **Medium** draws no SSAO and two shadow cascades (each -0.4 ms at 1080p;
+  in the review shots SSAO was barely visible, MSAA 2x was kept for the
+  foliage edges instead), which brings it to the 2.8 ms budget.
+- **NaN pixels** (black dots that depth of field spreads into discs): the
+  foliage shader repairs NaN normals and bends back-facing (kept) normals to
+  grazing, and the pine underside has no opposite corner normals any more.
+  A rare single disc can still appear on High/Ultra in top-down views: it
+  needs SSIL/SDFGI together with MSAA (none without MSAA or on Medium), i.e.
+  it comes from the engine's screen-space GI passes, not from our shaders;
+  there is no clean fix short of a NaN-scrubbing compositor pass, which is
+  not worth its cost for an occasional dot.
 
 **Render resolution** (`Settings.render_height`, 0 = native): the window
 stays borderless fullscreen at the desktop resolution; only the 3D view
@@ -168,6 +180,22 @@ Work triggered by world changes is spread over frames instead of stalling one:
   replaces the MultiMesh cells whose trees changed.
 - Buildings: after the first build at most `ValleyBuildings.SYNC_BUDGET_MS`
   of rebuilds per frame (at least one); the rest follow on the next frames.
+- Merged building blocks (draw calls): finished structures are drawn as one
+  mesh per 64 m block and material (roads: per 32 m block, faded out at
+  100 m), repeated ASSETS parts (fence segments) as one MultiMesh per block
+  and model; construction sites and bridges keep their own nodes. That cut
+  the town's building draws from ~1,260 to ~110 per view (shadow passes
+  included; all draws per view ~2,575 -> ~1,260 on Low). Per-building shader
+  state lives in a data texture (`state_tex`, two texels per slot: lit,
+  highlight, origin x/z; yaw cos/sin) indexed by `CUSTOM0.x` of every merged
+  vertex; tangents stay in the building's own space and the shader turns them
+  by its yaw. Hover/selection glow and night windows write the texture;
+  picking is by tile and unaffected. A changed structure shows on its own at
+  once while its block is rebuilt by `process_merge()` within the same frame
+  budget (about 1 ms per structure, the mesh upload in a frame of its own,
+  ~1.6 ms); the block then takes over. GPU time hardly changes (the
+  buildings' cost is their triangles and pixels, ~0.3 ms on Low); the gain is
+  CPU draw submission, which matters most on weak CPUs such as the Steam Deck.
 - Villagers: at most `ValleyPeople.MAX_NEW_PER_FRAME` new characters per frame
   (the first frame of a world builds everyone); animation LOD by distance,
   off-screen characters do not animate.

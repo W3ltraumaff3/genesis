@@ -40,6 +40,9 @@ var _shadow_meshes: Dictionary = {}
 var tree_near := TREE_NEAR
 ## Share of the distant horizon trees drawn (preset horizon_density).
 var horizon_density := 1.0
+## Blob trees with shadows in the first horizon rows (preset horizon_detail);
+## off: the lightest mesh without shadows everywhere.
+var horizon_detail := true
 ## Near trees cast their shadow from a lighter proxy mesh (preset tree_shadow_proxy).
 var tree_shadow_proxy := false
 ## Tree cell Vector3i(cell x, cell y, kind*10+variant) -> {sig, nodes}.
@@ -572,7 +575,7 @@ func _build_horizon_forest() -> void:
 				xf = xf.scaled_local(Vector3.ONE * (1.0 + 0.35 * (1.0 - horizon_density)))
 			# The first rows outside the valley can be seen up close from its edge:
 			# blob trees with shadows there, the lightest mesh further out.
-			var row := 100 if off < HORIZON_NEAR else 0
+			var row := 100 if off < HORIZON_NEAR and horizon_detail else 0
 			var key := Vector3i(int(q.x / 256.0), int(q.z / 256.0), row + kind * 10 + variant)
 			if not buckets.has(key):
 				buckets[key] = []
