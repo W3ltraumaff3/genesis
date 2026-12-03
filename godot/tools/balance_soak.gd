@@ -74,6 +74,11 @@ func _initialize() -> void:
 				tiers.append(SimCatalog.TIER_IDS[t.tier])
 			print("day %3d: pop %d tiers %s | static mem %.1f MB | sizes %s | %.0f ticks/s, worst tick %.1f ms" % [d + 1, pop, tiers,
 				OS.get_static_memory_usage() / 1048576.0, SimInvariants.sizes(w), ticks / ((Time.get_ticks_msec() - t0) / 1000.0), worst_ms])
+			var faith: Array[String] = []
+			for g in SimFaith.gods(w):
+				faith.append("%d: %.0f/%.0f (+%.0f/day)" % [g, SimFaith.pool(w, g), SimFaith.cap(w, g), SimFaith.income_per_day(w, g)])
+			print("         faith pool/cap %s | faded %.0f | powers used %d" % [", ".join(faith), float(w.econ.get("faith_faded", 0.0)),
+				_powers_used(w)])
 	# The loaded copy, replaying the same commands from the log, must match.
 	if copy != null:
 		var k := 0
@@ -89,3 +94,10 @@ func _initialize() -> void:
 	print("done: %d days, %d violations, memory %.1f -> %.1f MB, %d s, rivals %s" % [days, violations, mem0 / 1048576.0,
 		OS.get_static_memory_usage() / 1048576.0, (Time.get_ticks_msec() - t0) / 1000, w.rivals])
 	quit()
+
+
+static func _powers_used(w: World) -> int:
+	var n := 0
+	for tid in w.towns:
+		n += int((w.towns[tid] as Town).stats.get("powers_used", 0))
+	return n

@@ -29,6 +29,8 @@ var entrance: Vector2i = Vector2i.ZERO  ## tile in front of the door (outside th
 ## the catalog cost) and the end of a field blessing (tick, 0 = none).
 var cost: Dictionary = {}
 var blessed_until: int = 0
+## ECON: consecrated by a god (shrine, chapel, or a garden/fountain made a holy site).
+var consecrated: bool = false
 var incoming: Dictionary = {}   ## good id -> int on the way to this site (reserved by haulers)
 var priority: int = 0           ## higher builds first; prioritize_blueprint bumps it
 var placed_tick: int = 0

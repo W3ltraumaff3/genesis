@@ -110,6 +110,22 @@ static func use_powers(w: World, town: Town) -> Array[Dictionary]:
 			if SimCatalog.is_home(SimCatalog.building(s.type)):
 				tries.append({"type": "power_hasten", "structure": sid})
 				break
+	# A full reservoir is faith going to waste: spend it on the big works
+	# (ECON late-game sinks, faith_and_goals.md §3b).
+	if pool > 0.7 * SimFaith.cap(w, god):
+		for sid in SimTowns.index(w, town.id)["shrines"]:
+			if not (w.structures[sid] as Structure).consecrated:
+				tries.append({"type": "power_consecrate", "structure": sid})
+		tries.append({"type": "power_bless_town", "town": town.id})
+		for sid in SimTowns.index(w, town.id)["all"]:
+			var s: Structure = w.structures[sid]
+			if SimPowers.HOLY_SITE_TYPES.has(s.type) and not s.consecrated:
+				tries.append({"type": "power_consecrate", "structure": sid})
+				break
+		if w.mode == "rivals":
+			for tid in World.sorted_ids(w.towns):
+				if (w.towns[tid] as Town).founder_player != god:
+					tries.append({"type": "power_convert", "town": tid})
 	for cmd in tries:
 		if bool(SimCommands.validate(w, god, cmd)["ok"]):
 			out.append(cmd)

@@ -43,6 +43,90 @@ static func income_per_day(w: World, player: int) -> float:
 	return float(w.faith_income.get(player, 0.0))
 
 
+# --- The reservoir: a soft cap on each pool (faith_and_goals.md §1b) ----------
+
+static func rv(key: String, fallback: float = 0.0) -> float:
+	return SimEconData.f("powers.reservoir." + key, fallback)
+
+
+## Soft cap of a god's pool (recomputed hourly; base value before the first hour).
+static func cap(w: World, player: int) -> float:
+	return float(w.faith_caps.get(player, rv("base", 100.0)))
+
+
+## Devotees (people with devotion >= devotee_devotion count fully, less
+## devout ones in part) and holy buildings set each god's cap:
+## base + per_devotee x devotees + per_holy x holy weight.
+static func compute_caps(w: World) -> Dictionary:
+	var all_gods := gods(w)
+	var full := maxf(1.0, rv("devotee_devotion", 50.0))
+	var devotees := {}
+	for pid in w.person_ids():
+		var p: Person = w.people[pid]
+		if not p.alive:
+			continue
+		for g in p.devotion:
+			devotees[g] = float(devotees.get(g, 0.0)) + clampf(float(p.devotion[g]) / full, 0.0, 1.0)
+	var holy_w: Dictionary = SimEconData.d("powers.reservoir.holy")
+	var holy := {}
+	for tid in World.sorted_ids(w.towns):
+		var town: Town = w.towns[tid]
+		var weight := 0.0
+		for sid in SimTowns.index(w, tid)["all"]:
+			var s: Structure = w.structures[sid]
+			if s.state != Structure.State.DONE:
+				continue
+			if s.type == "shrine" or s.type == "chapel":
+				weight += float(holy_w.get(s.type, 1.0)) + (float(holy_w.get("consecrated", 2.0)) if s.consecrated else 0.0)
+			elif s.consecrated:
+				weight += float(holy_w.get("holy_site", 4.0))
+		if weight <= 0.0:
+			continue
+		# A town's holy places serve its founder; shared (co-op, solo) towns serve every god.
+		for g in all_gods:
+			if w.mode != "rivals" or town.founder_player == g:
+				holy[g] = float(holy.get(g, 0.0)) + weight
+	var out := {}
+	for g in all_gods:
+		out[g] = rv("base", 100.0) + rv("per_devotee", 4.0) * float(devotees.get(g, 0.0)) + rv("per_holy", 40.0) * float(holy.get(g, 0.0))
+	return out
+
+
+## Share of new faith that still reaches a pool at this fill level: full
+## below 60 % of the cap, falling to 25 % at the cap, 10 % above it.
+static func income_factor(w: World, player: int) -> float:
+	var c := maxf(1.0, cap(w, player))
+	var fill := pool(w, player) / c
+	var lo := rv("full_income_below", 0.6)
+	if fill <= lo:
+		return 1.0
+	if fill >= 1.0:
+		return rv("income_over_cap", 0.1)
+	var at_cap := rv("income_at_cap", 0.25)
+	return lerpf(1.0, at_cap, (fill - lo) / maxf(0.001, 1.0 - lo))
+
+
+## A town's prayers yield less per head as it grows past `crowd_full`
+## people: income grows with the square root of the population beyond it.
+static func crowd_factor(population: int) -> float:
+	var full := rv("crowd_full", 30.0)
+	if float(population) <= full:
+		return 1.0
+	return pow(full / float(population), rv("crowd_exponent", 0.5))
+
+
+## Hourly: unspent faith above 80 % of the cap slowly fades (1 % of the
+## excess per hour). Returns the faith lost.
+static func fade(w: World, player: int) -> float:
+	var thr := cap(w, player) * rv("decay_above", 0.8)
+	var p := pool(w, player)
+	if p <= thr:
+		return 0.0
+	var lost := (p - thr) * rv("decay_per_hour", 0.01)
+	w.faith_pools[player] = p - lost
+	return lost
+
+
 # --- Devotion -----------------------------------------------------------------
 
 static func devotion(p: Person, god: int) -> float:
@@ -98,10 +182,11 @@ static func yield_of(p: Person, god: int) -> float:
 ## Every 10 ticks: drains the towns' prayer buffers into the god pools.
 static func fine(w: World) -> void:
 	var all_gods := gods(w)
-	var mult := fv("prayer_yield", 3.0) * SimDifficulty.mult(w, "faith")
+	var mult0 := fv("prayer_yield", 3.0) * SimDifficulty.mult(w, "faith")
 	for tid in World.sorted_ids(w.towns):
 		var town: Town = w.towns[tid]
 		var res := SimTowns.residents(w, tid)
+		var mult := mult0 * crowd_factor(res.size())
 		for pid in res:
 			ensure_person(w, w.people[pid], all_gods)
 		var raw := town.faith
@@ -118,7 +203,7 @@ static func fine(w: World) -> void:
 			var bonus := 1.0
 			var shrine: Structure = w.structures.get(p.target_id)
 			if shrine != null:
-				bonus = float(SimCatalog.building(shrine.type).get("faith_bonus", 1.0))
+				bonus = float(SimCatalog.building(shrine.type).get("faith_bonus", 1.0)) * (2.0 if shrine.consecrated else 1.0)
 			sum_w += wi
 			for g in all_gods:
 				per_god[g] = float(per_god.get(g, 0.0)) + wi * bonus * yield_of(p, g)
@@ -137,7 +222,7 @@ static func fine(w: World) -> void:
 		if sum_w <= 0.0:
 			continue
 		for g in all_gods:
-			var gain := raw * float(per_god.get(g, 0.0)) / sum_w * mult
+			var gain := raw * float(per_god.get(g, 0.0)) / sum_w * mult * income_factor(w, g)
 			if gain <= 0.0:
 				continue
 			add_pool(w, g, gain)
@@ -168,7 +253,11 @@ static func hourly(w: World, town: Town, hour: int) -> void:
 static func world_hourly(w: World) -> void:
 	var hours: Dictionary = w.econ.get("faith_hours", {})
 	var fh: Dictionary = w.econ.get("faith_hour", {})
+	w.faith_caps = compute_caps(w)
 	for g in gods(w):
+		var lost := fade(w, g)
+		if lost > 0.0:
+			w.econ["faith_faded"] = float(w.econ.get("faith_faded", 0.0)) + lost
 		var list: Array = hours.get(g, [])
 		list.append(float(fh.get(g, 0.0)))
 		while list.size() > 24:

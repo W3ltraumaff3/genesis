@@ -44,6 +44,13 @@ const REASONS := {
 	"no_petition": "There is no such prayer",
 	"petition_closed": "That prayer was already settled",
 	"needs_deed": "This prayer is answered by building, not by a miracle",
+	"tier_too_low_power": "This miracle needs a bigger settlement",
+	"already_blessed": "This town is already blessed",
+	"already_consecrated": "Already consecrated",
+	"not_holy": "Only a shrine, a chapel, a garden or a fountain can be consecrated",
+	"not_rivals": "Sermons in other towns only exist between rival gods",
+	"own_town": "These people already follow you",
+	"too_soon": "Too soon for another sermon here",
 }
 
 

@@ -82,6 +82,8 @@ var caravans: Array[Dictionary] = []
 var rivals: Dictionary = {}
 ## Faith income of each god over the last day: player id -> float (UI).
 var faith_income: Dictionary = {}
+## Soft cap of each god's pool (faith_and_goals.md §1b): player id -> float.
+var faith_caps: Dictionary = {}
 ## Host-only economy bookkeeping (not synced): money totals ("money": {start, trader_in, trader_out, life}),
 ## faith income per god, ids for petitions/caravans, ECON events without SIM-LIFE.
 var econ: Dictionary = {}

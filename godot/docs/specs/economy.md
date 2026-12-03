@@ -123,8 +123,8 @@ Codes: `bad_difficulty, too_late, unknown_scenario, bad_policy, bad_value, no_tr
 
 ## 9b. Saves, NET and other contract notes
 
-- World fields `difficulty, scenario, faith_pools, faith_income, caravans, rivals, econ` are saved and hashed (`SimCodec.ECON_WORLD_FIELDS`); SIM-LIFE's `events, next_event_id, pending_settlers, feuds, auto_accept` are saved too (`LIFE_WORLD_FIELDS`; they were missing from saves).
-- Host-only (NET_SKIP): `World.econ`, `Town.econ`, `Person.wage_acc`, `Person.paid_minutes`. Clients read `World.faith_pools`, `World.faith_income`, `Town.alerts/petitions/goals/policies/ledger/trader/faith_per_day`, `Person.devotion/fear/god_resentment/has_tool/wages_owed`, `Structure.cost/blessed_until`.
+- World fields `difficulty, scenario, faith_pools, faith_income, faith_caps, caravans, rivals, econ` are saved and hashed (`SimCodec.ECON_WORLD_FIELDS`); SIM-LIFE's `events, next_event_id, pending_settlers, feuds, auto_accept` are saved too (`LIFE_WORLD_FIELDS`; they were missing from saves).
+- Host-only (NET_SKIP): `World.econ`, `Town.econ`, `Person.wage_acc`, `Person.paid_minutes`. Clients read `World.faith_pools`, `World.faith_income`, `Town.alerts/petitions/goals/policies/ledger/trader/faith_per_day`, `Person.devotion/fear/god_resentment/has_tool/wages_owed`, `Structure.cost/blessed_until/consecrated`, `World.faith_caps`.
 - Coverage grids are transient (`World.cache`); clients compute them from the synced structures.
 - `Save` version 2 writes a header for `Save.world_info(name) -> {title, modified, mode, size, towns, people, tick, difficulty, bytes}` (reads only the header; version 1 saves are decoded once and still load).
 - NET permissions (`Session.COMMAND_PERMS`): `configure_world` admin, `trade`/`set_policy` spend, `send_founders` found + spend, `power_*` and `answer_petition` powers.

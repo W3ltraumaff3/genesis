@@ -16,7 +16,7 @@ const WORLD_FIELDS: Array[String] = ["seed", "size", "tick", "water_level", "ter
 	"structures_revision", "next_id", "mode", "players", "nature_revision", "weather", "start_preset", "own_towns",
 	"player_homes"]
 ## ECON world fields (economy.md), kept apart so SIM and ECON edit different lines.
-const ECON_WORLD_FIELDS: Array[String] = ["difficulty", "scenario", "faith_pools", "faith_income", "caravans", "rivals", "econ"]
+const ECON_WORLD_FIELDS: Array[String] = ["difficulty", "scenario", "faith_pools", "faith_income", "faith_caps", "caravans", "rivals", "econ"]
 ## Life simulation world fields (simulation.md §10): saved and hashed too.
 const LIFE_WORLD_FIELDS: Array[String] = ["events", "next_event_id", "pending_settlers", "feuds", "auto_accept"]
 const TERRAIN_FIELDS: Array[String] = ["height", "ground", "fertility", "water_surface"]

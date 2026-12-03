@@ -25,8 +25,9 @@ static func data(w: World, town_id: int) -> Dictionary:
 	# Revision moved: rebuild only if the finished set changed.
 	var done := PackedInt32Array()
 	for sid in SimTowns.index(w, town_id)["all"]:
-		if (w.structures[sid] as Structure).state == Structure.State.DONE:
-			done.append(sid)
+		var st: Structure = w.structures[sid]
+		if st.state == Structure.State.DONE:
+			done.append(sid if not st.consecrated else -sid)
 	var sig := "%d|%d|%d" % [town.radius, w.nature_revision, hash(done)]
 	if not cached.is_empty() and str(cached["sig"]) == sig:
 		cached["rev"] = w.structures_revision
@@ -53,7 +54,8 @@ static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
 	var beauty := PackedFloat32Array()
 	beauty.resize(n)
 	for sid in done:
-		var s: Structure = w.structures[sid]
+		# Consecrated structures carry a negative id in the signature list.
+		var s: Structure = w.structures[absi(sid)]
 		var b := SimCatalog.building(s.type)
 		var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5 - Vector2(0.5, 0.5)
 		var cov: Dictionary = b.get("coverage", {})
@@ -61,6 +63,10 @@ static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
 			if grids.has(k):
 				_stamp_max(grids[k], o, sz, c, float(cov[k]))
 		var bv := float(b.get("beauty", 0))
+		if s.consecrated and not cov.has("faith"):
+			# A holy site (consecrated garden or fountain).
+			_stamp_max(grids["faith"], o, sz, c, SimPowers.pv("power_consecrate", "holy_site_radius", 12.0))
+			bv += SimPowers.pv("power_consecrate", "holy_site_beauty", 10.0)
 		if bv > 0.0:
 			_stamp_add(beauty, o, sz, c, bv * 0.6 + 2.0, bv * 2.5)
 		if NOISE.has(s.type):
