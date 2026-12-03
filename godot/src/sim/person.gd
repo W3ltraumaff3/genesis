@@ -38,6 +38,9 @@ var happiness: float = 60.0
 
 ## --- SIM additions ----------------------------------------------------------
 
+## Host-only AI state NET must not sync (plans, paths, timers).
+const NET_SKIP: Array[String] = ["steps", "path", "path_i", "timer", "act_acc", "need_acc", "camp_tile"]
+
 ## Current action ("sleep", "eat", "work", "haul", "build", "socialize",
 ## "pray", "wander", "play", "stock_pantry", "idle") and its remaining steps:
 ## [{ "k": "walk", "to": Vector2i } | { "k": "act", "t": int, "fx": String, ... }].
@@ -59,3 +62,6 @@ var inside: int = 0
 var target_id: int = 0            ## structure the current action is about (site, workplace, home)
 var need_acc: int = 0             ## ticks since the last needs update
 var act_acc: int = 0               ## act ticks not yet applied to the effect
+## Memories for social life and AI dialogue (plan §4.4), newest last:
+## [{ "tick": int, "kind": String, "text": String, "who": int }]. Filled by later waves.
+var memories: Array[Dictionary] = []

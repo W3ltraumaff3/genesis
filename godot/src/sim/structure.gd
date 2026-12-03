@@ -21,6 +21,9 @@ var delivered: Dictionary = {}  ## good id -> int delivered to the site
 
 ## --- SIM additions ----------------------------------------------------------
 
+## Host-only bookkeeping NET must not sync (changes every work tick).
+const NET_SKIP: Array[String] = ["work_accum"]
+
 var entrance: Vector2i = Vector2i.ZERO  ## tile in front of the door (outside the footprint)
 var incoming: Dictionary = {}   ## good id -> int on the way to this site (reserved by haulers)
 var priority: int = 0           ## higher builds first; prioritize_blueprint bumps it

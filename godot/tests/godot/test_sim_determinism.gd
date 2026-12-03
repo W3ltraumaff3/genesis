@@ -79,9 +79,19 @@ func test_save_autoload_in_memory_and_versions() -> void:
 	assert_eq(save.load_world("nope"), null, "missing save -> null")
 	var bad: PackedByteArray = "GNSW".to_ascii_buffer()
 	var v := PackedByteArray()
-	v.resize(4)
+	v.resize(8)
 	v.encode_u32(0, 999)
 	bad.append_array(v)
 	assert_eq(load("res://src/autoload/save.gd").from_bytes(bad), null, "future version rejected")
 	assert_eq(load("res://src/autoload/save.gd").from_bytes(PackedByteArray([1, 2, 3])), null, "garbage rejected")
 	save.free()
+
+
+func test_save_keeps_session_state() -> void:
+	var w := SimSetup.start_new_world(192, 47, "coop", [1, 2], "wagon")
+	var session := {"version": 1, "mode": "coop", "players": {"1": {"name": "Ana"}, "2": {"name": "Ben"}}}
+	var script: GDScript = load("res://src/autoload/save.gd")
+	var bytes: PackedByteArray = script.to_bytes(w, session)
+	assert_eq(script.session_from_bytes(bytes), session, "session state stored with the world")
+	var back: World = script.from_bytes(bytes)
+	assert_eq(SimCodec.state_hash(back), SimCodec.state_hash(w), "world unaffected")

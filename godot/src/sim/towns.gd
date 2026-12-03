@@ -68,6 +68,21 @@ static func socializers(w: World, town_id: int) -> PackedInt32Array:
 	return out
 
 
+## Builders and haulers in the town (cached per tick).
+static func builder_count(w: World, town_id: int) -> int:
+	var key := "builders_%d" % town_id
+	var cached: Array = w.cache.get(key, [])
+	if not cached.is_empty() and int(cached[0]) == w.tick:
+		return int(cached[1])
+	var n := 0
+	for pid in residents(w, town_id):
+		var prof := (w.people[pid] as Person).profession
+		if prof == "builder" or prof == "hauler":
+			n += 1
+	w.cache[key] = [w.tick, n]
+	return n
+
+
 ## Open construction sites ordered by priority (high first), then id.
 static func sites_by_priority(w: World, town_id: int) -> Array:
 	var ids: Array = (index(w, town_id)["sites"] as Array).duplicate()

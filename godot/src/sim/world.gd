@@ -53,6 +53,9 @@ var next_id: int = 1
 
 ## --- SIM additions (not renamed contract fields) ---------------------------
 
+## Host-only fields NET must not sync (replay log, caches, transient grids).
+const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "gen_ms", "people_rev"]
+
 ## Game mode: "solo", "coop" or "rivals" (plan §6.5).
 var mode: String = "solo"
 ## Players known to this world: [{ "id": int, "name": String }].

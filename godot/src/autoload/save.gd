@@ -4,7 +4,10 @@ extends Node
 ## `persist` is false in tests so nothing touches the user folder (saves then
 ## live in memory for the session).
 ##
-## File layout: "GNSW" magic, u32 save version, then SimCodec.encode bytes.
+## File layout: "GNSW" magic, u32 save version, u32 length + var_to_bytes of
+## the Session state (players, roles; NET), then SimCodec.encode bytes.
+## Loading restores the Session state through Session.import_state, so a host
+## can continue with Net.host(name, {reset_session: false}).
 
 const DIR := "user://worlds"
 const EXT := ".genesis"
@@ -12,6 +15,8 @@ const MAGIC := "GNSW"
 const VERSION := 1
 
 var persist := true
+## Session state read with the last loaded world ({} when none was stored).
+var last_session: Dictionary = {}
 var _memory: Dictionary = {}   ## name -> PackedByteArray when persist is false
 
 
@@ -26,28 +31,48 @@ static func slug(name: String) -> String:
 	return out if not out.is_empty() else "world"
 
 
-static func to_bytes(w: World) -> PackedByteArray:
+static func to_bytes(w: World, session: Dictionary = {}) -> PackedByteArray:
 	var out := MAGIC.to_ascii_buffer()
-	var v := PackedByteArray()
-	v.resize(4)
-	v.encode_u32(0, VERSION)
-	out.append_array(v)
+	var sb := var_to_bytes(session)
+	var head := PackedByteArray()
+	head.resize(8)
+	head.encode_u32(0, VERSION)
+	head.encode_u32(4, sb.size())
+	out.append_array(head)
+	out.append_array(sb)
 	out.append_array(SimCodec.encode(w))
 	return out
 
 
-## Decodes a save; null when the data is not a save or too new.
-static func from_bytes(bytes: PackedByteArray) -> World:
-	if bytes.size() < 8 or bytes.slice(0, 4).get_string_from_ascii() != MAGIC:
-		return null
+## Offset of the world bytes, or -1 when the data is not a readable save.
+static func _world_offset(bytes: PackedByteArray) -> int:
+	if bytes.size() < 12 or bytes.slice(0, 4).get_string_from_ascii() != MAGIC:
+		return -1
 	var version := bytes.decode_u32(4)
 	if version > VERSION:
 		push_warning("Save: version %d is newer than this game (%d)" % [version, VERSION])
+		return -1
+	var off := 12 + int(bytes.decode_u32(8))
+	return off if off <= bytes.size() else -1
+
+
+## Decodes a save; null when the data is not a save or too new.
+static func from_bytes(bytes: PackedByteArray) -> World:
+	var off := _world_offset(bytes)
+	if off < 0:
 		return null
-	var w := SimCodec.decode(bytes.slice(8))
+	var w := SimCodec.decode(bytes.slice(off))
 	if w != null:
-		_migrate(w, version)
+		_migrate(w, bytes.decode_u32(4))
 	return w
+
+
+## The Session state stored in a save ({} when none or unreadable).
+static func session_from_bytes(bytes: PackedByteArray) -> Dictionary:
+	if _world_offset(bytes) < 0:
+		return {}
+	var d: Variant = bytes_to_var(bytes.slice(12, 12 + int(bytes.decode_u32(8))))
+	return d if d is Dictionary else {}
 
 
 ## Upgrades data from older save versions (none yet).
@@ -55,8 +80,16 @@ static func _migrate(_w: World, _from_version: int) -> void:
 	pass
 
 
+func _session_node() -> Node:
+	return get_node_or_null("/root/Session") if is_inside_tree() else null
+
+
 func save_world(name: String, w: World) -> Error:
-	var bytes := to_bytes(w)
+	var session: Dictionary = {}
+	var s := _session_node()
+	if s != null and s.has_method("export_state"):
+		session = s.call("export_state")
+	var bytes := to_bytes(w, session)
 	var key := slug(name)
 	if not persist:
 		_memory[key] = bytes
@@ -75,14 +108,25 @@ func save_world(name: String, w: World) -> Error:
 	return DirAccess.rename_absolute(tmp, final_path)
 
 
+## Loads a world; restores the stored Session state (Session.import_state).
 func load_world(name: String) -> World:
 	var key := slug(name)
+	var bytes := PackedByteArray()
 	if not persist:
-		return from_bytes(_memory.get(key, PackedByteArray()))
-	var path := DIR.path_join(key + EXT)
-	if not FileAccess.file_exists(path):
+		bytes = _memory.get(key, PackedByteArray())
+	else:
+		var path := DIR.path_join(key + EXT)
+		if not FileAccess.file_exists(path):
+			return null
+		bytes = FileAccess.get_file_as_bytes(path)
+	var w := from_bytes(bytes)
+	if w == null:
 		return null
-	return from_bytes(FileAccess.get_file_as_bytes(path))
+	last_session = session_from_bytes(bytes)
+	var s := _session_node()
+	if not last_session.is_empty() and s != null and s.has_method("import_state"):
+		s.call("import_state", last_session)
+	return w
 
 
 func has_world(name: String) -> bool:

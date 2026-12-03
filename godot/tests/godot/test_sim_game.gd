@@ -95,3 +95,58 @@ func test_big_valley_preset_and_modes() -> void:
 	var t: Town = co.towns[World.sorted_ids(co.towns)[0]]
 	var spot := SimSetup.find_spot(co, t, "garden", t.center, 20)
 	assert_true(bool(game.submit_command(2, {"type": "place_blueprint", "building": "garden", "tile": spot["tile"], "town": t.id})["ok"]), "co-op partner may build")
+
+
+func test_net_integration_hooks() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	root.add_child(game)
+	var save: Node = root.get_node("Save")
+	# Dedicated server: a new Region world (192 here for speed), saved at once.
+	game.host_world({"world": "srv test", "size": 192, "seed": 5, "mode": "coop"})
+	var w: World = game.world
+	assert_true(w != null, "server world created")
+	assert_eq(w.towns.size(), 1, "co-op server has a shared town")
+	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	assert_eq(town.founder_player, 0, "founded by the world")
+	assert_true(bool(save.call("has_world", "srv test")), "saved right away")
+	var spot := SimSetup.find_spot(w, town, "garden", town.center, 20)
+	assert_true(bool(game.submit_command(3, {"type": "place_blueprint", "building": "garden", "tile": spot["tile"], "town": town.id})["ok"]),
+		"any Session id may build in co-op")
+	game.advance(30)
+	var h: int = game.state_hash()
+	# Host leaves: paused and saved; a restart loads the same world.
+	game.set_speed(1)
+	game._on_session_ended("left")
+	assert_eq(int(game.speed), 0, "paused")
+	game.host_world({"world": "srv test"})
+	assert_eq(game.state_hash(), h, "server reloads its saved world")
+	# Client: adopts the replica, never ticks, clears it when the session ends.
+	var replica := SimCodec.decode(SimCodec.encode(w))
+	var before := started
+	game.adopt_remote_world(replica)
+	assert_eq(started, before + 1, "world_started on adopt")
+	assert_false(game.is_authority(), "client is not the authority")
+	game.set_speed(1)
+	var t := replica.tick
+	game._process(2.0)
+	assert_eq(replica.tick, t, "client never ticks")
+	var closed := [0]
+	game.world_closed.connect(func() -> void: closed[0] += 1)
+	game._on_session_ended("host_closed")
+	assert_eq(game.world, null, "client world cleared")
+	assert_eq(closed[0], 1, "world_closed emitted")
+	root.remove_child(game)
+	save.call("delete_world", "srv test")
+
+
+func test_results_are_plain_data() -> void:
+	var w: World = game.start_new_world(192, 65, "solo", [1])
+	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	var spot := SimSetup.find_spot(w, town, "cottage", town.center, 20)
+	var res: Dictionary = game.submit_command(1, {"type": "place_blueprint", "building": "cottage", "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})
+	game.step_tick()
+	for r: Dictionary in [res, applied[0][1]]:
+		for k in r:
+			assert_false(r[k] is Object, "result field %s is plain data" % k)
+	var bytes := var_to_bytes(applied[0])
+	assert_true(bytes.size() > 0, "command and result serialize without objects")

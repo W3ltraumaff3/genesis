@@ -162,7 +162,7 @@
       "id": "quarry",
       "name": "Quarry",
       "category": "industry",
-      "tier": "village",
+      "tier": "hamlet",
       "size": [
         3,
         3

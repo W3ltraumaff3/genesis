@@ -55,7 +55,7 @@ func test_wagon_people_settle_into_homes() -> void:
 	for pid in w.people:
 		if (w.people[pid] as Person).profession == "builder":
 			builders += 1
-	assert_eq(builders, 2, "two builders")
+	assert_eq(builders, SimCatalog.bali("wagon.builders"), "builders from the wagon")
 	for b in ["cottage", "cottage"]:
 		var spot := SimSetup.find_spot(w, town, b, town.center, 20)
 		SimCommands.execute(w, 1, {"type": "place_blueprint", "building": b, "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})

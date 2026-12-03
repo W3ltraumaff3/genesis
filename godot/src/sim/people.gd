@@ -576,6 +576,9 @@ static func plan(w: World, p: Person) -> void:
 				scores["construct"] = 64.0
 			elif job == null and p.stage != Person.Stage.TEEN:
 				scores["construct"] = 45.0
+			elif p.stage != Person.Stage.TEEN and SimTowns.builder_count(w, town.id) == 0:
+				# No builders at all: workers take turns on the sites.
+				scores["construct"] = 65.0
 		if home != null and pantry < SimCatalog.bali("meal.pantry_low", 3) and stock_food >= SimCatalog.bali("carry.pantry_trip", 6):
 			scores["stock_pantry"] = 48.0 - float(pantry) * 5.0
 	if not night:

@@ -21,11 +21,11 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 			w.players.append({"id": int(pl.get("id", 1)), "name": str(pl.get("name", "Player"))})
 		else:
 			w.players.append({"id": int(pl), "name": "Player %d" % int(pl)})
-	if w.players.is_empty():
-		w.players.append({"id": 1, "name": "Player 1"})
 	if w.town_sites.is_empty():
 		return w
-	var founders: Array = [w.players[0]]
+	# Without players (dedicated server) co-op gets a shared town founded by
+	# the world (player 0); rival gods found their own when they join.
+	var founders: Array = [w.players[0]] if not w.players.is_empty() else [{"id": 0}]
 	if w.mode == "rivals":
 		founders = w.players.slice(0, mini(w.players.size(), w.town_sites.size()))
 	for k in founders.size():
@@ -35,6 +35,14 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 		else:
 			found_wagon_town(w, k, "", pid)
 	return w
+
+
+## Adds a player to `World.players` if missing (Session id).
+static func ensure_player(w: World, id: int, name: String = "") -> void:
+	for pl in w.players:
+		if int(pl.get("id", -1)) == id:
+			return
+	w.players.append({"id": id, "name": name if not name.is_empty() else "Player %d" % id})
 
 
 ## A town name like "Willowbrook", unique in the world ("names" stream).

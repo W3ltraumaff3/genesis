@@ -155,6 +155,7 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 	match str(c["type"]):
 		"found_town":
 			var name := str(c.get("name", "")).strip_edges()
+			SimSetup.ensure_player(w, player)
 			var town := SimSetup.found_wagon_town(w, int(c["site"]), name, player)
 			out["id"] = town.id
 		"place_blueprint":
@@ -185,13 +186,10 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 	return out
 
 
-static func _known_player(w: World, player: int) -> bool:
-	if w.players.is_empty():
-		return true
-	for pl in w.players:
-		if int(pl.get("id", -1)) == player:
-			return true
-	return false
+## Player ids are Session ids (NET checks roles and permissions before a
+## command reaches the simulation); 0 is the world itself.
+static func _known_player(_w: World, player: int) -> bool:
+	return player >= 0
 
 
 ## Solo and co-op: every player may act in every town. Rival gods only in
