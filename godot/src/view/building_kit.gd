@@ -965,23 +965,57 @@ static func _waterwheel_mesh(radius: float, width: float) -> ArrayMesh:
 	return b.commit(ViewMaterials.building_materials())
 
 
+## Classic common sails (Dutch/English windmill): each arm (the whip) runs
+## through the middle of a rectangular lattice that starts a quarter of the
+## radius out from the hub, widens a little towards the tip, with crossbars
+## over the full width on both sides of the whip, rails along both edges and
+## sailcloth spread over the lattice behind it (the inner bays left open).
+## The four sails are mirror-symmetric about their whips, so no angle shows a
+## hooked cross. Turns about local Z; the front faces +Z.
 static func _sails_mesh(radius: float) -> ArrayMesh:
 	var b := MeshBuilder.new()
-	var col := Color(0.45, 0.33, 0.2)
+	var wood := Color(0.45, 0.33, 0.2)
+	var frame := Color(0.6, 0.47, 0.32)
 	var cloth := Color(0.94, 0.9, 0.8)
+	var r0 := radius * 0.24
+	var hw0 := radius * 0.085
+	var hw1 := radius * 0.115
+	var bars := 9
 	for i in 4:
-		var a := TAU * float(i) / 4.0
+		var a := TAU * float(i) / 4.0 + PI * 0.25
 		var dir := Vector3(cos(a), sin(a), 0)
 		var perp := Vector3(-sin(a), cos(a), 0)
-		b.beam("timber", Vector3.ZERO, dir * radius, 0.12, col)
-		var p0 := dir * 0.7
-		var p1 := dir * radius
-		b.quad_uv("cloth", p0, p1, p1 + perp * 0.8, p0 + perp * 0.8, Vector2.ZERO, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), cloth, Vector3(0, 0, 1))
-		b.quad_uv("cloth", p0, p1, p1 + perp * 0.8, p0 + perp * 0.8, Vector2.ZERO, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), cloth, Vector3(0, 0, -1))
-		for k in 4:
-			var t := 0.7 + (radius - 0.7) * float(k) / 3.0
-			b.beam("timber", dir * t, dir * t + perp * 0.8, 0.04, col)
-	b.blob("timber", Vector3.ZERO, Vector3(0.25, 0.25, 0.3), col)
+		# Whip: from the hub through the middle of the sail to the tip.
+		b.beam("timber", Vector3(0, 0, 0.05), dir * (radius + 0.15) + Vector3(0, 0, 0.05), 0.13, wood)
+		var hw := func(t: float) -> float: return lerpf(hw0, hw1, t)
+		var at := func(t: float) -> Vector3: return dir * lerpf(r0, radius, t)
+		# Rails along both edges.
+		for s in [-1.0, 1.0]:
+			b.beam("timber", at.call(0.0) + perp * s * hw0 + Vector3(0, 0, 0.06), at.call(1.0) + perp * s * hw1 + Vector3(0, 0, 0.06), 0.05, frame)
+		# Crossbars over the full width, both sides of the whip.
+		for k in bars + 1:
+			var t := float(k) / float(bars)
+			var p: Vector3 = at.call(t) + Vector3(0, 0, 0.07)
+			var h: float = hw.call(t)
+			b.beam("timber", p - perp * h, p + perp * h, 0.04, frame)
+		# Sailcloth behind the lattice on both halves; the two inner bays stay
+		# open (a sail partly reefed towards the hub).
+		var c0 := 2.0 / float(bars)
+		for s in [-1.0, 1.0]:
+			var q0: Vector3 = at.call(c0) + perp * s * 0.07
+			var q1: Vector3 = at.call(1.0) + perp * s * 0.07
+			var q2: Vector3 = at.call(1.0) + perp * s * hw1 * 0.97
+			var q3: Vector3 = at.call(c0) + perp * s * float(hw.call(c0)) * 0.97
+			var cz := Vector3(0, 0, 0.01)
+			for face in [1.0, -1.0]:
+				b.quad_uv("cloth", q0 + cz, q1 + cz, q2 + cz, q3 + cz, Vector2.ZERO, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1),
+						cloth, Vector3(0, 0, face))
+	# Hub boss and the end of the windshaft.
+	var saved := b.xform
+	b.xform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0, 0.2))
+	b.cylinder("timber", Vector3.ZERO, 0.3, 0.24, 0.7, 10, wood.darkened(0.15))
+	b.xform = saved
+	b.blob("metal", Vector3(0, 0, 0.22), Vector3(0.18, 0.18, 0.1), Color(0.2, 0.19, 0.18))
 	return b.commit(ViewMaterials.building_materials())
 
 
