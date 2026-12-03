@@ -1,0 +1,365 @@
+extends TestCase
+## UI logic without pixels: register sorting and filtering, the family tree
+## layout of a synthetic 3-generation family, build bar locks, placement
+## ghost reasons, the event card queue, settler cards answered through the
+## real commands, alert cause chains and overlay grids.
+
+const AREAS := ["ui"]
+
+var game: Node
+var ui: GameUi
+
+
+func before_each() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	game = load("res://src/autoload/game.gd").new()
+	game.name = "Game"
+	tree.root.add_child(game)
+	game.call("start_new_world", 192, 23, "solo", [1], "big_valley")
+	ui = (load("res://src/ui/game_ui.tscn") as PackedScene).instantiate() as GameUi
+	ui.bind_game(game)
+	tree.root.add_child(ui)
+	ui.tutorial.persist = false
+
+
+func after_each() -> void:
+	ui.free()
+	game.free()
+
+
+func _w() -> World:
+	return game.get("world")
+
+
+func _town() -> Town:
+	return _w().towns[ui.town_id]
+
+
+# --- register ---------------------------------------------------------------------
+
+func test_register_sorting() -> void:
+	var w := _w()
+	var tab := ui.register.people
+	tab.sort_col = PeopleTab.Col.AGE
+	tab.sort_asc = true
+	var ids := tab.filtered_ids(w)
+	assert_true(ids.size() >= 20, "big valley has people: %d" % ids.size())
+	for i in range(1, ids.size()):
+		var a: Person = w.people[ids[i - 1]]
+		var b: Person = w.people[ids[i]]
+		assert_true(w.tick - a.birth_tick <= w.tick - b.birth_tick, "ascending age at %d" % i)
+	tab.sort_col = PeopleTab.Col.HAPPY
+	tab.sort_asc = false
+	ids = tab.filtered_ids(w)
+	for i in range(1, ids.size()):
+		assert_true((w.people[ids[i - 1]] as Person).happiness >= (w.people[ids[i]] as Person).happiness, "descending happiness")
+	tab.sort_col = PeopleTab.Col.NAME
+	tab.sort_asc = true
+	ids = tab.filtered_ids(w)
+	var first: Person = w.people[ids[0]]
+	var last: Person = w.people[ids[ids.size() - 1]]
+	assert_true((first.family_name + first.first_name).to_lower() <= (last.family_name + last.first_name).to_lower(), "names A..Z")
+
+
+func test_register_filters() -> void:
+	var w := _w()
+	var tab := ui.register.people
+	tab.filter = "children"
+	for pid in tab.filtered_ids(w):
+		assert_true((w.people[pid] as Person).stage <= Person.Stage.TEEN, "children filter")
+	tab.filter = "elders"
+	for pid in tab.filtered_ids(w):
+		assert_eq((w.people[pid] as Person).stage, Person.Stage.ELDER, "elders filter")
+	tab.filter = "unemployed"
+	for pid in tab.filtered_ids(w):
+		assert_true(GameUiData.is_unemployed(w.people[pid]), "unemployed filter")
+	# Needs attention: a starving villager shows up.
+	var pid0 := int(w.person_ids()[0])
+	(w.people[pid0] as Person).needs["hunger"] = 5.0
+	tab.filter = "attention"
+	assert_has(tab.filtered_ids(w), pid0, "hungry person needs attention")
+	assert_has(GameUiData.status_flags(w, w.people[pid0]), "hungry")
+	# Search.
+	tab.filter = "all"
+	tab.search = (w.people[pid0] as Person).first_name.to_lower()
+	assert_has(tab.filtered_ids(w), pid0, "search by first name")
+	tab.search = "zzzz-nobody"
+	assert_eq(tab.filtered_ids(w).size(), 0, "search with no match")
+	tab.search = ""
+	ui.toggle_register(0)
+	tab.rebuild()
+	assert_eq(tab.tree.get_root().get_child_count(), tab.filtered_ids(w).size(), "table rows match the filter")
+	ui.toggle_register(1)
+	ui.register.households.rebuild()
+	assert_true(ui.register.households.tree.get_root().get_child_count() > 3, "households rows")
+
+
+# --- family tree --------------------------------------------------------------------
+
+func _person(w: World, first: String, family: String, sex: int, born: int, parents: Array = [], alive: bool = true) -> Person:
+	var p := Person.new()
+	p.id = w.new_id()
+	p.first_name = first
+	p.family_name = family
+	p.sex = sex
+	p.birth_tick = born
+	p.alive = alive
+	p.parent_ids = PackedInt32Array(parents)
+	w.people[p.id] = p
+	return p
+
+
+static func _marry(a: Person, b: Person) -> void:
+	a.partner_id = b.id
+	b.partner_id = a.id
+
+
+func test_family_tree_three_generations() -> void:
+	var w := World.new()
+	var y := World.TICKS_PER_DAY * World.DAYS_PER_YEAR
+	var gpa := _person(w, "Aldric", "Fenn", Person.Sex.MALE, 0, [], false)
+	var gma := _person(w, "Mathilde", "Fenn", Person.Sex.FEMALE, y, [], false)
+	_marry(gpa, gma)
+	var son := _person(w, "Bram", "Fenn", Person.Sex.MALE, 25 * y, [gpa.id, gma.id])
+	var daughter := _person(w, "Ilse", "Fenn", Person.Sex.FEMALE, 27 * y, [gpa.id, gma.id])
+	var wife := _person(w, "Edda", "Thorn", Person.Sex.FEMALE, 26 * y)
+	_marry(son, wife)
+	var kid1 := _person(w, "Lise", "Fenn", Person.Sex.FEMALE, 50 * y, [son.id, wife.id])
+	var kid2 := _person(w, "Otto", "Fenn", Person.Sex.MALE, 52 * y, [son.id, wife.id])
+	var husband := _person(w, "Kai", "Moor", Person.Sex.MALE, 26 * y)
+	_marry(daughter, husband)
+	_person(w, "Ina", "Moor", Person.Sex.FEMALE, 51 * y, [husband.id, daughter.id])
+	w.tick = 60 * y
+	var lay := FamilyTreeLayout.compute(w, "Fenn")
+	var nodes: Dictionary = lay["nodes"]
+	assert_eq(int(lay["gens"]), 3, "three generations")
+	for pid in [gpa.id, gma.id, son.id, daughter.id, wife.id, husband.id, kid1.id, kid2.id]:
+		assert_true(nodes.has(pid), "node for %d" % pid)
+	assert_false(nodes.has(w.people.size()), "the Moor grandchild belongs to the Moor tree")
+	assert_eq(int(nodes[gpa.id]["gen"]), 0)
+	assert_eq(int(nodes[son.id]["gen"]), 1)
+	assert_eq(int(nodes[kid1.id]["gen"]), 2)
+	assert_eq(int(nodes[wife.id]["gen"]), 1, "married-in partner shares the row")
+	assert_true(bool(nodes[wife.id]["external"]), "married in")
+	assert_eq(str(nodes[wife.id]["from"]), "Thorn", "links to her family")
+	assert_true(bool(nodes[gpa.id]["dead"]), "deceased flagged")
+	assert_near(absf(float(nodes[son.id]["x"]) - float(nodes[wife.id]["x"])), 1.0, 0.001, "partners side by side")
+	# Children centred under their parents and never overlapping.
+	var mid_parents := (float(nodes[son.id]["x"]) + float(nodes[wife.id]["x"])) * 0.5
+	var mid_kids := (float(nodes[kid1.id]["x"]) + float(nodes[kid2.id]["x"])) * 0.5
+	assert_near(mid_kids, mid_parents, 0.51, "children under their parents")
+	var seen: Dictionary = {}
+	for pid in nodes:
+		var key := "%d:%.2f" % [int(nodes[pid]["gen"]), float(nodes[pid]["x"])]
+		assert_false(seen.has(key), "no overlap at %s" % key)
+		seen[key] = true
+	var rows: Dictionary = {}
+	for pid in nodes:
+		var g := int(nodes[pid]["gen"])
+		var xs: Array = rows.get(g, [])
+		xs.append(float(nodes[pid]["x"]))
+		rows[g] = xs
+	for g in rows:
+		var xs: Array = rows[g]
+		xs.sort()
+		for i in range(1, xs.size()):
+			assert_true(float(xs[i]) - float(xs[i - 1]) >= 0.999, "cards keep a slot apart in row %d" % g)
+	assert_eq((lay["couples"] as Array).size(), 3, "three couples")
+	assert_eq((lay["links"] as Array).size(), 4, "four parent-child links")
+	assert_true(FamilyTreeLayout.years_text(w, gpa).contains("–"), "years of the deceased")
+
+
+func test_family_tree_view_find_and_switch() -> void:
+	var w := _w()
+	ui.toggle_register(2)
+	var p: Person = w.people[int(w.person_ids()[3])]
+	assert_true(ui.register.family.find_person(p.first_name + " " + p.family_name), "search finds a person")
+	assert_eq(ui.register.family.family, p.family_name, "switched to their family")
+	assert_eq(ui.register.family.highlight, p.id, "highlighted")
+
+
+# --- build ------------------------------------------------------------------------
+
+func test_build_bar_locks() -> void:
+	var t := _town()
+	t.tier = Town.Tier.CAMP
+	assert_false(BuildBar.is_locked("cottage", t), "hamlet buildings are open at camp")
+	assert_true(BuildBar.is_locked("market", t), "village buildings locked at camp")
+	assert_true(BuildBar.is_locked("chapel", t), "town buildings locked")
+	t.tier = Town.Tier.VILLAGE
+	assert_false(BuildBar.is_locked("market", t), "unlocked at village")
+	assert_true(BuildBar.is_locked("school", t), "school waits for town")
+	t.tier = Town.Tier.CAMP
+	ui.build_bar.set_category("services")
+	ui.build_bar.refresh()
+	var d: Dictionary = ui.build_bar._item_btns["market"]
+	assert_true((d["lock"] as Control).visible, "lock icon on market")
+	assert_true((d["button"] as Button).tooltip_text.contains("Locked"), "unlock hint in the tooltip")
+	var desc := BuildBar.describe("cottage")
+	assert_true(desc.contains("20 wood") and desc.contains("beds"), "cost and function in the tooltip: %s" % desc)
+	ui.build_bar._pick("market")
+	assert_eq(ui.tool, "", "locked item does not start placing")
+
+
+func test_ghost_reasons() -> void:
+	var w := _w()
+	var t := _town()
+	ui.build_tool.start_place("cottage")
+	assert_eq(ui.tool, "place")
+	# Valid spot.
+	var spot := SimSetup.find_spot(w, t, "cottage", t.center, 20, 0)
+	assert_false(spot.is_empty(), "a free spot exists")
+	var centre: Vector2i = spot["tile"] + Vector2i(0, 0)
+	ui.build_tool.rotation = 0
+	var res := ui.build_tool._check_at(centre)
+	assert_true(bool(res["ok"]), "valid at a free spot: %s" % res)
+	# Occupied by a building.
+	var home: Structure = w.structures[int(SimTowns.index(w, t.id)["homes"][0])]
+	res = ui.build_tool._check_at(home.tile)
+	assert_false(bool(res["ok"]))
+	assert_true(str(res["code"]) in ["occupied", "blocks_door", "door_blocked"], "occupied: %s" % res["code"])
+	assert_true(str(res["reason"]) != "", "readable reason")
+	# Water.
+	var water := Vector2i(-1, -1)
+	for i in w.size * w.size:
+		if w.ground[i] == World.Ground.WATER:
+			water = Vector2i(i % w.size, i / w.size)
+			if Vector2(water - t.center).length() < float(t.radius) - 3.0:
+				break
+	if water.x >= 0 and Vector2(water - t.center).length() < float(t.radius) - 3.0:
+		res = ui.build_tool._check_at(water)
+		assert_false(bool(res["ok"]), "no cottage on water")
+	# Outside the land.
+	res = ui.build_tool._check_at(t.center + Vector2i(t.radius + 10, 0))
+	assert_false(bool(res["ok"]), "outside the territory")
+	# Short of materials: still placeable, with a note.
+	t.stock["wood"] = 0
+	res = ui.build_tool._check_at(centre)
+	assert_true(bool(res["ok"]) and not (res["short"] as Array).is_empty(), "shortage is a warning, not a block")
+	# Road path is an L.
+	ui.build_tool.start_place("road_dirt")
+	assert_eq(ui.tool, "road")
+	var path := ui.build_tool._road_path(Vector2i(10, 10), Vector2i(14, 12))
+	assert_eq(path.size(), 7, "L-shaped road: 5 + 2 tiles")
+	assert_eq(path[0], Vector2i(10, 10))
+	assert_eq(path[path.size() - 1], Vector2i(14, 12))
+	ui.build_tool.cancel()
+	assert_eq(ui.tool, "")
+
+
+func test_place_through_ui_command() -> void:
+	var w := _w()
+	var t := _town()
+	var spot := SimSetup.find_spot(w, t, "well", t.center, 20, 0)
+	var before := w.structures.size()
+	ui.submit(ui.build_tool._place_cmd("well", spot["tile"], 0, t.id))
+	game.call("step_tick")
+	assert_eq(w.structures.size(), before + 1, "blueprint placed via GameUi.submit")
+
+
+# --- cards -------------------------------------------------------------------------
+
+func test_cards_queue_and_history() -> void:
+	var cards := ui.cards
+	cards.clear_all()
+	for i in 5:
+		cards.push(EventFeed.make("birth", i, ui.town_id, "Child %d" % i, "", []))
+	assert_eq(cards.shown.size(), EventCards.MAX_VISIBLE, "three on screen")
+	assert_eq(cards.queue.size(), 2, "two waiting")
+	cards.push(EventFeed.make("birth", 0, ui.town_id, "Child 0", "", []))
+	assert_eq(cards.queue.size(), 2, "duplicates ignored")
+	var decision := EventFeed.make("feud_started", 9, ui.town_id, "A feud", "", [])
+	decision["actionable"] = true
+	cards.push(decision)
+	assert_eq(str(cards.queue[0]["key"]), str(decision["key"]), "decisions jump the queue")
+	cards.dismiss(str(cards.shown[0]["key"]))
+	assert_eq(cards.history.size(), 1, "dismissed card in the chronicle")
+	assert_eq(cards.shown.size(), 3, "next card moves up")
+	assert_eq(str(cards.shown[cards.shown.size() - 1]["key"]), str(decision["key"]), "the decision shows next")
+	var quiet := EventFeed.make("insult", 3, ui.town_id, "Words were said", "", [])
+	quiet["quiet"] = true
+	cards.push(quiet)
+	assert_eq(str(cards.history[cards.history.size() - 1]["key"]), str(quiet["key"]), "quiet news go to the chronicle")
+
+
+func test_events_from_the_log() -> void:
+	var w := _w()
+	ui.feed.reset(w)
+	ui.cards.clear_all()
+	var pid := int(w.person_ids()[0])
+	SimEvents.add(w, "birth", ui.town_id, "Ada was born to Bram and Edda", [pid], [], {})
+	SimEvents.add(w, "insult", ui.town_id, "Bram insulted Kai", [pid], [], {})
+	ui.feed.poll(w)
+	assert_eq(ui.cards.shown.size(), 1, "birth shows as a card")
+	assert_eq(str(ui.cards.shown[0]["title"]), "Ada was born to Bram and Edda", "event text is the title")
+	assert_eq(str(ui.cards.history[ui.cards.history.size() - 1]["kind"]), "insult", "insult only in the chronicle")
+	ui.feed.poll(w)
+	assert_eq(ui.cards.shown.size(), 1, "no repeats")
+
+
+func test_settler_card_accept() -> void:
+	var w := _w()
+	var t := _town()
+	ui.feed.reset(w)
+	ui.cards.clear_all()
+	var g := SimMigration.make_group(w, t, w.rng.stream("migration"))
+	if (w.pending_settlers.get(t.id, []) as Array).is_empty():
+		return   # auto-accepted (not by default)
+	ui.feed.poll(w)
+	var card: Dictionary = {}
+	for c in ui.cards.shown + ui.cards.queue:
+		if str(c["kind"]) == "settlers":
+			card = c
+	assert_false(card.is_empty(), "settler card from pending_settlers")
+	assert_eq(int(card["offer"]), int(g["id"]), "card carries the group id")
+	assert_eq(int(card["town"]), t.id)
+	assert_true(str(card["text"]).contains(str((g["members"] as Array)[0]["first_name"])), "names on the card")
+	var pop := SimTowns.residents(w, t.id).size()
+	ui.cards._answer(card, "accept_settlers", true)
+	game.call("step_tick")
+	w.mark_people_changed()
+	assert_true(SimTowns.residents(w, t.id).size() > pop, "accepting brings them in")
+	assert_true((w.pending_settlers.get(t.id, []) as Array).is_empty(), "offer answered")
+	ui.cards.refresh()
+	for c in ui.cards.shown:
+		assert_true(str(c["kind"]) != "settlers" or str(c["key"]) != str(card["key"]), "card retired after the answer")
+	assert_true(EventCards.procedural_backstory(card) != "", "backstory without AI")
+
+
+# --- alerts and overlays --------------------------------------------------------------
+
+func test_alert_cause_chain() -> void:
+	var w := _w()
+	var t := _town()
+	t.stock["food"] = 0
+	for hid in w.households:
+		(w.households[hid] as Household).pantry["food"] = 0
+	SimTowns.update_stats(w, t)
+	var list := GameUiData.alerts(w, t, GameUiData.summary(w, t))
+	var food: Dictionary = {}
+	for a in list:
+		if str(a["id"]) == "food":
+			food = a
+	assert_false(food.is_empty(), "food alert when the stores are empty")
+	assert_eq(str(food["severity"]), "alert")
+	assert_true((food["chain"] as Array).size() >= 1, "with a cause chain: %s" % food)
+	ui.refresh_all()
+	assert_true(ui.alerts.get_child_count() >= 1, "tray shows it")
+
+
+func test_overlay_grids() -> void:
+	var w := _w()
+	for k in OverlayGrids.KINDS:
+		var res := OverlayGrids.build(w, k, ui.player_color)
+		var r: Rect2i = res["rect"]
+		var img: Image = res["image"]
+		var stride := int(res["stride"])
+		assert_eq(img.get_width(), int(ceil(float(r.size.x) / stride)), "%s width" % k)
+		assert_true(r.size.x > 0 and r.size.y > 0, "%s area" % k)
+	# The well serves the homes next to it.
+	var t := _town()
+	var provs := OverlayGrids.providers(w, "water")
+	assert_true(not provs.is_empty(), "big valley has a well")
+	var s: Structure = w.structures[int(provs[0]["id"])]
+	assert_true(OverlayGrids.coverage_at(w, "water", s.tile, provs) > 0.0, "covered at the well")
+	assert_eq(OverlayGrids.coverage_at(w, "water", t.center + Vector2i(t.radius + 30, 0), provs), 0.0, "not far away")

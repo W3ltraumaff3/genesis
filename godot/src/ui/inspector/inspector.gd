@@ -219,7 +219,10 @@ func _build_person(w: World, p: Person) -> void:
 		tr("female") if p.sex == Person.Sex.FEMALE else tr("male")]
 	if not p.alive:
 		var dt: Variant = GameUiData.field(p, "death_tick")
-		sub = tr("Died in year %d, aged %d") % [GameUiData.year_of(int(dt) if dt != null else w.tick), years]
+		sub = tr("Died in year %d, aged %d") % [GameUiData.year_of(int(dt) if dt != null and int(dt) >= 0 else w.tick), years]
+		var cause := str(GameUiData.field(p, "death_cause", ""))
+		if cause != "":
+			sub += " · " + tr(cause)
 	_header(UiIcons.portrait(p, 128), GameUiData.display_name(p), sub, 92)
 	var actions := GameUiStyle.hbox(6)
 	actions.add_child(GameUiStyle.button(tr("Locate"), "SecondaryButton", func() -> void: ui.select_person(id, true), tr("Move the camera to them")))
@@ -233,9 +236,17 @@ func _build_person(w: World, p: Person) -> void:
 	var now := GameUiStyle.label("", "Small", true)
 	now.add_theme_color_override("font_color", GameUiStyle.WOOD)
 	_body.add_child(now)
+	var note := GameUiStyle.label("", "Small", true)
+	note.add_theme_color_override("font_color", GameUiStyle.BERRY)
+	_body.add_child(note)
 	var flags := _flow()
 	_body.add_child(flags)
 	var pid := p.id
+	_updaters.append(func() -> void:
+		var q: Person = ui.world().people.get(pid)
+		if q != null:
+			note.text = GameUiData.status_note(q)
+			note.visible = note.text != "")
 	_updaters.append(func() -> void:
 		var q: Person = ui.world().people.get(pid)
 		if q == null:
@@ -316,26 +327,8 @@ func _build_person(w: World, p: Person) -> void:
 			h.add_child(vl)
 			h.add_child(GameUiStyle.label(str(r["text"]), "Small"))
 			reasons.add_child(h))
-	# Traits.
-	if not p.traits.is_empty():
-		var tr_sec := _section(tr("Character"))
-		var tf := _flow()
-		tr_sec.add_child(tf)
-		var keys: Array = p.traits.keys()
-		keys.sort()
-		for k in keys:
-			var v := int(p.traits[k])
-			var chip := PanelContainer.new()
-			chip.theme_type_variation = "Badge"
-			var word := str(k).capitalize()
-			if v < 35:
-				word = tr("Not very %s") % str(k).to_lower()
-			elif v > 65:
-				word = tr("Very %s") % str(k).to_lower()
-			var l := GameUiStyle.label(word, "Hint")
-			chip.add_child(l)
-			chip.tooltip_text = "%s: %d / 100" % [str(k).capitalize(), v]
-			tf.add_child(chip)
+	# Character: trait words, temperament, skills.
+	_build_character(p)
 	# Devotion (faith and rival gods).
 	var dev := GameUiData.devotion(p)
 	if not dev.is_empty():
@@ -355,20 +348,15 @@ func _build_person(w: World, p: Person) -> void:
 			if str(bd["kind"]) in ["rival", "feud"]:
 				chip.add_theme_color_override("font_color", GameUiStyle.BERRY)
 			bf.add_child(chip)
-	# Memories.
+	# Memories (newest first).
 	if not p.memories.is_empty():
 		var msec := _section(tr("Memories"))
 		var shown := 0
 		for i in range(p.memories.size() - 1, -1, -1):
-			var m: Dictionary = p.memories[i]
-			var h := GameUiStyle.hbox(8)
-			var day := GameUiStyle.label(tr("Day %d") % (int(m.get("tick", 0)) / World.TICKS_PER_DAY + 1), "Hint")
-			day.custom_minimum_size = Vector2(56, 0)
-			h.add_child(day)
-			var tl := GameUiStyle.label(str(m.get("text", m.get("kind", ""))), "Small", true)
-			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			h.add_child(tl)
-			msec.add_child(h)
+			var m: Variant = p.memories[i]
+			var line := str(m.get("text", m.get("kind", ""))) if m is Dictionary else str(m)
+			var tl := GameUiStyle.label("• " + line, "Small", true)
+			msec.add_child(tl)
 			shown += 1
 			if shown >= 6:
 				break
@@ -806,6 +794,22 @@ func _build_town(w: World, t: Town) -> void:
 		chip.add_child(h)
 		f.add_child(chip)
 	st.add_child(f)
+	_festival_section(w, t)
+	var terms: Variant = GameUiData.field(t, "attractiveness_terms")
+	if terms is Array and not (terms as Array).is_empty():
+		var ap := _section(tr("Why settlers come"))
+		for term in terms:
+			if term is Dictionary:
+				var h := GameUiStyle.hbox(8)
+				var val := float((term as Dictionary).get("value", 0.0))
+				var vl := GameUiStyle.label(("+%d" % int(round(val))) if val > 0 else str(int(round(val))), "Value")
+				vl.custom_minimum_size = Vector2(40, 0)
+				vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				vl.add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
+				vl.add_theme_color_override("font_color", GameUiStyle.LEAF if val >= 0 else GameUiStyle.BERRY)
+				h.add_child(vl)
+				h.add_child(GameUiStyle.label(tr(str((term as Dictionary).get("label", ""))), "Small"))
+				ap.add_child(h)
 	var pol := _section(tr("Policies"))
 	var policies: Variant = GameUiData.field(t, "policies")
 	var pol_type := GameUi.command_type(["set_policy", "policy"])
@@ -835,3 +839,79 @@ func _build_town(w: World, t: Town) -> void:
 		for c in a["chain"]:
 			var cl := GameUiStyle.label("   ↳ " + str(c), "Caption", true)
 			al.add_child(cl)
+
+
+const TEMPERAMENT_WORDS := {
+	"diligent": ["Easy-going", "Hard-working"], "sociable": ["Private", "Sociable"], "pious": ["Doubting", "Devout"],
+	"curious": ["Settled", "Curious"], "kind": ["Gruff", "Kind"], "temper": ["Calm", "Hot-tempered"],
+}
+
+
+func _build_character(p: Person) -> void:
+	var words: Array[String] = []
+	var raw: Variant = p.get("traits")
+	if raw is Array:
+		for t in raw:
+			words.append(str(t))
+	elif raw is Dictionary:
+		for k in raw:
+			words.append(str(k))
+	var temp: Variant = GameUiData.field(p, "temperament")
+	var skills: Variant = GameUiData.field(p, "skills")
+	if words.is_empty() and not (temp is Dictionary and not (temp as Dictionary).is_empty()) and not (skills is Dictionary and not (skills as Dictionary).is_empty()):
+		return
+	var sec := _section(tr("Character"))
+	if not words.is_empty():
+		var f := _flow()
+		for wd in words:
+			var chip := PanelContainer.new()
+			chip.theme_type_variation = "Badge"
+			chip.add_child(GameUiStyle.label(wd.capitalize(), "Hint"))
+			f.add_child(chip)
+		sec.add_child(f)
+	if temp is Dictionary and not (temp as Dictionary).is_empty():
+		var keys: Array = (temp as Dictionary).keys()
+		keys.sort()
+		var lines: Array[String] = []
+		for k in keys:
+			var v := int(temp[k])
+			var pair: Array = TEMPERAMENT_WORDS.get(str(k), [str(k), str(k)])
+			if v <= 30:
+				lines.append(tr(str(pair[0])))
+			elif v >= 70:
+				lines.append(tr(str(pair[1])))
+		if not lines.is_empty():
+			var l := GameUiStyle.label(", ".join(lines), "Caption", true)
+			var tip := ""
+			for k in keys:
+				tip += "%s %d
+" % [str(k).capitalize(), int(temp[k])]
+			l.tooltip_text = tip.strip_edges()
+			l.mouse_filter = Control.MOUSE_FILTER_PASS
+			sec.add_child(l)
+	if skills is Dictionary and not (skills as Dictionary).is_empty():
+		var pairs: Array = []
+		for k in skills:
+			pairs.append([float(skills[k]), str(k)])
+		pairs.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		for i in mini(3, pairs.size()):
+			var pr: Array = pairs[i]
+			if float(pr[0]) < 10.0:
+				continue
+			_bar_row(sec, tr(str(pr[1])).capitalize(), float(pr[0]), GameUiStyle.SKY_LIGHT)
+
+
+func _festival_section(w: World, t: Town) -> void:
+	if not GameUi.has_command("hold_festival"):
+		return
+	var sec := _section(tr("Festival"))
+	var cost := SimSocial.festival_cost(w, t)
+	sec.add_child(GameUiStyle.label(tr("Gather the town for music and food: spirits rise, friendships grow and feuds cool."), "Caption", true))
+	var running := int(GameUiData.field(t, "festival_until", -1)) > w.tick
+	var b := GameUiStyle.button(tr("Hold a festival (%d food, %d coins)") % [int(cost["food"]), int(cost["coins"])], "PrimaryButton", func() -> void:
+		ui.submit({"type": "hold_festival", "town": t.id}, func(r: Dictionary) -> void:
+			if bool(r.get("ok", false)):
+				ui.toast(tr("Let the festival begin!"), "ok")))
+	b.disabled = running
+	b.tooltip_text = tr("A festival is going on right now") if running else tr("Costs food from the stores and coins from the treasury")
+	sec.add_child(b)

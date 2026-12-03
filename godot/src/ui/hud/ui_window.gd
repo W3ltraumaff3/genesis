@@ -68,12 +68,16 @@ func _layout() -> void:
 
 
 func open(_tab: int = -1) -> void:
+	if not visible:
+		GameUiStyle.sound("ui_open")
 	visible = true
 	_layout()
 	refresh()
 
 
 func close() -> void:
+	if visible:
+		GameUiStyle.sound("ui_close")
 	visible = false
 
 

@@ -1,0 +1,382 @@
+extends SceneTree
+## Screenshots of the in-game UI panels for review (needs the GPU lock,
+## docs/specs/README.md §5):
+##   godot --path godot --resolution 1920x1080 -s res://src/ui/hud/dev_ui_shots.gd [-- out=<dir>] [scale=1440]
+## Uses VIEW's valley (res://src/view/valley.tscn) as the backdrop when it is
+## in the project, else a simple shaded terrain. Writes PNGs to
+## docs/screenshots/ui/ (or out=).
+
+const VALLEY := "res://src/view/valley.tscn"
+
+var game: Node
+var ui: GameUi
+var out_dir := ""
+var suffix := ""
+var rig: Node3D
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _shot(name: String) -> void:
+	await _frames(6)
+	var img := root.get_texture().get_image()
+	var path := out_dir.path_join(name + suffix + ".png")
+	img.save_png(path)
+	print("shot ", path)
+
+
+func _run() -> void:
+	out_dir = ProjectSettings.globalize_path("res://docs/screenshots/ui")
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("out="):
+			out_dir = a.trim_prefix("out=")
+		elif a.begins_with("suffix="):
+			suffix = a.trim_prefix("suffix=")
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	for n in ["Settings", "Save"]:
+		if root.get_node_or_null(n) == null:
+			var node: Node = load("res://src/autoload/%s.gd" % n.to_lower()).new()
+			node.name = n
+			root.add_child(node)
+	game = load("res://src/autoload/game.gd").new()
+	game.name = "Game"
+	root.add_child(game)
+	var w: World = game.call("start_new_world", 192, 11, "solo", [1], "big_valley")
+	game.call("set_speed", 0)
+	var t: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	t.name = "Meadowbrook"
+	_stage_world(w, t)
+	if ResourceLoader.exists(VALLEY):
+		var valley: Node = (load(VALLEY) as PackedScene).instantiate()
+		root.add_child(valley)
+		if "time_override" in valley:
+			valley.set("time_override", 10.5)
+		rig = valley.get("camera_rig")
+	else:
+		rig = _fallback_backdrop(w)
+	ui = (load("res://src/ui/game_ui.tscn") as PackedScene).instantiate() as GameUi
+	ui.bind_game(game)
+	root.add_child(ui)
+	ui.tutorial.persist = false
+	_look_at(Vector2(t.center) + Vector2(0, 4), 62.0)
+	await _frames(40)
+	await _scenes(w, t)
+	quit(0)
+
+
+## Makes the town lively and complete enough to show every panel.
+func _stage_world(w: World, t: Town) -> void:
+	game.call("advance", 60 * 10)
+	var spot := SimSetup.find_spot(w, t, "cottage", t.center + Vector2i(6, -6), 18)
+	if not spot.is_empty():
+		game.call("submit_command", 1, {"type": "place_blueprint", "building": "cottage", "tile": spot["tile"], "rotation": spot["rotation"], "town": t.id})
+	var spot2 := SimSetup.find_spot(w, t, "farm_field", t.center + Vector2i(-10, -8), 20)
+	if not spot2.is_empty():
+		game.call("submit_command", 1, {"type": "place_blueprint", "building": "farm_field", "tile": spot2["tile"], "rotation": spot2["rotation"], "town": t.id})
+	game.call("advance", 90)
+	# A grandparent generation for the family tree (remembered, not alive).
+	for hid in World.sorted_ids(w.households):
+		var hh: Household = w.households[hid]
+		var members := SimTowns.members(w, hh)
+		var kids := 0
+		for m in members:
+			if not m.parent_ids.is_empty():
+				kids += 1
+		if kids >= 2:
+			var parent: Person = null
+			for m in members:
+				if m.parent_ids.is_empty() and m.stage >= Person.Stage.ADULT:
+					parent = m
+					break
+			if parent == null:
+				continue
+			var gp: Array[int] = []
+			for sex in [Person.Sex.MALE, Person.Sex.FEMALE]:
+				var g := Person.new()
+				g.id = w.new_id()
+				g.first_name = "Aldric" if sex == Person.Sex.MALE else "Mathilde"
+				g.family_name = parent.family_name
+				g.sex = sex
+				g.birth_tick = parent.birth_tick - World.TICKS_PER_DAY * World.DAYS_PER_YEAR * 28
+				g.stage = Person.Stage.ELDER
+				g.alive = false
+				g.appearance_seed = 4242 + sex
+				g.town_id = t.id
+				w.people[g.id] = g
+				gp.append(g.id)
+			(w.people[gp[0]] as Person).partner_id = gp[1]
+			(w.people[gp[1]] as Person).partner_id = gp[0]
+			parent.parent_ids = PackedInt32Array(gp)
+			w.mark_people_changed()
+			break
+
+
+func _look_at(tile: Vector2, dist: float) -> void:
+	var w: World = game.get("world")
+	var pos := w.tile_to_world(tile)
+	if rig != null and "target" in rig:
+		rig.set("target", pos)
+		if "distance" in rig:
+			rig.set("distance", dist)
+		if "yaw" in rig:
+			rig.set("yaw", deg_to_rad(12.0))
+		if rig.has_method("snap"):
+			rig.call("snap")
+
+
+func _screen_of(tile: Vector2i) -> Vector2:
+	return ui.ghost.tile_to_screen(Vector2(tile))
+
+
+func _move_mouse(tile: Vector2i) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = _screen_of(tile)
+	ui.build_tool.handle_input(e)
+
+
+func _scenes(w: World, t: Town) -> void:
+	ui.goals_panel.set_collapsed(false)
+	ui.refresh_all()
+	# 1. Overview with the tutorial card.
+	ui.tutorial.active = true
+	ui.tutorial.step = 1
+	ui.tutorial._show()
+	await _shot("01_hud_overview")
+	ui.tutorial.active = false
+	ui.tutorial.visible = false
+	# 2. Alerts with a cause chain.
+	t.stock["food"] = 12
+	SimTowns.update_stats(w, t)
+	ui.refresh_all()
+	ui.alerts._open_id = "food"
+	ui.alerts._sig = ""
+	ui.alerts.refresh()
+	await _shot("02_alerts_cause_chain")
+	t.stock["food"] = 220
+	SimTowns.update_stats(w, t)
+	ui.alerts._open_id = ""
+	ui.refresh_all()
+	# 3. Placement ghost: valid and invalid.
+	ui.build_bar.set_category("homes")
+	var spot := SimSetup.find_spot(w, t, "cottage", t.center + Vector2i(-4, 8), 18)
+	ui.build_tool.start_place("cottage")
+	var anchor: Vector2i = spot.get("tile", t.center) + Vector2i(0, 0)
+	_look_at(Vector2(anchor), 44.0)
+	await _frames(10)
+	_move_mouse(anchor)
+	await _shot("03_build_ghost_valid")
+	var bad := _find_bad_tile(w, t)
+	_look_at(Vector2(bad), 44.0)
+	await _frames(10)
+	_move_mouse(bad)
+	await _shot("04_build_ghost_blocked")
+	# 4. Road drag.
+	ui.build_tool.start_place("road_dirt")
+	var a := t.center + Vector2i(-6, 12)
+	_look_at(Vector2(a + Vector2i(4, 0)), 48.0)
+	await _frames(10)
+	_move_mouse(a)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = _screen_of(a)
+	ui.build_tool.handle_input(press)
+	_move_mouse(a + Vector2i(9, 5))
+	await _shot("05_road_drag")
+	ui.build_tool.cancel()
+	_look_at(Vector2(t.center) + Vector2(0, 4), 62.0)
+	await _frames(10)
+	# 5. Construction queue.
+	ui.build_bar._toggle_sites()
+	await _shot("06_construction_queue")
+	ui.build_bar._toggle_sites()
+	# 6. Inspector: person with chat.
+	var pid := _pick_adult(w, t)
+	ui.inspector._chat_history[pid] = [{"god": "How is the harvest coming along?", "reply": "Slow, if I'm honest. The new field is staked out but we're short of hands. Give us a few more days and the barley will turn.", "source": "ai"}]
+	ui.select_person(pid, true)
+	await _frames(20)
+	ui.refresh_all()
+	await _shot("07_inspector_person")
+	# 7. Inspector: construction site and building.
+	var site := 0
+	for sid in SimTowns.index(w, t.id)["sites"]:
+		if not SimCatalog.is_road(SimCatalog.building((w.structures[sid] as Structure).type)):
+			site = sid
+			break
+	if site != 0:
+		ui.select_structure(site, true)
+		await _frames(20)
+		ui.refresh_all()
+		await _shot("08_inspector_site")
+	var home := int(SimTowns.index(w, t.id)["homes"][0])
+	ui.select_structure(home, true)
+	await _frames(20)
+	ui.refresh_all()
+	await _shot("09_inspector_home")
+	ui.select("", 0)
+	# 8. Register tabs.
+	ui.toggle_register(0)
+	ui.register.people.rebuild()
+	await _shot("10_register_people")
+	ui.register.tabs.current_tab = 1
+	ui.register.refresh()
+	await _shot("11_register_households")
+	var fam := ""
+	for pid2 in w.people:
+		if not (w.people[pid2] as Person).alive:
+			fam = (w.people[pid2] as Person).family_name
+	ui.register.show_family(fam if fam != "" else (w.people[pid] as Person).family_name)
+	await _frames(4)
+	ui.register.family.fit()
+	await _shot("12_register_family_tree")
+	ui.register.close()
+	# 9. Event cards.
+	var kids: Array = []
+	for p2 in w.person_ids():
+		if (w.people[p2] as Person).stage == Person.Stage.CHILD:
+			kids.append(p2)
+	var offer := EventFeed.offer_card(w, {"id": 77, "town": t.id, "family_name": "Thornbury", "people": [
+		{"first_name": "Edda", "family_name": "Thornbury", "age": 31, "sex": 0, "skills": "baker"},
+		{"first_name": "Bram", "family_name": "Thornbury", "age": 34, "sex": 1, "skills": "woodcutter"},
+		{"first_name": "Lise", "family_name": "Thornbury", "age": 6, "sex": 0}],
+		"backstory": "They left the flooded river towns with a cart, a goat and a sack of seed barley, looking for higher ground."})
+	ui.cards.push(offer)
+	if not kids.is_empty():
+		ui.cards.push(EventFeed.make("birth", w.tick - 30, t.id, "%s is born" % GameUiData.display_name(w.people[kids[0]]),
+			"The whole lane came by with soup and blankets.", [kids[0]]))
+	ui.cards.push(EventFeed.make("tierup", w.tick, t.id, "%s is now a hamlet!" % t.name, "New buildings are unlocked and more settlers will come.", []))
+	ui.refresh_all()
+	await _shot("13_event_cards")
+	ui.cards.clear_all()
+	# 10. Overlays.
+	ui.overlay_bar.set_overlay("water")
+	await _frames(6)
+	await _shot("14_overlay_water")
+	ui.overlay_bar.set_overlay("happiness")
+	await _frames(6)
+	await _shot("15_overlay_happiness")
+	ui.overlay_bar.set_overlay("")
+	# 11. Miracles and prayers.
+	ui.powers.toggle()
+	await _shot("16_miracles")
+	ui.powers._tab_prayers.emit_signal("pressed")
+	ui.powers._tab_prayers.button_pressed = true
+	await _shot("17_prayers")
+	ui.powers.visible = false
+	# 12. World map and help.
+	ui.toggle_world_map()
+	await _frames(4)
+	await _shot("18_world_map")
+	ui.world_map.close()
+	ui.help.visible = true
+	ui.help.open()
+	await _shot("19_help")
+	ui.help.visible = false
+
+
+func _pick_adult(w: World, t: Town) -> int:
+	for pid in SimTowns.residents(w, t.id):
+		var p: Person = w.people[pid]
+		if p.stage == Person.Stage.ADULT and not GameUiData.children_of(w, pid).is_empty() and p.inside == 0:
+			return pid
+	return int(SimTowns.residents(w, t.id)[0])
+
+
+## A tile near town where a cottage can't go (water, slope or occupied).
+func _find_bad_tile(w: World, t: Town) -> Vector2i:
+	for r in range(4, t.radius):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var tile := t.center + Vector2i(dx, dy)
+				if not w.in_bounds(tile.x, tile.y):
+					continue
+				if w.ground[w.index(tile.x, tile.y)] == World.Ground.WATER:
+					return tile
+	var s: Structure = w.structures[int(SimTowns.index(w, t.id)["homes"][0])]
+	return s.tile
+
+
+# --- fallback backdrop (no VIEW in the project) ---------------------------------
+
+func _fallback_backdrop(w: World) -> Node3D:
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var mat := ProceduralSkyMaterial.new()
+	mat.sky_top_color = Color("#6a9ad0")
+	mat.sky_horizon_color = Color("#e8d8b8")
+	mat.ground_horizon_color = Color("#c8b898")
+	sky.sky_material = mat
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.environment = e
+	root.add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, -35, 0)
+	sun.shadow_enabled = true
+	sun.light_color = Color("#fff1d8")
+	root.add_child(sun)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := w.size
+	var cols := {World.Ground.WATER: Color("#4f8fc4"), World.Ground.ROCK: Color("#9a948a"), World.Ground.FIELD: Color("#d8b860"),
+		World.Ground.FOREST_FLOOR: Color("#4f6f2a"), World.Ground.ROAD_DIRT: Color("#9a7a52"), World.Ground.ROAD_PAVED: Color("#b0a690"),
+		World.Ground.SAND: Color("#d8c690"), World.Ground.DIRT: Color("#a89062"), World.Ground.MEADOW: Color("#9cba5a")}
+	for y in n - 1:
+		for x in n - 1:
+			var c: Color = cols.get(int(w.ground[w.index(x, y)]), Color("#7fa64a"))
+			var p00 := Vector3(x * 2 + 1, w.height_at(x, y), y * 2 + 1)
+			var p10 := Vector3(x * 2 + 3, w.height_at(x + 1, y), y * 2 + 1)
+			var p01 := Vector3(x * 2 + 1, w.height_at(x, y + 1), y * 2 + 3)
+			var p11 := Vector3(x * 2 + 3, w.height_at(x + 1, y + 1), y * 2 + 3)
+			for v in [p00, p10, p11, p00, p11, p01]:
+				st.set_color(c)
+				st.add_vertex(v)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.95
+	mi.material_override = m
+	root.add_child(mi)
+	for sid in w.structures:
+		var s: Structure = w.structures[sid]
+		var b := SimCatalog.building(s.type)
+		if SimCatalog.is_road(b) or SimCatalog.is_field(b):
+			continue
+		var box := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		var hgt := 4.0 if s.state == Structure.State.DONE else 0.6
+		bm.size = Vector3(s.footprint.x * 2 - 0.6, hgt, s.footprint.y * 2 - 0.6)
+		box.mesh = bm
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = Color("#e8dcc0") if s.state == Structure.State.DONE else Color("#b89a6a")
+		box.material_override = bmat
+		var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5
+		box.position = Vector3(c.x * 2, w.height_at(int(c.x), int(c.y)) + hgt * 0.5, c.y * 2)
+		root.add_child(box)
+	var r := Node3D.new()
+	r.set_script(_rig_script())
+	root.add_child(r)
+	return r
+
+
+func _rig_script() -> GDScript:
+	var s := GDScript.new()
+	s.source_code = "extends Node3D\nvar target := Vector3.ZERO\nvar distance := 60.0\nvar yaw := 0.0\nvar cam: Camera3D\n" + \
+		"func _ready() -> void:\n\tcam = Camera3D.new()\n\tcam.fov = 42.0\n\tcam.far = 3000.0\n\tadd_child(cam)\n\tcam.make_current()\n\tsnap()\n" + \
+		"func snap() -> void:\n\tvar pitch := deg_to_rad(48.0)\n\tvar off := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * distance\n" + \
+		"\tcam.global_position = target + off\n\tcam.look_at(target, Vector3.UP)\n" + \
+		"func _process(_d: float) -> void:\n\tsnap()\n"
+	s.reload()
+	return s

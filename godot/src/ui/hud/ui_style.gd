@@ -508,6 +508,7 @@ static func button(text: String, variation: String = "", on_pressed: Callable = 
 		b.theme_type_variation = variation
 	if on_pressed.is_valid():
 		b.pressed.connect(on_pressed)
+	b.pressed.connect(sound.bind("ui_click"))
 	b.tooltip_text = tooltip
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -543,3 +544,14 @@ static func clear(node: Node) -> void:
 	for c in node.get_children():
 		node.remove_child(c)
 		c.queue_free()
+
+
+## UI sound through the Audio autoload (AUDIO stream), when it exists:
+## ui_click, ui_open, ui_close, ui_confirm, ui_error, notification.
+static func sound(name: String) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null or tree.root == null:
+		return
+	var audio := tree.root.get_node_or_null("Audio")
+	if audio != null and audio.has_method("play_ui"):
+		audio.call("play_ui", name)

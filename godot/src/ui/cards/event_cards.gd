@@ -73,12 +73,14 @@ func push(card: Dictionary) -> void:
 		return
 	var t := ui.town() if ui != null else null
 	# Other towns' small news go straight to the chronicle.
-	if t != null and int(card.get("town", 0)) != 0 and int(card.get("town", 0)) != t.id and not bool(card.get("actionable", false)):
+	var quiet := bool(card.get("quiet", false))
+	if quiet or (t != null and int(card.get("town", 0)) != 0 and int(card.get("town", 0)) != t.id and not bool(card.get("actionable", false))):
 		_keys[key] = true
 		_archive(card)
 		return
 	_keys[key] = true
 	card["born"] = Time.get_ticks_msec()
+	_sound(card)
 	if shown.size() < MAX_VISIBLE:
 		_show(card)
 	else:
@@ -218,6 +220,21 @@ func _card_widget(card: Dictionary) -> PanelContainer:
 			b.pressed.connect(func() -> void: ui.select_person(qid))
 			f.add_child(b)
 		inner.add_child(f)
+	if str(card.get("kind", "")) == "settlers" and w != null:
+		var exp := int(card.get("expires", 0))
+		if exp > w.tick:
+			inner.add_child(GameUiStyle.label(tr("They wait until %s, day %d") % [GameUiData.clock_text(exp), exp / World.TICKS_PER_DAY + 1], "Hint"))
+		if GameUi.has_command("set_auto_accept"):
+			var auto := CheckBox.new()
+			auto.text = tr("Always welcome settlers when a home fits")
+			auto.focus_mode = Control.FOCUS_NONE
+			auto.add_theme_font_size_override("font_size", GameUiStyle.FONT_CAPTION)
+			auto.button_pressed = bool(w.get("auto_accept").get(ui.player_id(), false)) if "auto_accept" in w else false
+			auto.toggled.connect(func(on: bool) -> void:
+				ui.submit({"type": "set_auto_accept", "enabled": on}, func(r: Dictionary) -> void:
+					if bool(r.get("ok", false)):
+						ui.toast(tr("Settlers are welcomed automatically when a home fits") if on else tr("You decide about every settler group"), "info")))
+			inner.add_child(auto)
 	var actions := GameUiStyle.hbox(8)
 	actions.alignment = BoxContainer.ALIGNMENT_END
 	_add_actions(card, actions)
@@ -350,7 +367,8 @@ func _add_actions(card: Dictionary, row: HBoxContainer) -> void:
 func _answer(card: Dictionary, type: String, yes: bool) -> void:
 	if type == "":
 		return
-	var cmd := {"type": type, "offer": card.get("offer", 0), "accept": yes}
+	var cmd := {"type": type, "town": int(card.get("town", ui.town_id)), "group": int(card.get("offer", 0)),
+		"offer": card.get("offer", 0), "accept": yes}
 	var key := str(card["key"])
 	ui.submit(cmd, func(r: Dictionary) -> void:
 		if bool(r.get("ok", false)):
@@ -401,7 +419,7 @@ const HOPES: Array[String] = ["a quiet place to raise their children", "fields o
 
 ## Backstory without AI or person records (offers given as plain data).
 static func procedural_backstory(card: Dictionary) -> String:
-	var h := absi(str(card.get("key", "")).hash())
+	var h := absi(int(card.get("seed", str(card.get("key", "")).hash())))
 	var members: Array = card.get("members", [])
 	var who := TranslationServer.translate("They")
 	if members.size() == 1:
@@ -440,3 +458,21 @@ func _fill_history() -> void:
 			var first := int(ppl[0])
 			b.pressed.connect(func() -> void: ui.select_person(first))
 		_hist_list.add_child(b)
+
+
+const SOUND_EVENTS := {
+	"birth": "birth", "wedding": "wedding", "death": "death", "festival": "festival", "tierup": "tier_up",
+	"settlers_arrived": "settlers_arrived", "feud_started": "feud",
+}
+
+
+## Stingers for big moments (Audio.on_event), a soft chime for decisions.
+func _sound(card: Dictionary) -> void:
+	var audio := ui.get_node_or_null("/root/Audio") if ui != null and ui.is_inside_tree() else null
+	if audio == null:
+		return
+	var kind := str(card.get("kind", ""))
+	if SOUND_EVENTS.has(kind) and audio.has_method("on_event"):
+		audio.call("on_event", SOUND_EVENTS[kind], {})
+	elif audio.has_method("play_ui"):
+		audio.call("play_ui", "notification")

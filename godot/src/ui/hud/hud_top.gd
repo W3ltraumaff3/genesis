@@ -328,8 +328,16 @@ func refresh() -> void:
 	var hp := float(s["happiness"])
 	_set_chip("happiness", str(int(hp)), tr("Average happiness %d / 100\nOpen the register to see who is unhappy and why") % int(hp),
 		2 if hp < 25.0 else (1 if hp < 40.0 else 0))
-	_set_chip("attract", str(int(s["attractiveness"])),
-		tr("Appeal %d / 100: how much settlers want to come.\nRaised by free beds, open jobs, food, happiness, services and beauty.") % int(s["attractiveness"]))
+	var atip := tr("Appeal %d / 100: how much settlers want to come.") % int(s["attractiveness"])
+	var terms: Variant = GameUiData.field(t, "attractiveness_terms")
+	if terms is Array and not (terms as Array).is_empty():
+		for term in terms:
+			if term is Dictionary:
+				var v := float((term as Dictionary).get("value", 0.0))
+				atip += "\n  %s%d  %s" % ["+" if v >= 0 else "", int(round(v)), tr(str((term as Dictionary).get("label", "")))]
+	else:
+		atip += "\n" + tr("Raised by free beds, open jobs, food, happiness, services and beauty.")
+	_set_chip("attract", str(int(s["attractiveness"])), atip)
 	# Clock.
 	_clock.text = GameUiData.clock_text(w.tick)
 	_date.text = GameUiData.date_text(w.tick)

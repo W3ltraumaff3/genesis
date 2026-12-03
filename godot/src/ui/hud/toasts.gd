@@ -35,6 +35,10 @@ func show_toast(text: String, kind: String = "info") -> void:
 		var old := get_child(0)
 		remove_child(old)
 		old.queue_free()
+	if kind == "error":
+		GameUiStyle.sound("ui_error")
+	elif kind == "ok":
+		GameUiStyle.sound("ui_confirm")
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

@@ -16,11 +16,35 @@ const ART := {
 	"birth": "birth", "wedding": "wedding", "death": "funeral", "funeral": "funeral", "feud": "feud",
 	"festival": "festival", "tierup": "tierup", "arrival": "arrival", "settlers": "arrival", "harvest": "harvest",
 	"petition": "petition", "leaving": "petition", "emigration": "petition", "household": "arrival",
+	"wedding_delayed": "wedding", "coming_of_age": "festival", "left_home": "arrival", "settlers_arrived": "arrival",
+	"settlers_declined": "arrival", "settlers_moved_on": "arrival", "emigration_warning": "petition",
+	"emigration_cancelled": "harvest", "left_town": "petition", "feud_started": "feud", "feud_ended": "festival",
+	"insult": "feud", "crime": "feud", "cemetery": "funeral",
 }
 const GLYPH := {
 	"birth": "baby", "wedding": "ring2", "death": "grave", "funeral": "grave", "feud": "swords", "festival": "sun",
 	"tierup": "crown", "arrival": "wagon", "settlers": "wagon", "harvest": "wheat", "petition": "pray",
 	"leaving": "exit", "emigration": "exit", "household": "house",
+	"wedding_delayed": "homeless", "coming_of_age": "person", "left_home": "house", "settlers_arrived": "wagon",
+	"settlers_declined": "wagon", "settlers_moved_on": "wagon", "emigration_warning": "exit", "emigration_cancelled": "smile",
+	"left_town": "exit", "feud_started": "swords", "feud_ended": "heart", "insult": "frown", "crime": "crate", "cemetery": "grave",
+}
+## SIM-LIFE kinds that go straight to the chronicle (no card).
+const QUIET: Array[String] = ["insult", "coming_of_age", "left_home", "settlers_declined", "settlers_moved_on",
+	"emigration_cancelled", "cemetery", "settlers_waiting"]
+## A line under the event text: what it means for the player.
+const FLAVOR := {
+	"birth": "A new villager! Children need room at home, and a school later on.",
+	"death": "The family mourns. Grief weighs on relatives and friends for a while.",
+	"wedding": "The whole village celebrates. A new household may need a home.",
+	"wedding_delayed": "Build a home with free beds so they can marry.",
+	"settlers_arrived": "Without a free home they camp in tents for up to two days.",
+	"emigration_warning": "Fix what troubles them within a day, or they pack up and go.",
+	"left_town": "Their home is free again.",
+	"feud_started": "Feuding families sour each other's mood. A festival cools tempers.",
+	"feud_ended": "Peace returns to the lane.",
+	"crime": "Hunger drives people to theft. Fill the stores and it stops.",
+	"festival": "Music, food and dancing: spirits rise and old grudges cool.",
 }
 const KIND_ALIASES := {
 	"born": "birth", "marriage": "wedding", "married": "wedding", "died": "death", "tier": "tierup", "tier_up": "tierup",
@@ -29,7 +53,7 @@ const KIND_ALIASES := {
 }
 
 var ui: GameUi
-var _events_seen := 0
+var _events_seen := 0            ## highest event id seen
 var _source := ""
 var _alive: Dictionary = {}       ## person id -> alive
 var _partners: Dictionary = {}    ## "a-b" -> true
@@ -54,8 +78,7 @@ func reset(w: World) -> void:
 	if w == null:
 		return
 	_start_tick = w.tick
-	var log := _event_log(w)
-	_events_seen = log.size()
+	_events_seen = _last_id(_event_log(w))
 	_snapshot(w)
 	for o in offers(w):
 		_offers_seen[str(o.get("id", ""))] = false
@@ -88,6 +111,14 @@ static func _event_log(w: World) -> Array:
 	return []
 
 
+static func _last_id(log: Array) -> int:
+	var top := 0
+	for e in log:
+		if e is Dictionary:
+			top = maxi(top, int((e as Dictionary).get("id", 0)))
+	return top
+
+
 static func has_event_log(w: World) -> bool:
 	return GameUiData.field(w, "events") is Array or GameUiData.field(w, "event_log") is Array
 
@@ -102,11 +133,15 @@ static func offers(w: World) -> Array:
 		elif v is Dictionary:
 			for k in World.sorted_ids(v):
 				var o: Variant = v[k]
-				if o is Dictionary:
-					var d: Dictionary = (o as Dictionary).duplicate()
-					if not d.has("id"):
-						d["id"] = k
-					out.append(d)
+				var list: Array = o if o is Array else [o]
+				for g in list:
+					if g is Dictionary:
+						var d: Dictionary = (g as Dictionary).duplicate()
+						if not d.has("id"):
+							d["id"] = k
+						if not d.has("town") and o is Array:
+							d["town"] = int(k)
+						out.append(d)
 	for tid in World.sorted_ids(w.towns):
 		var tv: Variant = GameUiData.field(w.towns[tid], "settler_offers")
 		if tv is Array:
@@ -127,15 +162,13 @@ func poll(w: World) -> void:
 	var log := _event_log(w)
 	var have_log := has_event_log(w)
 	if have_log:
-		if log.size() < _events_seen:
-			_events_seen = 0
-		for i in range(_events_seen, log.size()):
-			var e: Variant = log[i]
-			if e is Dictionary:
-				var card := from_event(w, e)
-				if not card.is_empty():
-					out.append(card)
-		_events_seen = log.size()
+		for e in log:
+			if not (e is Dictionary) or int((e as Dictionary).get("id", 0)) <= _events_seen:
+				continue
+			var card := from_event(w, e)
+			if not card.is_empty():
+				out.append(card)
+		_events_seen = maxi(_events_seen, _last_id(log))
 	# Settler offers.
 	for o in offers(w):
 		var oid := str(o.get("id", ""))
@@ -245,6 +278,9 @@ static func from_event(w: World, e: Dictionary) -> Dictionary:
 			people.append(int(e[k]))
 	var title := str(e.get("title", ""))
 	var text := str(e.get("text", e.get("message", "")))
+	if title == "" and text != "":
+		title = text
+		text = tr_(str(FLAVOR.get(kind, "")))
 	if title == "":
 		title = _default_title(w, kind, people)
 	if title == "" and text == "":
@@ -252,9 +288,11 @@ static func from_event(w: World, e: Dictionary) -> Dictionary:
 	var card := make(kind, int(e.get("tick", w.tick)), int(e.get("town", 0)), title, text, people)
 	if e.has("id"):
 		card["key"] = "ev:%s" % str(e["id"])
-	if kind == "feud":
+	card["quiet"] = kind in QUIET
+	var data: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}
+	if kind == "feud" or kind == "feud_started":
 		card["actionable"] = true
-		card["feud"] = e.get("feud", e.get("id", 0))
+		card["feud"] = data.get("feud", e.get("feud", e.get("id", 0)))
 	if kind == "settlers" and e.has("offer"):
 		return offer_card(w, e["offer"] if e["offer"] is Dictionary else {"id": e["offer"], "people": people, "town": int(e.get("town", 0))})
 	return card
@@ -294,17 +332,23 @@ static func offer_card(w: World, o: Dictionary) -> Dictionary:
 			var p: Person = w.people[int(m)]
 			ids.append(p.id)
 			members.append({"first_name": p.first_name, "family_name": p.family_name, "age": GameUiData.age_years(w, p),
-				"sex": p.sex, "skills": p.profession, "id": p.id})
+				"sex": p.sex, "skills": p.skills, "traits": p.traits, "id": p.id})
 	var family := str(o.get("family_name", o.get("name", "")))
 	if family == "" and not members.is_empty():
 		family = str((members[0] as Dictionary).get("family_name", ""))
 	var lines: Array[String] = []
 	for m: Dictionary in members:
-		var skill := str(m.get("skills", m.get("profession", m.get("skill", ""))))
-		if m.get("skills") is Array:
-			skill = ", ".join(PackedStringArray(m["skills"]))
-		var age := int(m.get("age", 0))
-		lines.append("%s, %d%s" % [str(m.get("first_name", "?")), age, (" · " + skill) if skill != "" else ""])
+		var skill := skill_text(m.get("skills", m.get("profession", m.get("skill", ""))))
+		var words := ""
+		if m.get("traits") is Array and not (m["traits"] as Array).is_empty():
+			words = ", ".join(PackedStringArray(m["traits"]))
+		var age := int(floor(float(m.get("age", 0))))
+		var extra: Array[String] = []
+		if words != "":
+			extra.append(words)
+		if skill != "":
+			extra.append(skill)
+		lines.append("%s, %d%s" % [str(m.get("first_name", "?")), age, (" · " + " · ".join(extra)) if not extra.is_empty() else ""])
 	var group := str(o.get("group", ""))
 	var title := tr_("The %s family asks to join") % family if family != "" else tr_("Settlers ask to join")
 	if members.size() == 1:
@@ -312,8 +356,28 @@ static func offer_card(w: World, o: Dictionary) -> Dictionary:
 	var card := make("settlers", w.tick, int(o.get("town", 0)), title, "\n".join(lines), ids)
 	card["key"] = "offer:%s" % str(o.get("id", ""))
 	card["offer"] = o.get("id", 0)
+	card["town"] = int(o.get("town", 0))
+	card["seed"] = int(o.get("backstory_seed", absi(str(o.get("id", "")).hash())))
+	card["expires"] = int(o.get("expires_tick", 0))
 	card["actionable"] = true
 	card["members"] = members
 	card["backstory"] = str(o.get("backstory", o.get("story", "")))
 	card["group"] = group
 	return card
+
+
+## "farming, building" from a skills dictionary (best two), a list or a word.
+static func skill_text(v: Variant) -> String:
+	if v is Dictionary:
+		var pairs: Array = []
+		for k in v:
+			pairs.append([float(v[k]), str(k)])
+		pairs.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		var out: Array[String] = []
+		for pr: Array in pairs:
+			if out.size() < 2 and float(pr[0]) >= 25.0:
+				out.append(tr_(str(pr[1])))
+		return ", ".join(out)
+	if v is Array:
+		return ", ".join(PackedStringArray(v))
+	return str(v) if v != null else ""

@@ -609,27 +609,45 @@ static func status_flags(w: World, p: Person) -> Array[String]:
 		out.append("homeless")
 	if is_unemployed(p):
 		out.append("unemployed")
-	var grief: Variant = field(p, "grief")
-	if grief != null and float(grief) > 0.0:
-		out.append("grieving")
-	else:
-		for m in p.memories:
-			if str(m.get("kind", "")) in ["grief", "death", "loss"] and w.tick - int(m.get("tick", 0)) < World.TICKS_PER_DAY * 2:
-				out.append("grieving")
+	# Grief from SIM-LIFE's temporary mood effects ("Grieving for Ada").
+	var effects: Variant = field(p, "mood_effects")
+	if effects is Array:
+		for e in effects:
+			if e is Dictionary and int((e as Dictionary).get("until", 0)) > w.tick:
+				var label := str((e as Dictionary).get("label", "")).to_lower()
+				if label.begins_with("grieving") or label.begins_with("mourning"):
+					out.append("grieving")
+					break
+	# Courting: hours together with someone while unmarried.
+	var rel: Variant = field(p, "relations")
+	if p.partner_id == 0 and rel is Dictionary:
+		for k in rel:
+			var r: Variant = rel[k]
+			if r is Dictionary and float((r as Dictionary).get("courtship", 0.0)) > 0.0:
+				out.append("courting")
 				break
-	var court: Variant = field(p, "courting_id")
-	if court == null:
-		court = field(p, "courting")
-	if court != null and int(court) != 0:
-		out.append("courting")
-	var feud: Variant = field(p, "feud_with")
-	if feud == null:
-		feud = field(p, "feuds")
-	if (feud is Array and not (feud as Array).is_empty()) or (feud is int and int(feud) != 0) or (feud is Dictionary and not (feud as Dictionary).is_empty()):
+	if household_feuds(w, p.household_id) > 0:
 		out.append("feuding")
-	if hh != null and household_leaving(hh):
+	var walking: Variant = field(p, "leaving")
+	if (hh != null and household_leaving(hh)) or (walking != null and bool(walking)):
 		out.append("leaving")
 	return out
+
+
+## Open feuds a household is part of (SIM-LIFE: World.feuds [{id, a, b, ...}]).
+static func household_feuds(w: World, hid: int) -> int:
+	var feuds: Variant = field(w, "feuds")
+	var n := 0
+	if feuds is Array and hid != 0:
+		for f in feuds:
+			if f is Dictionary and (int((f as Dictionary).get("a", 0)) == hid or int((f as Dictionary).get("b", 0)) == hid):
+				n += 1
+	return n
+
+
+## A readable blocker from the simulation ("Waiting for a home with room to marry Ada").
+static func status_note(p: Person) -> String:
+	return str(field(p, "status_note", ""))
 
 
 static func needs_attention(w: World, p: Person) -> bool:
@@ -731,7 +749,9 @@ static func siblings_of(w: World, p: Person) -> Array[int]:
 ## Returns [{ "id", "kind" ("friend"|"rival"|"feud"|"partner"), "value" }] strongest first.
 static func bonds(w: World, p: Person, limit: int = 8) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var rel: Variant = field(p, "relationships")
+	var rel: Variant = field(p, "relations")
+	if rel == null or (rel is Dictionary and (rel as Dictionary).is_empty()):
+		rel = field(p, "relationships")
 	if rel == null:
 		rel = field(p, "bonds")
 	if rel is Dictionary:
@@ -741,14 +761,24 @@ static func bonds(w: World, p: Person, limit: int = 8) -> Array[Dictionary]:
 				continue
 			var v: Variant = rel[k]
 			var aff := 0.0
+			var res := 0.0
 			var kind := ""
 			if v is Dictionary:
-				aff = float((v as Dictionary).get("affection", 0.0)) - float((v as Dictionary).get("resentment", 0.0))
+				aff = float((v as Dictionary).get("affection", 0.0))
+				res = float((v as Dictionary).get("resentment", 0.0))
 				kind = str((v as Dictionary).get("kind", ""))
 			else:
 				aff = float(v)
 			if kind == "":
-				kind = "friend" if aff >= 30.0 else ("rival" if aff <= -30.0 else "")
+				if other == p.partner_id:
+					kind = "partner"
+				elif aff >= SimCatalog.balf("social.friend_affection", 60.0):
+					kind = "friend"
+				elif res >= SimCatalog.balf("social.rival_resentment", 50.0) and aff < SimCatalog.balf("social.rival_affection", 20.0):
+					kind = "rival"
+					aff = -res
+				elif p.partner_id == 0 and v is Dictionary and float((v as Dictionary).get("courtship", 0.0)) > 0.0:
+					kind = "sweetheart"
 			if kind != "":
 				out.append({"id": other, "kind": kind, "value": aff})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(float(a["value"])) > absf(float(b["value"])))
