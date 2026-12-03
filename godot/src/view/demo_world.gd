@@ -286,6 +286,14 @@ func _village() -> void:
 	_add("house", o.call(-18, 3), 2, 1)
 	_add("cottage", o.call(-23, 3), 2)
 	_add("garden", o.call(-26, -3), 0)
+	# Along the chapel road and east road: more homes.
+	_add("cottage", o.call(-6, -14), 3)
+	_add("house", o.call(2, -16), 1)
+	_add("house", o.call(-7, -20), 3)
+	_add("cottage", o.call(2, -22), 1)
+	_add("cottage", o.call(11, 2), 2)
+	_add("house", o.call(15, 2), 2)
+	_add("cottage", o.call(-13, 4), 2)
 	# Along the east road.
 	_add("storehouse", o.call(12, -4), 0)
 	_add("woodcutter", o.call(9, -18), 0)

@@ -45,7 +45,13 @@ void fragment() {
 	c = mix(vec3(l), c, saturation);
 	ALBEDO = c;
 	ALPHA = t.a;
-	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
+	// Keep canopies full at distance: blurred alpha mips need a lower cut.
+	float far_k = clamp(length(fwidth(UV)) * 40.0, 0.0, 1.0);
+	ALPHA_SCISSOR_THRESHOLD = mix(alpha_cut, 0.18, far_k);
+	if (use_leaf_tex) {
+		ALPHA_ANTIALIASING_EDGE = 0.25;
+		ALPHA_TEXTURE_COORDINATE = UV * vec2(128.0);
+	}
 	if (keep_normals && !FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
