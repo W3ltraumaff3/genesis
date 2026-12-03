@@ -134,6 +134,7 @@ func show_world(w: World, keep_camera := false) -> void:
 	people.name = "People"
 	_content.add_child(people)
 	people.setup(w, terrain)
+	people.buildings = buildings
 	lights = NightLights.new()
 	lights.name = "NightLights"
 	lights.max_lights = int(quality.get("night_lights", 24))

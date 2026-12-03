@@ -22,6 +22,8 @@ var _smoke_mat: StandardMaterial3D
 var _smoke_process: ParticleProcessMaterial
 var _smoke_mesh: QuadMesh
 var smoke_tint := Color(0.85, 0.85, 0.85)
+## Tile -> deck height (world metres) for road tiles drawn as bridges.
+var bridge_decks: Dictionary = {}
 
 
 func setup(w: World, t: ValleyTerrain) -> void:
@@ -92,6 +94,28 @@ func _base_height(st: Structure, cx: float, cz: float, fp: Vector2i) -> float:
 	return mx - 0.05
 
 
+func _is_water(t: Vector2i) -> bool:
+	return world.in_bounds(t.x, t.y) and world.height[world.index(t.x, t.y)] < world.water_level + 0.2
+
+
+func _is_road(t: Vector2i) -> bool:
+	for id in world.structures:
+		var st: Structure = world.structures[id]
+		if st.tile == t and ViewCatalog.is_road(st.type):
+			return true
+	return false
+
+
+## Walking height at a world position: terrain, or a bridge deck.
+func walk_height(x: float, z: float, ground: float) -> float:
+	if bridge_decks.is_empty():
+		return ground
+	var t := Vector2i(int(x / World.TILE_SIZE), int(z / World.TILE_SIZE))
+	if bridge_decks.has(t):
+		return maxf(ground, float(bridge_decks[t]))
+	return ground
+
+
 func _near_water(st: Structure) -> bool:
 	for y in range(st.tile.y - 3, st.tile.y + st.footprint.y + 3):
 		for x in range(st.tile.x - 3, st.tile.x + st.footprint.x + 4):
@@ -108,7 +132,17 @@ func _build(st: Structure) -> Node3D:
 	node.transform = xf
 	var kit: Dictionary
 	var road := ViewCatalog.is_road(st.type)
-	if road:
+	if road and _is_water(st.tile):
+		var deck := world.water_level + 1.5
+		var along_x := _is_road(st.tile + Vector2i(1, 0)) or _is_road(st.tile + Vector2i(-1, 0))
+		kit = BuildingKit.bridge(along_x, deck - xf.origin.y, world.height_at(st.tile.x, st.tile.y) - xf.origin.y, st.variant_seed)
+		bridge_decks[st.tile] = deck
+		var bmi := MeshInstance3D.new()
+		bmi.mesh = kit["mesh"]
+		node.add_child(bmi)
+		_anchors[st.id] = [PackedVector3Array(), PackedVector3Array()]
+		return node
+	elif road:
 		var key := "%s|%d" % [st.type, st.variant_seed & 7]
 		if not _road_cache.has(key):
 			_road_cache[key] = BuildingKit.build(st.type, 3, st.variant_seed & 7)

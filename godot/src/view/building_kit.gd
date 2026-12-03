@@ -1426,3 +1426,52 @@ static func _road(c: Ctx, w: float, d: float, paved: bool) -> void:
 
 static func _generic(c: Ctx, w: float, d: float, stage: int) -> void:
 	_timber_building(c, w, d, stage, Vector2(0.4, 0.5), 1, w >= d, deg_to_rad(48.0), {})
+
+
+## A road tile over water: one bay of a stone arch bridge. Local frame as for
+## a 1x1 tile; the deck top is at `deck_y`, the river bed at `bed_y` (both
+## relative to the tile base). `along_x`: travel direction.
+static func bridge(along_x: bool, deck_y: float, bed_y: float, variant_seed: int) -> Dictionary:
+	var c := Ctx.new()
+	c.rng.seed = variant_seed
+	c.stone = STONES[c.rng.randi_range(0, STONES.size() - 1)]
+	if along_x:
+		c.push(Vector3.ZERO, 0.0)
+	else:
+		# Rotate so local +X runs along +Z.
+		c.push(Vector3(0, 0, T), PI * 0.5)
+	var b := c.b
+	var sc := c.stone
+	var bottom := bed_y - 0.6
+	# Piers at both ends of the bay with cutwaters.
+	for x in [0.0, T]:
+		b.box("stone", Vector3(x - 0.25, bottom, 0.05), Vector3(x + 0.25, deck_y - 0.35, T - 0.05), sc.darkened(0.05))
+		b.box("stone", Vector3(x - 0.18, bottom, -0.2), Vector3(x + 0.18, deck_y - 1.2, T + 0.2), sc.darkened(0.12))
+	# Arch ring (voussoirs) and spandrel walls.
+	var r := T * 0.5 - 0.25
+	var spring := deck_y - 0.55 - r
+	var segs := 7
+	for i in segs:
+		var a0 := PI * float(i) / float(segs)
+		var a1 := PI * float(i + 1) / float(segs)
+		var p0 := Vector3(T * 0.5 - cos(a0) * r, spring + sin(a0) * r, 0.0)
+		var p1 := Vector3(T * 0.5 - cos(a1) * r, spring + sin(a1) * r, 0.0)
+		for z in [0.18, T - 0.18]:
+			b.beam("stone", p0 + Vector3(0, 0, z), p1 + Vector3(0, 0, z), 0.32, sc.lightened(0.06))
+		# Soffit (underside) of the vault.
+		b.quad_uv("stone", p0 + Vector3(0, 0, 0.05), p1 + Vector3(0, 0, 0.05), p1 + Vector3(0, 0, T - 0.05), p0 + Vector3(0, 0, T - 0.05),
+				Vector2(0, 0), Vector2(0.4, 0), Vector2(0.4, T), Vector2(0, T), sc.darkened(0.2), Vector3(0, -1, 0))
+		# Spandrel fill above the ring on both faces.
+		for z in [0.05, T - 0.05]:
+			var want := Vector3(0, 0, -1) if z < 1.0 else Vector3(0, 0, 1)
+			b.quad_uv("stone", Vector3(p0.x, deck_y - 0.3, z), Vector3(p1.x, deck_y - 0.3, z), Vector3(p1.x, p1.y, z), Vector3(p0.x, p0.y, z),
+					Vector2(p0.x, deck_y), Vector2(p1.x, deck_y), Vector2(p1.x, p1.y), Vector2(p0.x, p0.y), sc, want)
+	# Deck, cobbles and parapets.
+	b.box("stone", Vector3(-0.02, deck_y - 0.35, 0.0), Vector3(T + 0.02, deck_y - 0.05, T), sc)
+	b.box("cobble", Vector3(-0.02, deck_y - 0.05, 0.3), Vector3(T + 0.02, deck_y, T - 0.3), Color(0.62, 0.58, 0.52))
+	for z in [0.0, T - 0.3]:
+		b.box("stone", Vector3(-0.02, deck_y - 0.35, z), Vector3(T + 0.02, deck_y + 0.65, z + 0.3), sc.lightened(0.04))
+		b.box("stone", Vector3(-0.04, deck_y + 0.65, z - 0.03), Vector3(T + 0.04, deck_y + 0.75, z + 0.33), sc.lightened(0.12))
+	c.pop()
+	c.top(deck_y + 0.75)
+	return {"mesh": b.commit(ViewMaterials.building_materials()), "lights": c.lights, "glows": c.glows, "smoke": c.smoke, "spinners": c.spinners, "height": c.height}

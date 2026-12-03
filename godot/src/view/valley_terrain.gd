@@ -195,6 +195,8 @@ func update_ground() -> void:
 				var i := world.index(xx, yy)
 				var o := i * 4
 				var inside := xx >= st.tile.x and yy >= st.tile.y and xx < st.tile.x + st.footprint.x and yy < st.tile.y + st.footprint.y
+				if road and world.height[i] < world.water_level:
+					continue
 				if road:
 					d1[o + 1] = 255 if st.type == "road_dirt" else d1[o + 1]
 					d1[o + 2] = 255 if st.type == "road_paved" else d1[o + 2]

@@ -10,6 +10,7 @@ const HIDE := 280.0
 
 var world: World
 var terrain: ValleyTerrain
+var buildings: ValleyBuildings
 var _rigs: Dictionary = {}   ## id -> Dictionary
 var _time := 0.0
 var _frame := 0
@@ -134,7 +135,10 @@ func _update_one(p: Person, r: Dictionary, alpha: float, delta: float, cam: Vect
 	var pos2 := p.prev_pos.lerp(p.pos, alpha)
 	var wx := pos2.x * World.TILE_SIZE + 1.0
 	var wz := pos2.y * World.TILE_SIZE + 1.0
-	var wp := Vector3(wx, terrain.height_at(wx, wz), wz)
+	var gy := terrain.height_at(wx, wz)
+	if buildings != null:
+		gy = buildings.walk_height(wx, wz, gy)
+	var wp := Vector3(wx, gy, wz)
 	var dist := wp.distance_to(cam)
 	var hidden := (not p.alive and p.anim != "dead") or p.anim == "sleep" and p.stage != Person.Stage.BABY
 	root.visible = not hidden and dist < HIDE

@@ -139,6 +139,8 @@ func _classify_ground() -> void:
 	for id in world.structures:
 		var st: Structure = world.structures[id]
 		var g2 := -1
+		if ViewCatalog.is_road(st.type) and world.height[world.index(st.tile.x, st.tile.y)] < world.water_level:
+			continue
 		match st.type:
 			"road_dirt": g2 = G.ROAD_DIRT
 			"road_paved": g2 = G.ROAD_PAVED
@@ -186,9 +188,12 @@ func _flatten_sites() -> void:
 				var k := 1.0 if d == 0 else (0.6 if d == 1 else 0.25)
 				var i := world.index(xx, yy)
 				world.height[i] = lerpf(world.height[i], target, k)
-	# Smooth road tiles a little so paths don't zig-zag in height.
+	# Smooth road tiles a little so paths don't zig-zag in height (bridges
+	# keep the river below them).
 	for t in _road_tiles:
 		var v: Vector2i = t
+		if world.height[world.index(v.x, v.y)] < world.water_level + 0.2:
+			continue
 		var acc := 0.0
 		for o in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			acc += world.height_at(v.x + o.x, v.y + o.y)
@@ -283,9 +288,15 @@ func _village() -> void:
 	_add("garden", o.call(-26, -3), 0)
 	# Along the east road.
 	_add("storehouse", o.call(12, -4), 0)
-	_add("woodcutter", o.call(16, -11), 0)
+	_add("woodcutter", o.call(9, -18), 0)
 	var mx := int(river_x(float(c.y))) - 7
 	_add("mill_bakery", Vector2i(mx, c.y - 3), 0)
+	# Across the river: a bridge and a small farmstead.
+	var ex := int(river_x(float(c.y))) + 9
+	_add("cottage", Vector2i(ex + 2, c.y - 4), 0)
+	_add("farm_field", Vector2i(ex + 1, c.y + 2), 0)
+	_add("farm_field", Vector2i(ex + 6, c.y + 2), 0)
+	_add("well", Vector2i(ex + 6, c.y - 2), 0)
 	# Fields south, an orchard garden and the quarry in the western hills.
 	_add("farm_field", o.call(-10, 13), 0)
 	_add("farm_field", o.call(-5, 13), 0)
@@ -308,9 +319,10 @@ func _village() -> void:
 	# Roads.
 	_road(o.call(-6, 0), o.call(-30, 0), "road_dirt", 0.8)
 	_road(o.call(6, 0), Vector2i(mx + 1, c.y), "road_dirt", 0.6)
+	_road(Vector2i(mx + 1, c.y), Vector2i(ex + 9, c.y), "road_dirt", 0.0)
 	_road(o.call(-1, -6), o.call(-2, -26), "road_dirt", 1.2)
 	_road(o.call(0, 6), o.call(0, 24), "road_dirt", 0.0)
-	_road(o.call(13, -1), o.call(17, -9), "road_dirt", 0.0)
+	_road(o.call(9, -1), o.call(10, -15), "road_dirt", 0.7)
 	_road(o.call(-30, 0), o.call(-38, -19), "road_dirt", 1.5)
 
 
@@ -492,7 +504,7 @@ func _people() -> void:
 			"market":
 				pos = plaza + Vector2(3.0 + rng.randf_range(-1.0, 1.5), 2.0 + rng.randf_range(-0.5, 1.5))
 			"chop":
-				pos = Vector2(center) + Vector2(20, -12)
+				pos = Vector2(center) + Vector2(13, -19)
 			"pray":
 				pos = Vector2(center) + Vector2(-1.5, -25.5)
 			"bench":
