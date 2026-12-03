@@ -115,8 +115,8 @@ Menus also work with the keyboard (arrows, Tab, Enter) and a game controller (A 
 One player **hosts** the valley; the world lives on the host's PC. Friends can join and leave whenever they like; the world keeps going (it pauses and saves when the host leaves).
 
 1. **Main menu -> New world**, choose **Co-op valley** (share one village; each god earns their own faith) or **Rival gods** (2-4 gods compete for believers in one valley).
-2. In the **Hosting** block: your name, an optional **password**, max players (up to 8; 4 is the comfortable number for a listen host), and leave **UPnP** and **LAN announce** on.
-3. Click **Found the valley**. In the game, **Esc -> Players and invites** shows:
+2. In the **Hosting** block: your name, an optional **password**, max players (up to 8; 4 is the comfortable number for a listen host), and leave **UPnP** and **LAN announce** on. With **Own town per player** every player slot gets a town site kept free for them, so everyone who joins later still gets their own start; the world must be big enough: a Valley holds 3 own towns, a Region 6, the Highlands 8 (the dialog picks a fitting size or tells you to choose a larger one).
+3. Click **Found the valley**. The world waits until you press **Start** and then always runs at 1x (also after loading). In the game, **Esc -> Players** (for every player; the host's version adds the invites) lists everyone with their town, ping and whether they are online, reconnecting or away, with **Go to their town** to look at it. For the host it also shows:
    - **Your LAN address** (for friends in the same house or network) and, when UPnP worked, your **internet address** with a **Copy** button. Send that `address:port` to your friends.
    - The **UPnP status** in words, players with their colour, and permissions (build, demolish, spend shared materials, use powers) per player. You can remove or ban a player.
 4. To continue later: **Load world** and keep **"Open multiplayer worlds for others to join"** ticked. Returning friends keep their god, faith and permissions.
@@ -170,7 +170,7 @@ Both scripts pass your own flags through, e.g. `./start_server.sh --name="Friday
 | `--password=TEXT` | none | Join password |
 | `--mode=coop` or `rivals` | `coop` | Mode for a new world |
 | `--world=NAME` | `server` | World save to load, or to create (a Region-sized wagon start) |
-| `--max-players=N` | `8` | 1 to 8 |
+| `--max-players=N` | `8` | 1 to 8; with own towns (the default) a site is kept for every player, and a new world (a Region, room for 6 own towns) grows to the Highlands for 7-8 players |
 | `--no-upnp` | off | Don't ask the router to forward the port (use on rented servers) |
 | `--no-lan` | off | Don't announce in the local network |
 

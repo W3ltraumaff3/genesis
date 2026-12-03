@@ -1,7 +1,7 @@
 class_name PauseMenu
 extends ShellDialog
-## In-game menu (Esc): Resume, Save, Load, Players (when hosting), Settings,
-## Main menu, Quit. Solo pauses the world while open; online worlds keep
+## In-game menu (Esc): Resume, Save, Load, Players (online: host and
+## clients), Settings, Main menu, Quit. Solo pauses the world while open; online worlds keep
 ## running. Emits `action(id)`.
 
 signal action(id: String)
@@ -30,8 +30,8 @@ func build() -> void:
 	if can_save:
 		items.append(["save", tr("Save world"), ""])
 		items.append(["load", tr("Load world"), ""])
-	if hosting:
-		items.append(["players", tr("Players and invites"), ""])
+	if online or hosting:
+		items.append(["players", tr("Players"), ""])
 	items.append(["settings", tr("Settings"), ""])
 	items.append(["menu", tr("Leave to main menu"), "SecondaryButton"])
 	items.append(["quit", tr("Quit game"), "SecondaryButton"])
