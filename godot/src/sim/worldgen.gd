@@ -97,6 +97,68 @@ static func _clear_sites(w: World, trees: PackedByteArray, rocks: PackedByteArra
 						rocks[i] = 0
 				elif trees[i] != 0 and SimRng.hash01(x, y, w.seed) < 0.5:
 					trees[i] = 0
+		_ensure_resources(w, c, int(site["radius"]), trees, rocks)
+
+
+## Every site gets stone and timber within its land: a rock outcrop and a
+## grove at the edge of the clearing when nature didn't provide them.
+static func _ensure_resources(w: World, c: Vector2i, radius: int, trees: PackedByteArray, rocks: PackedByteArray) -> void:
+	var size := w.size
+	var n_rock := 0
+	var n_tree := 0
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var x := c.x + dx
+			var y := c.y + dy
+			if x < 0 or y < 0 or x >= size or y >= size or dx * dx + dy * dy > radius * radius:
+				continue
+			var i := y * size + x
+			if rocks[i] != 0 or w.ground[i] == World.Ground.ROCK:
+				n_rock += 1
+			if trees[i] != 0:
+				n_tree += 1
+	if n_rock < 8:
+		var spot := _ring_spot(w, c, int(radius * 0.7), 2, trees, rocks, 0)
+		if spot.x >= 0:
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					if absi(dx) + absi(dy) <= 2 + int(SimRng.hash01(spot.x + dx, spot.y + dy, w.seed) * 1.5):
+						var i := (spot.y + dy) * size + spot.x + dx
+						if w.ground[i] != World.Ground.WATER and w.ground[i] != World.Ground.ROAD_DIRT:
+							rocks[i] = 1
+							trees[i] = 0
+	if n_tree < 40:
+		var spot := _ring_spot(w, c, int(radius * 0.8), 4, trees, rocks, 3)
+		if spot.x >= 0:
+			for dy in range(-4, 5):
+				for dx in range(-4, 5):
+					var i := (spot.y + dy) * size + spot.x + dx
+					if dx * dx + dy * dy <= 16 and w.ground[i] != World.Ground.WATER and w.ground[i] != World.Ground.ROAD_DIRT 							and rocks[i] == 0 and SimRng.hash01(spot.x + dx, spot.y + dy, w.seed + 3) < 0.6:
+						trees[i] = 1 + (SimRng.hash_ints(spot.x + dx, spot.y + dy, w.seed) % 3)
+						if w.ground[i] == World.Ground.GRASS or w.ground[i] == World.Ground.MEADOW:
+							w.ground[i] = World.Ground.FOREST_FLOOR
+
+
+## The first tile on a ring around `c` (by angle, starting at `turn` eighths)
+## whose square of `half` tiles is dry open land off the trails.
+static func _ring_spot(w: World, c: Vector2i, ring: int, half: int, _trees: PackedByteArray, _rocks: PackedByteArray, turn: int) -> Vector2i:
+	for k in 32:
+		var ang := TAU * float((k + turn * 4) % 32) / 32.0
+		var p := c + Vector2i(roundi(cos(ang) * ring), roundi(sin(ang) * ring))
+		var ok := true
+		for dy in range(-half, half + 1):
+			for dx in range(-half, half + 1):
+				var x := p.x + dx
+				var y := p.y + dy
+				if not w.in_bounds(x, y):
+					ok = false
+					continue
+				var g := w.ground[w.index(x, y)]
+				if g == World.Ground.WATER or g == World.Ground.ROAD_DIRT or g == World.Ground.ROCK:
+					ok = false
+		if ok:
+			return p
+	return Vector2i(-1, -1)
 
 
 static func _open_land(w: World, i: int, rocks: PackedByteArray, slope: PackedFloat32Array) -> bool:

@@ -24,6 +24,7 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 	if style == "greedy":
 		out.append_array(maybe_festival(w, town))
 		out.append_array(use_powers(w, town))
+		out.append_array(buy_materials(w, town))
 		out.append_array(maybe_upgrade(w, town))
 	if (idx["sites"] as Array).size() >= 3:
 		return out
@@ -38,7 +39,9 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 	var spot := SimSetup.find_spot(w, town, want, near, town.radius)
 	if bool(spot["ok"]):
 		out.append({"type": "place_blueprint", "building": want, "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})
-	else:
+	elif (idx["roads"] as Array).size() < 12 + 2 * ((idx["all"] as Array).size() - (idx["roads"] as Array).size()):
+		# No spot near a road: open up new land (bounded, so a town never
+		# lays roads forever when something simply can't be built).
 		out.append_array(extend_roads(w, town, 8))
 	return out
 
@@ -168,11 +171,11 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 	# ...then food and wood: the wagon's goods are finite.
 	if farms == 0:
 		return "farm_field"
-	if cutters == 0:
+	if cutters == 0 and in_reach(w, town, "forest"):
 		return "woodcutter"
 	if town.homeless > homes_planned * 3:
 		return "cottage"
-	if _count(w, town, "quarry") == 0 and SimTowns.stock(town, "stone") < 60:
+	if _count(w, town, "quarry") == 0 and SimTowns.stock(town, "stone") < 60 and in_reach(w, town, "rock"):
 		return "quarry"
 	if town.food_days < 6.0 and farms < 1 + pop / 6:
 		return "farm_field"
@@ -180,7 +183,7 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		return ""
 	if _count(w, town, "workshop") == 0 and SimTowns.stock(town, "tools") < 6:
 		return "workshop"
-	if SimTowns.stock(town, "wood") < 30 and _count(w, town, "woodcutter") < 1 + pop / 15:
+	if SimTowns.stock(town, "wood") < 30 and _count(w, town, "woodcutter") < 1 + pop / 15 and in_reach(w, town, "forest"):
 		return "woodcutter"
 	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40:
 		return "cottage"   # room for newcomers
@@ -198,6 +201,54 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 	if SimTowns.stock(town, "wood") > 60 and _count(w, town, "garden") < pop / 8:
 		return "garden"
 	return ""
+
+
+## Buys stone, wood or tools from a visiting trader when the town runs low
+## and has no way to make them (no quarry, woodcutter or workshop), keeping
+## half the treasury.
+static func buy_materials(w: World, town: Town) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not SimEconomy.trader_present(w, town):
+		return out
+	var makers := {"stone": "quarry", "wood": "woodcutter", "tools": "workshop"}
+	for g in ["stone", "wood", "tools"]:
+		if SimTowns.stock(town, g) >= (5 if g == "tools" else 20) or _count(w, town, str(makers[g])) > 0:
+			continue
+		var n := 5 if g == "tools" else 20
+		while n > 0 and SimEconomy.trade_quote(town, g, n) > town.treasury / 2:
+			n -= 1
+		if n <= 0:
+			continue
+		var cmd := {"type": "trade", "town": town.id, "good": g, "amount": n}
+		if bool(SimCommands.validate(w, town.founder_player if town.founder_player != 0 else 1, cmd)["ok"]):
+			out.append(cmd)
+			return out
+	return out
+
+
+## Whether the town's land has enough trees ("forest") or rock ("rock") for
+## a woodcutter or quarry somewhere (cached per nature revision).
+static func in_reach(w: World, town: Town, kind: String) -> bool:
+	var key := "reach_%s_%d_%d_%d" % [kind, town.id, town.radius, w.nature_revision]
+	if w.cache.has(key):
+		return bool(w.cache[key])
+	var need := SimCatalog.bali("nearby.forest_min_trees", 6) if kind == "forest" else SimCatalog.bali("nearby.rock_min_tiles", 3)
+	var n := 0
+	var trees := w.tree_mask()
+	var rocks := w.rock_mask()
+	var r := town.radius + SimCatalog.bali("nearby.%s_radius" % kind, 8)
+	for y in range(town.center.y - r, town.center.y + r + 1):
+		for x in range(town.center.x - r, town.center.x + r + 1):
+			if not w.in_bounds(x, y):
+				continue
+			var i := w.index(x, y)
+			if kind == "forest" and trees[i] != 0:
+				n += 1
+			elif kind == "rock" and (rocks[i] != 0 or w.ground[i] == World.Ground.ROCK):
+				n += 1
+	var ok := n >= need * 2
+	w.cache[key] = ok
+	return ok
 
 
 ## Stock minus what open sites still need must cover the cost.
