@@ -57,7 +57,7 @@
       "kinds": ["clay", "ore", "coal", "sand", "fertile", "river"],
       "grades": [2, 2, 1, 1, 0, 0],
       "ring": [0.35, 0.85],
-      "samples": 48,
+      "samples": 32,
       "rich_radius": 5,
       "poor_radius": 3,
       "reach": 2,
