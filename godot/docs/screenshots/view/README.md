@@ -1,0 +1,39 @@
+# Valley view screenshots (stream VIEW)
+
+Rendered by `tools/screenshot.gd` on the real renderer (Godot 4.7.2, Forward+,
+AMD Radeon RX 9070 XT), preset **High**, 1920x1080, ASSETS textures present.
+Art target: `references/02-settlement-art-direction.png`.
+
+| File | What |
+|---|---|
+| `valley_wide.jpg` | Demo valley, mid-afternoon overview: village, river with stone bridge, pond, forests, fields |
+| `valley_golden.jpg` | Golden hour, side-lit village with chimney smoke |
+| `valley_hero.jpg` | Low "hero" angle along the river at sunset |
+| `valley_night.jpg` | Moonlit night: lit windows, lantern pools, fireflies |
+| `valley_street.jpg` | Close-up of the plaza: market stalls, fountain, shrine, villagers |
+| `valley_market.jpg` | Close-up of the market stalls |
+| `sim_world_top.jpg` | A real SIM world (`big_valley`, seed 3) after 8 autoplayed days |
+| `sim_world_street.jpg` | The same SIM town up close |
+
+Reproduce (take the GPU lock first, see `docs/specs/README.md` §5):
+
+```text
+godot --path godot -s res://tools/screenshot.gd -- shots=wide,golden,night,street,hero,market size=1920x1080 frames=130 format=jpg out=res://docs/screenshots/view prefix=valley_
+godot --path godot -s res://tools/screenshot.gd -- world=sim town=big_valley days=8 seed=3 shots=top,street size=1920x1080 frames=130 format=jpg out=res://docs/screenshots/view prefix=sim_world_
+```
+
+## Measured performance
+
+`tools/screenshot.gd -- bench=20 preset=<p> size=2560x1440` (gameplay camera
+orbiting the demo village, vsync off, no frame cap), RX 9070 XT:
+
+| Preset | Avg fps | 1% low | VRAM |
+|---|---|---|---|
+| Low | 140 | 119 | 0.43 GB |
+| Medium | 144 | 121 | 0.65 GB |
+| High | 96 | 83 | 1.36 GB |
+| Ultra | 55 | 51 | 1.71 GB |
+
+Low and Medium are CPU-bound around 140 fps. Measured without the Ollama
+model loaded; the plan budget (Medium >= 60 fps at 1440p with the 9B model
+loaded, rendering VRAM <= 3 GB) has ample headroom.
