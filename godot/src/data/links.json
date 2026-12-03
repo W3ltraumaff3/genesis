@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "_note": "Support GENESIS (docs/specs/ui.md 2.10). kofi_item: the GENESIS pay-what-you-want shop item, https://ko-fi.com/s/<id> (empty until it exists). kofi_page: the developer page for all of the developer's games, https://ko-fi.com/<handle> (PLACEHOLDER until confirmed). The button opens kofi_item when set, else kofi_page; both empty hides every Support entry.",
+  "kofi_item": "",
+  "kofi_page": "https://ko-fi.com/w3ltraumaff3"
+}

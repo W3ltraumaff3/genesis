@@ -14,7 +14,7 @@ extends Node
 ##   /root/Main/ShellLayer/ShellRoot   menus and dialogs (stack, Esc = back)
 ##   /root/Main/OverlayLayer/OverlayRoot  loading screen, toasts, banners
 ##   signals game_entered / game_exited; group "app_shell" holds this node
-##   Main.toast(text, kind), open_settings(tab), open_pause(), open_lobby(),
+##   Main.toast(text, kind), open_settings(tab), open_pause(), open_lobby(), open_support(),
 ##   push_screen(screen), save_game(), leave_to_menu(), is_menu_open(),
 ##   go_to_town(town_id) (Players panel: close the menus, look at a town)
 ##   Nodes in group "ui_cancel_handler" with consume_cancel() -> bool get Esc
@@ -291,8 +291,22 @@ func _on_menu_action(id: String) -> void:
 			open_join()
 		"settings":
 			open_settings()
+		"support":
+			open_support()
 		"quit":
 			quit_game()
+
+
+## The voluntary Ko-fi dialog (docs/specs/ui.md §2.10). Only on the player's
+## request; null on a dedicated server or without a valid Ko-fi URL.
+func open_support() -> SupportDialog:
+	if _server_mode or not ShellLinks.has_kofi():
+		return null
+	if top_screen() is SupportDialog:
+		return top_screen() as SupportDialog
+	var d := SupportDialog.new()
+	push_screen(d)
+	return d
 
 
 func open_new_world() -> NewWorldDialog:
@@ -381,6 +395,8 @@ func _on_pause_action(id: String, p: PauseMenu) -> void:
 			open_lobby()
 		"settings":
 			open_settings()
+		"support":
+			open_support()
 		"menu":
 			var d: MessageDialog = MessageDialog.new().as_confirm(tr("Leave this world?"),
 					tr("Your valley is saved and will be waiting for you.") if ShellApi.is_authority()

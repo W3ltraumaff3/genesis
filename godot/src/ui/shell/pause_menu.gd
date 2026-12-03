@@ -1,7 +1,7 @@
 class_name PauseMenu
 extends ShellDialog
 ## In-game menu (Esc): Resume, Save, Load, Players (online: host and
-## clients), Settings, Main menu, Quit. Solo pauses the world while open; online worlds keep
+## clients), Settings, Support the game (with a Ko-fi link), Main menu, Quit. Solo pauses the world while open; online worlds keep
 ## running. Emits `action(id)`.
 
 signal action(id: String)
@@ -33,16 +33,23 @@ func build() -> void:
 	if online or hosting:
 		items.append(["players", tr("Players"), ""])
 	items.append(["settings", tr("Settings"), ""])
+	if ShellLinks.has_kofi():
+		items.append(["support", tr("Support the game"), "GhostButton"])
 	items.append(["menu", tr("Leave to main menu"), "SecondaryButton"])
 	items.append(["quit", tr("Quit game"), "SecondaryButton"])
+	var gap_after := "support" if ShellLinks.has_kofi() else "settings"
 	var list: Array = []
 	for it in items:
 		var b := UiKit.button(it[1], it[2], _on.bind(it[0]))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if it[0] == "support":
+			# Quiet text button (ui.md §2.8, §2.10).
+			b.icon = UiIcons.glyph("kofi", 22)
+			b.tooltip_text = tr("A voluntary tip on Ko-fi; nothing in the game changes")
 		buttons[it[0]] = b
 		body.add_child(b)
 		list.append(b)
-		if it[0] == "resume" or it[0] == "settings":
+		if it[0] == "resume" or it[0] == gap_after:
 			body.add_child(UiKit.gap(2))
 	UiKit.chain_focus(list)
 

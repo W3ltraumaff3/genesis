@@ -15,6 +15,7 @@ const STATICS := {
 	# SHELL
 	"res://src/ui/theme/genesis_theme.gd": ["_cached", "_fonts"],
 	"res://src/ui/shell/shell_saves.gd": ["_cache"],
+	"res://src/ui/shell/shell_links.gd": ["_links"],
 	# HUD / UI-GAME
 	"res://src/ui/hud/ui_style.gd": ["_theme", "_fonts"],
 	"res://src/ui/hud/ui_icons.gd": ["_cache"],
