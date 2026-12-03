@@ -11,7 +11,7 @@ extends Node
 ## scan), or by hand (needs the GPU lock, docs/specs/README.md §5):
 ##   godot --path godot --resolution 1920x1080 res://tools/qa/qa_boot.tscn -- scenario=journey out=<dir>
 ## Scenarios: journey, quick (preset=, size=, difficulty=, days=), settings,
-## robust, mp_host, mp_client, mp_join_late. Exit code 0 = no issues.
+## robust, mp_host, mp_client, mp_join_late, tutorial. Exit code 0 = no issues.
 
 const MAIN := "res://src/main.tscn"
 const SHOT_WIDTH := 1920
@@ -598,6 +598,8 @@ func _run() -> void:
 			await QaRobust.new(self).run(opt("scenario", ""))
 		"mp_host", "mp_client", "mp_join_late", "mp_dedicated_client":
 			await QaMulti.new(self).run(opt("scenario", ""))
+		"tutorial":
+			await QaTutorial.new(self).run()
 		_:
 			issue("unknown scenario")
 	finish()

@@ -283,6 +283,8 @@ func _on_menu_action(id: String) -> void:
 			continue_last()
 		"new":
 			open_new_world()
+		"tutorial":
+			TutorialLauncher.open_menu(self)
 		"load":
 			open_load()
 		"join":

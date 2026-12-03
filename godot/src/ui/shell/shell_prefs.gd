@@ -23,7 +23,7 @@ const DEFAULTS := {
 	"audio": {"master": 0.5, "music": 0.5, "ambience": 0.8, "sfx": 0.8, "ui": 0.8, "mute_unfocused": true,
 			"music_style": "medieval"},
 	"gameplay": {"ui_scale": 1.0, "edge_pan": true, "auto_accept_settlers": false, "autosave_minutes": 5,
-			"tutorial": true},
+			"tutorial": true, "tips": true},
 	"display": {"window_mode": "windowed", "vsync": true, "fps_cap": 60,
 			"screen": -1, "window_position": Vector2i.ZERO, "window_size": Vector2i.ZERO, "window_maximized": true},
 	"player": {"color": 0},

@@ -23,7 +23,8 @@ A system font is the fallback for glyphs the bundled fonts lack (any language wo
 
 ```
 splash --(any key / 3 s)--> main menu
-main menu: Continue | New world | Load world | Join game | Settings | Quit
+main menu: Continue | New world | Tutorial | Load world | Join game | Settings | Quit
+  Tutorial --(chapter menu, Play)--> loading (tutorial valley) --> game with the guided panel (tutorial.md)
   New world --(Found the valley)--> loading (world generation) --> game
   Load world --(Play)--> loading --> game
   Join game --(connected, snapshot)--> loading --> game
@@ -36,7 +37,7 @@ All screens are `ShellScreen` subclasses (full-rect Control, themed, animated in
 Menu art fades up behind a golden GENESIS and "Build, they live."; any key, click or button skips. Skipped in headless runs and with `--skip-splash`.
 
 ### 2.2 Main menu (`MainMenu`)
-Flux menu art (`res://assets/art/menu.png`, painted fallback when missing) with Ken Burns drift and mouse parallax, a dark gradient on the left third, the title, tagline and the menu items (large serif, gold glow on hover/focus). **Continue** shows only when a save exists and names the newest save and when it was played. Footer: "Playing as <name>", version, key hints. Esc does nothing here (Quit is explicit).
+Flux menu art (`res://assets/art/menu.png`, painted fallback when missing) with Ken Burns drift and mouse parallax, a dark gradient on the left third, the title, tagline and the menu items (large serif, gold glow on hover/focus). **Tutorial** opens the chapter menu of the guided tutorial ([tutorial.md](tutorial.md) §1). **Continue** shows only when a save exists and names the newest save and when it was played. Footer: "Playing as <name>", version, key hints. Esc does nothing here (Quit is explicit).
 
 ### 2.3 New world (`NewWorldDialog`)
 World name (suggested, "Another"), **mode cards** (Solo / Co-op valley / Rival gods), **size cards** (Valley 192 / Region 384 / Highlands 512 with town sites and suggested players; the mode suggests a size until the player picks one), start preset (**Wagon start** default / Big valley), for Co-op **Towns** (**Own town per player** default / One shared town; Rival gods always own towns; own towns reserve a site per player slot, simulation.md §11a), difficulty (Gentle / Normal / Hard with a one-line explanation), seed (numbers or words, "Random"), and for multiplayer modes a **Hosting** block: your name, UDP port (default 24713), password, max players (2-8, Rival gods 2-4), UPnP and LAN announce switches (remembered). `options()` returns:
@@ -60,7 +61,7 @@ Saves newest first (`ShellSaves.list()`): title, last played, mode, size, towns,
 Save details come from `Save.world_info(name)` when SIM provides it (`{title, modified, mode, size, towns, people, tick}`), else the shell decodes the file itself (`Save.from_bytes`, `Save.session_from_bytes`) and caches by modification time.
 
 ### 2.6 Settings (`SettingsDialog`)
-Tabs as pills: **Graphics** (quality preset Low/Medium/High/Ultra with a caption, toggles for GI, indirect light, AO, volumetric fog, glow, TAA, chimney smoke, resolution scale and foliage density sliders, Reset to preset; window mode, frame rate limit, vsync, **Monitor** when more than one screen exists: "Screen 2 · 2560×1440 (main)", moves the window there at once (`ShellPrefs.move_to_screen`, fullscreen modes re-enter on the new screen) and the game opens there next time), **Audio** (master, music, ambience, effects, interface sounds with a short preview on release, mute in background, music style from `Audio.music_styles()` / `Audio.set_music_style(id)`: Medieval pack or Original score; the pack is disabled with "Import the licensed pack to enable" when not installed), **Gameplay** (interface size 75-150 %, goal cards, edge pan, auto-accept settlers when a home is free, autosave interval), **AI** (provider Ollama / OpenAI-compatible / Off, endpoint, API key for OpenAI-compatible, model list from `Ai.list_models` with Refresh, load profile, Test connection via `Ai.check_connection` showing latency or a readable error, pause AI, status line from `Ai.status`; on clients a note that AI runs on the host), **Player** (name, colour from the 8 Session colours, preview). Everything applies at once and persists.
+Tabs as pills: **Graphics** (quality preset Low/Medium/High/Ultra with a caption, toggles for GI, indirect light, AO, volumetric fog, glow, TAA, chimney smoke, resolution scale and foliage density sliders, Reset to preset; window mode, frame rate limit, vsync, **Monitor** when more than one screen exists: "Screen 2 · 2560×1440 (main)", moves the window there at once (`ShellPrefs.move_to_screen`, fullscreen modes re-enter on the new screen) and the game opens there next time), **Audio** (master, music, ambience, effects, interface sounds with a short preview on release, mute in background, music style from `Audio.music_styles()` / `Audio.set_music_style(id)`: Medieval pack or Original score; the pack is disabled with "Import the licensed pack to enable" when not installed), **Gameplay** (interface size 75-150 %, goal cards, tips (tutorial.md §3), edge pan, auto-accept settlers when a home is free, autosave interval), **AI** (provider Ollama / OpenAI-compatible / Off, endpoint, API key for OpenAI-compatible, model list from `Ai.list_models` with Refresh, load profile, Test connection via `Ai.check_connection` showing latency or a readable error, pause AI, status line from `Ai.status`; on clients a note that AI runs on the host), **Player** (name, colour from the 8 Session colours, preview). Everything applies at once and persists.
 
 Where values live: graphics -> `Settings.graphics_preset`/`graphics_overrides` (+ `graphics_changed`, `save_settings()`); AI -> `Settings.ai` + `Ai.configure({key: value})`; name -> `Settings.player_name`; everything else -> `ShellPrefs` (§6).
 
@@ -84,6 +85,7 @@ Autosave every N minutes (Gameplay setting, default 5) on host/solo; F5 quick-sa
 - **Toasts never cover a title bar:** open HUD windows (`UiWindow`) and shell dialogs (`ShellDialog`) join the group `ToastAvoid.GROUP` and report their title bar (`toast_avoid_rect()`); both toast stacks (HUD `UiToasts`, shell `ToastStack`) start below any title bar they would overlap and move back when it closes.
 - `src/ui/hud/dev_ui_shots.gd -- size=WxH [only=01,20]` applies the game's stretch and prints every visible button outside the screen ("OFFSCREEN"); it must report 0 at 1280x720, 1600x900, 1920x1080, 2560x1440 and 3840x2160.
 - The tutorial runs only on the local god's own camp (never a rival's). F1 help lists every key of the player guide (Esc, F5, F11, Delete included).
+- F1 opens the searchable **Guide** (`GuideWindow`, tutorial.md §4; its Controls topic is the key list). Contextual tips slide in under the top bar, centred, one at a time and never over a decision card (tutorial.md §3). In the tutorial valley the guided panel sits at the top of the right column and the goals panel folds (tutorial.md §1.4). Clicking the Coins chip opens the town overview (treasury, ledger, trader).
 
 ## 3. Theme tokens (`UiTokens`)
 
@@ -141,7 +143,7 @@ Stored in `user://settings.cfg` beside the sections `Settings` writes (`graphics
 | Section | Keys (defaults) | Read by |
 |---|---|---|
 | `audio` | `master` 0.5 (first start at half volume), `music` 0.5, `ambience` 0.8, `sfx` 0.8, `ui` 0.8 (linear 0..1, gain dB = 20 log10 v, 0 mutes), `mute_unfocused` true, `music_style` medieval | AUDIO (buses `Master`, `Music`, `Ambience`, `SFX`, `UI`; `ShellPrefs.apply_audio()` asks `Audio.apply_settings()` to re-apply, else sets the buses itself) |
-| `gameplay` | `ui_scale` 1.0, `edge_pan` true, `auto_accept_settlers` false, `autosave_minutes` 5, `tutorial` true | HUD (settler cards, goal cards), VIEW (edge pan, applied by the shell to `camera_rig.edge_pan`) |
+| `gameplay` | `ui_scale` 1.0, `edge_pan` true, `auto_accept_settlers` false, `autosave_minutes` 5, `tutorial` true, `tips` true | HUD (settler cards, goal cards), VIEW (edge pan, applied by the shell to `camera_rig.edge_pan`) |
 | `display` | `window_mode` windowed/borderless/fullscreen, `vsync` true, `fps_cap` 60 (choices 30 or 60; older saved values above 60 or 0 are clamped to 60 by `ShellPrefs.fps_cap()`), `screen` -1 (the monitor last used), `window_position`/`window_size` (Vector2i, last normal window), `window_maximized` true | shell |
 | `player` | `color` index into `Session.COLORS` | NET (preferred colour) |
 | `host` | `port` 24713, `max_players` 8, `upnp` true, `lan` true | shell |

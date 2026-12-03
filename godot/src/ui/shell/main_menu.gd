@@ -1,7 +1,7 @@
 class_name MainMenu
 extends ShellScreen
 ## Title screen: painted valley art drifting behind a dark column with the
-## GENESIS title and the menu (Continue, New world, Load world, Join game,
+## GENESIS title and the menu (Continue, New world, Tutorial, Load world, Join game,
 ## Settings, Quit). Emits `action(id)`; the app opens the matching screen.
 
 signal action(id: String)
@@ -9,6 +9,7 @@ signal action(id: String)
 const ITEMS := [
 	["continue", "Continue"],
 	["new", "New world"],
+	["tutorial", "Tutorial"],
 	["load", "Load world"],
 	["join", "Join game"],
 	["settings", "Settings"],
