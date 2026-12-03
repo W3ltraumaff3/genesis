@@ -52,6 +52,15 @@ static func configure(persist_on_disk: bool, path: String = PATH) -> void:
 	reload_prefs()
 
 
+## App exit: drops listeners and the notifier so nothing outlives the tree
+## (AppCleanup). Values stay readable.
+static func shutdown() -> void:
+	if notifier != null:
+		for c in notifier.changed.get_connections():
+			notifier.changed.disconnect(c["callable"])
+	notifier = null
+
+
 static func reset_to_defaults() -> void:
 	_data = DEFAULTS.duplicate(true)
 	_loaded = true
@@ -103,7 +112,8 @@ static func set_value(section: String, key: String, value: Variant, save_now: bo
 	_data[section][key] = value
 	if save_now:
 		save()
-	notifier.changed.emit(section, key, value)
+	if notifier != null:
+		notifier.changed.emit(section, key, value)
 
 
 static func save() -> void:

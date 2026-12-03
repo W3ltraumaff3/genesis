@@ -3,7 +3,11 @@ extends ShellDialog
 ## Short message or confirmation. `answered(id)` fires once with the id of the
 ## pressed button ("" when dismissed with Esc).
 ##
-##   var d := MessageDialog.confirm(tr("Leave the world?"), tr("Your valley is saved."), tr("Leave"), true)
+##   var d := MessageDialog.new().as_confirm(tr("Leave the world?"), tr("Your valley is saved."), tr("Leave"), true)
+##
+## (Instance setters, not static factories: a static func that constructs its
+## own class makes the script reference itself, and that cycle kept a whole
+## web of scripts alive at exit; see AppCleanup.)
 ##   d.answered.connect(func(id): if id == "ok": ...)
 
 signal answered(id: String)
@@ -15,21 +19,19 @@ var _answered := false
 var _focus_button: Button
 
 
-static func info(title: String, text: String, ok_label: String = "") -> MessageDialog:
-	var d := MessageDialog.new()
-	d.title_text = title
-	d.message = text
-	d.buttons = [["ok", ok_label if ok_label != "" else TranslationServer.translate("OK"), "PrimaryButton"]]
-	return d
+func as_info(title: String, text: String, ok_label: String = "") -> ShellDialog:
+	title_text = title
+	message = text
+	buttons = [["ok", ok_label if ok_label != "" else TranslationServer.translate("OK"), "PrimaryButton"]]
+	return self
 
 
-static func confirm(title: String, text: String, ok_label: String, danger: bool = false, cancel_label: String = "") -> MessageDialog:
-	var d := MessageDialog.new()
-	d.title_text = title
-	d.message = text
-	d.buttons = [["cancel", cancel_label if cancel_label != "" else TranslationServer.translate("Cancel"), "GhostButton"],
+func as_confirm(title: String, text: String, ok_label: String, danger: bool = false, cancel_label: String = "") -> ShellDialog:
+	title_text = title
+	message = text
+	buttons = [["cancel", cancel_label if cancel_label != "" else TranslationServer.translate("Cancel"), "GhostButton"],
 			["ok", ok_label, "DangerButton" if danger else "PrimaryButton"]]
-	return d
+	return self
 
 
 func _init() -> void:
