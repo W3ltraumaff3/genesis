@@ -233,14 +233,15 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		return "farm_field"
 	if style == "passive":
 		return ""
-	# The stage's landmark: the next stage needs it, so it starts early.
-	var lm := SimProgress.landmark_for_stage(town.tier)
-	if pop >= 6 and not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm):
-		return lm
 	if _count(w, town, "quarry") == 0 and SimTowns.stock(town, "stone") < 60 and in_reach(w, town, "rock") and _can_build(town, "quarry"):
 		return "quarry"
 	if _count(w, town, "workshop") == 0 and SimTowns.stock(town, "tools") < 6 and _can_build(town, "workshop"):
 		return "workshop"
+	# The stage's landmark: the next stage needs it, so it starts early
+	# (after the first quarry and workshop: its phases want stone and tools).
+	var lm := SimProgress.landmark_for_stage(town.tier)
+	if pop >= 6 and not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm):
+		return lm
 	# A second (third) quarry while stone runs short: landmarks and services eat stone.
 	if SimTowns.stock(town, "stone") < 20 and _count(w, town, "quarry") in [1, 2] and _count(w, town, "quarry") < 1 + pop / 40 			and in_reach(w, town, "rock") and _can_build(town, "quarry"):
 		return "quarry"
