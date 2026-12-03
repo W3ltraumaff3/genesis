@@ -75,8 +75,10 @@ func _load() -> bool:
 		return false
 	_material = ShaderMaterial.new()
 	_material.shader = load(SHADER)
+	ViewMaterials.register_night(_material)
 	_hair_material = ShaderMaterial.new()
 	_hair_material.shader = load(HAIR_SHADER)
+	ViewMaterials.register_night(_hair_material)
 	if ResourceLoader.exists(DIR + "villager_hair.png"):
 		_hair_material.set_shader_parameter("strands", load(DIR + "villager_hair.png"))
 	var faces := dir + "villager_faces.png"
