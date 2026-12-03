@@ -307,3 +307,18 @@ func test_alerts_are_few_and_focused() -> void:
 	assert_eq(pv.visible_alerts(), 0, "toggle hides alerts")
 	pv.free()
 	t.free()
+
+
+func test_alert_badges() -> void:
+	for kind in AlertBadges.KINDS:
+		var img := AlertBadges.paint(kind)
+		assert_eq(img.get_width(), AlertBadges.SIZE, "badge %s size" % kind)
+		assert_true(img.get_pixel(64, 64).a > 0.9, "badge %s is filled" % kind)
+		assert_true(img.get_pixel(2, 2).a < 0.05, "badge %s is round" % kind)
+	assert_true(AlertBadges.texture("food") == AlertBadges.texture("food"), "badges are cached")
+	var p := Person.new()
+	p.leaving = true
+	var pv := ValleyPeople.new()
+	pv.world = World.new()
+	assert_eq(pv.alert_for(p), "leaving", "emigrants get the leaving badge")
+	pv.free()
