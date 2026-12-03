@@ -60,6 +60,8 @@ var _attempt: int = 0
 var _pumping: bool = false
 var _serve_counter: int = 0
 var _last_served: Dictionary = {}     ## player id -> serve counter value
+var _probe_hold: bool = false         ## circuit held open by a failed reachability probe
+var _hold_reason: String = ""         ## blocks starts (not admission), e.g. "probing"
 
 
 func _init(p_provider: AiProvider = null, p_profile: Dictionary = {}, p_profile_name := "",
@@ -115,28 +117,64 @@ func set_profile(p: Dictionary, name: String) -> void:
 	profile_name = name
 
 
+## Swaps the provider. A call in flight on the old one is aborted and its
+## tickets fail with "Provider changed." (without opening the circuit),
+## after the new provider is in place.
 func set_provider(p: AiProvider) -> void:
-	if not _in_flight.is_empty() and provider != null:
+	var old_job := _in_flight
+	_in_flight = {}
+	if not old_job.is_empty() and provider != null:
 		provider.abort()
-		_finish_in_flight(AiProvider.failure("Provider changed."), false)
 	provider = p if p != null else AiDisabledProvider.new()
 	_circuit_open_until_ms = 0
 	_last_error = ""
+	_probe_hold = false
+	if not old_job.is_empty():
+		var record: Dictionary = old_job["record"]
+		record["ended"] = now.call()
+		record["outcome"] = "canceled"
+		_fail_job(old_job, "Provider changed.")
 
 
 ## Holds the circuit open while the endpoint is known to be unreachable
 ## (reachability probe failed), so players fall back at once.
 func mark_unavailable(error: String, until_ms: int) -> void:
-	_circuit_open_until_ms = maxi(_circuit_open_until_ms, until_ms)
-	_last_error = error.left(200)
+	_probe_hold = true
+	_open_circuit(until_ms, error)
 
 
 ## A probe reached the endpoint again: close a circuit that was open only
 ## because the server could not be reached.
 func mark_available() -> void:
-	if _last_error == AiProvider.UNREACHABLE:
+	if _probe_hold or _last_error == AiProvider.UNREACHABLE:
 		_circuit_open_until_ms = 0
 		_last_error = ""
+	_probe_hold = false
+
+
+## Blocks starts (admission stays open) while `reason` is not "", e.g. while
+## the first reachability probe of a new endpoint is running.
+func hold(reason: String) -> void:
+	_hold_reason = reason
+	if reason == "":
+		pump()
+
+
+## Opens (or extends) the circuit and fails queued player jobs at once: they
+## would otherwise wait out the quarantine for a fallback meant to be immediate.
+func _open_circuit(until_ms: int, error: String) -> void:
+	_circuit_open_until_ms = maxi(_circuit_open_until_ms, until_ms)
+	_last_error = error.left(200)
+	var kept: Array[Dictionary] = []
+	var failed: Array[Dictionary] = []
+	for job in _queue:
+		if int(job["request"]["priority"]) == 0:
+			failed.append(job)
+		else:
+			kept.append(job)
+	_queue = kept
+	for job in failed:
+		_fail_job(job, "circuit-open")
 
 
 func last_error() -> String:
@@ -166,13 +204,13 @@ func active_purpose() -> String:
 	return "" if _in_flight.is_empty() else str(_in_flight["request"]["purpose"])
 
 
-## Fails queued tickets with "Canceled by the player." (all players when
-## player_id < 0). Returns the number of canceled jobs.
+## Fails queued tickets with "Canceled by the player.": everything when
+## player_id < 0, else only that player's priority-0 jobs. Returns the count.
 func cancel_queued(player_id := -1) -> int:
 	var kept: Array[Dictionary] = []
 	var canceled: Array[Dictionary] = []
 	for job in _queue:
-		if player_id < 0 or int(job["player_id"]) == player_id:
+		if player_id < 0 or (int(job["request"]["priority"]) == 0 and int(job["player_id"]) == player_id):
 			canceled.append(job)
 		else:
 			kept.append(job)
@@ -225,14 +263,21 @@ func submit(options: Dictionary) -> AiTicket:
 
 	for job in _queue:
 		if job["dedupe"] == dedupe:
-			# Coalesce: keep the slot and id, take the newer prompt and later expiry.
-			var keep_id: String = job["request"]["id"]
-			var old_expiry: int = job["request"]["expires_at_ms"]
-			request["id"] = keep_id
-			request["expires_at_ms"] = maxi(old_expiry, expires)
+			# Coalesce: keep the slot and id, take the newer prompt and later
+			# expiry, and never demote: the more urgent priority (with its
+			# player and timeout) wins.
+			var old: Dictionary = job["request"]
+			request["id"] = old["id"]
+			request["expires_at_ms"] = maxi(int(old["expires_at_ms"]), expires)
+			if int(old["priority"]) < priority:
+				request["priority"] = old["priority"]
+				request["player_id"] = old["player_id"]
+				request["timeout_ms"] = old["timeout_ms"]
 			job["request"] = request
+			job["player_id"] = request["player_id"]
 			var ticket := _new_ticket(request, "coalesced")
 			(job["tickets"] as Array).append(ticket)
+			_queue.sort_custom(_job_before)
 			pump()
 			return ticket
 
@@ -240,6 +285,9 @@ func submit(options: Dictionary) -> AiTicket:
 		return _reject(t, "circuit-open", purpose, priority, player_id)
 
 	if priority == 0:
+		var why := _never_fits(request, t)
+		if why != "":
+			return _reject(t, why, purpose, priority, player_id)
 		var mine := 0
 		for job in _queue:
 			if int(job["request"]["priority"]) == 0 and int(job["player_id"]) == player_id:
@@ -274,6 +322,27 @@ func submit(options: Dictionary) -> AiTicket:
 		_fail_job(dropped, "Dropped from the queue to make room for a player request.")
 	pump()
 	return ticket
+
+
+## A player job that cannot start before it expires is refused at once
+## (explicit busy feedback, ADR 0006), so it never blocks the queue head.
+func _never_fits(request: Dictionary, t: int) -> String:
+	var max_tokens: int = profile["max_total_tokens_rolling_hour"]
+	if max_tokens > 0 and _estimated_tokens(request) > max_tokens:
+		return "token-budget"
+	var cap: int = profile["max_starts_rolling_hour"]
+	var starts: Array[int] = []
+	for r in _records:
+		if int(r["started"]) > t - HOUR_MS:
+			starts.append(int(r["started"]))
+	if starts.size() >= cap:
+		if cap <= 0:
+			return "hourly-start-cap"
+		starts.sort()
+		var frees_at: int = starts[starts.size() - cap] + HOUR_MS + 1
+		if frees_at > int(request["expires_at_ms"]):
+			return "hourly-start-cap"
+	return ""
 
 
 func _new_ticket(request: Dictionary, why: String) -> AiTicket:
@@ -413,6 +482,8 @@ func blocked_reason(t: int = -1) -> String:
 		t = now.call()
 	if _paused:
 		return "paused"
+	if _hold_reason != "":
+		return _hold_reason
 	if provider.kind == "disabled":
 		return "disabled"
 	if not _in_flight.is_empty():
@@ -519,7 +590,7 @@ func _finish_in_flight(result: Dictionary, timed_out: bool) -> void:
 		var is_timeout := timed_out or err.to_lower().contains("timeout") or err.to_lower().contains("abort")
 		record["outcome"] = "timeout" if is_timeout else "failed"
 		_last_error = (err if err != "" else "Unknown provider error").left(200)
-		_circuit_open_until_ms = ended + (CIRCUIT_TIMEOUT_MS if is_timeout else CIRCUIT_FAILURE_MS)
+		_circuit_open_until_ms = maxi(_circuit_open_until_ms, ended + (CIRCUIT_TIMEOUT_MS if is_timeout else CIRCUIT_FAILURE_MS))
 	else:
 		record["outcome"] = "completed"
 		_last_error = ""
@@ -537,6 +608,8 @@ func _finish_in_flight(result: Dictionary, timed_out: bool) -> void:
 			(ticket as AiTicket).finish(true, text, "", _last_latency_ms)
 		else:
 			(ticket as AiTicket).finish(false, "", _last_error, _last_latency_ms)
+	if not ok:
+		_open_circuit(_circuit_open_until_ms, _last_error)
 
 
 # --- status -------------------------------------------------------------------

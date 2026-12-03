@@ -70,6 +70,13 @@ class ManualProvider extends AiProvider:
 	func abort() -> void:
 		aborts += 1
 
+	func fail_next(error := "backend exploded") -> void:
+		if pending.is_empty():
+			return
+		var done: Callable = pending.pop_front()
+		active -= 1
+		done.call(failure(error, 10))
+
 	func resolve_next(text := "{\"goalId\":\"work\",\"durationDays\":1,\"rationale\":\"ok\"}") -> void:
 		if pending.is_empty():
 			return
@@ -553,3 +560,93 @@ func test_dropped_ticket_is_notified_after_the_queue_is_consistent() -> void:
 	var player := s.submit(_player("p"))
 	assert_true(player.accepted)
 	assert_eq(seen.get("depth"), 2, "player job already queued when the victim hears about it")
+
+
+# --- review regressions --------------------------------------------------------
+
+func test_queued_player_jobs_fail_at_once_when_the_circuit_opens() -> void:
+	var provider := ManualProvider.new()
+	var s := _make(provider)
+	s.submit(_job({"subject_key": "bg"}))
+	var waiting := s.submit(_player("p"))
+	var bg_waiting := s.submit(_job({"subject_key": "bg2"}))
+	provider.fail_next()
+	assert_true(waiting.done and not waiting.ok, "player gets its fallback now, not after the quarantine")
+	assert_eq(waiting.error, "circuit-open")
+	assert_false(bg_waiting.done, "background keeps waiting")
+
+
+func test_cancel_for_a_player_leaves_background_alone() -> void:
+	var s := _make(ManualProvider.new())
+	s.pause()
+	var mine := s.submit(_player("p", 0))
+	var bg := s.submit(_job({"subject_key": "bg"}))
+	assert_eq(s.cancel_queued(0), 1)
+	assert_true(mine.done)
+	assert_false(bg.done)
+
+
+func test_coalescing_never_demotes_a_player_job() -> void:
+	var provider := ManualProvider.new()
+	var s := _make(provider)
+	s.pause()
+	s.submit(_job({"subject_key": "other", "priority": 1}))
+	var bg := s.submit(_job({"purpose": "dialogue", "subject_key": "x", "priority": 2}))
+	var player := s.submit(_job({"purpose": "dialogue", "subject_key": "x", "priority": 0, "player_id": 4}))
+	assert_eq(player.reason, "coalesced")
+	s.resume()
+	assert_eq(provider.subjects[0], "x", "upgraded job moved ahead of background work")
+	var again := s.submit(_job({"purpose": "dialogue", "subject_key": "y", "priority": 0, "player_id": 4}))
+	var late_bg := s.submit(_job({"purpose": "dialogue", "subject_key": "y", "priority": 3}))
+	assert_eq(late_bg.reason, "coalesced")
+	assert_eq(s.status()["queued_players"], {4: 1}, "still a player job")
+	provider.resolve_next()
+	assert_true(bg.ok and player.ok)
+	assert_false(again.done and not again.ok)
+
+
+func test_set_provider_mid_flight_does_not_open_the_circuit() -> void:
+	var provider := ManualProvider.new()
+	var s := _make(provider)
+	var t := s.submit(_player("p"))
+	var box := {}
+	t.completed.connect(func(_ok: bool, _x: String, _e: String) -> void:
+		box["retry"] = s.submit(_player("p2")))
+	var fresh := ManualProvider.new()
+	s.set_provider(fresh)
+	assert_true(t.done and t.error == "Provider changed.")
+	assert_true((box["retry"] as AiTicket).accepted, "handler's retry is not refused as circuit-open")
+	assert_eq(fresh.started, 1, "retry runs on the new provider")
+	assert_eq(provider.aborts, 1)
+
+
+func test_probe_hold_is_released_by_any_successful_probe() -> void:
+	var s := _make(ManualProvider.new())
+	s.mark_unavailable("Model server HTTP 503.", clock.ms + 100_000)
+	assert_false(s.status()["healthy"])
+	s.mark_available()
+	assert_true(s.status()["healthy"])
+
+
+func test_player_job_that_can_never_fit_is_refused_at_once() -> void:
+	var s := _make(InstantProvider.new(clock, 100), {"max_total_tokens_rolling_hour": 100})
+	var huge := s.submit(_player("p", 1, {"prompt": "x".repeat(2000)}))
+	assert_false(huge.accepted)
+	assert_eq(huge.error, "token-budget")
+	var s2 := _make(InstantProvider.new(clock, 100), {"max_starts_rolling_hour": 1})
+	s2.submit(_player("a"))
+	var blocked := s2.submit(_player("b", 1, {"timeout_ms": 60_000}))
+	assert_false(blocked.accepted, "cap frees only in an hour, the player would wait 60 s for nothing")
+	assert_eq(blocked.error, "hourly-start-cap")
+
+
+func test_hold_blocks_starts_but_not_admission() -> void:
+	var provider := ManualProvider.new()
+	var s := _make(provider)
+	s.hold("probing")
+	var t := s.submit(_player("p"))
+	assert_true(t.accepted)
+	assert_eq(provider.started, 0)
+	assert_eq(s.status()["blocked_reason"], "probing")
+	s.hold("")
+	assert_eq(provider.started, 1)

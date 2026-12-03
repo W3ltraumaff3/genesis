@@ -96,10 +96,14 @@ func _start_probe(extra: Callable) -> void:
 	var gen := _probe_gen
 	var on_result := func(r: Dictionary) -> void:
 		if gen != _probe_gen:
-			return # provider changed meanwhile
+			if extra.is_valid():
+				extra.call(r) # superseded, but a waiting caller still gets its answer
+			return
 		_probing = false
 		var t: int = clock.call()
-		if bool(r.get("ok", false)):
+		# Only "no server answers" holds the circuit. Any HTTP answer (even a
+		# 404 from a server without a model list) means inference may work.
+		if bool(r.get("ok", false)) or str(r.get("error", "")) != AiProvider.UNREACHABLE:
 			reachable = 1
 			_probe_failures = 0
 			scheduler.mark_available()
@@ -109,6 +113,7 @@ func _start_probe(extra: Callable) -> void:
 			var wait := mini(PROBE_RETRY_MAX_MS, PROBE_RETRY_MS * (1 << mini(_probe_failures - 1, 4)))
 			_next_probe_ms = t + wait
 			scheduler.mark_unavailable(str(r.get("error", AiProvider.UNREACHABLE)), _next_probe_ms + 5_000)
+		scheduler.hold("") # after the circuit state is settled: releasing pumps
 		if extra.is_valid():
 			extra.call(r)
 	scheduler.provider.probe(on_result)
@@ -120,6 +125,10 @@ func _reset_probe() -> void:
 	reachable = -1
 	_probe_failures = 0
 	_next_probe_ms = 0
+	# Until the first probe of an HTTP endpoint answers (<= 3 s), requests
+	# queue but do not start: a dead endpoint would cost 30 s otherwise.
+	if scheduler != null:
+		scheduler.hold("probing" if scheduler.provider.discovery_url() != "" else "")
 
 
 ## Explicit connection test for Settings: `var r: Dictionary = await Ai.check_connection()`

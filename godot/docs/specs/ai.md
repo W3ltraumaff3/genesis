@@ -52,12 +52,13 @@ All times are **real monotonic milliseconds** from an injectable clock (`Callabl
 1. Disabled provider → rejected (`"AI is disabled."`).
 2. Dedupe key = `world_id:purpose:subject_key`.
    - Same key **in flight** → rejected (`"An equivalent request is already in flight."`).
-   - Same key **queued** → **coalesced**: the queued job keeps its slot and id, takes the newer prompt, the later expiry, and the new ticket is added to its waiters. All waiters get the same answer.
+   - Same key **queued** → **coalesced**: the queued job keeps its slot and id, takes the newer prompt, the later expiry, and the new ticket is added to its waiters. It is never demoted: the more urgent priority (with its player and timeout) wins and the queue is re-sorted. All waiters get the same answer.
 3. Priority 0 while the **circuit breaker is open** → rejected at once (`"circuit-open"`), so the caller shows its fallback immediately instead of waiting out the quarantine.
-4. Priority 0 with `max_queued_per_player` P0 jobs of the same player already queued → rejected (`"You have too many questions waiting."`).
-5. Capacity: background may fill only `max_queue - reserved_player_queue_slots`; priority 0 may fill `max_queue`. A P0 request at a full queue **drops the lowest-priority, newest background job** (its ticket fails with `"Dropped from the queue to make room for a player request."`); if there is none it is rejected (`"The queue is full."`).
-6. Expiry: P0 jobs expire after their timeout (`request_timeout_seconds` or the request's `timeout_ms`); background jobs after `background_expiry_seconds`. Expired queued jobs fail with `"Request expired before it could start."` and count in `expired_last_hour`.
-7. Output tokens are capped at `max_generated_tokens`, context at `context_tokens`.
+4. Priority 0 that **can never start before it expires** → rejected at once: its token estimate alone exceeds `max_total_tokens_rolling_hour` (`"token-budget"`), or the start cap is full and frees up only after its expiry (`"hourly-start-cap"`). Explicit busy feedback instead of a silent wait that would also block other players.
+5. Priority 0 with `max_queued_per_player` P0 jobs of the same player already queued → rejected (`"You have too many questions waiting."`).
+6. Capacity: background may fill only `max_queue - reserved_player_queue_slots`; priority 0 may fill `max_queue`. A P0 request at a full queue **drops the lowest-priority, newest background job** (its ticket fails with `"Dropped from the queue to make room for a player request."`); if there is none it is rejected (`"The queue is full."`).
+7. Expiry: P0 jobs expire after their timeout (`request_timeout_seconds` or the request's `timeout_ms`); background jobs after `background_expiry_seconds`. Expired queued jobs fail with `"Request expired before it could start."` and count in `expired_last_hour`.
+8. Output tokens are capped at `max_generated_tokens`, context at `context_tokens`.
 
 ### 4.2 Order and fair share
 
@@ -71,6 +72,7 @@ Checked in this order; the first hit blocks (reported as `blocked_reason` in the
 | Gate | P0 | Background |
 |---|---|---|
 | `paused` | blocks | blocks |
+| hold (`probing`: first reachability probe of a new endpoint, ≤ 3 s) | blocks | blocks |
 | `disabled` | blocks | blocks |
 | `in-flight` (exactly one call at a time, never interrupted) | blocks | blocks |
 | `circuit-open` | blocks | blocks |
@@ -87,9 +89,10 @@ Checked in this order; the first hit blocks (reported as `blocked_reason` in the
 
 - On start: `last_start = now`, an attempt record is opened, the provider's `begin()` is called with a callback bound to the attempt id (a late callback of an aborted attempt is ignored).
 - **Timeout:** an in-flight call gets `timeout_ms` (P0: the request's timeout; background: `request_timeout_seconds`) from its start. `pump()` aborts it when the deadline passes and fails it with `"timeout"`. (Deviation from TS, where a background job's in-flight deadline was what was left of its queue expiry: a job that waited long would time out and open the circuit for 120 s.)
-- **Failure** (error, empty output, HTTP error, timeout): circuit opens for 60 s (120 s after a timeout, since a timeout does not prove the server stopped), `last_error` is set (≤ 200 chars). No retries.
+- **Failure** (error, empty output, HTTP error, timeout): circuit opens for 60 s (120 s after a timeout, since a timeout does not prove the server stopped), `last_error` is set (≤ 200 chars). No retries. Whenever the circuit opens, **queued P0 jobs fail at once** with `"circuit-open"` (their callers show the fallback now instead of after the quarantine); background jobs keep waiting or expire.
+- Ticket handlers run only after the scheduler state (rest, circuit, queue) is settled, so a handler may submit again at once. `set_provider()` swaps first, then fails a call in flight on the old provider with `"Provider changed."` without opening the circuit.
 - **Success:** circuit closes, `last_error` cleared; if `0 < duty < 1` the duty rest is extended to `end + duration * (1/duty - 1)`; if `duty <= 0`, rest one hour. Player calls count toward duty and rest too: heavy chatting delays background work, never the other way round.
-- `pause()` stops new starts immediately (the in-flight call finishes); `resume()` pumps. `cancel_queued(player_id := -1)` fails queued tickets with `"Canceled by the player."` (all, or one player's) and returns the count.
+- `pause()` stops new starts immediately (the in-flight call finishes); `resume()` pumps. `cancel_queued(player_id := -1)` fails queued tickets with `"Canceled by the player."` (all, or one player's P0 jobs; background work is never canceled by a player id) and returns the count.
 - Records older than two hours, and rejection/expiry stamps older than one hour, are pruned.
 
 ### 4.5 Status dictionary
@@ -109,7 +112,7 @@ Result keys: `ok, text, input_tokens, output_tokens, latency_ms, error`.
 - **Ollama:** `POST {endpoint}/api/chat` with `model, stream:false, think:false, keep_alive (profile), format (JSON schema; "json" when json_format without schema), options {num_ctx, num_predict, temperature}, messages [system, user]`. Usage from `prompt_eval_count`/`eval_count`. Empty content → error (a thinking-only answer gets a specific message). Discovery `GET {endpoint}/api/tags` → `models[].name`.
 - **OpenAI-compatible:** `POST {endpoint}/v1/chat/completions` (`/v1` appended when missing) with `model` (if set), `stream:false, temperature, max_tokens`, `response_format {type: json_object}` when JSON is wanted, messages. Usage from `usage.prompt_tokens/completion_tokens`. Discovery `GET {endpoint}/v1/models` → `data[].id`. Optional bearer key, never logged.
 - Both: `HTTPRequest.timeout` = request timeout as a second line of defence, `abort()` cancels the request; connection errors and non-2xx answers become `ok:false` with a short error (`"Cannot reach the model server."` for refused, unresolvable or silent endpoints).
-- **Reachability probe:** `probe(done)` is a model-discovery GET with a **3 s** timeout (never inference). Godot reports a refused TCP connection only after its 30 s connect timeout, so without the probe the first chat against a dead endpoint would stall for 30 s. The `Ai` autoload probes on the first frame after (re)configuration and whenever a request fails to connect; while the endpoint is unreachable it holds the scheduler's circuit open (`mark_unavailable`), so P0 requests fall back at once and nothing is sent. Probes repeat with backoff (15 s doubling to 2 min); a successful probe closes the circuit (`mark_available`). `Ai.check_connection()` runs one probe on demand for Settings and resets the backoff.
+- **Reachability probe:** `probe(done)` is a model-discovery GET with a **3 s** timeout (never inference). Only "no server answers" (`"Cannot reach the model server."`) counts as unreachable; any HTTP answer, even a 404 from a server without a model list, counts as reachable. Until the first probe of a new endpoint answers, requests queue but do not start (scheduler hold `probing`). Godot reports a refused TCP connection only after its 30 s connect timeout, so without the probe the first chat against a dead endpoint would stall for 30 s. The `Ai` autoload probes on the first frame after (re)configuration and whenever a request fails to connect; while the endpoint is unreachable it holds the scheduler's circuit open (`mark_unavailable`), so P0 requests fall back at once and nothing is sent. Probes repeat with backoff (15 s doubling to 2 min); a successful probe closes the circuit (`mark_available`). `Ai.check_connection()` runs one probe on demand for Settings and resets the backoff.
 - **Mock:** deterministic text (`response` override, a `responder` Callable, or a schema-shaped default), modes `fail`, `malformed`, `hang`; `latency_ms` measured on its own injectable clock and completed from `poll()` (`latency_ms` 0 = synchronous).
 - **Disabled:** `kind = "disabled"`; the scheduler rejects every request.
 

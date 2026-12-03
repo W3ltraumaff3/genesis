@@ -12,6 +12,22 @@ class FakeClock extends RefCounted:
 		return ms
 
 
+## An HTTP-like provider whose probe answers only when the test says so.
+class SlowProbe extends AiMockProvider:
+	var probes: Array[Callable] = []
+
+	func discovery_url() -> String:
+		return "http://test/api/tags"
+
+	func probe(done: Callable, _timeout_s := PROBE_TIMEOUT_S) -> void:
+		probes.append(done)
+
+	func answer(ok: bool, error := "") -> void:
+		var done: Callable = probes.pop_front()
+		var none: Array[String] = []
+		done.call({"ok": ok, "models": none, "error": error, "latency_ms": 5})
+
+
 var ai: Node
 var clock: FakeClock
 var world: World
@@ -253,3 +269,50 @@ func test_check_connection_reports_models() -> void:
 	ai.configure({"provider": "disabled"})
 	var d: Dictionary = ai.check_connection()
 	assert_false(d["ok"])
+
+
+func _slow() -> SlowProbe:
+	var p := SlowProbe.new({"response": "{\"reply\":\"Here I am.\"}", "now": clock.now})
+	ai.use_provider(p)
+	return p
+
+
+func test_new_endpoint_holds_starts_until_the_first_probe() -> void:
+	var p := _slow()
+	ai._process(0.016)
+	var t: AiTicket = ai.dialogue(world, mara.id, "Hello", 1)
+	assert_false(t.done)
+	assert_eq(p.calls, 0, "nothing sent before the probe answers")
+	assert_eq(ai.status()["blocked_reason"], "probing")
+	p.answer(true)
+	assert_true(t.done and t.source == "ai")
+
+
+func test_dead_endpoint_during_first_probe_fails_waiting_chats_fast() -> void:
+	var p := _slow()
+	ai._process(0.016)
+	var t: AiTicket = ai.dialogue(world, mara.id, "Hello", 1)
+	p.answer(false, AiProvider.UNREACHABLE)
+	assert_true(t.done)
+	assert_eq(t.source, "fallback")
+	assert_eq(p.calls, 0)
+
+
+func test_http_error_from_discovery_still_counts_as_reachable() -> void:
+	var p := _slow()
+	ai._process(0.016)
+	p.answer(false, "Model server HTTP 404.")
+	assert_eq(ai.status()["reachable"], true)
+	assert_true(ai.status()["healthy"])
+
+
+func test_superseded_connection_check_still_answers() -> void:
+	var p := _slow()
+	var box := {}
+	ai._start_probe(func(r: Dictionary) -> void: box["first"] = r)
+	ai._reset_probe()
+	ai._start_probe(func(r: Dictionary) -> void: box["second"] = r)
+	p.answer(true)
+	p.answer(true)
+	assert_true(box.has("first"), "older caller is not left hanging")
+	assert_true(box.has("second"))
