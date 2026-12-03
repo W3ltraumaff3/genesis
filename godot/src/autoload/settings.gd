@@ -196,11 +196,11 @@ func set_graphics_preset(preset: String) -> void:
 	graphics_changed.emit()
 
 
-func load_settings() -> void:
+func load_settings(path: String = PATH) -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) != OK:
+	if cfg.load(path) != OK:
 		return
-	var p: Variant = cfg.get_value("graphics", "preset", null)
+	var p: Variant = cfg.get_value("graphics", "preset", "") if cfg.has_section_key("graphics", "preset") else null
 	if p is String and GraphicsPresets.PRESETS.has(p):
 		graphics_preset = p
 		preset_saved = true

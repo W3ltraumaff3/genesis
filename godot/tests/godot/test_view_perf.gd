@@ -359,3 +359,26 @@ func test_shadow_range_follows_the_camera() -> void:
 	assert_true(mid > 180.0 and mid < 320.0, "strategy view in between (%.0f)" % mid)
 	assert_near(valley.call("shadow_range", 10.0, 320.0), 80.0, 0.01, "close up: tight, crisp cascades")
 	assert_near(valley.call("shadow_range", 10.0, 60.0), 60.0, 0.01, "never above the preset")
+
+
+func test_settings_load_without_a_graphics_section() -> void:
+	# A fresh profile (other sections only) loads without engine errors and
+	# leaves the preset to the first-run recommendation. A file in the system
+	# temp folder: never the player's own profile.
+	var tmp := OS.get_environment("TEMP")
+	if tmp == "":
+		tmp = "/tmp"
+	var path := tmp.path_join("genesis_test_view_perf_settings.cfg")
+	var cfg := ConfigFile.new()
+	cfg.set_value("ai", "config", {"provider": "disabled"})
+	cfg.set_value("graphics", "gpu_room", "strong")
+	cfg.set_value("graphics", "render_height", 1080)
+	assert_eq(cfg.save(path), OK)
+	var s: Node = load("res://src/autoload/settings.gd").new()
+	s.call("load_settings", path)
+	assert_false(bool(s.get("preset_saved")), "no saved preset: the recommendation decides")
+	assert_eq(str(s.get("gpu_room")), "strong")
+	assert_eq(int(s.get("render_height")), 1080)
+	assert_eq(int((s.call("graphics_params") as Dictionary)["render_height"]), 1080)
+	s.free()
+	DirAccess.remove_absolute(path)
