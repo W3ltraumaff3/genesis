@@ -97,6 +97,7 @@ static func materials() -> Dictionary:
 	leaf.set_shader_parameter("use_leaf_tex", true)
 	leaf.set_shader_parameter("wind_strength", 0.35)
 	leaf.set_shader_parameter("instanced_tint", true)
+	leaf.set_shader_parameter("translucency", 0.35)
 	var needle := ShaderMaterial.new()
 	needle.shader = ViewMaterials.shader("foliage")
 	needle.set_shader_parameter("noise_tex", ViewMaterials.noise_texture())
@@ -191,8 +192,8 @@ static func tree(kind: int, variant: int, lod := 0) -> ArrayMesh:
 
 static func _broadleaf(b: MeshBuilder, rng: RandomNumberGenerator, lod: int, kind: int) -> void:
 	var bark_col := Color(0.36, 0.27, 0.2)
-	var dark := Color(0.13, 0.27, 0.07)
-	var light := Color(0.42, 0.6, 0.16)
+	var dark := Color(0.07, 0.19, 0.04)
+	var light := Color(0.3, 0.5, 0.1)
 	var trunk_h := rng.randf_range(2.4, 3.2)
 	var crown_r := rng.randf_range(2.6, 3.3)
 	var crown_h := rng.randf_range(2.4, 3.0)
@@ -203,8 +204,8 @@ static func _broadleaf(b: MeshBuilder, rng: RandomNumberGenerator, lod: int, kin
 	var droop := 0.0
 	if kind == 1:
 		bark_col = Color(0.88, 0.86, 0.8)
-		dark = Color(0.2, 0.34, 0.08)
-		light = Color(0.6, 0.72, 0.2)
+		dark = Color(0.14, 0.28, 0.05)
+		light = Color(0.48, 0.64, 0.14)
 		trunk_h = rng.randf_range(3.5, 4.5)
 		crown_r = rng.randf_range(1.7, 2.1)
 		crown_h = rng.randf_range(3.0, 3.6)
@@ -215,8 +216,8 @@ static func _broadleaf(b: MeshBuilder, rng: RandomNumberGenerator, lod: int, kin
 		droop = 0.25
 	elif kind == 3:
 		bark_col = Color(0.33, 0.24, 0.18)
-		dark = Color(0.16, 0.32, 0.08)
-		light = Color(0.48, 0.66, 0.2)
+		dark = Color(0.1, 0.25, 0.05)
+		light = Color(0.36, 0.56, 0.13)
 		trunk_h = rng.randf_range(1.4, 1.8)
 		crown_r = rng.randf_range(1.8, 2.2)
 		crown_h = rng.randf_range(1.6, 1.9)
@@ -259,7 +260,7 @@ static func _broadleaf(b: MeshBuilder, rng: RandomNumberGenerator, lod: int, kin
 				break
 			var c := centers[ci].lerp(canopy_c, 0.25)
 			var r := Vector3(crown_r * 0.75, crown_h * 0.62, crown_r * 0.75)
-			var col := dark.lerp(light, 0.55)
+			var col := dark.lerp(light, 0.35)
 			b.blob("blob", c, r, col, rng, 0.12, 1)
 
 
@@ -269,8 +270,8 @@ static func _pine(b: MeshBuilder, rng: RandomNumberGenerator, lod: int) -> void:
 	var base_r := rng.randf_range(2.0, 2.6)
 	_limb(b, Vector3(0, -0.4, 0), Vector3(0, height * 0.92, 0), 0.3, 0.08, bark_col)
 	var tiers := 6 if lod == 0 else 4
-	var dark := Color(0.06, 0.18, 0.09)
-	var light := Color(0.2, 0.4, 0.18)
+	var dark := Color(0.04, 0.13, 0.06)
+	var light := Color(0.14, 0.3, 0.12)
 	var segs := 11 if lod == 0 else 7
 	for t in tiers:
 		var f := float(t) / float(tiers)
@@ -361,7 +362,7 @@ static func grass_clump(blades: int, height: float, radius: float, seed_i := 1) 
 		var r := sqrt(rng.randf()) * radius
 		var base := Vector3(cos(a) * r, 0, sin(a) * r)
 		var h := height * rng.randf_range(0.6, 1.15)
-		var w := rng.randf_range(0.045, 0.07)
+		var w := rng.randf_range(0.06, 0.095)
 		var lean_dir := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.1, 0.3) + Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12))
 		var face := rng.randf_range(0.0, TAU)
 		var side := Vector3(cos(face), 0, sin(face)) * w * 0.5

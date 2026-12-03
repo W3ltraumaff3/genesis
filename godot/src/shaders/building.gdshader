@@ -34,6 +34,7 @@ const int METAL = 10;
 const int EMBER = 11;
 const int BARK = 12;
 const int ROCK = 13;
+const int POOL = 14;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -168,13 +169,13 @@ void fragment() {
 		float bar = (1.0 - smoothstep(0.0, 0.07, min(pg.x, 1.0 - pg.x))) + (1.0 - smoothstep(0.0, 0.07, min(pg.y, 1.0 - pg.y)));
 		bar = clamp(bar, 0.0, 1.0);
 		float lit = step(0.22, hash12(floor(w_pos.xz * 0.8) + floor(w_pos.y * 0.4)));
-		vec3 glass = vec3(0.12, 0.16, 0.2) + texture(noise_tex, SCREEN_UV * 2.0).r * 0.05;
+		vec3 glass = vec3(0.05, 0.07, 0.09);
 		col = mix(glass, vec3(0.16, 0.1, 0.06), bar);
 		rough = mix(0.08, 0.8, bar);
 		spec = 0.6;
 		float flick = 0.9 + 0.1 * sin(TIME * 3.0 + o_pos.x * 7.0);
 		emit = vec3(1.0, 0.58, 0.22) * (1.0 - bar) * lit * night * 4.0 * flick;
-		emit += vec3(1.0, 0.65, 0.3) * (1.0 - bar) * 0.12 * lit;
+		emit += vec3(1.0, 0.65, 0.3) * (1.0 - bar) * 0.04 * lit;
 	} else if (kind == COBBLE) {
 		float e = texture(noise_tex, uv * 0.55).g;
 		float st = smoothstep(0.035, 0.14, e);
@@ -201,6 +202,14 @@ void fragment() {
 		float moss = smoothstep(0.55, 0.8, n_lo) * (1.0 - smoothstep(0.0, 1.5, UV2.x));
 		col = mix(col, vec3(0.28, 0.36, 0.14), moss * 0.6);
 		rough = 0.95;
+	} else if (kind == POOL) {
+		vec2 q = w_pos.xz * 1.5;
+		float r1 = texture(noise_tex, q * 0.3 + TIME * 0.05).r;
+		float r2 = texture(noise_tex, q * 0.31 - TIME * 0.04).r;
+		nmap = normalize(vec3((r1 - r2) * 1.5, (r1 + r2 - 1.0) * 1.5, 1.0)) * 0.5 + 0.5;
+		nmap_depth = 1.0;
+		rough = 0.04;
+		spec = 0.8;
 	} else if (kind == ROCK) {
 		float a = texture(noise_tex, w_pos.xz * 0.35 + w_pos.y * 0.2).r;
 		float b = texture(noise_tex, w_pos.xy * 0.5 + w_pos.zz * 0.3).g;

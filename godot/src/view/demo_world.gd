@@ -132,7 +132,7 @@ func _classify_ground() -> void:
 				g = G.ROCK
 			elif meadow.get_noise_2d(x, y) > 0.25:
 				g = G.MEADOW
-			elif meadow.get_noise_2d(x + 300, y) > 0.38 and h > 13.0:
+			elif meadow.get_noise_2d(x + 300, y) > 0.55 and h > 13.0:
 				g = G.DIRT
 			world.ground[i] = g
 	# Structures paint their ground.

@@ -132,7 +132,7 @@ static func set_night(v: float) -> void:
 ## Building kit materials by surface key (see BuildingKit).
 const KINDS := {
 	"plaster": 0, "timber": 1, "roof": 2, "stone": 3, "planks": 4, "thatch": 5,
-	"cloth": 6, "glass": 7, "plain": 8, "cobble": 9, "metal": 10, "ember": 11,
+	"cloth": 6, "glass": 7, "plain": 8, "cobble": 9, "metal": 10, "ember": 11, "pool": 14,
 }
 const KIND_TEXTURE := {
 	"plaster": "plaster", "timber": "timber", "roof": "roof_tiles", "stone": "stone_wall",

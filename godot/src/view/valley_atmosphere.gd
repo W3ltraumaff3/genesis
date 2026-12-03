@@ -8,17 +8,17 @@ extends Node3D
 
 ## Palette keys: hour -> values. Colours in sRGB.
 const KEYS := [
-	{"h": 0.0, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.22, "zen": Color(0.03, 0.05, 0.12), "hor": Color(0.09, 0.12, 0.22), "glow": Color(0.3, 0.35, 0.6), "glow_s": 0.1, "amb": Color(0.32, 0.4, 0.62), "amb_e": 0.32, "fog": Color(0.08, 0.1, 0.18), "exp": 1.35, "cl": Color(0.16, 0.19, 0.3), "cs": Color(0.06, 0.07, 0.12), "star": 1.0},
+	{"h": 0.0, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.12, "zen": Color(0.02, 0.035, 0.09), "hor": Color(0.06, 0.08, 0.16), "glow": Color(0.3, 0.35, 0.6), "glow_s": 0.1, "amb": Color(0.3, 0.38, 0.6), "amb_e": 0.12, "fog": Color(0.04, 0.05, 0.1), "exp": 1.15, "cl": Color(0.1, 0.12, 0.2), "cs": Color(0.04, 0.05, 0.09), "star": 1.0},
 	{"h": 4.6, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.18, "zen": Color(0.05, 0.08, 0.18), "hor": Color(0.16, 0.18, 0.3), "glow": Color(0.5, 0.4, 0.6), "glow_s": 0.2, "amb": Color(0.35, 0.4, 0.6), "amb_e": 0.3, "fog": Color(0.14, 0.15, 0.24), "exp": 1.3, "cl": Color(0.2, 0.22, 0.34), "cs": Color(0.08, 0.09, 0.16), "star": 0.8},
 	{"h": 6.0, "sun": Color(1.0, 0.55, 0.32), "sun_e": 1.0, "zen": Color(0.22, 0.32, 0.58), "hor": Color(0.98, 0.66, 0.5), "glow": Color(1.0, 0.55, 0.3), "glow_s": 1.0, "amb": Color(0.62, 0.6, 0.72), "amb_e": 0.5, "fog": Color(0.85, 0.7, 0.62), "exp": 1.05, "cl": Color(1.0, 0.72, 0.58), "cs": Color(0.45, 0.42, 0.55), "star": 0.0},
-	{"h": 8.0, "sun": Color(1.0, 0.86, 0.68), "sun_e": 2.4, "zen": Color(0.27, 0.48, 0.82), "hor": Color(0.82, 0.86, 0.9), "glow": Color(1.0, 0.82, 0.6), "glow_s": 0.5, "amb": Color(0.7, 0.76, 0.86), "amb_e": 0.65, "fog": Color(0.78, 0.84, 0.9), "exp": 1.0, "cl": Color(1.0, 0.97, 0.92), "cs": Color(0.58, 0.64, 0.76), "star": 0.0},
-	{"h": 12.5, "sun": Color(1.0, 0.95, 0.86), "sun_e": 3.0, "zen": Color(0.22, 0.45, 0.84), "hor": Color(0.74, 0.84, 0.94), "glow": Color(1.0, 0.9, 0.75), "glow_s": 0.3, "amb": Color(0.72, 0.8, 0.92), "amb_e": 0.7, "fog": Color(0.74, 0.83, 0.93), "exp": 0.95, "cl": Color(1.0, 1.0, 0.98), "cs": Color(0.6, 0.67, 0.8), "star": 0.0},
+	{"h": 8.0, "sun": Color(1.0, 0.86, 0.68), "sun_e": 2.4, "zen": Color(0.27, 0.48, 0.82), "hor": Color(0.82, 0.86, 0.9), "glow": Color(1.0, 0.82, 0.6), "glow_s": 0.5, "amb": Color(0.7, 0.76, 0.86), "amb_e": 0.55, "fog": Color(0.78, 0.84, 0.9), "exp": 0.92, "cl": Color(1.0, 0.97, 0.92), "cs": Color(0.58, 0.64, 0.76), "star": 0.0},
+	{"h": 12.5, "sun": Color(1.0, 0.95, 0.86), "sun_e": 3.0, "zen": Color(0.22, 0.45, 0.84), "hor": Color(0.74, 0.84, 0.94), "glow": Color(1.0, 0.9, 0.75), "glow_s": 0.3, "amb": Color(0.72, 0.8, 0.92), "amb_e": 0.6, "fog": Color(0.74, 0.83, 0.93), "exp": 0.9, "cl": Color(1.0, 1.0, 0.98), "cs": Color(0.6, 0.67, 0.8), "star": 0.0},
 	{"h": 16.5, "sun": Color(1.0, 0.86, 0.66), "sun_e": 2.7, "zen": Color(0.25, 0.45, 0.8), "hor": Color(0.86, 0.84, 0.82), "glow": Color(1.0, 0.75, 0.5), "glow_s": 0.55, "amb": Color(0.74, 0.74, 0.82), "amb_e": 0.65, "fog": Color(0.86, 0.82, 0.78), "exp": 1.0, "cl": Color(1.0, 0.93, 0.82), "cs": Color(0.6, 0.6, 0.72), "star": 0.0},
 	{"h": 18.6, "sun": Color(1.0, 0.62, 0.3), "sun_e": 2.4, "zen": Color(0.3, 0.38, 0.66), "hor": Color(1.0, 0.7, 0.45), "glow": Color(1.0, 0.58, 0.26), "glow_s": 1.0, "amb": Color(0.76, 0.62, 0.66), "amb_e": 0.55, "fog": Color(0.98, 0.72, 0.52), "exp": 1.05, "cl": Color(1.0, 0.76, 0.55), "cs": Color(0.56, 0.45, 0.6), "star": 0.0},
 	{"h": 19.6, "sun": Color(1.0, 0.45, 0.2), "sun_e": 1.4, "zen": Color(0.25, 0.28, 0.55), "hor": Color(1.0, 0.55, 0.35), "glow": Color(1.0, 0.45, 0.22), "glow_s": 1.2, "amb": Color(0.66, 0.52, 0.66), "amb_e": 0.45, "fog": Color(0.9, 0.56, 0.45), "exp": 1.1, "cl": Color(1.0, 0.6, 0.45), "cs": Color(0.45, 0.35, 0.52), "star": 0.0},
 	{"h": 20.6, "sun": Color(0.6, 0.55, 0.9), "sun_e": 0.25, "zen": Color(0.1, 0.12, 0.3), "hor": Color(0.5, 0.35, 0.45), "glow": Color(0.8, 0.4, 0.4), "glow_s": 0.5, "amb": Color(0.42, 0.42, 0.66), "amb_e": 0.35, "fog": Color(0.3, 0.25, 0.36), "exp": 1.25, "cl": Color(0.45, 0.32, 0.4), "cs": Color(0.14, 0.13, 0.22), "star": 0.4},
-	{"h": 22.0, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.22, "zen": Color(0.03, 0.05, 0.12), "hor": Color(0.09, 0.12, 0.22), "glow": Color(0.3, 0.35, 0.6), "glow_s": 0.1, "amb": Color(0.32, 0.4, 0.62), "amb_e": 0.32, "fog": Color(0.08, 0.1, 0.18), "exp": 1.35, "cl": Color(0.16, 0.19, 0.3), "cs": Color(0.06, 0.07, 0.12), "star": 1.0},
-	{"h": 24.0, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.22, "zen": Color(0.03, 0.05, 0.12), "hor": Color(0.09, 0.12, 0.22), "glow": Color(0.3, 0.35, 0.6), "glow_s": 0.1, "amb": Color(0.32, 0.4, 0.62), "amb_e": 0.32, "fog": Color(0.08, 0.1, 0.18), "exp": 1.35, "cl": Color(0.16, 0.19, 0.3), "cs": Color(0.06, 0.07, 0.12), "star": 1.0},
+	{"h": 22.0, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.12, "zen": Color(0.02, 0.035, 0.09), "hor": Color(0.06, 0.08, 0.16), "glow": Color(0.3, 0.35, 0.6), "glow_s": 0.1, "amb": Color(0.3, 0.38, 0.6), "amb_e": 0.12, "fog": Color(0.04, 0.05, 0.1), "exp": 1.15, "cl": Color(0.1, 0.12, 0.2), "cs": Color(0.04, 0.05, 0.09), "star": 1.0},
+	{"h": 24.0, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.12, "zen": Color(0.02, 0.035, 0.09), "hor": Color(0.06, 0.08, 0.16), "glow": Color(0.3, 0.35, 0.6), "glow_s": 0.1, "amb": Color(0.3, 0.38, 0.6), "amb_e": 0.12, "fog": Color(0.04, 0.05, 0.1), "exp": 1.15, "cl": Color(0.1, 0.12, 0.2), "cs": Color(0.04, 0.05, 0.09), "star": 1.0},
 ]
 
 const SUNRISE := 5.6
@@ -32,7 +32,7 @@ var night := 0.0            ## 0 day .. 1 full night (window lights)
 var hour := 12.0
 var sun_dir := Vector3.UP   ## direction towards the sun
 var sun_color := Color.WHITE
-var fog_base_density := 0.0016
+var fog_base_density := 0.0007
 var volumetric := true
 var _cloud_time := 0.0
 
@@ -58,7 +58,7 @@ func setup() -> void:
 	env.ambient_light_sky_contribution = 0.75
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.0
-	env.tonemap_agx_contrast = 1.3
+	env.tonemap_agx_contrast = 1.45
 	env.tonemap_agx_white = 12.0
 	env.ssao_enabled = true
 	env.ssao_radius = 1.6
@@ -78,7 +78,7 @@ func setup() -> void:
 	env.sdfgi_energy = 0.9
 	env.sdfgi_bounce_feedback = 0.4
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
+	env.glow_intensity = 0.4
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.04
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
@@ -93,22 +93,22 @@ func setup() -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_density = fog_base_density
-	env.fog_aerial_perspective = 0.55
+	env.fog_aerial_perspective = 0.7
 	env.fog_sky_affect = 0.25
-	env.fog_sun_scatter = 0.25
+	env.fog_sun_scatter = 0.12
 	env.fog_height = 14.0
-	env.fog_height_density = 0.02
+	env.fog_height_density = 0.004
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = 0.006
 	env.volumetric_fog_anisotropy = 0.65
-	env.volumetric_fog_length = 180.0
+	env.volumetric_fog_length = 140.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_sky_affect = 0.0
 	env.volumetric_fog_ambient_inject = 0.4
 	env.volumetric_fog_temporal_reprojection_enabled = true
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.22
+	env.adjustment_contrast = 1.1
 	env.adjustment_color_correction = make_lut()
 	world_env = WorldEnvironment.new()
 	world_env.environment = env
@@ -240,7 +240,7 @@ func set_hour(h: float) -> void:
 	# Morning haze, clearer noon, a touch of dusk mist.
 	var haze := 1.0 + 1.6 * exp(-pow((hour - 7.0) / 1.8, 2.0)) + 0.6 * exp(-pow((hour - 19.5) / 1.5, 2.0))
 	env.fog_density = fog_base_density * haze
-	env.volumetric_fog_density = 0.004 * haze if volumetric else 0.0
+	env.volumetric_fog_density = 0.0014 * haze if volumetric else 0.0
 	env.volumetric_fog_albedo = (k["fog"] as Color).lerp(Color.WHITE, 0.4)
 
 

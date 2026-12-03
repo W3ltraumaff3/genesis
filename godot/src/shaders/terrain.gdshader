@@ -55,7 +55,7 @@ vec4 layer_albedo(int i, vec2 p, float macro) {
 		float l = dot(t.rgb, vec3(0.3, 0.5, 0.2));
 		vec3 c = t.rgb;
 		if (i <= 1) {
-			c *= mix(vec3(1.12, 1.0, 0.72), vec3(0.88, 1.04, 0.95), macro);
+			c *= vec3(0.72, 0.9, 0.5) * mix(vec3(1.06, 1.0, 0.86), vec3(0.9, 1.04, 1.0), macro);
 		}
 		return vec4(c, l);
 	}

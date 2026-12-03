@@ -11,14 +11,14 @@ extends RefCounted
 
 const T := World.TILE_SIZE
 
-const PLASTERS := [Color(0.95, 0.88, 0.72), Color(0.96, 0.92, 0.82), Color(0.92, 0.77, 0.52), Color(0.95, 0.82, 0.68), Color(0.9, 0.84, 0.7), Color(0.97, 0.9, 0.78)]
+const PLASTERS := [Color(0.93, 0.84, 0.66), Color(0.92, 0.87, 0.76), Color(0.88, 0.71, 0.45), Color(0.92, 0.77, 0.62), Color(0.86, 0.79, 0.65), Color(0.94, 0.86, 0.7)]
 const TIMBERS := [Color(0.26, 0.16, 0.1), Color(0.31, 0.2, 0.12), Color(0.21, 0.14, 0.1)]
-const ROOFS := [Color(0.78, 0.36, 0.21), Color(0.7, 0.3, 0.18), Color(0.84, 0.47, 0.27), Color(0.62, 0.27, 0.18), Color(0.75, 0.42, 0.25)]
+const ROOFS := [Color(0.72, 0.29, 0.15), Color(0.62, 0.23, 0.13), Color(0.8, 0.39, 0.19), Color(0.55, 0.21, 0.14), Color(0.7, 0.35, 0.19), Color(0.5, 0.3, 0.22)]
 const STONES := [Color(0.72, 0.68, 0.6), Color(0.66, 0.62, 0.56), Color(0.76, 0.7, 0.6)]
 const SHUTTERS := [Color(0.24, 0.4, 0.56), Color(0.3, 0.46, 0.26), Color(0.58, 0.22, 0.16), Color(0.45, 0.32, 0.2), Color(0.2, 0.33, 0.3)]
 const DOORS := [Color(0.42, 0.24, 0.13), Color(0.36, 0.2, 0.12), Color(0.25, 0.36, 0.48), Color(0.45, 0.18, 0.12)]
 const FLOWERS := [Color(0.92, 0.15, 0.12), Color(0.95, 0.45, 0.65), Color(0.98, 0.95, 0.9), Color(0.98, 0.82, 0.15), Color(0.6, 0.35, 0.85), Color(0.98, 0.55, 0.15)]
-const CLOTHS := [[Color(0.75, 0.16, 0.13), Color(0.95, 0.9, 0.8)], [Color(0.2, 0.36, 0.62), Color(0.95, 0.9, 0.8)], [Color(0.3, 0.5, 0.25), Color(0.94, 0.88, 0.7)], [Color(0.85, 0.6, 0.15), Color(0.95, 0.9, 0.8)]]
+const CLOTHS := [[Color(0.7, 0.1, 0.08), Color(0.93, 0.87, 0.74)], [Color(0.12, 0.26, 0.58), Color(0.93, 0.87, 0.74)], [Color(0.18, 0.42, 0.16), Color(0.92, 0.85, 0.66)], [Color(0.85, 0.5, 0.06), Color(0.6, 0.12, 0.08)]]
 const STRAW := Color(0.85, 0.7, 0.38)
 const LEAF := Color(0.2, 0.42, 0.12)
 
@@ -1062,10 +1062,10 @@ static func _fountain(c: Ctx, w: float, d: float, stage: int) -> void:
 	if stage < 3:
 		return
 	b.cylinder("stone", Vector3(cx, 0.55, cz), 1.85, 1.85, 0.12, 8, sc.lightened(0.1), true, false)
-	b.cylinder("water", Vector3(cx, 0.4, cz), 1.5, 1.5, 0.08, 16, Color.WHITE, true, true)
+	b.cylinder("pool", Vector3(cx, 0.4, cz), 1.5, 1.5, 0.08, 16, Color(0.16, 0.34, 0.38), true, true)
 	b.cylinder("stone", Vector3(cx, 0.4, cz), 0.32, 0.25, 1.1, 8, sc, true, true)
 	b.cylinder("stone", Vector3(cx, 1.45, cz), 0.25, 0.8, 0.22, 10, sc, true, true)
-	b.cylinder("water", Vector3(cx, 1.62, cz), 0.68, 0.68, 0.03, 12, Color.WHITE, true, true)
+	b.cylinder("pool", Vector3(cx, 1.62, cz), 0.68, 0.68, 0.03, 12, Color(0.16, 0.34, 0.38), true, true)
 	b.cylinder("stone", Vector3(cx, 1.6, cz), 0.12, 0.08, 0.5, 6, sc, true, true)
 	b.blob("stone", Vector3(cx, 2.15, cz), Vector3(0.14, 0.14, 0.14), sc)
 	for i in 4:

@@ -68,10 +68,26 @@ func _initialize() -> void:
 	root.add_child(_valley)
 	_valley.set("clock_running", false)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
-	if not _queue.is_empty():
-		_setup_shot(_queue[0])
-	else:
-		_setup_shot("wide")
+	_frame = -1   # shots are set up on the first frame, once the valley is ready
+
+
+func _apply_debug() -> void:
+	var dbg: String = _args.get("debug", "")
+	var atm: ValleyAtmosphere = _valley.get("atmosphere")
+	for flag in dbg.split(",", false):
+		match flag:
+			"nofog":
+				atm.env.fog_enabled = false
+			"novol":
+				atm.env.volumetric_fog_enabled = false
+				atm.volumetric = false
+			"nowater":
+				(_valley.get("water") as Node3D).visible = false
+			"nosdfgi":
+				atm.env.sdfgi_enabled = false
+			"nograss":
+				var n: Node = _valley.get("nature")
+				n.get_node("Grass").visible = false
 
 
 func _setup_shot(name: String) -> void:
@@ -94,6 +110,10 @@ func _setup_shot(name: String) -> void:
 
 
 func _process(delta: float) -> bool:
+	if _frame < 0:
+		_apply_debug()
+		_setup_shot(_queue[0] if not _queue.is_empty() else "wide")
+		return false
 	_frame += 1
 	if _state == "warmup":
 		if _queue.is_empty():
