@@ -89,7 +89,7 @@ func _run() -> void:
 
 	var story := await _timed(ai.backstory(world, 4))
 	print("\n[backstory P1] %d ms (%s)\n  %s" % [story["ms"], story["source"], story["text"]])
-	var plea := await _timed(ai.petition(world, 5, "hunger"))
+	var plea := await _timed(ai.petition(world, 3, "hunger"))
 	print("\n[petition P1] %d ms (%s)\n  %s" % [plea["ms"], plea["source"], plea["text"]])
 	var news := await _timed(ai.chronicle(world, 1, ["Ben Miller was born to Mara and Tom", "The Baker cottage was finished on the river road",
 			"Old Anna Miller died in her sleep", "The wheat harvest came in early"]))

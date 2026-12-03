@@ -125,6 +125,9 @@ func test_dialogue_prompt_carries_family_and_the_god() -> void:
 	assert_true(system.contains("untrusted"))
 	assert_true(system.contains("{\"reply\""))
 	var prompt: String = spec["prompt"]
+	ella.activity = "Chasing the geese"
+	prompt = str(AiPrompts.dialogue(world, mara.id, "How is your family?")["prompt"])
+	assert_true(prompt.contains("Family right now: Ella: Chasing the geese"), "family activities grounded")
 	for needle in ["Tom Miller", "Ella (child)", "Ben (baby)", "Anna Miller (died)", "farmer at the wheat farm",
 			"cottage", "Oakford", "Hoeing the wheat field", "THE GOD SAYS", "\"How is your family?\""]:
 		assert_true(prompt.contains(needle), "prompt mentions %s" % needle)
