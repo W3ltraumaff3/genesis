@@ -13,6 +13,7 @@ afterwards unless --keep is given. Windowed runs take the GPU lock
   python godot/tools/qa/run_qa.py mp            # host + client (+ late joiner) on this PC
   python godot/tools/qa/run_qa.py mp mode=rivals
   python godot/tools/qa/run_qa.py mp_dedicated  # dedicated server + windowed client
+  python godot/tools/qa/run_qa.py tutorial --lock-owner TUTORIAL   # every tutorial chapter
 
 Exit code 0 when every instance reports PASS and no engine error, warning or
 leak was printed.
@@ -235,6 +236,7 @@ def main() -> int:
     ap.add_argument("--front", action="store_true", help="leave the game window in front")
     ap.add_argument("--only-main", action="store_true", help="robust: skip the quit-from-every-screen runs")
     ap.add_argument("--verbose", action="store_true", help="Godot --verbose (names leaked objects at exit)")
+    ap.add_argument("--lock-owner", default="QA", help="name written to the GPU lock's owner.txt (your stream)")
     ap.add_argument("--ai", choices=["off", "on"], default="off",
                     help="villager AI through a local Ollama (on) or the offline fallback (off, default)")
     a = ap.parse_args()
@@ -250,7 +252,7 @@ def main() -> int:
     print(f"[run_qa] output in {out}", flush=True)
     instances: list[Instance] = []
     codes: list[int] = []
-    with GpuLock("QA", True):
+    with GpuLock(a.lock_owner, True):
         try:
             if a.scenario in ("mp", "mp_rivals"):
                 shutil.rmtree(out / "sync", ignore_errors=True)
