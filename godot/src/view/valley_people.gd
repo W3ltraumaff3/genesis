@@ -13,6 +13,9 @@ const HIDE := 280.0
 var world: World
 var terrain: ValleyTerrain
 var buildings: ValleyBuildings
+## Audio autoload (optional): work hits play near the camera.
+var audio: Node
+const SOUND_RANGE := 40.0
 var _rigs: Dictionary = {}   ## id -> Dictionary
 var _time := 0.0
 var _frame := 0
@@ -161,6 +164,8 @@ func _update_one(p: Person, r: Dictionary, alpha: float, delta: float, cam: Vect
 	if dist > FAR and (_frame + p.id) % 4 != 0:
 		return
 	_animate(p, r, delta)
+	if audio != null and dist < SOUND_RANGE:
+		_work_sound(p, r, wp)
 
 
 func _animate(p: Person, r: Dictionary, delta: float) -> void:
@@ -279,3 +284,18 @@ func _animate(p: Person, r: Dictionary, delta: float) -> void:
 	if p.stage == Person.Stage.ELDER and anim != "sleep" and anim != "dead":
 		body.rotation.x += 0.15
 	_set_tool(r, tool)
+
+
+## Plays one hit per work cycle (matches the procedural swing rates).
+const WORK_SOUNDS := {"work_axe": ["axe_chop", 0.8], "work_pick": ["pickaxe", 0.8], "work_hoe": ["hoe", 0.4138], "build": ["hammer", 1.4324]}
+
+
+func _work_sound(p: Person, r: Dictionary, wp: Vector3) -> void:
+	if not WORK_SOUNDS.has(p.anim) or not audio.has_method("play_sfx"):
+		return
+	var spec: Array = WORK_SOUNDS[p.anim]
+	var cycle := floori((_time + float(r["phase"])) * float(spec[1]) + 0.35)
+	if int(r.get("hit", -1)) != cycle:
+		if int(r.get("hit", -1)) >= 0:
+			audio.call("play_sfx", spec[0], wp)
+		r["hit"] = cycle

@@ -9,6 +9,12 @@ var _pool: Array[OmniLight3D] = []
 var _timer := 0.0
 
 
+func set_max_lights(n: int) -> void:
+	max_lights = maxi(n, 0)
+	while _pool.size() > max_lights:
+		_pool.pop_back().queue_free()
+
+
 func _ensure_pool() -> void:
 	while _pool.size() < max_lights:
 		var l := OmniLight3D.new()

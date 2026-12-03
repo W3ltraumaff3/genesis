@@ -63,6 +63,18 @@ func sync() -> void:
 		glows.append_array(_anchors[id][1])
 
 
+## Drops every structure node and rebuilds them (e.g. smoke toggled).
+func rebuild_all() -> void:
+	for id in _nodes:
+		(_nodes[id] as Node3D).queue_free()
+	_nodes.clear()
+	_sigs.clear()
+	_anchors.clear()
+	_spinners.clear()
+	bridge_decks.clear()
+	sync()
+
+
 func node_for(id: int) -> Node3D:
 	return _nodes.get(id, null)
 
