@@ -344,7 +344,10 @@ static func _effect_tick(w: World, p: Person, st: Dictionary, fx: String, ticks:
 			p.needs["faith"] = minf(100.0, float(p.needs["faith"]) + SimCatalog.balf("social.pray_faith_per_hour", 30.0) * hours)
 			var town: Town = w.towns.get(p.town_id)
 			if town != null:
-				town.faith += hours * (0.5 + float(p.temperament.get("pious", 50)) / 100.0)
+				var raw := hours * (0.5 + float(p.temperament.get("pious", 50)) / 100.0)
+				town.faith += raw
+				# Booked apart so only real prayer counts as income (faith_and_goals.md §1).
+				town.econ["prayed"] = float(town.econ.get("prayed", 0.0)) + raw
 		"play":
 			p.needs["fun"] = minf(100.0, float(p.needs["fun"]) + SimCatalog.balf("social.play_fun_per_hour", 25.0) * hours)
 			p.needs["social"] = minf(100.0, float(p.needs["social"]) + 6.0 * hours)

@@ -84,6 +84,29 @@ func test_a_day_of_prayer_fills_the_pool() -> void:
 	assert_true(town.faith < 1.0, "buffer stays drained")
 
 
+func test_prayer_income_excludes_rewards_and_injections() -> void:
+	Sim.run(w, World.TICKS_PER_DAY)
+	var inc := SimFaith.prayer_income_per_day(w, 1)
+	assert_true(inc > 1.0, "people prayed (%.1f/day)" % inc)
+	assert_eq(SimFaith.income_per_day(w, 1), inc, "old name, same value")
+	# A goal reward fills the pool in full but is not income.
+	var pool0 := SimFaith.pool(w, 1)
+	var rewards0 := float((w.econ.get("faith_rewards", {}) as Dictionary).get(1, 0.0))   # goals reached today
+	SimGoals.reward_gods(w, town, 500.0)
+	assert_near(SimFaith.pool(w, 1), pool0 + 500.0, 0.001, "paid in full")
+	assert_near(float(w.econ["faith_rewards"][1]), rewards0 + 500.0, 0.001, "booked as a reward")
+	# Faith put straight into the prayer buffer (QA tools) reaches the pool, not the income.
+	town.econ["prayed"] = 0.0
+	town.faith = 2000.0
+	SimFaith.fine(w)
+	assert_true(SimFaith.pool(w, 1) > pool0 + 600.0, "the injection reached the pool")
+	SimFaith.world_hourly(w)
+	SimFaith.hourly(w, town, 12)
+	assert_true(SimFaith.prayer_income_per_day(w, 1) < inc + 50.0,
+		"income stays prayer-only (%.1f -> %.1f)" % [inc, SimFaith.prayer_income_per_day(w, 1)])
+	assert_true(town.faith_per_day < inc + 50.0, "the town's income too")
+
+
 func test_hasten() -> void:
 	var spot := SimSetup.find_spot(w, town, "cottage", town.center, 20)
 	var res := _cmd({"type": "place_blueprint", "building": "cottage", "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})
