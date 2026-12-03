@@ -64,6 +64,9 @@ const CATEGORY_COLORS := {
 
 # --- sizes (px at UI scale 1, 1080p reference) -----------------------------------------
 
+## Smallest text anywhere in the HUD (build costs, tiny captions): with
+## UiTokens.MIN_EFFECTIVE_SCALE it never draws below 13 px.
+const FONT_MIN := 14
 const FONT_CAPTION := 15
 const FONT_SMALL := 17
 const FONT_BODY := 19
@@ -399,7 +402,7 @@ static func _game_variations(th: Theme) -> void:
 	_label(th, "Value", "sans_bold", FONT_BODY, INK)
 	_label(th, "Small", "sans", FONT_SMALL, INK)
 	_label(th, "SmallMuted", "sans", FONT_SMALL, INK_SOFT)
-	_label(th, "Hint", "sans_bold", FONT_CAPTION - 1, INK_SOFT)
+	_label(th, "Hint", "sans_bold", FONT_CAPTION, INK_SOFT)
 	_label(th, "ToastLabel", "sans_medium", FONT_BODY, CREAM)
 	_label(th, "CardTitle", "display", FONT_H3, WOOD_DEEP)
 	# HUD buttons (on dark wood).

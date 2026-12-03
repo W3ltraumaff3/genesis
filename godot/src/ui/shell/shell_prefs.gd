@@ -57,6 +57,9 @@ static func configure(persist_on_disk: bool, path: String = PATH) -> void:
 ## App exit: drops listeners and the notifier so nothing outlives the tree
 ## (AppCleanup). Values stay readable.
 static func shutdown() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null and tree.root.size_changed.is_connected(_refit_callable()):
+		tree.root.size_changed.disconnect(_refit_callable())
 	if notifier != null:
 		for c in notifier.changed.get_connections():
 			notifier.changed.disconnect(c["callable"])
@@ -182,17 +185,58 @@ static func fps_cap() -> int:
 	return MAX_FPS if cap <= 0 or cap > MAX_FPS else cap
 
 
-## UI scale on top of the 1080p reference (canvas_items stretch).
+## UI scale on top of the 1080p reference (canvas_items stretch), kept
+## readable on small windows (content_scale_for) and refitted whenever the
+## window changes size.
 static func apply_ui_scale(root: Window) -> void:
 	if root == null:
 		return
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	root.content_scale_size = UiTokens.REFERENCE_SIZE
-	root.content_scale_factor = clampf(float(get_value("gameplay", "ui_scale")), UiTokens.UI_SCALE_MIN, UiTokens.UI_SCALE_MAX)
+	var f := content_scale_for(root.size, float(get_value("gameplay", "ui_scale")))
+	if absf(root.content_scale_factor - f) > 0.0005:
+		root.content_scale_factor = f
+	var refit := _refit_callable()
+	if not root.size_changed.is_connected(refit):
+		root.size_changed.connect(refit)
+
+
+## Content scale factor for a window of `window` pixels and the player's
+## interface size: the player's factor, raised on windows smaller than the
+## reference so the stretch times the factor never drops below
+## UiTokens.MIN_EFFECTIVE_SCALE times the player's factor (1280x720 at 100 %
+## draws like 0.93 of 1080p: 1376x774 logical, captions 14 px).
+static func content_scale_for(window: Vector2i, user_scale: float) -> float:
+	var user := clampf(user_scale, UiTokens.UI_SCALE_MIN, UiTokens.UI_SCALE_MAX)
+	if window.x <= 0 or window.y <= 0:
+		return user
+	var stretch := minf(float(window.x) / UiTokens.REFERENCE_SIZE.x, float(window.y) / UiTokens.REFERENCE_SIZE.y)
+	if stretch >= UiTokens.MIN_EFFECTIVE_SCALE:
+		return user
+	return snappedf(user * UiTokens.MIN_EFFECTIVE_SCALE / stretch, 0.001)
+
+
+## Logical (canvas) size of the interface for a window and interface size.
+static func logical_size_for(window: Vector2i, user_scale: float) -> Vector2:
+	var stretch := minf(float(window.x) / UiTokens.REFERENCE_SIZE.x, float(window.y) / UiTokens.REFERENCE_SIZE.y)
+	return Vector2(window) / maxf(0.001, stretch * content_scale_for(window, user_scale))
+
+
+## The window-resize hook as a Callable built at run time, so the script
+## never references itself (self-references keep scripts alive at exit, ui.md §4).
+static func _refit_callable() -> Callable:
+	return Callable(load("res://src/ui/shell/shell_prefs.gd"), "_on_root_resized")
+
+
+static func _on_root_resized() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		apply_ui_scale(tree.root)
 
 
 static func apply_all(root: Window) -> void:
 	apply_audio()
 	apply_display()
 	apply_ui_scale(root)
+

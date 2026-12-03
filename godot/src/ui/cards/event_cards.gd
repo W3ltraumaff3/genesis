@@ -26,6 +26,7 @@ var _hist_list: VBoxContainer
 var _stories: Dictionary = {}
 var _over := 0
 var _folded_goals := false   ## goals folded to make room for a decision card
+var _hid_tutorial := false
 
 
 func _ready() -> void:
@@ -227,9 +228,17 @@ func refresh() -> void:
 		if overflow() > 0.0 and _deciding() and ui != null and ui.goals_panel != null and not ui.goals_panel.collapsed:
 			ui.goals_panel.set_collapsed(true)
 			_folded_goals = true
+		# Small screens (1280x720): the tutorial card steps aside too until
+		# the decision is made.
+		if overflow() > 0.0 and _deciding() and ui != null and ui.tutorial != null and ui.tutorial.visible:
+			ui.tutorial.visible = false
+			_hid_tutorial = true
 	if _folded_goals and not _deciding() and ui != null and ui.goals_panel != null:
 		_folded_goals = false
 		ui.goals_panel.set_collapsed(false)
+	if _hid_tutorial and not _deciding() and ui != null and ui.tutorial != null:
+		_hid_tutorial = false
+		ui.tutorial.visible = ui.tutorial.active
 	# Informational cards retire on their own.
 	var now := Time.get_ticks_msec()
 	for c in shown.duplicate():
