@@ -219,7 +219,7 @@ func _perm_reason() -> String:
 	if not (ui.is_client() or (ui.net != null and ui.net.has_method("is_host") and bool(ui.net.call("is_host")))):
 		return ""
 	var code := str(ui.session.call("check_command", _me(), {"type": "offer_trade"}))
-	return "" if code.is_empty() else tr("The host has not allowed you to spend")
+	return tr("The host has not allowed you to spend") if code.begins_with("PERM_") else ""
 
 
 func _submit(cmd: Dictionary, ok_text: String) -> void:

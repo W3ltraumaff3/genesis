@@ -21,7 +21,14 @@ const ART := {
 	"emigration_cancelled": "harvest", "left_town": "petition", "feud_started": "feud", "feud_ended": "festival",
 	"insult": "feud", "crime": "feud", "cemetery": "funeral",
 	"player_arrived": "arrival", "player_joined_town": "arrival",
+	# Co-op (ui.md §11): own card art when the GPU queue (C1) delivered it, else a related card.
+	"cross_town_wedding": "cross_town_wedding", "towns_merged": "festival", "trade_offered": "trade_caravan",
+	"trade_accepted": "trade_caravan", "contract_proposed": "trade_caravan", "contract_started": "trade_caravan",
+	"contract_missed": "petition", "contract_ended": "trade_caravan", "merge_proposed": "festival", "contribution": "trade_caravan",
+	"service_cut": "petition", "trade_declined": "trade_caravan", "trade_expired": "trade_caravan", "merge_declined": "festival",
 }
+## Fallback art for co-op cards whose painted card is not there yet.
+const ART_FALLBACK := {"cross_town_wedding": "wedding", "trade_caravan": "arrival"}
 const GLYPH := {
 	"birth": "baby", "wedding": "ring2", "death": "grave", "funeral": "grave", "feud": "swords", "festival": "sun",
 	"tierup": "crown", "arrival": "wagon", "settlers": "wagon", "harvest": "wheat", "petition": "pray",
@@ -30,9 +37,16 @@ const GLYPH := {
 	"settlers_declined": "wagon", "settlers_moved_on": "wagon", "emigration_warning": "exit", "emigration_cancelled": "smile",
 	"left_town": "exit", "feud_started": "swords", "feud_ended": "heart", "insult": "frown", "crime": "crate", "cemetery": "grave",
 	"player_arrived": "wagon", "player_joined_town": "people",
+	"cross_town_wedding": "ring2", "towns_merged": "people", "trade_offered": "coins", "trade_accepted": "wagon",
+	"contract_proposed": "scroll", "contract_started": "scroll", "contract_missed": "exclaim", "contract_ended": "scroll",
+	"merge_proposed": "people", "contribution": "wagon", "service_cut": "exclaim", "trade_declined": "coins",
+	"trade_expired": "hourglass", "merge_declined": "people",
 }
 ## Multiplayer news every player sees as a card, whichever town they look at.
-const NEWS: Array[String] = ["player_arrived", "player_joined_town"]
+const NEWS: Array[String] = ["player_arrived", "player_joined_town", "cross_town_wedding", "towns_merged", "trade_offered",
+	"contract_proposed", "merge_proposed", "contribution"]
+## Co-op kinds that offer "Open trade" on their card.
+const TRADE_KINDS: Array[String] = ["trade_offered", "contract_proposed", "merge_proposed"]
 ## SIM-LIFE kinds that go straight to the chronicle (no card).
 const QUIET: Array[String] = ["insult", "coming_of_age", "left_home", "settlers_declined", "settlers_moved_on",
 	"emigration_cancelled", "cemetery", "settlers_waiting"]
@@ -51,6 +65,13 @@ const FLAVOR := {
 	"festival": "Music, food and dancing: spirits rise and old grudges cool.",
 	"player_arrived": "A new god joins the valley with a town of their own.",
 	"player_joined_town": "Every town site is taken, so they help build an existing town.",
+	"cross_town_wedding": "Both towns celebrate: a little joy for everyone and faith for their gods.",
+	"towns_merged": "One register, one treasury, one store. Both gods keep their followers.",
+	"trade_offered": "Open the Trade window (T) to accept or decline.",
+	"contract_proposed": "Open the Trade window (T) to agree or decline.",
+	"merge_proposed": "Their land touches. Open the Trade window (T) to answer.",
+	"contract_missed": "Check the stores and the treasury of both towns.",
+	"service_cut": "Fill the treasury, or build the service yourself.",
 }
 const KIND_ALIASES := {
 	"born": "birth", "marriage": "wedding", "married": "wedding", "died": "death", "tier": "tierup", "tier_up": "tierup",
@@ -264,9 +285,17 @@ static func tr_(s: String) -> String:
 	return TranslationServer.translate(s)
 
 
+## The card art id for an event kind (a co-op card falls back while its art is missing).
+static func art_for(kind: String) -> String:
+	var art := str(ART.get(kind, "harvest"))
+	if ART_FALLBACK.has(art) and UiIcons.card_art(art) == null:
+		return str(ART_FALLBACK[art])
+	return art
+
+
 static func make(kind: String, tick: int, town: int, title: String, text: String, people: Array) -> Dictionary:
 	return {"key": "%s:%d:%s" % [kind, tick, str(people)], "kind": kind, "tick": tick, "town": town, "title": title,
-		"text": text, "people": people, "art": str(ART.get(kind, "harvest")), "glyph": str(GLYPH.get(kind, "info")),
+		"text": text, "people": people, "art": art_for(kind), "glyph": str(GLYPH.get(kind, "info")),
 		"actionable": false, "actions": []}
 
 

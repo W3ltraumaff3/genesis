@@ -333,7 +333,8 @@ static func propose(w: World, player: int, c: Dictionary) -> Dictionary:
 static func _activate(w: World, k: Dictionary) -> void:
 	k["state"] = "active"
 	k["expires"] = 0
-	var hour := int(cv("contract.hour", 9)) * World.TICKS_PER_HOUR
+	# Each contract leaves at its own minute between 09:02 and 10:59 (spread day).
+	var hour := int(cv("contract.hour", 9)) * World.TICKS_PER_HOUR + 2 + 3 * ((int(k["id"]) * 7) % 40)
 	var day0 := w.tick - w.tick % World.TICKS_PER_DAY
 	k["next"] = day0 + hour if w.tick < day0 + hour else day0 + World.TICKS_PER_DAY + hour
 	SimEcon.event(w, "contract_started", int(k["to"]), "Contract agreed: %s" % contract_text(w, k), [], [],
@@ -386,7 +387,7 @@ static func _end(w: World, k: Dictionary, why: String) -> void:
 			SimEcon.event(w, "contract_ended", tid, text, [], [], {"contract": k["id"], "why": why})
 
 
-## Hour 9: due deliveries of active contracts (ascending id).
+## Due deliveries of active contracts (ascending id; SimCoop.fine, every 10 ticks).
 static func contracts_due(w: World) -> void:
 	var due: Array[Dictionary] = []
 	for k in w.contracts:

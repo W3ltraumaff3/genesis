@@ -132,56 +132,60 @@ static func _served_by(w: World, s: Structure, b: Town) -> int:
 	return n
 
 
-## Daily: the served towns pay their share of the upkeep. A town that can't
-## pay in full pays what it has and is cut off for a day.
+## Every provider town's fees at once (tests, old saves' first day).
 static func daily(w: World) -> void:
-	if w.towns.size() < 2:
+	for aid in World.sorted_ids(w.towns):
+		bill(w, w.towns[aid])
+
+
+## Once a day per provider town `a` (its own minute): the towns its shared
+## buildings serve pay their share of the upkeep. A town that can't pay in
+## full pays what it has and is cut off from `a`'s services for a day.
+static func bill(w: World, a: Town) -> void:
+	if w.towns.size() < 2 or a == null:
 		return
-	var ids := World.sorted_ids(w.towns)
-	for aid in ids:
-		(w.towns[aid] as Town).shared_cut.clear()
+	a.shared_cut.clear()
 	SimEconomy.reconcile(w)
+	var ids := World.sorted_ids(w.towns)
 	var per_home := int(cv("fee_per_home", 1))
-	for aid in ids:
-		var a: Town = w.towns[aid]
-		var fees := {}
-		for sid in SimTowns.index(w, aid)["all"]:
-			var s: Structure = w.structures[sid]
-			if s.state != Structure.State.DONE or not s.shared or not is_shareable(s):
-				continue
-			var others := {}
-			var total := 0
-			for bid in ids:
-				var b: Town = w.towns[bid]
-				if bid != aid and not serves(w, a, b):
-					continue
-				var n := _served_by(w, s, b)
-				total += n
-				if bid != aid and n > 0:
-					others[bid] = n
-			if others.is_empty():
-				continue
-			var upkeep := int(SimCatalog.building(s.type).get("upkeep", 0))
-			for bid in others:
-				var fee := 0
-				if upkeep > 0:
-					fee = int(ceil(float(upkeep) * float(others[bid]) / float(maxi(1, total))))
-				else:
-					fee = per_home * int(others[bid])
-				fees[bid] = int(fees.get(bid, 0)) + fee
-		for bid in World.sorted_ids(fees):
+	var fees := {}
+	for sid in SimTowns.index(w, a.id)["all"]:
+		var s: Structure = w.structures[sid]
+		if s.state != Structure.State.DONE or not s.shared or not is_shareable(s):
+			continue
+		var others := {}
+		var total := 0
+		for bid in ids:
 			var b: Town = w.towns[bid]
-			var fee := int(fees[bid])
-			var paid := mini(fee, b.treasury)
-			if paid > 0:
-				b.treasury -= paid
-				a.treasury += paid
-				SimEconomy.book(b, "service_fee_out", paid)
-				SimEconomy.book(a, "service_fee_in", paid)
-			if paid < fee:
-				a.shared_cut.append(b.id)
-				SimEcon.event(w, "service_cut", b.id, "%s could not pay %d coins for %s's services and is cut off for a day" % [b.name,
-					fee, a.name], [], [], {"from": a.id, "to": b.id, "fee": fee})
+			if bid != a.id and not serves(w, a, b):
+				continue
+			var n := _served_by(w, s, b)
+			total += n
+			if bid != a.id and n > 0:
+				others[bid] = n
+		if others.is_empty():
+			continue
+		var upkeep := int(SimCatalog.building(s.type).get("upkeep", 0))
+		for bid in others:
+			var fee := 0
+			if upkeep > 0:
+				fee = int(ceil(float(upkeep) * float(others[bid]) / float(maxi(1, total))))
+			else:
+				fee = per_home * int(others[bid])
+			fees[bid] = int(fees.get(bid, 0)) + fee
+	for bid in World.sorted_ids(fees):
+		var b: Town = w.towns[bid]
+		var fee := int(fees[bid])
+		var paid := mini(fee, b.treasury)
+		if paid > 0:
+			b.treasury -= paid
+			a.treasury += paid
+			SimEconomy.book(b, "service_fee_out", paid)
+			SimEconomy.book(a, "service_fee_in", paid)
+		if paid < fee:
+			a.shared_cut.append(b.id)
+			SimEcon.event(w, "service_cut", b.id, "%s could not pay %d coins for %s's services and is cut off for a day" % [b.name,
+				fee, a.name], [], [], {"from": a.id, "to": b.id, "fee": fee})
 	SimEconomy._money(w)["expected"] = SimEconomy.money_total(w)
 
 

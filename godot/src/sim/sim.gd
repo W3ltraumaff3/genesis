@@ -109,6 +109,7 @@ static func _daily_schedule(w: World, minute: int) -> void:
 		SimEcon.daily_late(w)
 	if minute == FEUD_MINUTE:
 		SimSocial.feuds_daily(w)
+	SimCoop.daily_minute(w, minute)   # co-op visits and service fees, spread (economy.md §6b.7)
 
 
 ## The minute of the day a town runs its migration rules.

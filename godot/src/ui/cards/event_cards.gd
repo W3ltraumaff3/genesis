@@ -545,6 +545,12 @@ func _add_actions(card: Dictionary, row: HBoxContainer) -> void:
 				b_yes.tooltip_text = tr("Settler answers arrive with the families update")
 			row.add_child(b_no)
 			row.add_child(b_yes)
+		"trade_offered", "contract_proposed", "merge_proposed":
+			var tab := 3 if kind == "merge_proposed" else (1 if kind == "contract_proposed" else 0)
+			row.add_child(GameUiStyle.button(tr("Later"), "SecondaryButton", func() -> void: dismiss(key)))
+			row.add_child(GameUiStyle.button(tr("Open trade"), "PrimaryButton", func() -> void:
+				ui.toggle_trade(tab)
+				dismiss(key)))
 		"feud":
 			var md := PowersPanel.def("mediate")
 			var type := PowersPanel.command_for(md)

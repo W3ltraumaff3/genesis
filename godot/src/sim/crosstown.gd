@@ -36,37 +36,41 @@ static func neighbours(w: World, town: Town) -> Array[int]:
 
 # --- Visits --------------------------------------------------------------------------
 
-## Daily: people of linked towns meet (market days and festivals bring more).
+## Visits of every pair of linked towns at once (tests, old saves' first day).
 static func daily(w: World) -> void:
 	if w.towns.size() < 2:
 		return
-	var r := w.rng.stream("crosstown")
 	var ids := World.sorted_ids(w.towns)
-	var hours := float(cv("visits.hours", 3.0))
 	for i in ids.size():
 		for j in range(i + 1, ids.size()):
-			var a: Town = w.towns[ids[i]]
-			var b: Town = w.towns[ids[j]]
-			if not linked(w, a, b):
-				continue
-			var n := int(cv("visits.per_day", 1))
-			if _has_market(w, a) and _has_market(w, b):
-				n += int(cv("visits.market", 1))
-			if _festival_recent(w, a) or _festival_recent(w, b):
-				n += int(cv("visits.festival", 3))
-			for k in n:
-				var p := _pick_single(w, a, r)
-				if p == null:
-					break
-				var q := _partner_for(w, p, b, r)
-				if q == null:
-					continue
-				SimSocial._contact(w, a, p, q, hours, "v", false, r)
-			for k in int(cv("visits.friends", 1)):
-				var x := _pick_adult(w, a, r)
-				var y := _pick_adult(w, b, r)
-				if x != null and y != null:
-					SimSocial._contact(w, a, x, y, hours, "v", false, r)
+			visit(w, w.towns[ids[i]], w.towns[ids[j]])
+
+
+## One day's visits between two towns, if linked: singles meet (market days
+## and festivals bring more), and a few other adults make friends.
+static func visit(w: World, a: Town, b: Town) -> void:
+	if not linked(w, a, b):
+		return
+	var r := w.rng.stream("crosstown")
+	var hours := float(cv("visits.hours", 3.0))
+	var n := int(cv("visits.per_day", 1))
+	if _has_market(w, a) and _has_market(w, b):
+		n += int(cv("visits.market", 1))
+	if _festival_recent(w, a) or _festival_recent(w, b):
+		n += int(cv("visits.festival", 3))
+	for k in n:
+		var p := _pick_single(w, a, r)
+		if p == null:
+			break
+		var q := _partner_for(w, p, b, r)
+		if q == null:
+			continue
+		SimSocial._contact(w, a, p, q, hours, "v", false, r)
+	for k in int(cv("visits.friends", 1)):
+		var x := _pick_adult(w, a, r)
+		var y := _pick_adult(w, b, r)
+		if x != null and y != null:
+			SimSocial._contact(w, a, x, y, hours, "v", false, r)
 
 
 static func _has_market(w: World, town: Town) -> bool:

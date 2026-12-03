@@ -255,7 +255,7 @@ Goods use `GameUiData.GOOD_NAMES` and `UiIcons` (fallback glyphs when `assets/ic
 
 **Buildings.** The inspector of a service building that can be shared shows "Shared with neighbours" (a toggle, `set_sharing`) and the towns it serves; a site of another town shows "Send materials…" (`contribute`), and contributions ("Oakford sent 30 stone") in its Status.
 
-Tests: `tests/godot/test_ui_coop.gd` (trade window builds for host and client, composer validation texts, accept/decline/cancel commands, contract rows, caravans list, towns tab with deposits and merge, valley tab; overlay legend; nudge partners from a linked town).
+Tests: `tests/godot/test_ui_coop_people.gd` (nudge partners from a linked town, register, family tree and inspector naming other towns, the sharing toggle, Send materials, the deposits overlay and key, world map deposit texts, valley stage, Trade button) and `tests/godot/test_ui_coop.gd` (trade window builds for host and client, composer validation texts, accept/decline/cancel commands, contract rows, caravans list, towns tab with deposits and merge, valley tab; overlay legend; nudge partners from a linked town).
 
 ## 8. Tests and screenshots
 

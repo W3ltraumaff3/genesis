@@ -137,15 +137,54 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 
 # --- Schedule ---------------------------------------------------------------------------
 
-## Hourly (SimEcon.step): contract deliveries at coop.contract.hour.
-static func hourly(w: World, hour: int) -> void:
-	if hour == int(SimEconData.get_value("economy.coop.contract.hour", 9)) and not w.contracts.is_empty():
+## Visits between linked towns: pair (a, b) at its own minute, 10:02-13:59.
+const VISIT_FROM := 10 * World.TICKS_PER_HOUR + 2
+const VISIT_SLOTS := 80
+## Shared-service fees: provider town `a` at its own minute, 19:02-19:59.
+const FEE_FROM := 19 * World.TICKS_PER_HOUR + 2
+const FEE_SLOTS := 20
+
+
+static func visit_minute(a: int, b: int) -> int:
+	return VISIT_FROM + 3 * ((a * 37 + b * 11) % VISIT_SLOTS)
+
+
+static func fee_minute(a: int) -> int:
+	return FEE_FROM + 3 * ((a * 7) % FEE_SLOTS)
+
+
+## Every 10 ticks (SimEcon fine pass): due contract deliveries (each contract
+## has its own minute in the morning, SimDeals._activate).
+static func fine(w: World) -> void:
+	if not w.contracts.is_empty():
 		SimDeals.contracts_due(w)
 
 
-## Daily at 06:50 (end of SimEcon.daily_late).
+## Called every minute of the day by Sim's spread schedule: the visits and
+## fees due at this minute (none at most minutes; cheap).
+static func daily_minute(w: World, minute: int) -> void:
+	if w.towns.size() < 2:
+		return
+	var vk := minute - VISIT_FROM
+	if vk >= 0 and vk % 3 == 0 and vk / 3 < VISIT_SLOTS:
+		var ids := World.sorted_ids(w.towns)
+		for i in ids.size():
+			for j in range(i + 1, ids.size()):
+				if visit_minute(int(ids[i]), int(ids[j])) == minute:
+					SimCrossTown.visit(w, w.towns[ids[i]], w.towns[ids[j]])
+	var fk := minute - FEE_FROM
+	if fk >= 0 and fk % 3 == 0 and fk / 3 < FEE_SLOTS:
+		for tid in World.sorted_ids(w.towns):
+			if fee_minute(int(tid)) == minute:
+				SimShared.bill(w, w.towns[tid])
+
+
+## Daily (SimEcon.daily_late, 12:49): offers and proposals expire. On a day
+## that still runs the old morning plan (an old save's first day) the visits
+## and fees run here at once.
 static func daily(w: World) -> void:
 	SimDeals.expire(w)
 	SimMerge.expire(w)
-	SimCrossTown.daily(w)
-	SimShared.daily(w)
+	if not Sim.spread_day(w):
+		SimCrossTown.daily(w)
+		SimShared.daily(w)
