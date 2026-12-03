@@ -260,7 +260,8 @@ static func fine(w: World) -> void:
 			w.econ["faith_hour"] = fh
 
 
-## Hourly: rolling income, petition upkeep, new petitions at 07:00.
+## Hourly: rolling income, petition upkeep, a new petition once a day at the
+## town's petition_hour.
 static func hourly(w: World, town: Town, hour: int) -> void:
 	var buckets: Array = town.econ.get("faith_hours", [])
 	buckets.append(float(town.econ.get("faith_hour", 0.0)))
@@ -273,8 +274,17 @@ static func hourly(w: World, town: Town, hour: int) -> void:
 		sum += float(v)
 	town.faith_per_day = sum
 	update_petitions(w, town)
-	if hour == 7:
+	if hour == petition_hour(w, town):
 		new_petition(w, town)
+
+
+## The hour a town's people may bring a new petition today: 08-17, by town and
+## day, so prayers (and their expiry two days later) do not all land in the
+## same morning hour. 07:00 on the day an old save is loaded on.
+static func petition_hour(w: World, town: Town) -> int:
+	if not Sim.spread_day(w):
+		return 7
+	return 8 + SimRng.hash_ints(town.id, w.day(), 7177) % 10
 
 
 ## Once per hour for the whole world (per-god income buckets).
@@ -299,16 +309,15 @@ static func world_hourly(w: World) -> void:
 	w.econ["faith_hour"] = {}
 
 
-## 06:00: devotion drift with faith coverage, fear and resentment fade.
+## Once a day per person (Sim's life slots, spread over the day): devotion
+## drift with faith coverage, fear and resentment fade.
 static func daily(w: World, slice: int = 0, slices: int = 1) -> void:
 	var all_gods := gods(w)
 	var served := fv("drift_served", 1.0)
 	var neglect := fv("drift_neglect", 1.0)
 	var fear_decay := fv("fear_decay", 3.0)
 	var res_decay := fv("resentment_decay", 1.5)
-	for pid in w.person_ids():
-		if pid % slices != slice:
-			continue   # the tick loop spreads the day's drift over slices
+	for pid in Sim.slot_ids(w, w.people, slice, slices):   # the tick loop spreads the drift over slices
 		var p: Person = w.people[pid]
 		if not p.alive:
 			continue
@@ -484,7 +493,7 @@ static func petition_cost(kind: String) -> int:
 	return 0
 
 
-## 07:00: maybe one new petition per town (stream "faith").
+## Once a day (petition_hour): maybe one new petition per town (stream "faith").
 static func new_petition(w: World, town: Town) -> Dictionary:
 	if open_petitions(town).size() >= SimEconData.i("powers.faith.max_petitions", 3) or town.population == 0:
 		return {}

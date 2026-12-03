@@ -29,7 +29,7 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §4.1, §4.3, §4.6 (difficulty), §4.8. Fait
 - every 10 ticks (`fine pass`): faith drain from prayers into god pools, production bonuses (tools, bakery, blessing) and builder tool bonus, caravan arrivals.
 - hourly (`tick % 60 == 0`, after `SimTowns.hourly`): tool hand-out, market purchases, deadlock gathering, alerts, ledger reconciliation, petitions, goals, trader arrival/departure, food-day correction for the difficulty, scenario win checks.
 - daily at 18:00: wages (market economy only), rent, taxes, household goods purchases.
-- daily at 06:00: difficulty food adjustment, devotion drift and gossip, scenario fail checks, rival standings and wins. Caravans leave at 09:00, petitions appear at 07:00.
+- daily, spread over the day (simulation.md §2): devotion drift and gossip per person with the life slots (06:01-19:58); difficulty food adjustment, scenario fail checks, rival standings and wins at 12:49. Caravans leave at 09:00, petitions appear at the town's petition hour (08:00-17:00).
 
 ## 2. Coverage and beauty
 
@@ -230,6 +230,6 @@ Scenarios with the greedy bot (scenario-aware: shrine first and inspiring the le
 
 Big valley (Normal, greedy, seed 1): 30 -> 141 people in 60 days, Village, treasury 2600 (market economy loop: wages 7845, rent 2301, market 3707, goods 1692). Town tier needs the chapel, school and three generations, a long-term goal (grandchildren of the founders, roughly 40+ days).
 
-Performance (`tools/balance_perf.gd`, ECON on, shared machine): wagon ~21 000 ticks/s, big_valley ~4 300, 150 people ~830, 4 towns with 609 people 190-290 ticks/s (100 needed at 20x; `test_econ_determinism` asserts >= 100). ECON costs per 600-person world: hourly pass ~3 ms, daily pass ~23 ms (devotion drift and gossip), fine pass every 10 ticks well under 1 ms; the 06:00 tick (~170 ms with 600 people) is dominated by SIM-LIFE's daily rules.
+Performance (`tools/balance_perf.gd`, ECON on, shared machine): wagon ~21 000 ticks/s, big_valley ~4 300, 150 people ~830, 4 towns with 609 people 190-290 ticks/s (100 needed at 20x; `test_econ_determinism` asserts >= 100). ECON costs per 600-person world: hourly pass ~3 ms, daily pass ~23 ms (devotion drift and gossip), fine pass every 10 ticks well under 1 ms; SIM-LIFE's daily rules are spread over the day (simulation.md §2).
 
 Tuning changes from the plan's first-pass numbers: wages 0.8 coins per hour, tools wear 1 % per hour of use, prayer yield 2.0, traders every 2 days with a 1.6x premium / 0.6x discount, no automatic food purchases, deadlock gathering after a day without wood or stone.

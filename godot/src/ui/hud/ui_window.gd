@@ -54,12 +54,53 @@ func _setup_window(title: String, icon: Texture2D, hotkey: String) -> void:
 	v.add_child(body)
 
 
-## The title bar (global canvas coordinates): toasts stay below it.
+## The title bar and the controls right under it: tab bar and the open
+## tab's toolbar (global canvas coordinates). Toasts stay below them (QA:
+## toasts covered the register's People/Households tabs and filter pills).
 func toast_avoid_rect() -> Rect2:
 	if panel == null or header == null or not visible:
 		return Rect2()
 	var p := panel.get_global_rect()
-	return Rect2(p.position, Vector2(p.size.x, header.get_global_rect().end.y - p.position.y))
+	var bottom := maxf(header.get_global_rect().end.y, chrome_bottom(body))
+	# Never push toasts into the lower half of a window.
+	bottom = minf(bottom, p.position.y + p.size.y * 0.5)
+	return Rect2(p.position, Vector2(p.size.x, bottom - p.position.y))
+
+
+## Lower edge (global) of the leading controls of `c`: a tab bar (and the
+## open tab's own leading controls), toolbars and filter rows, up to the
+## first content that fills the window (a list, a scroll area, anything that
+## expands). -INF when there is none.
+static func chrome_bottom(c: Control) -> float:
+	var bottom := -INF
+	if c == null:
+		return bottom
+	for ch in c.get_children():
+		var ctl := ch as Control
+		if ctl == null or not ctl.visible:
+			continue
+		if ctl is TabContainer:
+			var tc := ctl as TabContainer
+			bottom = maxf(bottom, tc.get_tab_bar().get_global_rect().end.y)
+			var page := tc.get_current_tab_control()
+			if page != null:
+				bottom = maxf(bottom, chrome_bottom(page))
+			break
+		if ctl is Tree and (ctl as Tree).column_titles_visible:
+			# A table's sortable column titles are controls too.
+			var tree := ctl as Tree
+			var font := tree.get_theme_font("title_button_font")
+			var h := font.get_height(tree.get_theme_font_size("title_button_font_size")) if font != null else 24.0
+			var sb := tree.get_theme_stylebox("title_button_normal")
+			h += sb.get_minimum_size().y if sb != null else 8.0
+			var panel_sb := tree.get_theme_stylebox("panel")
+			h += panel_sb.get_margin(SIDE_TOP) if panel_sb != null else 0.0
+			bottom = maxf(bottom, tree.get_global_rect().position.y + h * tree.get_global_transform().get_scale().y)
+			break
+		if ctl is Tree or ctl is ScrollContainer or ctl is ItemList or (ctl.size_flags_vertical & Control.SIZE_EXPAND) != 0:
+			break
+		bottom = maxf(bottom, ctl.get_global_rect().end.y)
+	return bottom
 
 
 ## Panel rectangle for the current viewport (override for other layouts).

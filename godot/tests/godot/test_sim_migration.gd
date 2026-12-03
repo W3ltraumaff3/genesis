@@ -131,8 +131,8 @@ func test_tent_settlers_leave_after_two_days() -> void:
 	while hh.member_ids.size() < 9:
 		SimPeople.create(w, town, hh, Person.Sex.FEMALE, 25.0, town.center)
 	var ids := Array(hh.member_ids)
-	# Checked each morning (06:21). The world begins at 07:00: count the tent
-	# days from midnight, so the check on the morning they are up sees them
+	# Checked once a day (Sim.migration_minute). The world begins at 07:00: count the tent
+	# days from midnight, so the check on the day they are up sees them
 	# (an extra day lets a home free up in this crowded valley).
 	hh.arrived_tick -= SimSetup.start_tick(w)
 	Sim.run(w, (SimCatalog.bali("migration.tent_days") + 1) * World.TICKS_PER_DAY)
