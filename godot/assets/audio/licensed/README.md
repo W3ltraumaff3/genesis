@@ -25,5 +25,16 @@ breaks; with it, `Audio` prefers the pack (Settings → Audio → Music style).
    and key per track.
 3. Open the project once (or run `--headless --import`) so Godot imports the files.
 
+## Footsteps (TomWinandySFX "Footsteps Sound FX – Essential Collection Bundle")
+
+Bought by the owner; the readme gives no redistribution terms, so the same rules apply: never
+commit or upload. Populate `footsteps/` with
+
+```text
+python godot/tools/audio/import_licensed_sfx.py --src "D:/Game Dev Assets/SFX/Footsteps - TomWinandySFX Essential Collection"
+```
+
+(450 mono OGG steps: walk and run for nine materials). Without them the synthesised steps play.
+
 Exports made on a machine with the files include them automatically; CI builds don't have them
 and ship the original score only.

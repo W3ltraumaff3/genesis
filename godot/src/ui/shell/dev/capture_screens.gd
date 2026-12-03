@@ -84,15 +84,15 @@ func _run() -> void:
 		var j: JoinDialog = app.call("open_join")
 		await _wait(0.4)
 		j.refresh_lan([
-			{"name": "Tobias' valley", "ip": "192.168.1.23", "port": 24713, "players": 2, "max_players": 4, "mode": "coop", "password": false},
-			{"name": "Rival Highlands", "ip": "192.168.1.40", "port": 24800, "players": 3, "max_players": 4, "mode": "rivals", "password": true},
+			{"name": "Tobias", "world": "Amberdale", "ip": "192.168.1.23", "port": 24713, "players": 2, "max_players": 4, "mode": "coop", "password": false},
+			{"name": "Elin", "world": "Rival Highlands", "ip": "192.168.1.40", "port": 24800, "players": 3, "max_players": 4, "mode": "rivals", "password": true},
 		])
 		j.address_edit.text = "my-home-server.example:24713"
 		await _wait(0.8)
 		await _shot("05_join")
-		j.target = {"ip": "192.168.1.23", "port": 24713, "name": "Tobias' valley"}
+		j.target = {"ip": "192.168.1.23", "port": 24713, "name": "Amberdale — Tobias"}
 		j._set_state("connecting")
-		j.connecting_label.text = tr("Joining %s") % "Tobias' valley"
+		j.connecting_label.text = tr("Joining %s") % "Amberdale — Tobias"
 		j._on_progress(14, 22)
 		await _wait(0.8)
 		await _shot("06_join_connecting")

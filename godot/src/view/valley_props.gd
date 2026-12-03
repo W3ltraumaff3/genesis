@@ -1,11 +1,13 @@
 class_name ValleyProps
 extends Node3D
-## Yard props scattered on free tiles around buildings (barrels, crates,
-## carts, hay, sacks, firewood). Uses ASSETS models from
-## res://assets/models/<prop>/*.glb when they exist (scaled to the procedural
-## prop's height), procedural kit meshes otherwise. One MultiMesh per prop.
+## Yard props scattered on free tiles around buildings and construction sites
+## (barrels, crates, carts, wheelbarrows, hay, sacks, firewood). ASSETS models
+## (ViewModels) when they exist, procedural kit meshes otherwise. One
+## MultiMesh per prop.
 
 ## Building type -> [[prop, chance], ...]
+## Construction sites get a wheelbarrow and a barrel.
+const SITE := [["wheelbarrow", 0.9], ["barrel", 0.4]]
 const BY_TYPE := {
 	"cottage": [["barrel", 0.5], ["firewood", 0.35], ["crate", 0.25]],
 	"house": [["barrel", 0.5], ["crate", 0.35], ["sack", 0.2]],
@@ -13,7 +15,8 @@ const BY_TYPE := {
 	"tavern": [["barrel", 1.0], ["barrel", 0.8], ["crate", 0.5]],
 	"storehouse": [["crate", 1.0], ["sack", 0.9], ["cart", 0.7], ["barrel", 0.6]],
 	"stockpile": [["crate", 0.8], ["sack", 0.8], ["cart", 0.5]],
-	"farm_field": [["haybale", 0.6], ["cart", 0.25]],
+	"farm_field": [["haybale", 0.6], ["wheelbarrow", 0.5], ["cart", 0.2]],
+	"garden": [["wheelbarrow", 0.5], ["barrel", 0.3]],
 	"mill_bakery": [["sack", 1.0], ["sack", 0.7], ["cart", 0.5]],
 	"woodcutter": [["firewood", 0.8], ["cart", 0.4]],
 	"workshop": [["crate", 0.7], ["barrel", 0.5]],
@@ -33,46 +36,16 @@ func setup(w: World, t: ValleyTerrain) -> void:
 	sync()
 
 
-static func model_mesh(name: String) -> Mesh:
-	var dir := "res://assets/models/%s" % name
-	if not DirAccess.dir_exists_absolute(dir):
-		return null
-	for f in DirAccess.get_files_at(dir):
-		if f.ends_with(".glb") or f.ends_with(".gltf"):
-			var scene := load(dir.path_join(f)) as PackedScene
-			if scene == null:
-				continue
-			var inst := scene.instantiate()
-			var mesh: Mesh = _first_mesh(inst)
-			inst.free()
-			if mesh != null:
-				return mesh
-	return null
-
-
-static func _first_mesh(n: Node) -> Mesh:
-	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
-		return (n as MeshInstance3D).mesh
-	for c in n.get_children():
-		var m := _first_mesh(c)
-		if m != null:
-			return m
-	return null
-
-
+## [mesh, model transform] for a prop: the ASSETS model when present, else
+## the procedural kit mesh.
 func _mesh(name: String) -> Array:
 	if _meshes.has(name):
 		return _meshes[name]
-	var proc := BuildingKit.prop_mesh(name)
-	var m: Mesh = model_mesh(name)
-	var s := 1.0
-	if m != null:
-		var target := proc.get_aabb().size.y
-		var have := m.get_aabb().size.y
-		s = target / maxf(have, 0.01)
+	var m := ViewModels.get_model(name)
+	if not m.is_empty():
+		_meshes[name] = [m["mesh"], m["xform"]]
 	else:
-		m = proc
-	_meshes[name] = [m, s]
+		_meshes[name] = [BuildingKit.prop_mesh(name), Transform3D.IDENTITY]
 	return _meshes[name]
 
 
@@ -97,7 +70,8 @@ func sync() -> void:
 	var used: Dictionary = {}
 	for id in World.sorted_ids(world.structures):
 		var st: Structure = world.structures[id]
-		if st.stage < 3 or not BY_TYPE.has(st.type):
+		var site := st.stage < 3 and not ViewCatalog.is_road(st.type)
+		if not site and (not BY_TYPE.has(st.type)):
 			continue
 		var rng := RandomNumberGenerator.new()
 		rng.seed = st.variant_seed ^ 0x5bd1
@@ -110,7 +84,7 @@ func sync() -> void:
 				if terrain.surface.size() > 0 and terrain.surface[world.index(x, y)] > 0.0:
 					continue
 				ring.append(t)
-		for spec in BY_TYPE[st.type]:
+		for spec in (SITE if site else BY_TYPE[st.type]):
 			if ring.is_empty() or rng.randf() > float(spec[1]):
 				continue
 			var t: Vector2i = ring.pop_at(rng.randi_range(0, ring.size() - 1))
@@ -119,8 +93,8 @@ func sync() -> void:
 			var pz := float(t.y) * World.TILE_SIZE + 1.0 + rng.randf_range(-0.4, 0.4)
 			var name: String = spec[0]
 			var info := _mesh(name)
-			var sc: float = info[1]
-			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc, sc)), Vector3(px, terrain.height_at(px, pz) - 0.03, pz))
+			var model_xf: Transform3D = info[1]
+			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(px, terrain.height_at(px, pz) - 0.03, pz)) * model_xf
 			if not buckets.has(name):
 				buckets[name] = []
 			(buckets[name] as Array).append(xf)

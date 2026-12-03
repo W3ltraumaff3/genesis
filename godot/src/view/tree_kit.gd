@@ -19,6 +19,10 @@ static var _materials: Dictionary = {}
 static func leaf_texture() -> ImageTexture:
 	if _leaf_tex != null:
 		return _leaf_tex
+	var asset := _asset_leaf_texture()
+	if asset != null:
+		_leaf_tex = asset
+		return _leaf_tex
 	var s := 128
 	var data := PackedByteArray()
 	data.resize(s * s * 4)
@@ -469,3 +473,50 @@ static func reeds(seed_i: int) -> ArrayMesh:
 			var p := base.lerp(top, 0.8)
 			b.cylinder("f", p, 0.035, 0.035, 0.22, 5, Color(0.36, 0.22, 0.12), true, true)
 	return b.commit()
+
+
+
+## Leaf-cluster card from ASSETS' tiling foliage texture: a crop masked to a
+## soft, ragged round clump; colour reduced to shading (vertex colours give the
+## hue). null when the texture is missing.
+static func _asset_leaf_texture() -> ImageTexture:
+	var src := ViewMaterials.load_image("foliage", "albedo")
+	if src == null:
+		return null
+	src = src.duplicate() as Image
+	src.clear_mipmaps()
+	src.convert(Image.FORMAT_RGBA8)
+	var cs := mini(src.get_width(), src.get_height()) / 2
+	var crop := src.get_region(Rect2i(src.get_width() / 4, src.get_height() / 4, cs, cs))
+	var s := 256
+	crop.resize(s, s, Image.INTERPOLATE_LANCZOS)
+	var data := crop.get_data()
+	var out := PackedByteArray()
+	out.resize(s * s * 4)
+	# Mean luminance of the opaque texels, to normalise shading around ~0.9.
+	var sum := 0.0
+	var cnt := 0
+	for i in s * s:
+		if data[i * 4 + 3] > 128:
+			sum += (0.3 * data[i * 4] + 0.59 * data[i * 4 + 1] + 0.11 * data[i * 4 + 2]) / 255.0
+			cnt += 1
+	var mean := sum / float(maxi(cnt, 1))
+	for y in s:
+		for x in s:
+			var i := (y * s + x) * 4
+			var u := (float(x) + 0.5) / float(s) - 0.5
+			var v := (float(y) + 0.5) / float(s) - 0.5
+			var r := sqrt(u * u + v * v)
+			var ang := atan2(v, u)
+			var edge := 0.43 + 0.05 * sin(ang * 5.0) + 0.03 * sin(ang * 11.0 + 1.3)
+			var mask := clampf((edge - r) / 0.06, 0.0, 1.0)
+			var lum := (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]) / 255.0
+			var shade := clampf(lum / maxf(mean, 0.05) * 0.88 * (1.0 - r * 0.5), 0.0, 1.0)
+			var g := int(shade * 255.0)
+			out[i] = g
+			out[i + 1] = g
+			out[i + 2] = g
+			out[i + 3] = int(float(data[i + 3]) * mask)
+	var img := Image.create_from_data(s, s, false, Image.FORMAT_RGBA8, out)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)

@@ -422,3 +422,61 @@ func test_licensed_pack_when_present() -> void:
 	var s: AudioStream = audio._music[audio._active].stream
 	assert_true(s != null and s.get_length() > 200.0, "loop stream loaded")
 	assert_true(bool(s.get("loop")), "loop versions loop seamlessly")
+
+
+func test_footstep_materials() -> void:
+	assert_eq(AudioScript.footstep_material(World.Ground.GRASS), "grass")
+	assert_eq(AudioScript.footstep_material(World.Ground.MEADOW), "grass")
+	assert_eq(AudioScript.footstep_material(World.Ground.DIRT), "dirt")
+	assert_eq(AudioScript.footstep_material(World.Ground.DIRT, true), "mud", "rain turns earth to mud")
+	assert_eq(AudioScript.footstep_material(World.Ground.FIELD), "dirt")
+	assert_eq(AudioScript.footstep_material(World.Ground.ROAD_DIRT), "gravel", "dirt roads crunch")
+	assert_eq(AudioScript.footstep_material(World.Ground.ROAD_DIRT, true), "mud")
+	assert_eq(AudioScript.footstep_material(World.Ground.ROAD_PAVED), "concrete")
+	assert_eq(AudioScript.footstep_material(World.Ground.ROCK), "concrete")
+	assert_eq(AudioScript.footstep_material(World.Ground.SAND), "sand")
+	assert_eq(AudioScript.footstep_material(World.Ground.WATER), "shallow_water")
+	assert_eq(AudioScript.footstep_material(World.Ground.FOREST_FLOOR), "undergrowth")
+	assert_eq(AudioScript.footstep_material(AudioScript.GROUND_WOOD), "wood", "bridges")
+	assert_eq(AudioScript.footstep_fallback("gravel"), "footstep_path")
+	assert_eq(AudioScript.footstep_fallback("undergrowth"), "footstep_grass")
+	for m in AudioScript.FOOTSTEP_MATERIALS:
+		assert_true(AudioScript.SFX.has(AudioScript.footstep_fallback(m)), "fallback for %s exists" % m)
+
+
+func test_footsteps_play_capped_and_culled() -> void:
+	audio.set_camera(Vector3(0, 10, 0))
+	var players := {}
+	for i in 12:
+		var p: Node = audio.footstep(Vector3(i, 0, 0), World.Ground.GRASS if i % 2 == 0 else World.Ground.ROAD_PAVED, "walk")
+		if p != null:
+			players[p.get_instance_id()] = true
+	assert_eq(players.size(), AudioScript.FOOTSTEP_CAP, "at most FOOTSTEP_CAP steps at once")
+	assert_eq(audio.footstep(Vector3(500, 0, 0), World.Ground.GRASS), null, "far steps are skipped")
+	for p in audio._pool3d:
+		p.stop()
+	var s: Node = audio.footstep(Vector3(1, 0, 1), AudioScript.GROUND_WOOD, "run")
+	assert_true(s != null, "a step plays (licensed or synthesised)")
+	var path: String = (s as AudioStreamPlayer3D).stream.resource_path
+	if audio.footsteps_licensed():
+		assert_true(path.begins_with(AudioScript.FOOTSTEP_DIR + "wood_run_"), "licensed wood step (%s)" % path)
+	else:
+		assert_true(path.contains("footstep_path"), "synthesised path step without the pack (%s)" % path)
+	var vol: float = (s as AudioStreamPlayer3D).volume_db
+	assert_true(absf(vol) <= AudioScript.FOOTSTEP_VOL + 0.001, "volume spread")
+
+
+func test_licensed_footsteps_when_present() -> void:
+	if not audio.footsteps_licensed():
+		return   # CI and fresh clones: the pack is not in the repository
+	for m in AudioScript.FOOTSTEP_MATERIALS:
+		for g in AudioScript.FOOTSTEP_GAITS:
+			assert_true(int(audio._fs_count["%s_%s" % [m, g]]) >= 10, "%s %s imported" % [m, g])
+	var last := -1
+	for i in 20:
+		for p in audio._pool3d:
+			p.stop()
+		audio.footstep(Vector3.ZERO, World.Ground.GRASS)
+		var v: int = audio._fs_last["grass_walk"]
+		assert_true(v != last, "variant rotates")
+		last = v

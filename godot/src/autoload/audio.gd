@@ -67,6 +67,22 @@ const MIN_PLAY := 75.0            # s a track plays before a mood change may cro
 const LOOP_TAIL := 6.0            # s: a loop version fades out over its last seconds
 const CELEBRATION_GAP := 2.0      # s of silence before the clock's music returns
 const SETTINGS_PATH := "user://settings.cfg"
+
+## Licensed footsteps (TomWinandySFX), imported locally by
+## tools/audio/import_licensed_sfx.py into a git-ignored folder (audio.md §4.1):
+## <material>_<gait>_<nn>.ogg. Without them the synthesised steps play.
+const FOOTSTEP_DIR := "res://assets/audio/licensed/footsteps/"
+const FOOTSTEP_MATERIALS := ["grass", "dirt", "gravel", "wood", "mud", "undergrowth", "shallow_water", "concrete", "sand"]
+const FOOTSTEP_GAITS := ["walk", "run"]
+const FOOTSTEP_MAX_VARIANTS := 25
+## Not a World.Ground value: pass it for bridges, wooden floors and jetties.
+const GROUND_WOOD := 100
+const FOOTSTEP_CAP := 6           # steps sounding at once (they never steal another voice)
+const FOOTSTEP_RANGE := 45.0      # m from the listener beyond which a step is skipped
+const FOOTSTEP_UNIT := 3.0        # m, 3D unit size of a step
+const FOOTSTEP_PITCH := 0.05      # ± fraction
+const FOOTSTEP_VOL := 1.5         # ± dB
+const FOOTSTEP_GAIT_DB := {"walk": 0.0, "run": 0.0, "sprint": 1.5, "sneak": -7.0}
 ## Ambience layers (assets/audio/ambience/<layer>.ogg, seamless loops).
 const AMBIENCE := ["day", "night", "river", "village", "rain", "wind"]
 
@@ -171,6 +187,8 @@ var _celebrate_in := -1.0         # s until a queued celebration starts (after a
 var _celebrate_first := ""
 var _first_in_world := false      # the next pick is MAIN_TRACK when available
 var _prefs: Script                # ShellPrefs (if the project has it), looked up by name
+var _fs_count := {}               # "<material>_<gait>" -> imported variants (0 = use the synthesised steps)
+var _fs_last := {}                # "<material>_<gait>" -> last variant
 var _duck_t := -1.0               # s since the duck started (-1 = no duck)
 var _duck_hold := 0.0
 var _stinger: AudioStreamPlayer
@@ -229,6 +247,7 @@ func _ready() -> void:
 	add_child(_listener)
 	_prefs = _global_script("ShellPrefs")
 	scan_licensed()
+	scan_footsteps()
 	music_style = _load_style()
 	apply_settings()
 	var settings := get_node_or_null("/root/Settings")
@@ -512,6 +531,103 @@ func play_sfx(sfx_name: String, pos: Variant = null, volume_db: float = 0.0) -> 
 	_last_start[sfx_name] = now
 	_last_var[sfx_name] = vi
 	return player
+
+
+## Footstep material for a World.Ground value (or GROUND_WOOD). wet: it is raining,
+## so bare earth turns to mud.
+static func footstep_material(ground: int, wet: bool = false) -> String:
+	match ground:
+		World.Ground.GRASS, World.Ground.MEADOW:
+			return "grass"
+		World.Ground.DIRT, World.Ground.FIELD:
+			return "mud" if wet else "dirt"
+		World.Ground.ROAD_DIRT:
+			return "mud" if wet else "gravel"
+		World.Ground.ROCK, World.Ground.ROAD_PAVED:
+			return "concrete"
+		World.Ground.SAND:
+			return "sand"
+		World.Ground.WATER:
+			return "shallow_water"
+		World.Ground.FOREST_FLOOR:
+			return "undergrowth"
+		GROUND_WOOD:
+			return "wood"
+	return "grass"
+
+
+## The synthesised step used when the pack lacks a material.
+static func footstep_fallback(material: String) -> String:
+	return "footstep_grass" if material in ["grass", "dirt", "mud", "undergrowth", "sand", "shallow_water"] \
+		else "footstep_path"
+
+
+## Counts the imported licensed footsteps per material and gait.
+func scan_footsteps() -> void:
+	_fs_count.clear()
+	for m in FOOTSTEP_MATERIALS:
+		for g in FOOTSTEP_GAITS:
+			var n := 0
+			while n < FOOTSTEP_MAX_VARIANTS and ResourceLoader.exists(FOOTSTEP_DIR + "%s_%s_%02d.ogg" % [m, g, n + 1]):
+				n += 1
+			_fs_count["%s_%s" % [m, g]] = n
+
+
+func footsteps_licensed() -> bool:
+	for k in _fs_count:
+		if int(_fs_count[k]) > 0:
+			return true
+	return false
+
+
+## One foot-plant of a villager. pos: world position (m) of the foot; ground: the
+## World.Ground under it (GROUND_WOOD for bridges/floors); gait: "walk", "run",
+## "sprint" or "sneak". Picks a licensed step for the material (never the same
+## variant twice in a row) or the synthesised one, with a little pitch and
+## volume spread. Steps farther than FOOTSTEP_RANGE from the listener, or beyond
+## FOOTSTEP_CAP sounding steps, are skipped. Returns the player or null.
+func footstep(pos: Vector3, ground: int, gait: String = "walk") -> Node:
+	if _listener.is_current() and pos.distance_to(_listener.global_position) > FOOTSTEP_RANGE:
+		return null
+	var playing := 0
+	var free: AudioStreamPlayer3D = null
+	for p in _pool3d:
+		if p.playing:
+			if str(_voice.get(p.get_instance_id(), {}).get("name", "")).begins_with("step:"):
+				playing += 1
+		elif free == null:
+			free = p
+	if playing >= FOOTSTEP_CAP or free == null:
+		return null
+	var material := footstep_material(ground, float(_amb_ctx.get("rain", 0.0)) > 0.4)
+	var g := "run" if gait == "run" or gait == "sprint" else "walk"
+	var key := "%s_%s" % [material, g]
+	var n: int = int(_fs_count.get(key, 0))
+	var stream: AudioStream = null
+	if n > 0:
+		var last := int(_fs_last.get(key, 0))
+		var v := rng.randi_range(1, n)
+		if n > 1 and last > 0:
+			v = rng.randi_range(1, n - 1)
+			if v >= last:
+				v += 1
+		_fs_last[key] = v
+		stream = _stream(FOOTSTEP_DIR + "%s_%02d.ogg" % [key, v])
+	if stream == null:
+		var paths := sfx_paths(footstep_fallback(material))
+		var v := rng.randi_range(0, paths.size() - 1)
+		stream = _stream(paths[v])
+		if stream == null:
+			return null
+	free.global_position = pos
+	free.unit_size = FOOTSTEP_UNIT
+	free.max_distance = FOOTSTEP_RANGE
+	free.stream = stream
+	free.volume_db = float(FOOTSTEP_GAIT_DB.get(gait, 0.0)) + rng.randf_range(-FOOTSTEP_VOL, FOOTSTEP_VOL)
+	free.pitch_scale = 1.0 + rng.randf_range(-FOOTSTEP_PITCH, FOOTSTEP_PITCH)
+	free.play()
+	_voice[free.get_instance_id()] = {"name": "step:" + key, "start": _now()}
+	return free
 
 
 ## UI sound (never positional).
