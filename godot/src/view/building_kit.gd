@@ -1376,6 +1376,18 @@ static func _field(c: Ctx, w: float, d: float, stage: int) -> void:
 			z += 0.36
 	if grown and crop < 6 and c.rng.randf() < 0.6:
 		_scarecrow(c, Vector3(w * c.rng.randf_range(0.3, 0.7), 0, d * c.rng.randf_range(0.3, 0.7)))
+	if grown and crop < 6:
+		# Harvested corner: a couple of haystacks.
+		_haystack(c, Vector3(w - 0.75, 0, 0.75), 1.0)
+		if c.rng.randf() < 0.5:
+			_haystack(c, Vector3(w - 1.6, 0, 0.6), 0.75)
+
+
+static func _haystack(c: Ctx, p: Vector3, s: float) -> void:
+	var b := c.b
+	b.cylinder("thatch", p + Vector3(0, -0.1, 0), 0.55 * s, 0.5 * s, 0.6 * s, 10, STRAW, false, true)
+	b.cylinder("thatch", p + Vector3(0, 0.5 * s, 0), 0.5 * s, 0.05, 0.75 * s, 10, STRAW.darkened(0.06), true, true)
+	b.beam("timber", p + Vector3(0, 0.3 * s, 0), p + Vector3(0, 1.45 * s, 0), 0.04, Color(0.45, 0.32, 0.2))
 
 
 static func _scarecrow(c: Ctx, p: Vector3) -> void:
