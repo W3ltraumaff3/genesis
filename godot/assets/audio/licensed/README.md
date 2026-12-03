@@ -20,7 +20,7 @@ breaks; with it, `Audio` prefers the pack (Settings → Audio → Music style).
    python godot/tools/audio/import_licensed_music.py
    ```
 
-   This writes `medieval/<track>_loop.ogg` and `medieval/<track>_full.ogg` (48 kHz OGG Vorbis,
+   This writes `medieval/<track>_loop.ogg` for all eight tracks and the full versions the game uses (48 kHz OGG Vorbis q4,
    loudness-matched to -18 LUFS, loop points untouched). Add `--analyze` for tempo, brightness
    and key per track.
 3. Open the project once (or run `--headless --import`) so Godot imports the files.
