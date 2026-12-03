@@ -302,10 +302,16 @@ static func _stage_wants(w: World, town: Town) -> String:
 		var id := str(COVERAGE_PROVIDER[k])
 		if not _can_build(town, id):
 			continue
+		# Near an uncovered home, a different one each day: a crowded corner
+		# with no free spot must not block the others.
+		var open: Array = []
 		for sid in SimTowns.index(w, town.id)["homes"]:
 			if not bool(SimCoverage.home(w, sid).get(k, false)):
-				w.cache["ap_near_%d" % town.id] = (w.structures[sid] as Structure).entrance
-				return id
+				open.append(sid)
+		if not open.is_empty():
+			var pick: int = open[SimRng.hash_ints(town.id, w.tick / World.TICKS_PER_DAY) % open.size()]
+			w.cache["ap_near_%d" % town.id] = (w.structures[pick] as Structure).entrance
+			return id
 	return ""
 
 

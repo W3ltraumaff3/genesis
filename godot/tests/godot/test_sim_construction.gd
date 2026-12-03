@@ -108,7 +108,7 @@ func test_demolish_refunds_half_and_evicts() -> void:
 	var wood := SimTowns.stock(town, "wood")
 	var res := SimCommands.execute(w, 1, {"type": "demolish", "structure": s.id})
 	assert_true(bool(res["ok"]), "demolished")
-	assert_eq(SimTowns.stock(town, "wood"), wood + 10, "half the wood back")
+	assert_eq(SimTowns.stock(town, "wood"), wood + int(SimConstruction.cost_of(s).get("wood", 0)) / 2, "half the wood back")
 	assert_false(w.structures.has(s.id), "removed")
 	for hid in w.households:
 		assert_true((w.households[hid] as Household).home_id != s.id, "household evicted")
