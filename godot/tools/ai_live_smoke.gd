@@ -167,7 +167,7 @@ func _real_world() -> void:
 			parent = p.id
 		if homeless == 0 and p.stage == Person.Stage.ADULT and hh.home_id == 0:
 			homeless = p.id
-		var dev := absf(float(p.traits.get("pious", 50)) - 50.0)
+		var dev := absf(float(p.temperament.get("pious", 50)) - 50.0)
 		if p.stage >= Person.Stage.ADULT and dev > best:
 			best = dev
 			believer = p.id

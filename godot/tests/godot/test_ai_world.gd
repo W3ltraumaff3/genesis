@@ -31,7 +31,8 @@ func test_world_has_the_cases_we_need() -> void:
 	assert_true(people.size() >= 20, "a populated valley")
 	var with_activity := people.filter(func(p: Person) -> bool: return p.activity != "")
 	assert_true(with_activity.size() >= people.size() / 2, "people are doing things after a day of ticks")
-	assert_true(people.any(func(p: Person) -> bool: return not p.traits.is_empty()), "SIM traits present")
+	assert_true(people.any(func(p: Person) -> bool: return not p.traits.is_empty()), "SIM trait words present")
+	assert_true(people.any(func(p: Person) -> bool: return not p.temperament.is_empty()), "SIM temperament present")
 
 
 func test_facts_use_sim_fields_for_everyone() -> void:
@@ -75,20 +76,26 @@ func test_homeless_and_town_details() -> void:
 	assert_true(AiPrompts.dialogue_fallback(w, homeless.id, "How are you?").length() > 10)
 
 
-func test_personality_descriptors_from_trait_values() -> void:
+func test_personality_from_trait_words_and_temperament() -> void:
 	var p := Person.new()
 	p.id = 1
 	p.sex = Person.Sex.MALE
-	p.traits = {"diligent": 80, "kind": 20, "pious": 55, "curious": 40, "sociable": 50}
+	p.traits.assign(["warm", "stubborn"])
+	p.temperament = {"kind": 85, "temper": 62}
 	var d := AiPrompts.personality(p)
-	assert_eq(d["traits"], ["very hard-working", "blunt and prickly", "practical-minded"] as Array[String])
+	assert_eq(d["traits"], ["very warm", "stubborn"] as Array[String], "SIM words first, 'very' when extreme")
+	assert_eq(d["tags"], ["warm", "stubborn"] as Array[String])
+	p.traits.clear()
+	p.temperament = {"diligent": 80, "kind": 20, "pious": 55, "curious": 40, "sociable": 50}
+	d = AiPrompts.personality(p)
+	assert_eq(d["traits"], ["very hard-working", "blunt and prickly", "practical-minded"] as Array[String], "temperament when no words")
 	assert_has(d["tags"], "hard-working")
 	assert_has(d["tags"], "gruff")
-	p.traits = {"curious": 22}
+	p.temperament = {"curious": 22}
 	assert_eq(AiPrompts.personality(p)["traits"], ["set in his ways"] as Array[String])
-	p.traits = {"diligent": 52, "kind": 47}
+	p.temperament = {"diligent": 52, "kind": 47}
 	assert_eq(AiPrompts.personality(p)["traits"], ["even-tempered"] as Array[String])
-	p.traits = {"brave": 90, "patient": 30}
+	p.temperament = {"brave": 90, "patient": 30}
 	assert_eq(AiPrompts.personality(p)["traits"], ["very brave", "not very patient"] as Array[String])
 
 
@@ -96,15 +103,11 @@ func test_real_villagers_get_their_trait_words() -> void:
 	var w := _w()
 	var checked := 0
 	for p in _living():
-		var v := int(p.traits.get("pious", 50))
-		var prompt: String = AiPrompts.dialogue(w, p.id, "Hello")["system"]
-		if v >= 75:
-			assert_true(prompt.contains("deeply devout"), "%s pious %d" % [p.first_name, v])
+		var system: String = AiPrompts.dialogue(w, p.id, "Hello")["system"]
+		for word in p.traits.slice(0, 3):
+			assert_true(system.contains(word), "%s is %s: %s" % [p.first_name, word, system.left(300)])
 			checked += 1
-		elif v <= 25:
-			assert_true(prompt.contains("openly doubtful of the gods"), "%s pious %d" % [p.first_name, v])
-			checked += 1
-	assert_true(checked > 0, "found extreme believers or doubters")
+	assert_true(checked > 10, "SIM trait words reach the prompt")
 
 
 func test_fallbacks_for_every_villager_are_sound() -> void:
@@ -126,10 +129,10 @@ func test_memories_are_read_as_text() -> void:
 	var w := _w()
 	var p: Person = _living()[0]
 	var saved := p.memories.duplicate()
-	p.memories.append({"tick": w.tick - 60, "kind": "social", "text": "Shared bread with the neighbours", "who": 0})
-	p.memories.append({"tick": w.tick, "kind": "faith", "text": "Saw a light over the shrine", "who": 0})
+	p.memories.append("Day 1: Shared bread with the neighbours")
+	p.memories.append("Day 2: Saw a light over the shrine")
 	var text := AiPrompts.facts_text(AiPrompts.person_facts(w, p.id))
-	assert_true(text.contains("Recent memories: Saw a light over the shrine; Shared bread with the neighbours"), "newest first")
+	assert_true(text.contains("Recent memories: Day 2: Saw a light over the shrine; Day 1: Shared bread with the neighbours"), "newest first")
 	p.memories = saved
 
 
@@ -151,7 +154,7 @@ func test_doubters_stay_doubters_in_fallbacks() -> void:
 	var w := _w()
 	var found := false
 	for p in _living():
-		if p.stage >= Person.Stage.TEEN and int(p.traits.get("pious", 50)) <= 30:
+		if p.stage >= Person.Stage.TEEN and p.traits.has("skeptical"):
 			var saved: float = p.needs["faith"]
 			for faith in [90.0, 50.0, 10.0]:
 				p.needs["faith"] = faith
@@ -170,3 +173,68 @@ func test_work_answer_follows_the_current_action() -> void:
 		var line := AiPrompts.dialogue_fallback(w, p.id, "What is your work?")
 		if not (p.action in ["work", "haul", "build", "stock_pantry"]):
 			assert_false(line.contains("Today it is"), "%s is %s, not working: %s" % [p.first_name, p.action, line])
+
+
+func test_relations_name_friend_crush_and_rival() -> void:
+	var w := _w()
+	var people := _living()
+	var me: Person = null
+	for p in people:
+		if p.stage == Person.Stage.ADULT:
+			me = p
+			break
+	var others := people.filter(func(o: Person) -> bool: return o.id != me.id and o.id != me.partner_id and not SimSocial.are_kin(me, o))
+	var saved := me.relations.duplicate(true)
+	var saved_partner := me.partner_id
+	me.relations = {}
+	me.partner_id = 0
+	me.relations[others[0].id] = {"affection": 80.0, "trust": 50.0, "respect": 40.0, "resentment": 0.0, "courtship": 0}
+	me.relations[others[1].id] = {"affection": 55.0, "trust": 30.0, "respect": 30.0, "resentment": 0.0, "courtship": 6}
+	me.relations[others[2].id] = {"affection": -20.0, "trust": 0.0, "respect": 0.0, "resentment": 70.0, "courtship": 0}
+	var text := AiPrompts.facts_text(AiPrompts.person_facts(w, me.id))
+	var expected := "Friends and foes: best friend %s; sweet on %s; rival %s" % [
+			AiPrompts.full_name(others[0]), AiPrompts.full_name(others[1]), AiPrompts.full_name(others[2])]
+	assert_true(text.contains(expected), text)
+	var line := AiPrompts.dialogue_fallback(w, me.id, "Do you have a crush on anyone?")
+	assert_true(line.contains(others[1].first_name), line)
+	me.relations = saved
+	me.partner_id = saved_partner
+
+
+func test_mood_reasons_status_skills_and_leaving() -> void:
+	var w := _w()
+	var p: Person = _living()[0]
+	var saved_reasons := p.happiness_reasons.duplicate(true)
+	var saved_skills := p.skills.duplicate()
+	var saved_note := p.status_note
+	p.happiness_reasons.assign([{"label": "No home of our own", "value": -12.0}, {"label": "Good meals", "value": 6.0}])
+	p.status_note = "Waiting for a home with room to marry Ada"
+	p.skills = {"farming": 72.0, "building": 30.0, "trade": 5.0}
+	var hh: Household = w.households[p.household_id]
+	var saved_leave := hh.leave_reasons.duplicate()
+	hh.leave_reasons.assign(["No food in the pantry"])
+	var text := AiPrompts.facts_text(AiPrompts.person_facts(w, p.id))
+	assert_true(text.contains("Why you feel this way: No home of our own (-12), Good meals (+6)"), text)
+	assert_true(text.contains("Waiting on: Waiting for a home with room to marry Ada"))
+	assert_true(text.contains("Skills: master at farming, decent at building"))
+	assert_true(text.contains("thinking of leaving the valley: No food in the pantry"))
+	if AiPrompts.worries(p).is_empty():
+		assert_true(AiPrompts.dialogue_fallback(w, p.id, "Hello there").contains("leav"), "leaving comes up first")
+	p.happiness_reasons.assign(saved_reasons)
+	p.status_note = saved_note
+	p.skills = saved_skills
+	hh.leave_reasons.assign(saved_leave)
+
+
+func test_world_events_ground_the_prompt_and_chronicle() -> void:
+	var w := _w()
+	var p: Person = _living()[0]
+	var n := w.events.size()
+	w.events.append({"id": 9001, "tick": w.tick, "kind": "birth", "town": p.town_id, "text": "Ada was born to the Jaeger family", "people": [], "households": [], "data": {}})
+	w.events.append({"id": 9002, "tick": w.tick, "kind": "festival", "town": p.town_id + 999, "text": "A festival elsewhere", "people": [], "households": [], "data": {}})
+	var text := AiPrompts.facts_text(AiPrompts.person_facts(w, p.id))
+	assert_true(text.contains("Recent news in the settlement: Ada was born to the Jaeger family"), text)
+	assert_false(text.contains("festival elsewhere"), "other towns' news stays out")
+	var lines := AiPrompts.town_events(w, p.town_id, w.tick - 10)
+	assert_eq(lines[-1], "Ada was born to the Jaeger family")
+	w.events.resize(n)
