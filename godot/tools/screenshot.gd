@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ##   godot --path godot -s res://tools/screenshot.gd -- [shots=wide,golden,night,street]
 ##         [preset=high] [size=1920x1080] [frames=120] [out=res://docs/screenshots]
-##         [bench=20] [prefix=] [world=demo|sim] [seed=1] [days=6] [town=wagon|big_valley]
+##         [bench=20] [prefix=] [format=png|jpg] [world=demo|sim] [seed=1] [days=6] [town=wagon|big_valley]
 ##
 ## Shots are framed relative to the first town's centre (tile offsets, yaw in
 ## degrees, camera distance in metres, tilt in degrees, hour of day).
@@ -18,6 +18,7 @@ const SHOTS := {
 	"market": {"off": Vector2(3.0, 2.0), "yaw": -25.0, "dist": 14.0, "tilt": 2.0, "hour": 11.0},
 	"overview": {"off": Vector2(0.0, 0.0), "yaw": 15.0, "dist": 240.0, "tilt": 0.0, "hour": 13.0},
 	"dawn": {"off": Vector2(-6.0, 4.0), "yaw": -70.0, "dist": 85.0, "tilt": -8.0, "hour": 6.6},
+	"hero": {"off": Vector2(-3.0, -4.0), "yaw": 62.0, "dist": 100.0, "tilt": -31.0, "hour": 18.45},
 	"top": {"off": Vector2(0.0, -2.0), "yaw": 10.0, "dist": 95.0, "tilt": 0.0, "hour": 10.5},
 }
 
@@ -138,8 +139,12 @@ func _process(delta: float) -> bool:
 		if _frame >= _wait:
 			var name: String = _queue.pop_front()
 			var img := root.get_texture().get_image()
-			var path := "%s/%s%s.png" % [_out, _prefix, name]
-			img.save_png(ProjectSettings.globalize_path(path))
+			var jpg := str(_args.get("format", "png")) == "jpg"
+			var path := "%s/%s%s.%s" % [_out, _prefix, name, "jpg" if jpg else "png"]
+			if jpg:
+				img.save_jpg(ProjectSettings.globalize_path(path), 0.92)
+			else:
+				img.save_png(ProjectSettings.globalize_path(path))
 			var atm: ValleyAtmosphere = _valley.get("atmosphere")
 			print("saved %s %s hour=%.2f night=%.2f sun_e=%.3f sun_c=%s amb_e=%.2f exp=%.2f fps=%.0f lights=%d" % [path, img.get_size(), atm.hour, atm.night,
 					atm.sun.light_energy, atm.sun.light_color, atm.env.ambient_light_energy, atm.env.tonemap_exposure, Engine.get_frames_per_second(),
@@ -172,6 +177,7 @@ func _report() -> void:
 	var avg := total / float(maxi(times.size(), 1))
 	var p99 := times[int(times.size() * 0.99)] if times.size() > 0 else 0.0
 	var p50 := times[int(times.size() * 0.5)] if times.size() > 0 else 0.0
+	print("viewport %s, window %s, adapter %s" % [root.get_visible_rect().size, DisplayServer.window_get_size(), RenderingServer.get_video_adapter_name()])
 	print("BENCH preset=%s size=%s frames=%d avg=%.2fms (%.1f fps) median=%.2fms p99=%.2fms (1%%-low %.1f fps) vram=%.0fMB" % [
 		_args.get("preset", "high"), _args.get("size", "1920x1080"), times.size(), avg, 1000.0 / avg,
 		p50, p99, 1000.0 / maxf(p99, 0.001),

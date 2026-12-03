@@ -8,7 +8,7 @@ extends Node3D
 
 ## Palette keys: hour -> values. Colours in sRGB.
 const KEYS := [
-	{"h": 0.0, "sun": Color(0.6, 0.7, 1.0), "sun_e": 0.55, "zen": Color(0.04, 0.07, 0.17), "hor": Color(0.08, 0.12, 0.24), "glow": Color(0.3, 0.38, 0.65), "glow_s": 0.12, "amb": Color(0.3, 0.42, 0.95), "amb_e": 0.42, "fog": Color(0.05, 0.07, 0.14), "exp": 1.6, "cl": Color(0.12, 0.15, 0.25), "cs": Color(0.05, 0.06, 0.11), "star": 1.0},
+	{"h": 0.0, "sun": Color(0.52, 0.64, 1.0), "sun_e": 0.6, "zen": Color(0.04, 0.07, 0.17), "hor": Color(0.08, 0.12, 0.24), "glow": Color(0.3, 0.38, 0.65), "glow_s": 0.12, "amb": Color(0.3, 0.42, 0.95), "amb_e": 0.42, "fog": Color(0.05, 0.07, 0.14), "exp": 1.6, "cl": Color(0.12, 0.15, 0.25), "cs": Color(0.05, 0.06, 0.11), "star": 1.0},
 	{"h": 4.6, "sun": Color(0.55, 0.65, 0.95), "sun_e": 0.18, "zen": Color(0.05, 0.08, 0.18), "hor": Color(0.16, 0.18, 0.3), "glow": Color(0.5, 0.4, 0.6), "glow_s": 0.2, "amb": Color(0.35, 0.4, 0.6), "amb_e": 0.3, "fog": Color(0.14, 0.15, 0.24), "exp": 1.3, "cl": Color(0.2, 0.22, 0.34), "cs": Color(0.08, 0.09, 0.16), "star": 0.8},
 	{"h": 6.0, "sun": Color(1.0, 0.66, 0.42), "sun_e": 1.3, "zen": Color(0.24, 0.36, 0.62), "hor": Color(0.98, 0.72, 0.58), "glow": Color(1.0, 0.6, 0.35), "glow_s": 0.9, "amb": Color(0.62, 0.64, 0.78), "amb_e": 0.5, "fog": Color(0.78, 0.78, 0.84), "exp": 1.05, "cl": Color(1.0, 0.72, 0.58), "cs": Color(0.45, 0.42, 0.55), "star": 0.0},
 	{"h": 8.0, "sun": Color(1.0, 0.86, 0.68), "sun_e": 2.4, "zen": Color(0.27, 0.48, 0.82), "hor": Color(0.82, 0.86, 0.9), "glow": Color(1.0, 0.82, 0.6), "glow_s": 0.5, "amb": Color(0.7, 0.76, 0.86), "amb_e": 0.55, "fog": Color(0.78, 0.84, 0.9), "exp": 0.92, "cl": Color(1.0, 0.97, 0.92), "cs": Color(0.58, 0.64, 0.76), "star": 0.0},
@@ -17,8 +17,8 @@ const KEYS := [
 	{"h": 18.6, "sun": Color(1.0, 0.76, 0.5), "sun_e": 3.3, "zen": Color(0.32, 0.46, 0.76), "hor": Color(1.0, 0.8, 0.58), "glow": Color(1.0, 0.64, 0.32), "glow_s": 0.9, "amb": Color(0.74, 0.7, 0.78), "amb_e": 0.75, "fog": Color(0.92, 0.8, 0.7), "exp": 1.12, "cl": Color(1.0, 0.76, 0.55), "cs": Color(0.56, 0.45, 0.6), "star": 0.0},
 	{"h": 19.6, "sun": Color(1.0, 0.6, 0.32), "sun_e": 1.7, "zen": Color(0.26, 0.32, 0.6), "hor": Color(1.0, 0.62, 0.42), "glow": Color(1.0, 0.5, 0.25), "glow_s": 1.1, "amb": Color(0.62, 0.56, 0.7), "amb_e": 0.45, "fog": Color(0.8, 0.62, 0.58), "exp": 1.1, "cl": Color(1.0, 0.6, 0.45), "cs": Color(0.45, 0.35, 0.52), "star": 0.0},
 	{"h": 20.6, "sun": Color(0.6, 0.55, 0.9), "sun_e": 0.25, "zen": Color(0.1, 0.12, 0.3), "hor": Color(0.5, 0.35, 0.45), "glow": Color(0.8, 0.4, 0.4), "glow_s": 0.5, "amb": Color(0.42, 0.42, 0.66), "amb_e": 0.35, "fog": Color(0.3, 0.25, 0.36), "exp": 1.25, "cl": Color(0.45, 0.32, 0.4), "cs": Color(0.14, 0.13, 0.22), "star": 0.4},
-	{"h": 22.0, "sun": Color(0.6, 0.7, 1.0), "sun_e": 0.55, "zen": Color(0.04, 0.07, 0.17), "hor": Color(0.08, 0.12, 0.24), "glow": Color(0.3, 0.38, 0.65), "glow_s": 0.12, "amb": Color(0.3, 0.42, 0.95), "amb_e": 0.42, "fog": Color(0.05, 0.07, 0.14), "exp": 1.6, "cl": Color(0.12, 0.15, 0.25), "cs": Color(0.05, 0.06, 0.11), "star": 1.0},
-	{"h": 24.0, "sun": Color(0.6, 0.7, 1.0), "sun_e": 0.55, "zen": Color(0.04, 0.07, 0.17), "hor": Color(0.08, 0.12, 0.24), "glow": Color(0.3, 0.38, 0.65), "glow_s": 0.12, "amb": Color(0.3, 0.42, 0.95), "amb_e": 0.42, "fog": Color(0.05, 0.07, 0.14), "exp": 1.6, "cl": Color(0.12, 0.15, 0.25), "cs": Color(0.05, 0.06, 0.11), "star": 1.0},
+	{"h": 22.0, "sun": Color(0.52, 0.64, 1.0), "sun_e": 0.6, "zen": Color(0.04, 0.07, 0.17), "hor": Color(0.08, 0.12, 0.24), "glow": Color(0.3, 0.38, 0.65), "glow_s": 0.12, "amb": Color(0.3, 0.42, 0.95), "amb_e": 0.42, "fog": Color(0.05, 0.07, 0.14), "exp": 1.6, "cl": Color(0.12, 0.15, 0.25), "cs": Color(0.05, 0.06, 0.11), "star": 1.0},
+	{"h": 24.0, "sun": Color(0.52, 0.64, 1.0), "sun_e": 0.6, "zen": Color(0.04, 0.07, 0.17), "hor": Color(0.08, 0.12, 0.24), "glow": Color(0.3, 0.38, 0.65), "glow_s": 0.12, "amb": Color(0.3, 0.42, 0.95), "amb_e": 0.42, "fog": Color(0.05, 0.07, 0.14), "exp": 1.6, "cl": Color(0.12, 0.15, 0.25), "cs": Color(0.05, 0.06, 0.11), "star": 1.0},
 ]
 
 const SUNRISE := 5.6
@@ -35,6 +35,7 @@ var sun_color := Color.WHITE
 var fog_base_density := 0.00045
 var volumetric := true
 var _cloud_time := 0.0
+var _applied_hour := -100.0
 
 
 func _ready() -> void:
@@ -53,7 +54,7 @@ func setup() -> void:
 	sky_mat.set_shader_parameter("noise_tex", ViewMaterials.noise_texture())
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
-	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -202,7 +203,11 @@ static func sun_direction(h: float) -> Vector3:
 
 
 func set_hour(h: float) -> void:
-	hour = fposmod(h, 24.0)
+	h = fposmod(h, 24.0)
+	if absf(h - _applied_hour) < 0.004:
+		return   # ~15 game seconds: nothing visible changes
+	_applied_hour = h
+	hour = h
 	var k := _key_blend(hour)
 	sun_dir = sun_direction(hour)
 	var elev := rad_to_deg(asin(sun_dir.y))
@@ -230,6 +235,7 @@ func set_hour(h: float) -> void:
 	sky_mat.set_shader_parameter("cloud_light", k["cl"])
 	sky_mat.set_shader_parameter("cloud_shadow", k["cs"])
 	sky_mat.set_shader_parameter("star_strength", k["star"])
+	sky_mat.set_shader_parameter("cloud_coverage", 0.55)
 	sky_mat.set_shader_parameter("sun_dir", sun_dir)
 	sky_mat.set_shader_parameter("moon_dir", moon)
 	sky_mat.set_shader_parameter("sun_disc", smoothstep(-2.0, 1.0, elev))
@@ -268,4 +274,5 @@ func apply_quality(q: Dictionary) -> void:
 	sun.directional_shadow_max_distance = float(q.get("shadow_distance", 320.0))
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(q.get("shadow_splits", 4)) >= 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = float(q.get("shadow_blur", 1.6))
+	_applied_hour = -100.0
 	set_hour(hour)

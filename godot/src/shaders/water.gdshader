@@ -8,8 +8,8 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
-uniform vec3 shallow_color : source_color = vec3(0.36, 0.62, 0.58);
-uniform vec3 deep_color : source_color = vec3(0.05, 0.22, 0.30);
+uniform vec3 shallow_color : source_color = vec3(0.32, 0.66, 0.64);
+uniform vec3 deep_color : source_color = vec3(0.04, 0.24, 0.34);
 uniform vec3 foam_color : source_color = vec3(0.95, 0.97, 0.95);
 uniform float clarity = 1.1;          // metres to reach deep colour
 uniform float refraction = 0.035;
@@ -57,7 +57,7 @@ void fragment() {
 	vec3 water = mix(deep_color, shallow_color, trans);
 	// View-dependent: grazing angles reflect more.
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	vec3 body = refr * mix(water * 1.3, vec3(1.0), trans * 0.65) * (1.0 - fres * 0.6);
+	vec3 body = refr * mix(water * 1.7, vec3(0.9, 1.0, 1.0), trans * 0.45) * (1.0 - fres * 0.6);
 
 	// Shoreline foam: thin band where depth is small, broken up by noise.
 	float fn = texture(noise_tex, p * 0.35 + vec2(TIME * 0.03, TIME * 0.02)).g;

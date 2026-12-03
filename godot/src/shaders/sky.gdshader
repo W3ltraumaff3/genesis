@@ -51,20 +51,23 @@ void sky() {
 
 	// Clouds on a virtual plane.
 	if (up > 0.0) {
-		vec2 cuv = d.xz / (up + 0.12) * 0.32;
+		// Fluffy cumulus on a virtual plane: billowy shape from two fbm layers,
+		// shaded by a fake "thickness" (sample towards the sun) so undersides
+		// darken and sun-facing rims glow.
+		vec2 cuv = d.xz / (up + 0.1) * 0.3;
 		vec2 drift = vec2(cloud_time * 0.004, cloud_time * 0.0015);
-		float n = fbm(cuv * 0.35 + drift);
-		float n2 = fbm(cuv * 0.9 - drift * 1.7 + 3.0);
-		float dens = smoothstep(1.0 - cloud_coverage, 1.15 - cloud_coverage * 0.6, n * 0.85 + n2 * 0.3);
-		float fade = smoothstep(0.0, 0.18, up);
+		float shape = fbm(cuv * 0.32 + drift) * 0.8 + fbm(cuv * 0.8 - drift * 1.7 + 3.0) * 0.35;
+		float dens = smoothstep(0.78 - cloud_coverage * 0.45, 0.98 - cloud_coverage * 0.3, shape);
+		vec2 to_sun = normalize(sun_dir.xz + vec2(1e-4)) * 0.06;
+		float shape_s = fbm((cuv + to_sun) * 0.32 + drift) * 0.8 + fbm((cuv + to_sun) * 0.8 - drift * 1.7 + 3.0) * 0.35;
+		float thick = clamp((shape_s - shape) * 6.0 + 0.5, 0.0, 1.0);
+		float fade = smoothstep(0.0, 0.2, up);
 		dens *= fade;
-		// Light: brighter towards the sun, darker cores.
-		float core = smoothstep(0.2, 1.0, n2);
-		vec3 lit = mix(cloud_light, cloud_shadow, core * 0.7);
-		lit += glow_color * pow(sd, 4.0) * 0.9 * glow_strength;
-		float silver = pow(sd, 12.0) * (1.0 - dens) * 2.0;
-		col = mix(col, lit, dens * 0.92);
-		col += glow_color * silver * dens * glow_strength;
+		vec3 lit = mix(cloud_light * 1.15, cloud_shadow, clamp(thick * 0.8 + smoothstep(0.85, 1.25, shape) * 0.35, 0.0, 1.0));
+		lit += glow_color * pow(sd, 3.0) * 0.8 * glow_strength;
+		float rim = (1.0 - smoothstep(0.0, 0.4, dens)) * pow(sd, 6.0);
+		col = mix(col, lit, dens * 0.95);
+		col += glow_color * rim * 1.5 * glow_strength * fade;
 	}
 
 	// Sun disc.
