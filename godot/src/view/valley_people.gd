@@ -6,6 +6,8 @@ extends Node3D
 ## work_pick, build, sit, sleep, pray, talk, eat, play, idle, dead).
 
 const FAR := 150.0
+## Villagers are drawn slightly larger than life so they read from the strategy camera.
+const READABILITY := 1.15
 const HIDE := 280.0
 
 var world: World
@@ -37,7 +39,7 @@ func _make_rig(p: Person) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "P%d" % p.id
 	add_child(root)
-	var s: float = a["scale"]
+	var s: float = float(a["scale"]) * READABILITY
 	var wd: float = a["width"]
 	var figure := Node3D.new()
 	figure.scale = Vector3(s * wd, s, s * wd)

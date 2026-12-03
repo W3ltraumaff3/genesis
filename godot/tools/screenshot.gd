@@ -11,13 +11,14 @@ extends SceneTree
 ## degrees, camera distance in metres, tilt in degrees, hour of day).
 
 const SHOTS := {
-	"wide": {"off": Vector2(1.0, -4.0), "yaw": 20.0, "dist": 120.0, "tilt": -6.0, "hour": 10.2},
-	"golden": {"off": Vector2(-2.0, -6.0), "yaw": 118.0, "dist": 92.0, "tilt": -12.0, "hour": 19.15},
-	"night": {"off": Vector2(0.0, -2.0), "yaw": 35.0, "dist": 70.0, "tilt": -4.0, "hour": 22.5},
+	"wide": {"off": Vector2(-3.0, -7.0), "yaw": 40.0, "dist": 125.0, "tilt": -15.0, "hour": 15.2},
+	"golden": {"off": Vector2(-2.0, -5.0), "yaw": 118.0, "dist": 105.0, "tilt": -17.0, "hour": 19.15},
+	"night": {"off": Vector2(0.0, -3.0), "yaw": 30.0, "dist": 75.0, "tilt": -10.0, "hour": 22.5},
 	"street": {"off": Vector2(0.5, 1.5), "yaw": 30.0, "dist": 22.0, "tilt": 0.0, "hour": 16.3},
 	"market": {"off": Vector2(3.0, 2.0), "yaw": -25.0, "dist": 14.0, "tilt": 2.0, "hour": 11.0},
 	"overview": {"off": Vector2(0.0, 0.0), "yaw": 15.0, "dist": 240.0, "tilt": 0.0, "hour": 13.0},
 	"dawn": {"off": Vector2(-6.0, 4.0), "yaw": -70.0, "dist": 85.0, "tilt": -8.0, "hour": 6.6},
+	"top": {"off": Vector2(0.0, -2.0), "yaw": 10.0, "dist": 95.0, "tilt": 0.0, "hour": 10.5},
 }
 
 var _args := {}

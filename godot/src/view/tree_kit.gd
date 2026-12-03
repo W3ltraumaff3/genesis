@@ -26,12 +26,14 @@ static func leaf_texture() -> ImageTexture:
 	rng.seed = 4242
 	var leaves: Array[PackedFloat32Array] = []
 	# (cx, cy, angle, length, width, shade)
-	for i in 15:
+	for i in 26:
 		var a := rng.randf_range(0.0, TAU)
-		var r := rng.randf_range(0.0, 0.25)
+		var r := sqrt(rng.randf()) * 0.3
 		var cx := 0.5 + cos(a) * r
 		var cy := 0.5 + sin(a) * r
-		leaves.append(PackedFloat32Array([cx, cy, a + rng.randf_range(-0.6, 0.6), rng.randf_range(0.2, 0.3), rng.randf_range(0.075, 0.11), rng.randf_range(0.78, 1.0)]))
+		# Inner leaves darker (self-shadowing inside the clump).
+		var shade := lerpf(0.62, 1.0, r / 0.3) * rng.randf_range(0.85, 1.0)
+		leaves.append(PackedFloat32Array([cx, cy, a + rng.randf_range(-0.7, 0.7), rng.randf_range(0.16, 0.24), rng.randf_range(0.07, 0.1), shade]))
 	for y in s:
 		for x in s:
 			var u := (float(x) + 0.5) / float(s)
