@@ -74,6 +74,7 @@ var gen_ms: int = 0
 var occupancy := PackedInt32Array()   ## structure id per tile, 0 = free
 var navs: Dictionary = {}             ## town id -> SimNav
 var cache: Dictionary = {}           ## per-system derived data (see SimTowns.index)
+var people_rev: int = 0               ## bumped by mark_people_changed (births, deaths, moves)
 var _person_order := PackedInt32Array()
 var _order_dirty := true
 var _tree_mask := PackedByteArray()
@@ -174,6 +175,7 @@ func person_ids() -> PackedInt32Array:
 
 func mark_people_changed() -> void:
 	_order_dirty = true
+	people_rev += 1
 
 
 static func sorted_ids(d: Dictionary) -> Array:

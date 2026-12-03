@@ -32,6 +32,23 @@ func _initialize() -> void:
 				SimPeople.create(w, town, hh, k % 2, 20.0 + k * 9.0, SimSetup.camp_tile(w, town))
 		town.stock["food"] = 3000
 		run_case("stress 150 people", w, 1, false)
+		# 4 rival towns x 150 people on a 384 world: the plan's 600-person target.
+		var rw := SimSetup.start_new_world(384, seed_value, "rivals", [1, 2, 3, 4], "wagon")
+		for tid in World.sorted_ids(rw.towns):
+			var t: Town = rw.towns[tid]
+			t.stock["food"] = 3000
+			var made := 0
+			while made < 145:
+				var hh := SimPeople.create_household(rw, t, SimPeople.new_family_name(rw))
+				for k in 3:
+					SimPeople.create(rw, t, hh, k % 2, 20.0 + k * 9.0, SimSetup.camp_tile(rw, t))
+				made += 3
+		run_case("4 towns, %d people (384)" % rw.people.size(), rw, 1, false)
+		for tid in World.sorted_ids(rw.towns):
+			var t: Town = rw.towns[tid]
+			if tid != World.sorted_ids(rw.towns)[0]:
+				t.lod = 4
+		run_case("same, 3 unobserved towns at lod 4", rw, 1, false)
 	quit()
 
 

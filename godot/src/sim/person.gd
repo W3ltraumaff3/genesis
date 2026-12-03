@@ -58,3 +58,4 @@ var stats: Dictionary = {}
 var inside: int = 0
 var target_id: int = 0            ## structure the current action is about (site, workplace, home)
 var need_acc: int = 0             ## ticks since the last needs update
+var act_acc: int = 0               ## act ticks not yet applied to the effect

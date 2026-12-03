@@ -37,6 +37,37 @@ static func index(w: World, town_id: int) -> Dictionary:
 	return out
 
 
+## Ids of the town's living people, ascending. Cached until people change
+## (call World.mark_people_changed after births, deaths and moves).
+static func residents(w: World, town_id: int) -> PackedInt32Array:
+	var key := "residents_%d" % town_id
+	var cached: Array = w.cache.get(key, [])
+	if not cached.is_empty() and int(cached[0]) == w.people_rev:
+		return cached[1]
+	var out := PackedInt32Array()
+	for pid in w.person_ids():
+		var p: Person = w.people[pid]
+		if p.alive and p.town_id == town_id:
+			out.append(pid)
+	w.cache[key] = [w.people_rev, out]
+	return out
+
+
+## People of the town chatting or playing right now (cached per tick).
+static func socializers(w: World, town_id: int) -> PackedInt32Array:
+	var key := "social_%d" % town_id
+	var cached: Array = w.cache.get(key, [])
+	if not cached.is_empty() and int(cached[0]) == w.tick:
+		return cached[1]
+	var out := PackedInt32Array()
+	for pid in residents(w, town_id):
+		var p: Person = w.people[pid]
+		if p.action == "socialize" or p.action == "play":
+			out.append(pid)
+	w.cache[key] = [w.tick, out]
+	return out
+
+
 ## Open construction sites ordered by priority (high first), then id.
 static func sites_by_priority(w: World, town_id: int) -> Array:
 	var ids: Array = (index(w, town_id)["sites"] as Array).duplicate()
@@ -100,7 +131,10 @@ static func home_load(w: World, home_id: int) -> Vector2i:
 
 static func workers_of(w: World, workplace_id: int) -> int:
 	var n := 0
-	for pid in w.person_ids():
+	var s: Structure = w.structures.get(workplace_id)
+	if s == null:
+		return 0
+	for pid in residents(w, s.town_id):
 		var p: Person = w.people[pid]
 		if p.alive and p.workplace_id == workplace_id:
 			n += 1
@@ -118,6 +152,12 @@ static func assign_homes(w: World, town: Town) -> int:
 	var homes: Array = index(w, town.id)["homes"]
 	if homes.is_empty():
 		return 0
+	# Beds and households in use per home, in one pass.
+	var loads: Dictionary = {}
+	for hid in World.sorted_ids(w.households):
+		var hh: Household = w.households[hid]
+		if hh.home_id != 0:
+			loads[hh.home_id] = (loads.get(hh.home_id, Vector2i.ZERO) as Vector2i) + Vector2i(members(w, hh).size(), 1)
 	# Bigger families first (children shouldn't camp while singles have
 	# cottages), then by id.
 	var waiting: Array = []
@@ -136,7 +176,7 @@ static func assign_homes(w: World, town: Town) -> int:
 		for sid in homes:
 			var s: Structure = w.structures[sid]
 			var b := SimCatalog.building(s.type)
-			var load := home_load(w, sid)
+			var load: Vector2i = loads.get(sid, Vector2i.ZERO)
 			if load.y >= int(b.get("households", 0)) or load.x + size > int(b.get("beds", 0)):
 				continue
 			var d := Vector2(s.entrance - town.center).length_squared()
@@ -145,6 +185,7 @@ static func assign_homes(w: World, town: Town) -> int:
 				best = sid
 		if best != 0:
 			hh.home_id = best
+			loads[best] = (loads.get(best, Vector2i.ZERO) as Vector2i) + Vector2i(size, 1)
 			moved += 1
 	return moved
 
@@ -157,7 +198,7 @@ static func assign_jobs(w: World, town: Town) -> int:
 		return 0
 	var free: Dictionary = {}   # workplace id -> free slots
 	var used: Dictionary = {}
-	for pid in w.person_ids():
+	for pid in residents(w, town.id):
 		var p: Person = w.people[pid]
 		if p.alive and p.workplace_id != 0:
 			used[p.workplace_id] = int(used.get(p.workplace_id, 0)) + 1
@@ -167,7 +208,7 @@ static func assign_jobs(w: World, town: Town) -> int:
 		if f > 0:
 			free[sid] = f
 	var assigned := 0
-	for pid in w.person_ids():
+	for pid in residents(w, town.id):
 		if free.is_empty():
 			break
 		var p: Person = w.people[pid]
@@ -204,7 +245,7 @@ static func take_job(w: World, p: Person, workplace_id: int) -> void:
 	var kinds: Array = jobs.keys()
 	kinds.sort()
 	var counts: Dictionary = {}
-	for pid in w.person_ids():
+	for pid in residents(w, s.town_id):
 		var q: Person = w.people[pid]
 		if q != p and q.alive and q.workplace_id == workplace_id:
 			counts[q.profession] = int(counts.get(q.profession, 0)) + 1
@@ -233,7 +274,7 @@ static func update_stats(w: World, town: Town) -> void:
 	var pop := 0
 	var homeless := 0
 	var happy := 0.0
-	for pid in w.person_ids():
+	for pid in residents(w, town.id):
 		var p: Person = w.people[pid]
 		if not p.alive or p.town_id != town.id:
 			continue
@@ -265,11 +306,7 @@ static func daily_food_need(w: World, town: Town) -> float:
 	var awake_h := 24.0 - (SimCatalog.balf("schedule.wake_hour", 6.0) + 24.0 - SimCatalog.balf("schedule.bed_hour", 21.5))
 	var per_person := (SimCatalog.balf("needs.hunger_per_hour", 4.0) * awake_h
 		+ SimCatalog.balf("needs.hunger_sleep_per_hour", 1.5) * (24.0 - awake_h)) / SimCatalog.balf("meal.hunger", 38.0)
-	var pop := 0
-	for pid in w.person_ids():
-		var p: Person = w.people[pid]
-		if p.alive and p.town_id == town.id:
-			pop += 1
+	var pop := residents(w, town.id).size()
 	return per_person * float(pop) * float(SimCatalog.bali("meal.food", 1))
 
 

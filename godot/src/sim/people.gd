@@ -10,6 +10,7 @@ extends RefCounted
 
 const DAY := World.TICKS_PER_DAY
 const HOUR := World.TICKS_PER_HOUR
+const EFFECT_CHUNK := 5
 
 ## Balance values cached once (hot path).
 static var _bal_ready := false
@@ -25,6 +26,19 @@ static var _wake := 6.0
 static var _bed := 21.5
 static var _work_start := 7.0
 static var _work_end := 18.0
+static var _n_hunger := 4.0
+static var _n_hunger_sleep := 1.5
+static var _n_energy := 4.0
+static var _n_energy_work := 5.0
+static var _n_social := 2.0
+static var _n_fun := 1.5
+static var _n_faith := 0.8
+static var _n_comfort_home := 2.0
+static var _n_comfort_camp := -1.5
+static var _n_starving := -2.0
+static var _n_exhausted := -0.6
+static var _n_recover := 0.5
+static var _n_smooth := 0.08
 
 
 static func _load_balance() -> void:
@@ -42,6 +56,19 @@ static func _load_balance() -> void:
 	_bed = SimCatalog.balf("schedule.bed_hour", 21.5)
 	_work_start = SimCatalog.balf("schedule.work_start_hour", 7.0)
 	_work_end = SimCatalog.balf("schedule.work_end_hour", 18.0)
+	_n_hunger = SimCatalog.balf("needs.hunger_per_hour", 4.0)
+	_n_hunger_sleep = SimCatalog.balf("needs.hunger_sleep_per_hour", 1.5)
+	_n_energy = SimCatalog.balf("needs.energy_per_hour", 4.0)
+	_n_energy_work = SimCatalog.balf("needs.energy_work_per_hour", 5.0)
+	_n_social = SimCatalog.balf("needs.social_per_hour", 2.0)
+	_n_fun = SimCatalog.balf("needs.fun_per_hour", 1.5)
+	_n_faith = SimCatalog.balf("needs.faith_per_hour", 0.8)
+	_n_comfort_home = SimCatalog.balf("needs.comfort_home_per_hour", 2.0)
+	_n_comfort_camp = SimCatalog.balf("needs.comfort_homeless_per_hour", -1.5)
+	_n_starving = SimCatalog.balf("needs.starving_health_per_hour", -2.0)
+	_n_exhausted = SimCatalog.balf("needs.exhausted_health_per_hour", -0.6)
+	_n_recover = SimCatalog.balf("needs.recover_health_per_hour", 0.5)
+	_n_smooth = SimCatalog.balf("needs.happiness_smoothing", 0.08)
 	_bal_ready = true
 
 
@@ -148,6 +175,11 @@ static func update(w: World, p: Person, dt: int) -> void:
 	if p.need_acc >= _need_interval:
 		update_needs(w, p, p.need_acc)
 		p.need_acc = 0
+	# Fast path: in the middle of an act step with no effect due this tick.
+	if p.timer > dt and p.act_acc + dt < EFFECT_CHUNK:
+		p.timer -= dt
+		p.act_acc += dt
+		return
 	var budget := dt
 	var guard := 0
 	while budget > 0 and guard < 6:
@@ -246,15 +278,22 @@ static func _begin_act(w: World, p: Person) -> void:
 	p.prev_pos = p.pos if p.prev_pos.distance_squared_to(p.pos) > 1.0 else p.prev_pos
 
 
-## Runs an act step; returns unused ticks.
+## Runs an act step; returns unused ticks. Continuous effects (sleep, work,
+## build, talk...) are applied in chunks of EFFECT_CHUNK ticks, which keeps
+## most person-ticks to a counter decrement.
 static func _act(w: World, p: Person, st: Dictionary, budget: int) -> int:
 	if not st.has("go"):
 		st["go"] = true
+		p.act_acc = 0
 		_begin_act(w, p)
 	var used := mini(budget, maxi(p.timer, 0))
-	var fx := str(st["fx"])
-	var keep_going := _effect_tick(w, p, st, fx, used)
 	p.timer -= used
+	p.act_acc += used
+	var fx := str(st["fx"])
+	var keep_going := true
+	if p.act_acc >= EFFECT_CHUNK or p.timer <= 0:
+		keep_going = _effect_tick(w, p, st, fx, p.act_acc)
+		p.act_acc = 0
 	if p.timer <= 0 or not keep_going:
 		_effect_end(w, p, st, fx)
 		_next_step(p)
@@ -286,7 +325,11 @@ static func _effect_tick(w: World, p: Person, st: Dictionary, fx: String, ticks:
 			if s.state == Structure.State.DONE:
 				return false
 		"talk":
-			var company := _company(w, p, SimCatalog.balf("social.company_radius", 3.0))
+			# Who is around is re-checked every 15 minutes, not every tick.
+			if not st.has("co") or w.tick >= int(st.get("co_t", 0)):
+				st["co"] = _company(w, p, SimCatalog.balf("social.company_radius", 3.0))
+				st["co_t"] = w.tick + 15
+			var company := int(st["co"])
 			var gain := SimCatalog.balf("social.talk_per_hour", 22.0) * hours * (SimCatalog.balf("social.company_bonus", 1.6) if company > 0 else 1.0)
 			p.needs["social"] = minf(100.0, float(p.needs["social"]) + gain)
 			p.needs["fun"] = minf(100.0, float(p.needs["fun"]) + gain * 0.3)
@@ -432,11 +475,11 @@ static func field_fertility(w: World, s: Structure) -> float:
 static func _company(w: World, p: Person, radius: float) -> int:
 	var n := 0
 	var r2 := radius * radius
-	for pid in w.person_ids():
+	for pid in SimTowns.socializers(w, p.town_id):
 		if pid == p.id:
 			continue
 		var q: Person = w.people[pid]
-		if q.town_id == p.town_id and (q.action == "socialize" or q.action == "play") and q.pos.distance_squared_to(p.pos) <= r2:
+		if q.pos.distance_squared_to(p.pos) <= r2:
 			n += 1
 			if n >= 3:
 				break
@@ -446,36 +489,42 @@ static func _company(w: World, p: Person, radius: float) -> int:
 # --- Needs ------------------------------------------------------------------
 
 static func update_needs(w: World, p: Person, ticks: int) -> void:
+	_load_balance()
 	var h := float(ticks) / float(HOUR)
 	var n := p.needs
-	var sleeping := p.action == "sleep" and not p.steps.is_empty() and str(p.steps[0]["k"]) == "act"
+	var sleeping := p.action == "sleep" and p.timer > 0
 	var working := p.action == "work" or p.action == "build" or p.action == "haul"
-	var hunger_rate := SimCatalog.balf("needs.hunger_sleep_per_hour", 1.5) if sleeping else SimCatalog.balf("needs.hunger_per_hour", 4.0)
-	n["hunger"] = clampf(float(n["hunger"]) - hunger_rate * h, 0.0, 100.0)
+	var idle_k := 0.3 if sleeping else 1.0
+	var hunger := clampf(float(n["hunger"]) - (_n_hunger_sleep if sleeping else _n_hunger) * h, 0.0, 100.0)
+	var energy := float(n["energy"])
 	if not sleeping:
-		var e_rate := SimCatalog.balf("needs.energy_work_per_hour", 6.5) if working else SimCatalog.balf("needs.energy_per_hour", 5.0)
-		n["energy"] = clampf(float(n["energy"]) - e_rate * h, 0.0, 100.0)
-	n["social"] = clampf(float(n["social"]) - SimCatalog.balf("needs.social_per_hour", 2.0) * h * (0.3 if sleeping else 1.0), 0.0, 100.0)
-	n["fun"] = clampf(float(n["fun"]) - SimCatalog.balf("needs.fun_per_hour", 1.5) * h * (0.3 if sleeping else 1.0), 0.0, 100.0)
-	n["faith"] = clampf(float(n["faith"]) - SimCatalog.balf("needs.faith_per_hour", 0.8) * h, 0.0, 100.0)
+		energy = clampf(energy - (_n_energy_work if working else _n_energy) * h, 0.0, 100.0)
+	var social := clampf(float(n["social"]) - _n_social * h * idle_k, 0.0, 100.0)
+	var fun := clampf(float(n["fun"]) - _n_fun * h * idle_k, 0.0, 100.0)
+	var faith := clampf(float(n["faith"]) - _n_faith * h, 0.0, 100.0)
 	var hh: Household = w.households.get(p.household_id)
 	var housed := hh != null and hh.home_id != 0
-	var comfort_rate := SimCatalog.balf("needs.comfort_home_per_hour", 2.0) if housed else SimCatalog.balf("needs.comfort_homeless_per_hour", -1.5)
 	# Without decoration and services a home tops out at 85 comfort.
-	n["comfort"] = clampf(float(n["comfort"]) + comfort_rate * h, 0.0, 85.0)
+	var comfort := clampf(float(n["comfort"]) + (_n_comfort_home if housed else _n_comfort_camp) * h, 0.0, 85.0)
 	var health := float(n["health"])
-	if float(n["hunger"]) <= 3.0:
-		health += SimCatalog.balf("needs.starving_health_per_hour", -2.0) * h
-	elif float(n["energy"]) <= 3.0:
-		health += SimCatalog.balf("needs.exhausted_health_per_hour", -0.6) * h
-	elif float(n["hunger"]) > 30.0:
-		health += SimCatalog.balf("needs.recover_health_per_hour", 0.5) * h
-	n["health"] = clampf(health, 1.0, 100.0)
-	var target := float(n["hunger"]) * 0.2 + float(n["energy"]) * 0.14 + float(n["health"]) * 0.14 \
-		+ float(n["social"]) * 0.14 + float(n["fun"]) * 0.1 + float(n["comfort"]) * 0.16 + float(n["faith"]) * 0.12
+	if hunger <= 3.0:
+		health += _n_starving * h
+	elif energy <= 3.0:
+		health += _n_exhausted * h
+	elif hunger > 30.0:
+		health += _n_recover * h
+	health = clampf(health, 1.0, 100.0)
+	n["hunger"] = hunger
+	n["energy"] = energy
+	n["social"] = social
+	n["fun"] = fun
+	n["faith"] = faith
+	n["comfort"] = comfort
+	n["health"] = health
+	var target := hunger * 0.2 + energy * 0.14 + health * 0.14 + social * 0.14 + fun * 0.1 + comfort * 0.16 + faith * 0.12
 	if not housed:
 		target -= 8.0
-	var k := clampf(SimCatalog.balf("needs.happiness_smoothing", 0.08) * float(ticks) / 10.0, 0.0, 1.0)
+	var k := clampf(_n_smooth * float(ticks) / 10.0, 0.0, 1.0)
 	p.happiness = clampf(p.happiness + (target - p.happiness) * k, 0.0, 100.0)
 
 
@@ -674,14 +723,18 @@ static func _nearby_nature(w: World, s: Structure, mask: PackedByteArray, radius
 
 
 static func _gathering_spot(w: World, town: Town, p: Person, r: RandomNumberGenerator) -> Vector2i:
-	# Join someone already socializing, else the town centre or the shrine.
-	for pid in w.person_ids():
+	# Join someone already chatting, else the shrine or the town centre.
+	var chatting: Array[int] = []
+	for pid in SimTowns.socializers(w, town.id):
 		var q: Person = w.people[pid]
-		if q.id != p.id and q.town_id == town.id and q.action == "socialize" and not q.steps.is_empty():
-			var at := Vector2i(roundi(q.pos.x), roundi(q.pos.y))
-			if q.steps.size() > 1 and q.steps[0].has("to"):
-				at = q.steps[0]["to"]
-			return at + Vector2i(r.randi_range(-1, 1), r.randi_range(-1, 1))
+		if pid != p.id and q.action == "socialize":
+			chatting.append(pid)
+	if not chatting.is_empty() and r.randf() < 0.8:
+		var q: Person = w.people[chatting[r.randi_range(0, chatting.size() - 1)]]
+		var at := Vector2i(roundi(q.pos.x), roundi(q.pos.y))
+		if q.steps.size() > 1 and q.steps[0].has("to"):
+			at = q.steps[0]["to"]
+		return at + Vector2i(r.randi_range(-1, 1), r.randi_range(-1, 1))
 	var shrines: Array = SimTowns.index(w, town.id)["shrines"]
 	if not shrines.is_empty() and r.randf() < 0.5:
 		var s: Structure = w.structures[shrines[0]]

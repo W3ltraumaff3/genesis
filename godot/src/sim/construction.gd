@@ -111,7 +111,7 @@ static func has_work(w: World, town: Town, s: Structure) -> bool:
 
 static func _workers_on(w: World, sid: int) -> int:
 	var n := 0
-	for pid in w.person_ids():
+	for pid in SimTowns.residents(w, (w.structures[sid] as Structure).town_id):
 		var p: Person = w.people[pid]
 		if p.target_id == sid and p.action == "build":
 			n += 1
