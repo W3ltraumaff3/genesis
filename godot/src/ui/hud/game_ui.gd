@@ -283,6 +283,7 @@ func _process(delta: float) -> void:
 	# Autowrap labels can grow a panel while they are measured at zero width;
 	# re-sorting the columns shrinks it back to its real minimum.
 	if left_column != null:
+		_fit_columns()
 		left_column.queue_sort()
 		right_column.queue_sort()
 	var w := world()
@@ -300,6 +301,18 @@ func _process(delta: float) -> void:
 		_refresh(false)
 	if follow_id != 0:
 		_update_follow()
+
+
+## The side columns end above the bottom-corner bars (overlays left, quick
+## bar right), so cards and the inspector never slide under them (QA: a
+## settler card's buttons hid behind Register / World map / Miracles).
+func _fit_columns() -> void:
+	var h := view_size().y
+	var qp := powers.quick_panel if powers != null else null
+	if qp != null and qp.is_inside_tree() and qp.visible and qp.size.y > 0.0:
+		right_column.offset_bottom = minf(-84.0, qp.position.y - h - 10.0)
+	if overlay_bar != null and overlay_bar.visible and overlay_bar.size.y > 0.0:
+		left_column.offset_bottom = minf(-84.0, overlay_bar.position.y - h - 10.0)
 
 
 ## Refreshes every visible panel (slow panels once per second or when forced).
@@ -476,9 +489,10 @@ static func set_pref(section: String, key: String, value: Variant) -> bool:
 	return true
 
 
-## True when the simulation knows a command type (SIM-LIFE / ECON add some now).
+## True when the simulation knows a command type: SIM's own and ECON's
+## (powers, answer_petition, set_policy, trade, send_founders, configure_world).
 static func has_command(type: String) -> bool:
-	return type in SimCommands.TYPES
+	return type in SimCommands.TYPES or SimEconCommands.handles(type)
 
 
 ## The first command type of `candidates` the simulation knows ("" = none).

@@ -123,8 +123,10 @@ func toggle_collapsed() -> void:
 
 func set_category(cat: String) -> void:
 	category = cat
-	if _tabs.has(cat):
-		(_tabs[cat] as Button).set_pressed_no_signal(true)
+	# set_pressed_no_signal bypasses the ButtonGroup: release the other tabs too
+	# (the tutorial switches categories while the player had picked another).
+	for k in _tabs:
+		(_tabs[k] as Button).set_pressed_no_signal(k == cat)
 	if collapsed:
 		toggle_collapsed()
 	_rebuild_items()

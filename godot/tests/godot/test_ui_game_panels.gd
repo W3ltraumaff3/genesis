@@ -142,3 +142,31 @@ func test_200_ticks_with_ui_attached() -> void:
 	ui.refresh_all()
 	assert_eq(w.tick, 200)
 	assert_true((SimTowns.index(w, t.id)["all"] as Array).size() >= 2, "blueprints placed through the UI")
+
+
+## QA: the side columns ran under the bottom-corner bars and a settler card
+## under the tutorial and goals hung below the screen, its "Welcome them"
+## button out of reach.
+func test_cards_stay_above_the_quick_bar() -> void:
+	ui._process(0.3)
+	ui.powers._layout()
+	ui._fit_columns()
+	var qp := ui.powers.quick_panel
+	assert_true(ui.right_column.offset_bottom <= qp.position.y - ui.view_size().y - 9.0,
+			"right column ends above the quick bar: %s vs %s" % [ui.right_column.offset_bottom, qp.position.y])
+	assert_true(ui.tutorial.visible, "tutorial shown")
+	ui.cards.clear_all()
+	ui.goals_panel.set_collapsed(false)
+	var w := _world()
+	SimMigration.make_group(w, w.towns[ui.town_id], w.rng.stream("migration"))
+	ui.feed.poll(w)
+	assert_eq(ui.cards.shown.size(), 1, "the settler card is shown")
+	var card: Dictionary = ui.cards.shown[0]
+	var before := ui.cards.overflow()
+	for i in 8:
+		ui.cards.refresh()
+	assert_true(before <= 0.0 or ui.goals_panel.collapsed, "goals fold for the decision card (overflow %s)" % before)
+	assert_eq(ui.cards.shown.size(), 1, "the decision card stays")
+	ui.cards.dismiss(str(card["key"]))
+	ui.cards.refresh()
+	assert_false(ui.goals_panel.collapsed, "goals unfold again when the card is gone")

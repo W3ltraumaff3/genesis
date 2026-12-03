@@ -9,6 +9,9 @@ extends VBoxContainer
 const MAX_VISIBLE := 3
 const INFO_LIFETIME := 24.0
 const HISTORY_MAX := 120
+## Waiting cards beyond this go straight to the chronicle (oldest news first;
+## decisions always wait). QA: a busy town queued 238 cards ("238 more").
+const MAX_QUEUE := 6
 
 var ui: GameUi
 var queue: Array[Dictionary] = []      ## waiting to be shown
@@ -21,7 +24,8 @@ var _hist_btn: Button
 var _hist_pop: PanelContainer
 var _hist_list: VBoxContainer
 var _stories: Dictionary = {}
-var _over := 0          ## offer key -> backstory text
+var _over := 0
+var _folded_goals := false   ## goals folded to make room for a decision card
 
 
 func _ready() -> void:
@@ -90,7 +94,20 @@ func push(card: Dictionary) -> void:
 			queue.push_front(card)
 		else:
 			queue.append(card)
+		_trim_queue()
 	_update_bar()
+
+
+## Keeps the waiting line short: the oldest informational cards move to the
+## chronicle, where the player can still read them.
+func _trim_queue() -> void:
+	var i := 0
+	while queue.size() > MAX_QUEUE and i < queue.size():
+		if bool(queue[i].get("actionable", false)):
+			i += 1
+			continue
+		_archive(queue[i])
+		queue.remove_at(i)
 
 
 func _show(card: Dictionary) -> void:
@@ -180,6 +197,23 @@ func refresh() -> void:
 				queue.push_front(c)
 				_update_bar()
 				break
+	if _over >= 2 and not shown.is_empty():
+		# QA: one tall card (a settler offer under the tutorial and goals) ran
+		# below the screen, its buttons out of reach. Fold the goals panel
+		# while a card needs the room, then drop the card's picture.
+		_over = 0
+		if ui != null and ui.goals_panel != null and not ui.goals_panel.collapsed:
+			ui.goals_panel.set_collapsed(true)
+			_folded_goals = true
+		else:
+			for k in _widgets:
+				var art: Control = (_widgets[k] as Control).get_meta("art", null)
+				if art != null and is_instance_valid(art) and art.visible:
+					art.visible = false
+					break
+	if _folded_goals and shown.is_empty() and ui != null and ui.goals_panel != null:
+		_folded_goals = false
+		ui.goals_panel.set_collapsed(false)
 	# Informational cards retire on their own.
 	var now := Time.get_ticks_msec()
 	for c in shown.duplicate():
@@ -206,7 +240,9 @@ func _card_widget(card: Dictionary) -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	var v := GameUiStyle.vbox(8)
 	p.add_child(v)
-	v.add_child(_art(card))
+	var art := _art(card)
+	p.set_meta("art", art)
+	v.add_child(art)
 	var inner := GameUiStyle.vbox(6)
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 16)

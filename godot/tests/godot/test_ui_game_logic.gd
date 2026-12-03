@@ -203,6 +203,19 @@ func test_build_bar_locks() -> void:
 	assert_eq(ui.tool, "", "locked item does not start placing")
 
 
+## QA: the tutorial switched the category while another tab was pressed and
+## both tabs stayed highlighted.
+func test_build_bar_one_tab_pressed() -> void:
+	(ui.build_bar._tabs["industry"] as Button).pressed.emit()
+	(ui.build_bar._tabs["industry"] as Button).button_pressed = true
+	ui.build_bar.set_category("food")
+	var on: Array[String] = []
+	for k in ui.build_bar._tabs:
+		if (ui.build_bar._tabs[k] as Button).button_pressed:
+			on.append(str(k))
+	assert_eq(on, ["food"] as Array[String], "only the shown category is pressed")
+
+
 func test_ghost_reasons() -> void:
 	var w := _w()
 	var t := _town()
@@ -259,6 +272,53 @@ func test_place_through_ui_command() -> void:
 	assert_eq(w.structures.size(), before + 1, "blueprint placed via GameUi.submit")
 
 
+## Answers commands later, like Net does for solo, host and clients.
+class AsyncNet extends Node:
+	var sent: Array[Dictionary] = []
+
+	func submit_command(cmd: Dictionary) -> int:
+		sent.append(cmd)
+		return sent.size()
+
+	func is_host() -> bool:
+		return true
+
+	func is_client() -> bool:
+		return false
+
+	func local_player_id() -> int:
+		return 1
+
+
+static func _toast_texts(n: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	for c in n.get_children():
+		if c is Label:
+			out.append((c as Label).text)
+		out.append_array(_toast_texts(c))
+	return out
+
+
+## QA: the placement answer arrives after the tool was cancelled, and the toast
+## lost the building name ("planned. Villagers will haul and build it.").
+func test_place_toast_names_the_building_with_async_net() -> void:
+	var fake := AsyncNet.new()
+	ui.add_child(fake)
+	ui.net = fake
+	var w := _w()
+	var t := _town()
+	var spot := SimSetup.find_spot(w, t, "cottage", t.center, 20, 0)
+	ui.build_tool.start_place("cottage")
+	var fp := SimCatalog.footprint(SimCatalog.building("cottage"), 0)
+	ui.build_tool.hover = (spot["tile"] as Vector2i) + Vector2i((fp.x - 1) / 2, (fp.y - 1) / 2)
+	ui.build_tool._click(false)
+	assert_eq(fake.sent.size(), 1, "placement sent through Net")
+	assert_eq(ui.tool, "", "tool cancelled after a single placement")
+	ui._on_command_result(1, {"ok": true})
+	var texts := _toast_texts(ui.toasts)
+	assert_true(texts.has("%s planned. Villagers will haul and build it." % GameUiData.building_name("cottage")), str(texts))
+
+
 # --- cards -------------------------------------------------------------------------
 
 func test_cards_queue_and_history() -> void:
@@ -282,6 +342,24 @@ func test_cards_queue_and_history() -> void:
 	quiet["quiet"] = true
 	cards.push(quiet)
 	assert_eq(str(cards.history[cards.history.size() - 1]["key"]), str(quiet["key"]), "quiet news go to the chronicle")
+
+
+## QA: a busy town queued hundreds of news cards behind the visible three.
+func test_card_queue_stays_short() -> void:
+	var cards := ui.cards
+	cards.clear_all()
+	var decision := EventFeed.make("feud_started", 1, ui.town_id, "A feud", "", [])
+	decision["actionable"] = true
+	for i in 40:
+		cards.push(EventFeed.make("birth", 100 + i, ui.town_id, "Child %d" % i, "", []))
+		if i == 20:
+			cards.push(decision)
+	assert_true(cards.queue.size() <= EventCards.MAX_QUEUE, "queue capped: %d" % cards.queue.size())
+	var keys: Array[String] = []
+	for c in cards.shown + cards.queue:
+		keys.append(str(c["key"]))
+	assert_true(keys.has(str(decision["key"])), "the decision still waits")
+	assert_true(cards.history.size() >= 40 + 1 - EventCards.MAX_VISIBLE - EventCards.MAX_QUEUE, "the rest is in the chronicle")
 
 
 func test_events_from_the_log() -> void:
@@ -374,9 +452,20 @@ func test_overlay_grids() -> void:
 
 # --- faith (ECON; skipped before the ECON merge) -------------------------------------
 
+## QA: has_command() only knew SimCommands.TYPES, so every miracle, prayer
+## answer, policy, trade and new town was disabled in the real game (and this
+## test returned early instead of failing).
+func test_ui_knows_econ_commands() -> void:
+	for t in SimPowers.TYPES:
+		assert_true(GameUi.has_command(t), "UI knows %s" % t)
+	for t in SimEconCommands.OWN_TYPES:
+		assert_true(GameUi.has_command(t), "UI knows %s" % t)
+	assert_eq(PowersPanel.command_for(PowersPanel.def("heal")), "power_heal")
+	assert_false(GameUi.has_command("no_such_command"))
+
+
 func test_powers_through_econ_commands() -> void:
-	if not GameUi.has_command("power_heal"):
-		return
+	assert_true(GameUi.has_command("power_heal"), "ECON powers are commands")
 	var w := _w()
 	var t := _town()
 	var pools: Dictionary = w.get("faith_pools")
@@ -396,3 +485,4 @@ func test_powers_through_econ_commands() -> void:
 	ui.overlay_bar.set_overlay("water")
 	ui.overlay_bar.set_overlay("beauty")
 	ui.overlay_bar.set_overlay("")
+
