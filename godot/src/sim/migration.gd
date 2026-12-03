@@ -171,7 +171,7 @@ static func make_group(w: World, town: Town, r: RandomNumberGenerator) -> Dictio
 	w.pending_settlers[town.id] = list
 	SimEvents.add(w, "settlers_waiting", town.id, "The %s %s ask to join %s" % [family, _kind_text(kind), town.name], [], [],
 		{"group": g["id"], "kind": kind, "size": members.size()})
-	if auto_accepts(w, town) and SimTowns.free_home(w, town, members.size()) != 0:
+	if auto_accepts(w, town) and group_fits(w, town, g):
 		accept(w, town, int(g["id"]))
 	return g
 
@@ -210,6 +210,37 @@ static func _remove_group(w: World, town_id: int, group_id: int) -> void:
 		if int(g["id"]) != group_id:
 			keep.append(g)
 	w.pending_settlers[town_id] = keep
+
+
+## Whether a waiting group finds homes now (a clan needs two).
+static func group_fits(w: World, town: Town, g: Dictionary) -> bool:
+	var sizes := {}
+	for m: Dictionary in g["members"]:
+		var k := int(m.get("hh", 0))
+		sizes[k] = int(sizes.get(k, 0)) + 1
+	if sizes.size() == 1:
+		return SimTowns.free_home(w, town, int(sizes.values()[0])) != 0
+	var loads := SimTowns.home_loads(w, town.id)
+	var free: Array[int] = []
+	for sid in SimTowns.index(w, town.id)["homes"]:
+		var b := SimCatalog.building((w.structures[sid] as Structure).type)
+		var load: Vector2i = loads.get(sid, Vector2i.ZERO)
+		if load.y < int(b.get("households", 0)):
+			free.append(int(b.get("beds", 0)) - load.x)
+	free.sort()
+	var need: Array = sizes.values()
+	need.sort()
+	need.reverse()
+	for n in need:
+		var found := -1
+		for i in free.size():
+			if free[i] >= int(n):
+				found = i
+				break
+		if found < 0:
+			return false
+		free.remove_at(found)
+	return true
 
 
 ## Whether settlers for this town are accepted automatically.

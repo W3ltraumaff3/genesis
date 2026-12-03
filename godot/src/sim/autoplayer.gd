@@ -47,8 +47,7 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 static func answer_settlers(w: World, town: Town, style: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for g: Dictionary in w.pending_settlers.get(town.id, []):
-		var size := (g["members"] as Array).size()
-		var fits := SimTowns.free_home(w, town, size) != 0
+		var fits := SimMigration.group_fits(w, town, g)
 		# Greedy also takes people into tents when it can build them a home soon.
 		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0 			and SimTowns.stock(town, "wood") >= 20
 		if (fits and town.food_days > 1.5) or bold:
