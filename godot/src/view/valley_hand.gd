@@ -130,8 +130,11 @@ func _process(delta: float) -> void:
 	var fwd := (global_position - cam.global_position)
 	fwd.y = 0.0
 	if fwd.length() > 0.01:
-		_hand.global_transform = Transform3D(Basis.looking_at(fwd.normalized(), Vector3.UP).scaled(Vector3(1.6, 1.6, 1.6)), global_position)
-		_hand.rotate_object_local(Vector3.RIGHT, -0.35)
+		# Fingers reach down towards the ground ahead (like the reference's
+		# pointing hand), palm turned slightly to the camera.
+		var basis := Basis.looking_at(fwd.normalized(), Vector3.UP)
+		basis = basis * Basis(Vector3.RIGHT, -1.05) * Basis(Vector3.FORWARD, 0.35)
+		_hand.global_transform = Transform3D(basis.scaled(Vector3(2.0, 2.0, 2.0)), global_position + Vector3(0, 1.2, 0))
 	_mat.set_shader_parameter("strength", (1.4 if grabbing else 0.9) + 0.15 * sin(_time * 3.0))
 	_trail.global_position = global_position
 

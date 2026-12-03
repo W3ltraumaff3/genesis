@@ -3,8 +3,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_always, cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform vec3 base : source_color = vec3(1.0, 0.8, 0.52);
-uniform vec3 glow : source_color = vec3(1.0, 0.72, 0.36);
+uniform vec3 base : source_color = vec3(0.92, 0.62, 0.28);
+uniform vec3 glow : source_color = vec3(1.0, 0.6, 0.22);
 uniform vec3 rim : source_color = vec3(0.45, 0.72, 1.0);
 uniform float strength = 1.0;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
@@ -22,6 +22,6 @@ void fragment() {
 	ALBEDO = base;
 	ROUGHNESS = 0.35;
 	SPECULAR = 0.6;
-	EMISSION = glow * (0.9 + 0.5 * sp) * strength + rim * fres * 2.6 * strength + vec3(1.0, 0.95, 0.8) * spark * 2.0 * strength;
-	ALPHA = clamp(0.72 + fres * 0.3, 0.0, 1.0);
+	EMISSION = glow * (0.35 + 0.3 * sp) * strength + rim * fres * 3.0 * strength + vec3(1.0, 0.95, 0.8) * spark * 1.5 * strength;
+	ALPHA = clamp(0.82 + fres * 0.2, 0.0, 1.0);
 }

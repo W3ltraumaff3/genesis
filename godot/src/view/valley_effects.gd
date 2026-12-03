@@ -162,7 +162,7 @@ func scan() -> void:
 		else:
 			_inspired.erase(id)
 		var last: Variant = _ppos.get(id)
-		if last is Vector2 and (last as Vector2).distance_to(p.pos) > 4.0 and p.alive:
+		if last is Vector2 and (last as Vector2).distance_to(p.pos) > 4.0 and p.prev_pos.distance_to(p.pos) > 4.0 and p.alive:
 			play("move", tile_pos(p.pos), {"size": Vector2(1.2, 1.2)})
 		_ppos[id] = p.pos
 	_update_shimmer()
@@ -231,8 +231,9 @@ func play(kind: String, pos: Vector3, extra: Dictionary = {}) -> Node3D:
 	var life := 3.0
 	match kind:
 		"bless":
-			root.add_child(_motes(GOLD, Vector3(size.x * 0.5, 0.3, size.y * 0.5), 260, 3.5, Vector3(0, 1.4, 0), 0.06, 6.0))
+			root.add_child(_motes(GOLD, Vector3(size.x * 0.5, 0.3, size.y * 0.5), 260, 3.5, Vector3(0, 1.4, 0), 0.11, 7.0))
 			root.add_child(_ring(maxf(size.x, size.y) * 0.75, 0.6, GOLD, 2.5))
+			root.add_child(_dome(maxf(size.x, size.y) * 0.75, GOLD, 3.0))
 			root.add_child(_flash(GOLD, 3.0, 12.0, 2.0, Vector3(0, 3, 0)))
 			life = 4.5
 		"heal":
@@ -247,7 +248,7 @@ func play(kind: String, pos: Vector3, extra: Dictionary = {}) -> Node3D:
 				weather.local_shower(pos, 13.0, life)
 		"hasten":
 			root.add_child(_sweep(size, 2.2))
-			root.add_child(_motes(GOLD, Vector3(size.x * 0.5, 2.0, size.y * 0.5), 220, 1.8, Vector3(0, 2.0, 0), 0.05, 7.0))
+			root.add_child(_motes(GOLD, Vector3(size.x * 0.5, 2.0, size.y * 0.5), 220, 1.8, Vector3(0, 2.0, 0), 0.1, 7.0))
 			root.add_child(_flash(GOLD, 4.0, 16.0, 2.0, Vector3(0, 4, 0)))
 			life = 3.0
 		"smite":
@@ -257,7 +258,7 @@ func play(kind: String, pos: Vector3, extra: Dictionary = {}) -> Node3D:
 			life = 2.0
 		"inspire":
 			root.add_child(_motes(Color(1.0, 0.6, 0.85), Vector3(0.6, 1.0, 0.6), 90, 2.2, Vector3(0, 1.2, 0), 0.04, 6.0))
-			root.add_child(_motes(GOLD, Vector3(0.5, 1.0, 0.5), 60, 2.2, Vector3(0, 1.5, 0), 0.035, 6.0))
+			root.add_child(_motes(GOLD, Vector3(0.5, 1.0, 0.5), 60, 2.2, Vector3(0, 1.5, 0), 0.07, 6.0))
 			life = 3.0
 		"provide":
 			root.add_child(_basket())
@@ -361,6 +362,23 @@ func _sweep(size: Vector2, life: float) -> Node3D:
 	var t := _tween(band)
 	t.tween_property(band, "position:y", 9.0, life).from(0.0)
 	return root
+
+
+## A soft golden dome rising over a blessed field.
+func _dome(r: float, col: Color, life: float) -> MeshInstance3D:
+	var b := MeshBuilder.new()
+	b.blob("d", Vector3.ZERO, Vector3(r, r * 0.45, r), Color.WHITE, null, 0.0, 2)
+	var mi := MeshInstance3D.new()
+	mi.mesh = b.commit()
+	var m := _material(col, r, 0.0, Color(1.0, 0.95, 0.7))
+	m.set_shader_parameter("fade_top", 0.0)
+	m.set_shader_parameter("rim", 1.6)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fade(mi, m, 0.55, life)
+	var t := _tween(mi)
+	t.tween_property(mi, "scale", Vector3.ONE, life * 0.4).from(Vector3(0.3, 0.1, 0.3))
+	return mi
 
 
 func _bolt() -> Node3D:
@@ -486,18 +504,37 @@ func _mote_mesh_for(col: Color, size: float, energy: float) -> Mesh:
 	var key := "%s|%.3f|%.1f" % [col.to_html(), size, energy]
 	if _mote_mats.has(key):
 		return _mote_mats[key]
-	var mesh := SphereMesh.new()
-	mesh.radius = size * 2.2
-	mesh.height = size * 4.4
-	mesh.radial_segments = 6
-	mesh.rings = 3
+	# Soft additive glow sprites: read as sparkles near and far.
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(size, size) * 4.0
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = energy
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = _glow_texture()
+	mat.albedo_color = Color(col.r * energy * 0.35, col.g * energy * 0.35, col.b * energy * 0.35, 1.0)
 	mesh.material = mat
 	_mote_mats[key] = mesh
 	return mesh
+
+
+static var _glow_tex: Texture2D
+
+
+static func _glow_texture() -> Texture2D:
+	if _glow_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.add_point(0.25, Color(1, 1, 1, 0.55))
+		g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(0.5, 0.0)
+		t.width = 64
+		t.height = 64
+		_glow_tex = t
+	return _glow_tex

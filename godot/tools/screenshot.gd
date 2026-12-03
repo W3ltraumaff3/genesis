@@ -27,7 +27,7 @@ const SHOTS := {
 	"smite": {"off": Vector2(0.0, 0.0), "yaw": 200.0, "dist": 30.0, "tilt": 0.0, "hour": 21.0, "fx": [["smite", Vector2(1, 1)], ["rain", Vector2(-6, 14)]], "fx_lead": 25},
 	"fx_row": {"off": Vector2(-14.0, 9.0), "yaw": 0.0, "dist": 34.0, "tilt": -4.0, "hour": 16.0, "hand": true, "fx_lead": 45,
 		"fx": [["heal", Vector2(-22, 7)], ["bless", Vector2(-18, 7)], ["hasten", Vector2(-14, 7)], ["inspire", Vector2(-10, 7)], ["provide", Vector2(-7, 7)], ["move", Vector2(-20, 12)], ["smite", Vector2(-12, 12)], ["rain", Vector2(-16, 4)]]},
-	"faces": {"off": Vector2(3.2, 3.0), "yaw": -20.0, "dist": 7.5, "tilt": 4.0, "hour": 11.0},
+	"faces": {"off": Vector2(0.0, -1.0), "yaw": 165.0, "dist": 9.0, "tilt": 3.0, "hour": 11.0},
 	"top": {"off": Vector2(0.0, -2.0), "yaw": 10.0, "dist": 95.0, "tilt": 0.0, "hour": 10.5},
 }
 
