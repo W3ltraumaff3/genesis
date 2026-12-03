@@ -30,3 +30,4 @@ var priority: int = 0           ## higher builds first; prioritize_blueprint bum
 var placed_tick: int = 0
 var finished_tick: int = -1
 var work_accum: float = 0.0     ## fractional production not yet added to the town stock
+var graves: PackedInt32Array = PackedInt32Array()  ## cemetery: buried person ids in plot order

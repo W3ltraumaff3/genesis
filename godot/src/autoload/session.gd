@@ -14,7 +14,8 @@ const STATE_VERSION := 1
 const MODES: Array[String] = ["solo", "coop", "rivals"]
 const ROLES: Array[String] = ["host", "builder", "visitor"]
 ## Toggleable permissions. "admin" (speed, pause, permissions, kicks) belongs to the host role only.
-const PERMS: Array[String] = ["build", "demolish", "spend", "powers"]
+## "found": found new towns (found_town); needs "build" too.
+const PERMS: Array[String] = ["build", "demolish", "spend", "powers", "found"]
 const RIVALS_MAX_GODS := 4
 const NAME_MAX_LEN := 24
 
@@ -24,19 +25,25 @@ const COLORS: Array[Color] = [
 	Color("#0072b2"), Color("#d55e00"), Color("#cc79a7"), Color("#999999"),
 ]
 
-## Command type -> permission. Unknown types need none (SIM validates them).
+## Command type -> permission(s). Unknown types need none (SIM validates them).
+## SIM's command types (src/sim/commands.gd) come first; speed is Game.set_speed,
+## a host-only call that never travels as a command.
 const COMMAND_PERMS := {
+	"found_town": ["build", "found"],
+	"place_blueprint": "build", "cancel_blueprint": "build", "prioritize_blueprint": "build",
+	"assign_job": "build",
+	"demolish": "demolish",
 	"place": "build", "place_structure": "build", "build": "build", "plan": "build",
 	"build_road": "build", "road": "build", "upgrade": "build", "move_structure": "build",
-	"cancel": "build", "cancel_structure": "build", "found_town": "build", "set_priority": "build",
-	"demolish": "demolish", "remove": "demolish", "remove_structure": "demolish",
+	"cancel": "build", "cancel_structure": "build", "set_priority": "build",
+	"remove": "demolish", "remove_structure": "demolish",
 	"spend": "spend", "trade": "spend", "transfer": "spend", "set_policy": "spend", "set_wage": "spend",
 	"power": "powers", "miracle": "powers", "cast": "powers",
 	"set_speed": "admin", "pause": "admin", "save": "admin", "set_permission": "admin",
 }
 ## Prefix rules for types not listed above (checked in order).
 const PREFIX_PERMS: Array = [
-	["place", "build"], ["build", "build"], ["plan", "build"], ["road", "build"], ["upgrade", "build"],
+	["found", "found"], ["place", "build"], ["build", "build"], ["plan", "build"], ["road", "build"], ["upgrade", "build"],
 	["move_building", "build"], ["move_structure", "build"],
 	["demolish", "demolish"], ["remove", "demolish"],
 	["spend", "spend"], ["trade", "spend"], ["transfer", "spend"], ["set_policy", "spend"],
@@ -76,11 +83,13 @@ func set_mode(new_mode: String) -> void:
 
 static func default_perms(for_mode: String, role: String) -> Dictionary:
 	if role == "visitor":
-		return {"build": false, "demolish": false, "spend": false, "powers": false}
+		return {"build": false, "demolish": false, "spend": false, "powers": false, "found": false}
 	if role == "host" or for_mode == "solo" or for_mode == "rivals":
-		return {"build": true, "demolish": true, "spend": true, "powers": true}
-	# coop builder: everything but demolishing until the host allows it.
-	return {"build": true, "demolish": false, "spend": true, "powers": true}
+		# Rival gods each found and run their own town.
+		return {"build": true, "demolish": true, "spend": true, "powers": true, "found": true}
+	# coop builder: builds in the shared town; demolishing and founding further
+	# towns only when the host allows it.
+	return {"build": true, "demolish": false, "spend": true, "powers": true, "found": false}
 
 
 static func clean_name(raw: Variant) -> String:
@@ -214,23 +223,36 @@ func can(id: int, perm: String) -> bool:
 
 ## The permission a command needs ("" = none).
 static func permission_for(cmd: Dictionary) -> String:
+	var all := permissions_for(cmd)
+	return all[0] if not all.is_empty() else ""
+
+
+## Every permission a command needs (all must be granted).
+static func permissions_for(cmd: Dictionary) -> Array[String]:
 	var t := str(cmd.get("type", ""))
-	if COMMAND_PERMS.has(t):
-		return COMMAND_PERMS[t]
-	for rule in PREFIX_PERMS:
-		if t.begins_with(rule[0]):
-			return rule[1]
-	return ""
+	var out: Array[String] = []
+	var v: Variant = COMMAND_PERMS.get(t)
+	if v == null:
+		for rule in PREFIX_PERMS:
+			if t.begins_with(rule[0]):
+				v = rule[1]
+				break
+	if v is String:
+		out.append(v)
+	elif v is Array:
+		for x in v:
+			out.append(str(x))
+	return out
 
 
 ## "" when `id` may issue `cmd`, else a reason key.
 func check_command(id: int, cmd: Dictionary) -> String:
 	if not players.has(id):
 		return "NET_ERR_NO_PLAYER"
-	var perm := permission_for(cmd)
-	if perm == "" or can(id, perm):
-		return ""
-	return "PERM_" + perm.to_upper()
+	for perm in permissions_for(cmd):
+		if not can(id, perm):
+			return "PERM_" + perm.to_upper()
+	return ""
 
 
 func ban(key: String) -> void:

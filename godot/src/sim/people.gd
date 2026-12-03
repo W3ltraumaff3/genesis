@@ -92,7 +92,9 @@ static func age_years(w: World, p: Person) -> float:
 
 
 ## Creates a person in a household. `age` in years. Uses the "people" stream.
-static func create(w: World, town: Town, hh: Household, sex: int, age: float, at: Vector2i) -> Person:
+## `born` = true for babies born now (exact birth tick; the caller blends the
+## parents' temperament afterwards).
+static func create(w: World, town: Town, hh: Household, sex: int, age: float, at: Vector2i, born: bool = false) -> Person:
 	var r := w.rng.stream("people")
 	var p := Person.new()
 	p.id = w.new_id()
@@ -100,13 +102,15 @@ static func create(w: World, town: Town, hh: Household, sex: int, age: float, at
 	var list := "female" if sex == Person.Sex.FEMALE else "male"
 	p.first_name = unique_first_name(w, hh, list)
 	p.family_name = hh.name
-	p.birth_tick = w.tick - int(age * float(DAY * World.DAYS_PER_YEAR)) - r.randi_range(0, DAY * World.DAYS_PER_YEAR - 1)
+	p.birth_tick = w.tick if born else w.tick - int(age * float(DAY * World.DAYS_PER_YEAR)) - r.randi_range(0, DAY * World.DAYS_PER_YEAR - 1)
 	p.stage = stage_for_age(age)
 	p.town_id = town.id
 	p.household_id = hh.id
 	p.appearance_seed = r.randi() & 0x7FFFFFFF
-	for t in ["diligent", "sociable", "pious", "curious", "kind"]:
-		p.traits[t] = r.randi_range(20, 80)
+	p.temperament = SimLife.random_temperament(r)
+	p.traits.assign(SimLife.trait_words(p.temperament))
+	p.skills = SimLife.random_skills(r, age)
+	p.arrived_tick = w.tick
 	p.needs = {"hunger": r.randf_range(65.0, 85.0), "energy": r.randf_range(70.0, 90.0), "health": 100.0,
 		"social": r.randf_range(50.0, 70.0), "fun": r.randf_range(50.0, 70.0), "comfort": 55.0, "faith": r.randf_range(40.0, 60.0)}
 	p.happiness = 60.0
@@ -193,6 +197,8 @@ static func update(w: World, p: Person, dt: int) -> void:
 			budget = _walk(w, p, st, budget)
 		else:
 			budget = _act(w, p, st, budget)
+		if not p.alive or not w.people.has(p.id):
+			return   # departed or died during the step
 
 
 static func _next_step(p: Person) -> void:
@@ -338,7 +344,7 @@ static func _effect_tick(w: World, p: Person, st: Dictionary, fx: String, ticks:
 			p.needs["faith"] = minf(100.0, float(p.needs["faith"]) + SimCatalog.balf("social.pray_faith_per_hour", 30.0) * hours)
 			var town: Town = w.towns.get(p.town_id)
 			if town != null:
-				town.faith += hours * (0.5 + float(p.traits.get("pious", 50)) / 100.0)
+				town.faith += hours * (0.5 + float(p.temperament.get("pious", 50)) / 100.0)
 		"play":
 			p.needs["fun"] = minf(100.0, float(p.needs["fun"]) + SimCatalog.balf("social.play_fun_per_hour", 25.0) * hours)
 			p.needs["social"] = minf(100.0, float(p.needs["social"]) + 6.0 * hours)
@@ -368,6 +374,20 @@ static func _effect_end(w: World, p: Person, st: Dictionary, fx: String) -> void
 					town.stats["meals"] = int(town.stats.get("meals", 0)) + 1
 		"sleep":
 			p.stats["sleeps"] = int(p.stats.get("sleeps", 0)) + 1
+		"work":
+			var skill := SimLife.skill_for(p.profession)
+			if not skill.is_empty():
+				var gain := SimCatalog.balf("life.skill_per_work_hour", 0.4) * float(int(st["t"])) / float(HOUR)
+				p.skills[skill] = snappedf(minf(100.0, float(p.skills.get(skill, 10.0)) + gain), 0.1)
+		"learn":
+			var kinds: Array = SimLife.SKILLS
+			var k: String = kinds[SimRng.hash_ints(p.id, w.tick) % kinds.size()]
+			var gain := SimCatalog.balf("life.learn_per_hour", 1.5) * float(int(st["t"])) / float(HOUR)
+			p.skills[k] = snappedf(minf(100.0, float(p.skills.get(k, 0.0)) + gain), 0.1)
+			p.needs["fun"] = minf(100.0, float(p.needs["fun"]) + 5.0)
+		"depart":
+			SimMigration.despawn(w, p)
+			return
 		"pickup":
 			var g := str(st["good"])
 			var want := int(st["n"])
@@ -411,6 +431,31 @@ static func _effect_end(w: World, p: Person, st: Dictionary, fx: String) -> void
 	p.inside = 0
 
 
+## Drops the current plan, releasing hauling reservations and returning
+## carried goods (deaths, departures, interruptions).
+static func abort_action(w: World, p: Person) -> void:
+	var town: Town = w.towns.get(p.town_id)
+	for st in p.steps:
+		if str(st.get("fx", "")) == "deliver":
+			var s: Structure = w.structures.get(int(st["id"]))
+			if s != null:
+				var g := str(st["good"])
+				s.incoming[g] = maxi(0, int(s.incoming.get(g, 0)) - int(st["n"]))
+				if int(s.incoming[g]) == 0:
+					s.incoming.erase(g)
+	if p.carry_amount > 0 and town != null:
+		SimTowns.add_stock(town, p.carry_good, p.carry_amount)
+	p.carry_good = ""
+	p.carry_amount = 0
+	p.steps.clear()
+	p.path = PackedVector2Array()
+	p.path_i = 0
+	p.timer = 0
+	p.act_acc = 0
+	p.inside = 0
+	p.action = "idle"
+
+
 ## Keeps only the current step (the action ends after it).
 static func _drop_rest(p: Person) -> void:
 	var current: Dictionary = p.steps[0]
@@ -434,6 +479,9 @@ static func _work_tick(w: World, p: Person, st: Dictionary, ticks: int) -> bool:
 		rate *= (1.0 - fw) + fw * field_fertility(w, s) * 2.0
 	if p.stage == Person.Stage.TEEN or p.stage == Person.Stage.ELDER:
 		rate *= 0.5
+	var skill := SimLife.skill_for(p.profession)
+	if not skill.is_empty():
+		rate *= 0.8 + float(p.skills.get(skill, 10.0)) / 200.0
 	s.work_accum += rate * float(ticks) / float(HOUR)
 	while s.work_accum >= 1.0:
 		var inputs: Dictionary = SimCatalog.bal("production.%s.inputs" % good, {})
@@ -521,11 +569,64 @@ static func update_needs(w: World, p: Person, ticks: int) -> void:
 	n["faith"] = faith
 	n["comfort"] = comfort
 	n["health"] = health
-	var target := hunger * 0.2 + energy * 0.14 + health * 0.14 + social * 0.14 + fun * 0.1 + comfort * 0.16 + faith * 0.12
-	if not housed:
-		target -= 8.0
+	if p.stage == Person.Stage.BABY:
+		# Parents feed and carry babies.
+		n["hunger"] = maxf(hunger, 60.0)
+		n["energy"] = maxf(energy, 50.0)
+	# The explained target is recomputed about once per game hour.
+	if p.happiness_reasons.is_empty() or (w.tick + p.id) % HOUR < ticks:
+		recompute_mood(w, p)
 	var k := clampf(_n_smooth * float(ticks) / 10.0, 0.0, 1.0)
-	p.happiness = clampf(p.happiness + (target - p.happiness) * k, 0.0, 100.0)
+	p.happiness = clampf(p.happiness + (p.mood_target - p.happiness) * k, 0.0, 100.0)
+
+
+## Happiness target and its explanation (plan §4.3: "+8 lovely garden").
+static func recompute_mood(w: World, p: Person) -> void:
+	var n := p.needs
+	var reasons: Array[Dictionary] = []
+	_reason(reasons, "Well fed", "Hungry", (float(n["hunger"]) - 50.0) * 0.25)
+	_reason(reasons, "Rested", "Tired", (float(n["energy"]) - 50.0) * 0.1)
+	if float(n["health"]) < 80.0:
+		_reason(reasons, "", "Unwell", (float(n["health"]) - 80.0) * 0.25)
+	_reason(reasons, "Good company", "Lonely", (float(n["social"]) - 50.0) * 0.12)
+	_reason(reasons, "Having fun", "Bored", (float(n["fun"]) - 50.0) * 0.08)
+	_reason(reasons, "Comfortable", "Uncomfortable", (float(n["comfort"]) - 50.0) * 0.12)
+	_reason(reasons, "At peace with the gods", "Doubting", (float(n["faith"]) - 50.0) * 0.08)
+	var hh: Household = w.households.get(p.household_id)
+	if hh == null or hh.home_id == 0:
+		if hh != null and hh.tent:
+			reasons.append({"label": "Living in a tent", "value": -6.0})
+		else:
+			reasons.append({"label": "No home", "value": -10.0})
+	var keep: Array[Dictionary] = []
+	for e in p.mood_effects:
+		if int(e["until"]) > w.tick:
+			keep.append(e)
+			reasons.append({"label": str(e["label"]), "value": float(e["value"])})
+	if keep.size() != p.mood_effects.size():
+		p.mood_effects = keep
+	for m in SimHooks.happiness_modifiers(w, p):
+		reasons.append({"label": str(m.get("label", "")), "value": float(m.get("value", 0.0))})
+	var target := 55.0
+	for e in reasons:
+		target += float(e["value"])
+	reasons.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var va := absf(float(a["value"]))
+		var vb := absf(float(b["value"]))
+		return va > vb if va != vb else str(a["label"]) < str(b["label"]))
+	var shown: Array[Dictionary] = []
+	for e in reasons:
+		if shown.size() >= 8 or absf(float(e["value"])) < 1.0:
+			break
+		shown.append({"label": e["label"], "value": snappedf(float(e["value"]), 0.1)})
+	p.happiness_reasons = shown
+	p.mood_target = clampf(target, 0.0, 100.0)
+
+
+static func _reason(out: Array[Dictionary], good: String, bad: String, value: float) -> void:
+	var label := good if value >= 0.0 else bad
+	if not label.is_empty():
+		out.append({"label": label, "value": value})
 
 
 # --- Planning (utility AI) --------------------------------------------------
@@ -544,6 +645,9 @@ static func plan(w: World, p: Person) -> void:
 	var r := w.rng.stream("ai")
 	var hour := w.hour()
 	var night := hour >= _bed or hour < _wake
+	if p.leaving:
+		_make_steps(w, p, town, null, null, "leave", r)
+		return
 	var n := p.needs
 	var hh: Household = w.households.get(p.household_id)
 	var home: Structure = null
@@ -554,6 +658,9 @@ static func plan(w: World, p: Person) -> void:
 	var stock_food := SimTowns.stock(town, "food")
 	var hunger := float(n["hunger"])
 	var energy := float(n["energy"])
+	if p.stage == Person.Stage.BABY and not night:
+		_make_steps(w, p, town, hh, home, "baby", r)
+		return
 	var best := "wander"
 	var best_score := 8.0 + r.randf() * 6.0
 	var scores: Dictionary = {}
@@ -565,11 +672,14 @@ static func plan(w: World, p: Person) -> void:
 	# Eat.
 	if hunger < 65.0 and (pantry > 0 or stock_food > 0):
 		scores["eat"] = (100.0 - hunger) * 1.15 + (30.0 if hunger < 20.0 else 0.0)
-	var workday := hour >= _work_start and hour < _work_end - 0.5
+	var work_end := _work_end
+	if p.stage == Person.Stage.ELDER:
+		work_end = SimCatalog.balf("life.elder_work_end_hour", 12.0)   # part-time
+	var workday := hour >= _work_start and hour < work_end - 0.5
 	if not child and workday and energy > 12.0:
 		var job: Structure = w.structures.get(p.workplace_id) if p.workplace_id != 0 else null
 		if job != null and job.state == Structure.State.DONE:
-			scores["work"] = 62.0 + float(p.traits.get("diligent", 50)) * 0.05
+			scores["work"] = 62.0 + float(p.temperament.get("diligent", 50)) * 0.05
 		var sites: Array = SimTowns.index(w, town.id)["sites"]
 		if not sites.is_empty():
 			if p.profession == "builder" or p.profession == "hauler":
@@ -582,12 +692,18 @@ static func plan(w: World, p: Person) -> void:
 		if home != null and pantry < SimCatalog.bali("meal.pantry_low", 3) and stock_food >= SimCatalog.bali("carry.pantry_trip", 6):
 			scores["stock_pantry"] = 48.0 - float(pantry) * 5.0
 	if not night:
-		scores["socialize"] = (100.0 - float(n["social"])) * 0.7 * (0.7 + float(p.traits.get("sociable", 50)) / 166.0)
+		scores["socialize"] = (100.0 - float(n["social"])) * 0.7 * (0.7 + float(p.temperament.get("sociable", 50)) / 166.0)
+		if p.partner_id == 0 and p.stage == Person.Stage.ADULT and not workday:
+			scores["socialize"] += SimCatalog.balf("social.single_social_bonus", 12.0)   # looking for love
 		if not (SimTowns.index(w, town.id)["shrines"] as Array).is_empty() and float(n["faith"]) < 70.0:
-			scores["pray"] = (100.0 - float(n["faith"])) * 0.6 * (0.6 + float(p.traits.get("pious", 50)) / 125.0)
+			scores["pray"] = (100.0 - float(n["faith"])) * 0.6 * (0.6 + float(p.temperament.get("pious", 50)) / 125.0)
 		if child:
 			scores["play"] = 50.0 + (100.0 - float(n["fun"])) * 0.3
+			if hour >= 8.0 and hour < 14.0 and not (SimTowns.index(w, town.id)["schools"] as Array).is_empty():
+				scores["learn"] = 72.0
 		scores["rest"] = (100.0 - float(n["fun"])) * 0.35
+		if town.festival_until > w.tick:
+			scores["festival"] = 88.0
 	var keys: Array = scores.keys()
 	keys.sort()
 	for k in keys:
@@ -634,7 +750,8 @@ static func _make_steps(w: World, p: Person, town: Town, hh: Household, home: St
 			if job == null:
 				return false
 			var b := SimCatalog.building(job.type)
-			var end_ticks := int((_work_end - hour) * HOUR)
+			var end_h := SimCatalog.balf("life.elder_work_end_hour", 12.0) if p.stage == Person.Stage.ELDER else _work_end
+			var end_ticks := int((end_h - hour) * HOUR)
 			var t := clampi(mini(SimCatalog.bali("schedule.work_chunk_ticks", 120), end_ticks), 20, 240)
 			var spot := job.entrance
 			var inside := job.id
@@ -696,6 +813,29 @@ static func _make_steps(w: World, p: Person, town: Town, hh: Household, home: St
 			var spot := home.entrance if home != null and r.randf() < 0.5 else _wander_tile(w, town, p, r, 5)
 			steps.append({"k": "walk", "to": spot, "txt": "Taking a break"})
 			steps.append({"k": "act", "t": r.randi_range(25, 50), "fx": "rest", "anim": "sit", "txt": "Resting"})
+		"baby":
+			if home != null:
+				steps.append({"k": "walk", "to": home.entrance, "txt": "Carried home"})
+				steps.append({"k": "act", "t": r.randi_range(60, 120), "fx": "idle", "anim": "sleep" if r.randf() < 0.5 else "idle",
+					"inside": home.id, "txt": "Babbling at home"})
+			else:
+				steps.append({"k": "walk", "to": p.camp_tile, "txt": "Carried to the camp"})
+				steps.append({"k": "act", "t": r.randi_range(60, 120), "fx": "idle", "anim": "idle", "txt": "Babbling by the tents"})
+		"learn":
+			var schools: Array = SimTowns.index(w, town.id)["schools"]
+			var school: Structure = w.structures[schools[0]]
+			p.target_id = school.id
+			steps.append({"k": "walk", "to": school.entrance, "txt": "Off to school"})
+			steps.append({"k": "act", "t": 120, "fx": "learn", "anim": "sit", "inside": school.id, "txt": "Learning at school"})
+		"festival":
+			var spot := SimSocial.festival_spot(w, town) + Vector2i(r.randi_range(-3, 3), r.randi_range(-3, 3))
+			var kid := p.stage == Person.Stage.CHILD
+			steps.append({"k": "walk", "to": spot, "txt": "Joining the festival"})
+			steps.append({"k": "act", "t": r.randi_range(60, 100), "fx": "play" if kid else "talk", "anim": "play" if kid else "talk",
+				"txt": "Celebrating"})
+		"leave":
+			steps.append({"k": "walk", "to": SimMigration.entry_point(w, town), "txt": "Leaving the valley"})
+			steps.append({"k": "act", "t": 2, "fx": "depart", "anim": "walk", "exact": true, "txt": "Leaving the valley"})
 		_:
 			what = "wander"
 			var spot := _wander_tile(w, town, p, r, 8)
@@ -726,6 +866,10 @@ static func _nearby_nature(w: World, s: Structure, mask: PackedByteArray, radius
 
 
 static func _gathering_spot(w: World, town: Town, p: Person, r: RandomNumberGenerator) -> Vector2i:
+	# Singles seek out their crush (courtship needs time together).
+	var crush := SimSocial.crush_of(w, p)
+	if crush != null and r.randf() < 0.6:
+		return Vector2i(roundi(crush.pos.x), roundi(crush.pos.y)) + Vector2i(r.randi_range(-1, 1), r.randi_range(-1, 1))
 	# Join someone already chatting, else the shrine or the town centre.
 	var chatting: Array[int] = []
 	for pid in SimTowns.socializers(w, town.id):

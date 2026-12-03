@@ -10,9 +10,7 @@ var seq: int = 0
 var tick: int = 0
 var size: int = 0
 var meta: Dictionary = {}           # name -> bytes
-var height := PackedFloat32Array()
-var ground := PackedByteArray()
-var fertility := PackedByteArray()
+var terrain: Array = []            # own copies, NetCodec.TERRAIN_ARRAYS order
 var tree_tiles := PackedVector2Array()
 var tree_kinds := PackedByteArray()
 var rock_tiles := PackedVector2Array()
@@ -36,9 +34,9 @@ func reset(world: World) -> void:
 	size = world.size
 	meta = NetCodec.encode_meta(world)
 	# Packed arrays are shared by reference: keep our own copies.
-	height = world.height.duplicate()
-	ground = world.ground.duplicate()
-	fertility = world.fertility.duplicate()
+	terrain = []
+	for arr in NetCodec.terrain_of(world):
+		terrain.append(arr.duplicate())
 	tree_tiles = world.tree_tiles.duplicate()
 	tree_kinds = world.tree_kinds.duplicate()
 	rock_tiles = world.rock_tiles.duplicate()
@@ -156,14 +154,15 @@ func advance(world: World, budget_usec: int, changes_out: Dictionary = {}) -> Va
 	meta = cur_meta
 
 	var terrain_chunks: Array = []
-	var cur_arrays := [world.height, world.ground, world.fertility]
-	var base_arrays := [height, ground, fertility]
-	for ai in 3:
+	var cur_arrays := NetCodec.terrain_of(world)
+	for ai in cur_arrays.size():
 		var cur: Variant = cur_arrays[ai]
-		var base: Variant = base_arrays[ai]
+		var base: Variant = terrain[ai]
 		if cur == base:
 			continue
 		var n: int = cur.size()
+		if n != base.size():
+			terrain_chunks.append([ai, -1, n])   # resize first
 		var chunk := 0
 		while chunk * NetCodec.TERRAIN_CHUNK < n:
 			var a := chunk * NetCodec.TERRAIN_CHUNK
@@ -172,10 +171,7 @@ func advance(world: World, budget_usec: int, changes_out: Dictionary = {}) -> Va
 			if base.size() != n or cs != base.slice(a, b):
 				terrain_chunks.append([ai, chunk, cs])
 			chunk += 1
-		match ai:
-			0: height = world.height.duplicate()
-			1: ground = world.ground.duplicate()
-			2: fertility = world.fertility.duplicate()
+		terrain[ai] = cur.duplicate()
 
 	var nature: Array = [[], [], [], []]
 	var nature_changed := false
@@ -239,13 +235,13 @@ func deltas_since(after_seq: int) -> Variant:
 
 ## Snapshot of the baseline (people positions taken from the live world).
 func snapshot(world: World) -> PackedByteArray:
-	return NetCodec.encode_snapshot(seq, tick, meta, size, height, ground, fertility, tree_tiles,
+	return NetCodec.encode_snapshot(seq, tick, meta, size, terrain, tree_tiles,
 			tree_kinds, rock_tiles, entities, NetPositions.encode_all(world))
 
 
 ## Hash of the baseline: what every synced client must have at `seq`.
 func state_hash() -> String:
 	if _hash_seq != seq:
-		_hash_cache = NetCodec.hash_parts(tick, meta, size, height, ground, fertility, trees, rocks, entities)
+		_hash_cache = NetCodec.hash_parts(tick, meta, size, terrain, trees, rocks, entities)
 		_hash_seq = seq
 	return _hash_cache

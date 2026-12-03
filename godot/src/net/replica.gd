@@ -20,6 +20,7 @@ func load_snapshot(bytes: PackedByteArray) -> bool:
 	world = d["world"]
 	seq = int(d["seq"])
 	schemas = d["schemas"]
+	refresh_derived(world, {})
 	last_positions_tick = -1
 	error = ""
 	return true
@@ -73,12 +74,24 @@ func apply_delta(bytes: PackedByteArray) -> Dictionary:
 		if not (c is Array) or (c as Array).size() != 3:
 			return {"error": "corrupt terrain chunk"}
 		var ai := int(c[0])
-		var start := int(c[1]) * NetCodec.TERRAIN_CHUNK
+		if ai < 0 or ai >= NetCodec.TERRAIN_ARRAYS.size():
+			return {"error": "corrupt terrain chunk"}
+		var name := NetCodec.TERRAIN_ARRAYS[ai]
+		var arr: Variant = world.get(name)
+		if int(c[1]) < 0:
+			var n := int(c[2])
+			if n < 0 or n > NetCodec.MAX_TERRAIN_LEN:
+				return {"error": "corrupt terrain size"}
+			arr.resize(n)
+			world.set(name, arr)
+			continue
 		var data: Variant = c[2]
-		match ai:
-			0: world.height = _patch(world.height, start, data, world.size)
-			1: world.ground = _patch(world.ground, start, data, world.size)
-			2: world.fertility = _patch(world.fertility, start, data, world.size)
+		if typeof(data) != typeof(arr):
+			return {"error": "corrupt terrain chunk"}
+		var start := int(c[1]) * NetCodec.TERRAIN_CHUNK
+		if start + data.size() > NetCodec.MAX_TERRAIN_LEN:
+			return {"error": "corrupt terrain chunk"}
+		world.set(name, _patch(arr, start, data))
 	changes["terrain"] = not terrain.is_empty()
 	# Nature.
 	var nature: Array = b[4]
@@ -128,17 +141,32 @@ func apply_delta(bytes: PackedByteArray) -> Dictionary:
 		changes[kind] = {"added": added, "changed": changed, "removed": removed}
 	world.tick = int(b[1])
 	seq = dseq
+	refresh_derived(world, changes)
 	return changes
 
 
-static func _patch(arr: Variant, start: int, data: Variant, size: int) -> Variant:
+## Rebuilds the host-only caches a replica lacks (they are NET_SKIP fields), so
+## helpers like World.structure_at() work on clients too. `changes` = {} after a
+## snapshot (rebuild everything) or a delta summary.
+static func refresh_derived(w: World, changes: Dictionary) -> void:
+	var full := changes.is_empty()
+	var st: Dictionary = changes.get("structures", {})
+	if (full or not st.is_empty()) and w.has_method("rebuild_occupancy"):
+		w.call("rebuild_occupancy")
+	var pe: Dictionary = changes.get("people", {})
+	if (full or not (pe.get("added", []) as Array).is_empty() or not (pe.get("removed", []) as Array).is_empty()) \
+			and w.has_method("mark_people_changed"):
+		w.call("mark_people_changed")
+	if "cache" in w and w.get("cache") is Dictionary:
+		(w.get("cache") as Dictionary).clear()
+
+
+static func _patch(arr: Variant, start: int, data: Variant) -> Variant:
 	var out: Variant = arr
-	var want := size * size
-	if out.size() != want:
-		out.resize(want)
+	if out.size() < start + data.size():
+		out.resize(start + data.size())
 	for i in data.size():
-		if start + i < want:
-			out[start + i] = data[i]
+		out[start + i] = data[i]
 	return out
 
 

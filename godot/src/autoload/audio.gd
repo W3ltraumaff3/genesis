@@ -1,0 +1,761 @@
+extends Node
+## Audio: buses, time-of-day music with crossfades, ambience layers, a pooled
+## 2D/3D sound-effect player, looping site sounds and stingers that duck the
+## music (docs/specs/audio.md). Registered as autoload `Audio`.
+##
+## Everything is driven by advance(delta) (called from _process), so fades are
+## deterministic and testable headless. Missing files never raise errors: the
+## call is skipped and the path is remembered in `missing`.
+
+signal music_changed(track: String)
+
+const ROOT := "res://assets/audio/"
+const BUSES := ["Music", "Ambience", "SFX", "UI"]
+## Slider defaults (0..1). Gain in dB = 40*log10(slider) (amplitude = slider²), see slider_to_db().
+const DEFAULT_VOLUME := {"master": 1.0, "music": 0.75, "ambience": 0.8, "sfx": 0.9, "ui": 0.8}
+const BUS_OF := {"master": "Master", "music": "Music", "ambience": "Ambience", "sfx": "SFX", "ui": "UI"}
+const SILENT_DB := -80.0
+
+const POOL_2D := 12
+const POOL_UI := 6
+const POOL_3D := 20
+const MAX_LOOPS := 8
+const EAR_LERP := 0.65            # listener sits 65 % of the way from the camera to its focus point
+
+const MUSIC_FADE := 4.0           # s, crossfade between tracks / moods
+const MUSIC_GAP := Vector2(25.0, 70.0)  # s of silence between two tracks of the same mood
+const MENU_GAP := 4.0
+const FIRST_GAP := 3.0            # s before the first track
+const MOOD_GAP := 8.0             # a mood change during a gap shortens the gap to this
+const AMBIENCE_FADE := 3.0        # s for a layer to go from silent to full
+const DUCK_DB := -12.0            # music under a stinger
+const DUCK_AMBIENCE_DB := -4.0
+const DUCK_ATTACK := 0.4
+const DUCK_RELEASE := 2.5
+const STINGER_REPEAT_MS := 20000  # the same stinger at most every 20 s
+
+## Moods and their tracks (assets/audio/music/<track>.ogg). More tracks per mood can be appended.
+const MUSIC := {
+	"menu": ["menu"],
+	"morning": ["morning"],
+	"day": ["day"],
+	"evening": ["evening"],
+	"night": ["night"],
+}
+const STINGERS := ["sting_tier_up", "sting_wedding", "sting_birth", "sting_funeral", "sting_festival"]
+## Ambience layers (assets/audio/ambience/<layer>.ogg, seamless loops).
+const AMBIENCE := ["day", "night", "river", "village", "rain", "wind"]
+
+## Sound table (audio.md §4). bus: SFX or UI; var: variants <name>_<n>.ogg; vol: dB trim;
+## pitch: ± random fraction; cap: voices of this name at once; gap: ms between starts;
+## unit: 3D unit size in m (distance with no attenuation); range: 3D max distance in m.
+const SFX := {
+	"ui_click": {"bus": "UI", "cap": 2, "gap": 30, "pitch": 0.02},
+	"ui_hover": {"bus": "UI", "cap": 1, "gap": 40, "pitch": 0.03},
+	"ui_open": {"bus": "UI", "cap": 1, "gap": 60},
+	"ui_close": {"bus": "UI", "cap": 1, "gap": 60},
+	"ui_confirm": {"bus": "UI", "cap": 1, "gap": 80},
+	"ui_error": {"bus": "UI", "cap": 1, "gap": 120},
+	"notification": {"bus": "UI", "cap": 1, "gap": 400},
+	"error_buzz": {"bus": "UI", "cap": 1, "gap": 200},
+	"place_blueprint": {"cap": 2, "gap": 50, "pitch": 0.04},
+	"cancel": {"cap": 2, "gap": 60},
+	"construction_loop": {"unit": 8.0, "range": 90.0},
+	"construction_finish": {"cap": 2, "gap": 300, "unit": 25.0, "range": 250.0},
+	"hammer": {"var": 3, "cap": 4, "gap": 40, "pitch": 0.06, "vol": 1.5, "unit": 8.0, "range": 90.0},
+	"saw": {"var": 2, "cap": 3, "gap": 200, "pitch": 0.05, "unit": 8.0, "range": 90.0},
+	"demolish": {"cap": 2, "gap": 200, "unit": 15.0, "range": 160.0},
+	"axe_chop": {"var": 3, "cap": 4, "gap": 60, "pitch": 0.06, "unit": 8.0, "range": 100.0},
+	"pickaxe": {"var": 3, "cap": 4, "gap": 60, "pitch": 0.05, "unit": 8.0, "range": 100.0},
+	"hoe": {"var": 3, "cap": 4, "gap": 60, "pitch": 0.06, "unit": 6.0, "range": 70.0},
+	"footstep_grass": {"var": 4, "cap": 6, "gap": 30, "pitch": 0.08, "vol": 1.0, "unit": 3.0, "range": 35.0},
+	"footstep_path": {"var": 4, "cap": 6, "gap": 30, "pitch": 0.08, "vol": 1.0, "unit": 3.0, "range": 35.0},
+	"door_open": {"cap": 2, "gap": 150, "pitch": 0.05, "unit": 5.0, "range": 50.0},
+	"door_close": {"cap": 2, "gap": 150, "pitch": 0.05, "unit": 5.0, "range": 50.0},
+	"coins": {"var": 2, "cap": 2, "gap": 120, "pitch": 0.03},
+	"harvest": {"var": 2, "cap": 3, "gap": 120, "pitch": 0.03, "unit": 8.0, "range": 90.0},
+	"tree_fall": {"cap": 2, "gap": 400, "unit": 20.0, "range": 220.0},
+	"bell_chapel": {"cap": 1, "gap": 1500, "unit": 40.0, "range": 600.0},
+	"shrine_chime": {"cap": 2, "gap": 400, "unit": 15.0, "range": 160.0},
+	"faith_gain": {"cap": 2, "gap": 250, "pitch": 0.02},
+	"miracle_bless": {"cap": 1, "gap": 500, "unit": 40.0, "range": 500.0},
+	"miracle_heal": {"cap": 1, "gap": 500, "unit": 40.0, "range": 500.0},
+	"miracle_rain": {"cap": 1, "gap": 800, "unit": 60.0, "range": 700.0},
+	"miracle_hasten": {"cap": 1, "gap": 400, "unit": 40.0, "range": 500.0},
+	"settler_horn": {"cap": 1, "gap": 3000, "unit": 60.0, "range": 900.0},
+	"birth": {"cap": 1, "gap": 1500, "unit": 20.0, "range": 250.0},
+	"wedding_bells": {"cap": 1, "gap": 3000, "unit": 60.0, "range": 900.0},
+	"funeral_toll": {"cap": 1, "gap": 3000, "unit": 60.0, "range": 900.0},
+	"feud_sting": {"cap": 1, "gap": 2000},
+	"festival_cheer": {"cap": 1, "gap": 2000, "unit": 40.0, "range": 500.0},
+	"tier_up": {"cap": 1, "gap": 1000},
+}
+
+## Game events -> sounds (audio.md §6). "sfx" may be positional via data["pos"].
+const EVENTS := {
+	"birth": {"stinger": "sting_birth", "sfx": "birth"},
+	"wedding": {"stinger": "sting_wedding", "sfx": "wedding_bells"},
+	"death": {"stinger": "sting_funeral", "sfx": "funeral_toll"},
+	"funeral": {"sfx": "funeral_toll"},
+	"festival": {"stinger": "sting_festival", "sfx": "festival_cheer"},
+	"tier_up": {"stinger": "sting_tier_up"},
+	"settlers_arrived": {"sfx": "settler_horn"},
+	"feud": {"sfx": "feud_sting"},
+	"prayer": {"sfx": "shrine_chime"},
+	"prayer_answered": {"sfx": "faith_gain"},
+	"faith_gained": {"sfx": "faith_gain"},
+	"construction_done": {"sfx": "construction_finish"},
+	"building_upgraded": {"sfx": "tier_up"},
+	"demolished": {"sfx": "demolish"},
+	"tree_felled": {"sfx": "tree_fall"},
+	"chapel_bell": {"sfx": "bell_chapel"},
+	"miracle_bless": {"sfx": "miracle_bless"},
+	"miracle_heal": {"sfx": "miracle_heal"},
+	"miracle_rain": {"sfx": "miracle_rain"},
+	"miracle_hasten": {"sfx": "miracle_hasten"},
+	"trade": {"sfx": "coins"},
+	"harvest": {"sfx": "harvest"},
+	"notification": {"sfx": "notification"},
+}
+
+var volumes := {}                 # key (master/music/...) -> slider 0..1
+var missing := PackedStringArray()
+var clock: Callable = Time.get_ticks_msec   # ms clock, replaceable in tests
+var rng := RandomNumberGenerator.new()
+
+# music
+var mood := ""
+var hour := -1.0                  # -1 until set_time_of_day() is called
+var _music: Array[AudioStreamPlayer] = []
+var _music_level: Array[float] = [0.0, 0.0]   # fade progress 0..1 per player (equal-power mapped)
+var _music_dir: Array[float] = [0.0, 0.0]     # +1 fading in, -1 fading out, 0 still
+var _active := -1                 # index of the player that carries the current track
+var _track := ""
+var _gap_left := 0.0              # s until the next track starts (when nothing plays)
+var _music_fade_time := MUSIC_FADE
+var _last_track := {}             # mood -> last track name
+var _duck_t := -1.0               # s since the duck started (-1 = no duck)
+var _duck_hold := 0.0
+var _stinger: AudioStreamPlayer
+var _stinger_last := {}           # name -> ms
+
+# ambience
+var _amb_ctx := {"day": 1.0, "night": 1.0, "river": 0.0, "village": 0.0, "rain": 0.0, "wind": 0.0}
+var _amb_players := {}            # layer -> AudioStreamPlayer
+var _amb_level := {}              # layer -> current linear gain 0..1
+var _amb_fade := AMBIENCE_FADE
+
+# sfx
+var _pool2d: Array[AudioStreamPlayer] = []
+var _pool_ui: Array[AudioStreamPlayer] = []
+var _pool3d: Array[AudioStreamPlayer3D] = []
+var _voice := {}                  # player instance id -> {"name", "start"}
+var _last_start := {}             # sfx name -> ms
+var _last_var := {}               # sfx name -> last variant index
+var _loops := {}                  # key -> AudioStreamPlayer3D / AudioStreamPlayer
+var _listener: AudioListener3D
+var _cache := {}                  # path -> AudioStream or null
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	rng.randomize()
+	ensure_buses()
+	for i in 2:
+		var p := AudioStreamPlayer.new()
+		p.bus = "Music"
+		p.volume_db = SILENT_DB
+		p.finished.connect(_on_music_finished.bind(i))
+		add_child(p)
+		_music.append(p)
+	_stinger = AudioStreamPlayer.new()
+	_stinger.bus = "Music"
+	add_child(_stinger)
+	for i in POOL_2D:
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		_pool2d.append(p)
+	for i in POOL_UI:
+		var p := AudioStreamPlayer.new()
+		p.bus = "UI"
+		add_child(p)
+		_pool_ui.append(p)
+	for i in POOL_3D:
+		var p := AudioStreamPlayer3D.new()
+		p.bus = "SFX"
+		p.attenuation_filter_cutoff_hz = 9000.0
+		p.attenuation_filter_db = -12.0
+		add_child(p)
+		_pool3d.append(p)
+	_listener = AudioListener3D.new()
+	add_child(_listener)
+	apply_settings()
+	var settings := get_node_or_null("/root/Settings")
+	if settings and settings.has_signal("changed"):
+		settings.connect("changed", apply_settings)
+
+
+func _process(delta: float) -> void:
+	advance(delta)
+
+
+# --------------------------------------------------------------------------- pure helpers (tested)
+
+## Slider 0..1 -> bus gain in dB (amplitude = slider², so 0.5 is -12 dB). 0 -> silent.
+static func slider_to_db(v: float) -> float:
+	if v <= 0.0001:
+		return SILENT_DB
+	return maxf(SILENT_DB, 40.0 * log(clampf(v, 0.0, 1.0)) / log(10.0))
+
+
+## Equal-power crossfade at progress u (0..1): x = outgoing gain, y = incoming gain.
+static func crossfade_gains(u: float) -> Vector2:
+	var t := clampf(u, 0.0, 1.0)
+	return Vector2(cos(t * PI * 0.5), sin(t * PI * 0.5))
+
+
+## Music mood for an hour of the day (0..24).
+static func mood_for_hour(h: float) -> String:
+	var x := fposmod(h, 24.0)
+	if x >= 5.0 and x < 10.0:
+		return "morning"
+	if x >= 10.0 and x < 17.0:
+		return "day"
+	if x >= 17.0 and x < 21.0:
+		return "evening"
+	return "night"
+
+
+## Weight of the day layer (1 = full day, 0 = full night) with smooth dawn (4:30-6:30)
+## and dusk (19:00-21:00) ramps. The night layer gets 1 - weight.
+static func day_weight(h: float) -> float:
+	var x := fposmod(h, 24.0)
+	if x >= 6.5 and x <= 19.0:
+		return 1.0
+	if x > 19.0 and x < 21.0:
+		return 0.5 + 0.5 * cos((x - 19.0) / 2.0 * PI)
+	if x > 4.5 and x < 6.5:
+		return 0.5 - 0.5 * cos((x - 4.5) / 2.0 * PI)
+	return 0.0
+
+
+## Duck depth in dB at time t (s) after a stinger started: attack, hold, then release.
+static func duck_db_at(t: float, hold: float, depth: float = DUCK_DB,
+		attack: float = DUCK_ATTACK, release: float = DUCK_RELEASE) -> float:
+	if t < 0.0:
+		return 0.0
+	if t < attack:
+		return depth * (t / attack)
+	if t < attack + hold:
+		return depth
+	var r := (t - attack - hold) / release
+	return 0.0 if r >= 1.0 else depth * (1.0 - r)
+
+
+## Target gains for every ambience layer given the context levels and the hour.
+static func ambience_targets(ctx: Dictionary, h: float) -> Dictionary:
+	var out := {}
+	var w := day_weight(h) if h >= 0.0 else 0.0
+	var on := 1.0 if h >= 0.0 else 0.0
+	var rain := clampf(float(ctx.get("rain", 0.0)), 0.0, 1.0)
+	for layer in AMBIENCE:
+		var v := clampf(float(ctx.get(layer, 0.0)), 0.0, 1.0) * on
+		if layer == "day":
+			v *= w * (1.0 - 0.7 * rain)   # birds hide in the rain
+		elif layer == "night":
+			v *= (1.0 - w) * (1.0 - 0.5 * rain)
+		out[layer] = v
+	return out
+
+
+## Files behind a sound name (variants expanded).
+static func sfx_paths(sfx_name: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	if not SFX.has(sfx_name):
+		return out
+	var n: int = int(SFX[sfx_name].get("var", 1))
+	if n <= 1:
+		out.append(ROOT + "sfx/%s.ogg" % sfx_name)
+	else:
+		for i in n:
+			out.append(ROOT + "sfx/%s_%d.ogg" % [sfx_name, i + 1])
+	return out
+
+
+## Every file the autoload can reference (tests check that they all exist).
+static func all_paths() -> PackedStringArray:
+	var out := PackedStringArray()
+	for n in SFX:
+		out.append_array(sfx_paths(n))
+	for m in MUSIC:
+		for t in MUSIC[m]:
+			out.append(ROOT + "music/%s.ogg" % t)
+	for s in STINGERS:
+		out.append(ROOT + "music/%s.ogg" % s)
+	for a in AMBIENCE:
+		out.append(ROOT + "ambience/%s.ogg" % a)
+	return out
+
+
+# --------------------------------------------------------------------------- buses and volume
+
+## Creates Music, Ambience, SFX and UI (sending to Master) if they don't exist,
+## plus a limiter on Master. Safe to call repeatedly.
+static func ensure_buses() -> void:
+	for bus_name in BUSES:
+		if AudioServer.get_bus_index(bus_name) == -1:
+			AudioServer.add_bus()
+			var idx := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(idx, bus_name)
+			AudioServer.set_bus_send(idx, "Master")
+	var master := AudioServer.get_bus_index("Master")
+	var has_limiter := false
+	for i in AudioServer.get_bus_effect_count(master):
+		if AudioServer.get_bus_effect(master, i) is AudioEffectHardLimiter:
+			has_limiter = true
+	if not has_limiter:
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = -0.5
+		AudioServer.add_bus_effect(master, lim)
+
+
+## Reads volume_master/music/ambience/sfx/ui from the Settings autoload when it
+## has them, else uses DEFAULT_VOLUME.
+func apply_settings() -> void:
+	var settings := get_node_or_null("/root/Settings")
+	for key in DEFAULT_VOLUME:
+		var v: float = DEFAULT_VOLUME[key]
+		var field := "volume_" + str(key)
+		if settings and field in settings:
+			var s = settings.get(field)
+			if s is float or s is int:
+				v = float(s)
+		set_volume(key, v)
+
+
+## key: master, music, ambience, sfx or ui; value: slider 0..1.
+func set_volume(key: String, value: float) -> void:
+	if not BUS_OF.has(key):
+		return
+	volumes[key] = clampf(value, 0.0, 1.0)
+	var idx := AudioServer.get_bus_index(BUS_OF[key])
+	if idx >= 0:
+		AudioServer.set_bus_volume_db(idx, slider_to_db(volumes[key]))
+		AudioServer.set_bus_mute(idx, volumes[key] <= 0.0001)
+
+
+func get_volume(key: String) -> float:
+	return float(volumes.get(key, DEFAULT_VOLUME.get(key, 1.0)))
+
+
+# --------------------------------------------------------------------------- streams
+
+func _stream(path: String, looped: bool = false) -> AudioStream:
+	if _cache.has(path):
+		return _cache[path]
+	var s: AudioStream = null
+	if ResourceLoader.exists(path):
+		s = load(path) as AudioStream
+	if s == null:
+		if not missing.has(path):
+			missing.append(path)
+			push_warning("Audio: missing %s" % path)
+	elif looped and "loop" in s:
+		s.set("loop", true)
+	elif not looped and "loop" in s:
+		s.set("loop", false)
+	_cache[path] = s
+	return s
+
+
+func _now() -> int:
+	return int(clock.call())
+
+
+# --------------------------------------------------------------------------- sfx
+
+## Plays a sound by name. pos: null = non-positional, Vector3 = world position
+## (metres), Vector2 = tile coordinates (converted with the world's tile_to_world).
+## Returns the player used, or null when the sound was dropped or is missing.
+func play_sfx(sfx_name: String, pos: Variant = null, volume_db: float = 0.0) -> Node:
+	if not SFX.has(sfx_name) or sfx_name.ends_with("_loop"):
+		push_warning("Audio: unknown sfx '%s' (loops go through start_loop)" % sfx_name)
+		return null
+	var def: Dictionary = SFX[sfx_name]
+	var now := _now()
+	var gap: int = int(def.get("gap", 0))
+	if _last_start.has(sfx_name) and now - int(_last_start[sfx_name]) < gap:
+		return null
+	var paths := sfx_paths(sfx_name)
+	var vi := 0
+	if paths.size() > 1:
+		vi = rng.randi_range(0, paths.size() - 2)
+		if vi >= int(_last_var.get(sfx_name, -1)):
+			vi += 1
+	var stream := _stream(paths[vi])
+	if stream == null:
+		return null
+	var world_pos: Variant = _to_world(pos)
+	var bus: String = def.get("bus", "SFX")
+	var player: Node
+	if world_pos == null or bus == "UI":
+		player = _pick(_pool_ui if bus == "UI" else _pool2d, sfx_name, int(def.get("cap", 3)))
+	else:
+		player = _pick(_pool3d, sfx_name, int(def.get("cap", 3)))
+		var p3 := player as AudioStreamPlayer3D
+		p3.global_position = world_pos
+		p3.unit_size = float(def.get("unit", 10.0))
+		p3.max_distance = float(def.get("range", 120.0))
+	var pitch := float(def.get("pitch", 0.0))
+	player.set("stream", stream)
+	player.set("volume_db", float(def.get("vol", 0.0)) + volume_db)
+	player.set("pitch_scale", 1.0 + (rng.randf_range(-pitch, pitch) if pitch > 0.0 else 0.0))
+	player.call("play")
+	_voice[player.get_instance_id()] = {"name": sfx_name, "start": now}
+	_last_start[sfx_name] = now
+	_last_var[sfx_name] = vi
+	return player
+
+
+## UI sound (never positional).
+func play_ui(sfx_name: String) -> Node:
+	return play_sfx(sfx_name, null)
+
+
+## Voice choice: restart the oldest voice of this name when it is at its cap,
+## else a free voice, else steal the oldest voice in the pool.
+func _pick(pool: Array, sfx_name: String, cap: int) -> Node:
+	var same: Array = []
+	var oldest: Node = pool[0]
+	var oldest_t := 1 << 62
+	for p in pool:
+		var v: Dictionary = _voice.get(p.get_instance_id(), {})
+		var playing: bool = p.call("is_playing")
+		if playing and v.get("name", "") == sfx_name:
+			same.append(p)
+		var st: int = int(v.get("start", -1)) if playing else -1
+		if st < oldest_t:
+			oldest_t = st
+			oldest = p
+	if same.size() >= cap and cap > 0:
+		var first: Node = same[0]
+		for p in same:
+			if int(_voice[p.get_instance_id()]["start"]) < int(_voice[first.get_instance_id()]["start"]):
+				first = p
+		return first
+	return oldest
+
+
+func _to_world(pos: Variant) -> Variant:
+	if pos is Vector3:
+		return pos
+	if pos is Vector2:
+		var game := get_node_or_null("/root/Game")
+		var w: Variant = game.get("world") if game and "world" in game else null
+		if w != null and w is Object and (w as Object).has_method("tile_to_world"):
+			return (w as Object).call("tile_to_world", pos)
+		var t: Vector2 = pos
+		return Vector3(t.x * 2.0 + 1.0, 0.0, t.y * 2.0 + 1.0)
+	return null
+
+
+## Starts (or moves) a looping positional sound under a caller-chosen key, e.g.
+## start_loop("site:42", "construction_loop", pos). At most MAX_LOOPS run; a new
+## one replaces the loop farthest from the listener.
+func start_loop(key: String, sfx_name: String, pos: Variant = null) -> void:
+	var world_pos: Variant = _to_world(pos)
+	if _loops.has(key):
+		var existing: Node = _loops[key]
+		if world_pos != null and existing is AudioStreamPlayer3D:
+			(existing as AudioStreamPlayer3D).global_position = world_pos
+		return
+	var paths := sfx_paths(sfx_name)
+	if paths.is_empty():
+		return
+	var stream := _stream(paths[0], true)
+	if stream == null:
+		return
+	if _loops.size() >= MAX_LOOPS:
+		var far_key := ""
+		var far_d := -1.0
+		for k in _loops:
+			var n: Node = _loops[k]
+			var d := 0.0
+			if n is AudioStreamPlayer3D:
+				d = (n as AudioStreamPlayer3D).global_position.distance_to(_listener.global_position)
+			if d > far_d:
+				far_d = d
+				far_key = k
+		stop_loop(far_key)
+	var def: Dictionary = SFX.get(sfx_name, {})
+	var player: Node
+	if world_pos == null:
+		var p2 := AudioStreamPlayer.new()
+		p2.bus = "SFX"
+		player = p2
+	else:
+		var p3 := AudioStreamPlayer3D.new()
+		p3.bus = "SFX"
+		p3.unit_size = float(def.get("unit", 10.0))
+		p3.max_distance = float(def.get("range", 120.0))
+		p3.attenuation_filter_cutoff_hz = 9000.0
+		player = p3
+	add_child(player)
+	if world_pos != null:
+		(player as AudioStreamPlayer3D).global_position = world_pos
+	player.set("stream", stream)
+	player.set("volume_db", float(def.get("vol", 0.0)))
+	# start at a random point so several sites don't hammer in unison
+	var length := stream.get_length()
+	player.call("play", rng.randf_range(0.0, length) if length > 0.0 else 0.0)
+	_loops[key] = player
+
+
+func stop_loop(key: String) -> void:
+	if not _loops.has(key):
+		return
+	var n: Node = _loops[key]
+	_loops.erase(key)
+	n.call("stop")
+	n.queue_free()
+
+
+func stop_all_loops() -> void:
+	for k in _loops.keys():
+		stop_loop(k)
+
+
+## Places the 3D listener. cam: camera Vector3 position or Transform3D; focus:
+## optional ground point the camera looks at (the ear is moved EAR_LERP toward it,
+## so a zoomed-out camera still hears the village it looks at).
+func set_camera(cam: Variant, focus: Variant = null) -> void:
+	var xf := Transform3D.IDENTITY
+	if cam is Transform3D:
+		xf = cam
+	elif cam is Vector3:
+		xf.origin = cam
+	else:
+		return
+	if focus is Vector3:
+		xf.origin = xf.origin.lerp(focus, EAR_LERP)
+	if not _listener.is_current():
+		_listener.make_current()
+	_listener.global_transform = xf
+
+
+# --------------------------------------------------------------------------- music
+
+## Explicit mood ("menu", "morning", "day", "evening", "night"; "" stops the music).
+func set_music_mood(new_mood: String, fade: float = MUSIC_FADE) -> void:
+	if new_mood == mood:
+		return
+	mood = new_mood
+	if mood == "" or not MUSIC.has(mood):
+		_fade_out_music(fade)
+		_track = ""
+		_gap_left = 0.0
+		return
+	if _active >= 0 and _music[_active].playing:
+		_start_track(_next_track(), fade)
+	else:
+		_gap_left = minf(_gap_left, MOOD_GAP) if _gap_left > 0.0 else FIRST_GAP
+
+
+## Hour 0..24 from the world clock: picks the music mood (unless the menu is
+## playing) and crossfades the day/night ambience.
+func set_time_of_day(h: float) -> void:
+	hour = fposmod(h, 24.0)
+	if mood != "menu":
+		set_music_mood(mood_for_hour(hour))
+
+
+## Back to the main menu: ambience fades out (until the next set_time_of_day),
+## construction loops stop and the menu theme takes over.
+func leave_world() -> void:
+	hour = -1.0
+	stop_all_loops()
+	set_music_mood("menu")
+
+
+## A world was entered: hand the music over to the clock (call set_time_of_day next).
+func enter_world() -> void:
+	if mood == "menu":
+		set_music_mood("")
+
+
+func stop_music(fade: float = MUSIC_FADE) -> void:
+	set_music_mood("", fade)
+
+
+func current_track() -> String:
+	return _track
+
+
+func _next_track() -> String:
+	var list: Array = MUSIC.get(mood, [])
+	if list.is_empty():
+		return ""
+	if list.size() == 1:
+		return str(list[0])
+	var last: String = _last_track.get(mood, "")
+	var pick := str(list[rng.randi_range(0, list.size() - 1)])
+	while pick == last:
+		pick = str(list[rng.randi_range(0, list.size() - 1)])
+	return pick
+
+
+func _start_track(track: String, fade: float) -> void:
+	if track == "":
+		return
+	var stream := _stream(ROOT + "music/%s.ogg" % track)
+	_last_track[mood] = track
+	_track = track
+	music_changed.emit(track)
+	if stream == null:
+		_gap_left = MUSIC_GAP.x
+		return
+	var nxt := 0 if _active != 0 else 1
+	if _active >= 0:
+		_music_dir[_active] = -1.0
+	_music[nxt].stream = stream
+	_music_level[nxt] = 0.0 if fade > 0.0 else 1.0
+	_music_dir[nxt] = 1.0
+	_music_fade_time = maxf(fade, 0.001)
+	_music[nxt].play()
+	_active = nxt
+	_apply_music_volume()
+
+
+
+func _fade_out_music(fade: float) -> void:
+	_music_fade_time = maxf(fade, 0.001)
+	for i in 2:
+		if _music[i].playing:
+			_music_dir[i] = -1.0
+	_active = -1
+
+
+func _on_music_finished(i: int) -> void:
+	if i != _active:
+		return
+	_active = -1
+	_music_level[i] = 0.0
+	_music_dir[i] = 0.0
+	if mood == "":
+		return
+	_gap_left = MENU_GAP if mood == "menu" else rng.randf_range(MUSIC_GAP.x, MUSIC_GAP.y)
+
+
+func _apply_music_volume() -> void:
+	var duck := duck_db_at(_duck_t, _duck_hold) if _duck_t >= 0.0 else 0.0
+	for i in 2:
+		var g := sin(clampf(_music_level[i], 0.0, 1.0) * PI * 0.5)
+		_music[i].volume_db = maxf(SILENT_DB, linear_to_db(g) + duck) if g > 0.0001 else SILENT_DB
+
+
+## Plays a short musical cue on the Music bus and ducks music and ambience under it.
+func play_stinger(stinger_name: String) -> bool:
+	var now := _now()
+	if _stinger_last.has(stinger_name) and now - int(_stinger_last[stinger_name]) < STINGER_REPEAT_MS:
+		return false
+	if _stinger.playing:
+		return false
+	var stream := _stream(ROOT + "music/%s.ogg" % stinger_name)
+	if stream == null:
+		return false
+	_stinger_last[stinger_name] = now
+	_stinger.stream = stream
+	_stinger.play()
+	_duck_t = 0.0
+	_duck_hold = maxf(0.0, stream.get_length() - DUCK_ATTACK - 1.0)
+	return true
+
+
+# --------------------------------------------------------------------------- ambience
+
+## Sets context levels (0..1) for ambience layers: day, night, river, village,
+## rain, wind. Keys left out keep their value. day/night are further weighted by
+## the hour (set_time_of_day); ambience stays silent until an hour is set.
+func set_ambience(levels: Dictionary, fade: float = AMBIENCE_FADE) -> void:
+	for k in levels:
+		if _amb_ctx.has(k):
+			_amb_ctx[k] = clampf(float(levels[k]), 0.0, 1.0)
+		else:
+			push_warning("Audio: unknown ambience layer '%s'" % k)
+	_amb_fade = maxf(fade, 0.001)
+
+
+func ambience_levels() -> Dictionary:
+	return _amb_level.duplicate()
+
+
+func _update_ambience(delta: float) -> void:
+	var targets := ambience_targets(_amb_ctx, hour)
+	var duck := duck_db_at(_duck_t, _duck_hold, DUCK_AMBIENCE_DB) if _duck_t >= 0.0 else 0.0
+	for layer in AMBIENCE:
+		var target: float = targets[layer]
+		var cur: float = _amb_level.get(layer, 0.0)
+		var step := delta / _amb_fade
+		cur = minf(target, cur + step) if cur < target else maxf(target, cur - step)
+		_amb_level[layer] = cur
+		var p: AudioStreamPlayer = _amb_players.get(layer)
+		if cur > 0.0001:
+			if p == null:
+				var stream := _stream(ROOT + "ambience/%s.ogg" % layer, true)
+				if stream == null:
+					continue
+				p = AudioStreamPlayer.new()
+				p.bus = "Ambience"
+				p.stream = stream
+				add_child(p)
+				_amb_players[layer] = p
+				var length := stream.get_length()
+				p.play(rng.randf_range(0.0, length) if length > 0.0 else 0.0)
+			# equal-power feel: amplitude follows sin of the linear level
+			p.volume_db = linear_to_db(sin(cur * PI * 0.5)) + duck
+		elif p != null:
+			p.stop()
+			p.queue_free()
+			_amb_players.erase(layer)
+
+
+# --------------------------------------------------------------------------- events
+
+## Turns a game event into sounds (EVENTS table). data may hold "pos" (Vector3
+## world or Vector2 tile) for the positional part.
+func on_event(kind: String, data: Dictionary = {}) -> void:
+	if not EVENTS.has(kind):
+		return
+	var e: Dictionary = EVENTS[kind]
+	if e.has("stinger"):
+		play_stinger(e["stinger"])
+	if e.has("sfx"):
+		play_sfx(e["sfx"], data.get("pos"))
+
+
+# --------------------------------------------------------------------------- frame update
+
+func advance(delta: float) -> void:
+	# music fades
+	for i in 2:
+		if _music_dir[i] != 0.0:
+			_music_level[i] = clampf(_music_level[i] + _music_dir[i] * delta / _music_fade_time, 0.0, 1.0)
+			if _music_level[i] >= 1.0 and _music_dir[i] > 0.0:
+				_music_dir[i] = 0.0
+			elif _music_level[i] <= 0.0 and _music_dir[i] < 0.0:
+				_music_dir[i] = 0.0
+				_music[i].stop()
+	# gap between tracks
+	if mood != "" and _active < 0 and _gap_left > 0.0:
+		_gap_left -= delta
+		if _gap_left <= 0.0:
+			_gap_left = 0.0
+			_start_track(_next_track(), 2.0)
+	# ducking
+	if _duck_t >= 0.0:
+		_duck_t += delta
+		if _duck_t > DUCK_ATTACK + _duck_hold + DUCK_RELEASE:
+			_duck_t = -1.0
+	_apply_music_volume()
+	_update_ambience(delta)

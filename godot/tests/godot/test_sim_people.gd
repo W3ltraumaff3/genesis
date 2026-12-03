@@ -23,6 +23,8 @@ func test_three_days_of_village_life() -> void:
 					moved[pid] = true
 	for pid in w.person_ids():
 		var p: Person = w.people[pid]
+		if p.stage == Person.Stage.BABY or not p.alive:
+			continue   # babies are fed by their parents
 		assert_true(int(p.stats.get("meals", 0)) >= 4, "%s ate %d meals in 3 days" % [p.first_name, int(p.stats.get("meals", 0))])
 		assert_true(int(p.stats.get("sleeps", 0)) >= 2, "%s slept %d times" % [p.first_name, int(p.stats.get("sleeps", 0))])
 		assert_true(float(p.needs["hunger"]) > 10.0, "%s not starving" % p.first_name)
