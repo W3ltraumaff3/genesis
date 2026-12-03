@@ -46,6 +46,8 @@ Old ids keep their meaning. Existing buildings move to the stage in the table (e
 - Chains: bricks = `clay_pit` → `brickworks`; tools = `iron_mine` → `smithy` (better tools); goods = `sheep_farm` → `weaver`, `sand_pit` → `glassworks`, later `factory`; steel = `iron_mine` + `coal_mine` → `steel_mill`; concrete = `quarry` + `coal_mine` → `cement_works`.
 - Co-op trade moves finished materials only; a town's deposits decide which finished materials it can make.
 
+**Coins (owner: they must matter).** Today coins only pay wages/rent/market and the trader, so the treasury piles up. From now on: **construction costs coins** (builders' pay) on top of materials, rising with the stages; **service and chain buildings cost daily upkeep** from the treasury (school, healer, chapel, library, aqueduct, hospital, power plant, rail…), so the tax and rent policy becomes a real trade-off between happiness and income; **landmarks and research cost coins** as the big things to save for. An empty treasury pauses upkeep-dependent services (with a clear alert) instead of a game over. Homes are still paid with materials only; tithes are not planned. Co-op player trade may pay in coins.
+
 **Save migration:** old tiers map to new stages so no unlocked building is lost: camp→`camp`, hamlet→`hamlet`, village→`market_town`, town→`town`.
 
 ## 3. Research
