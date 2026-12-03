@@ -24,7 +24,13 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §3, §4, §6.3.
 ## 2. Time and the tick
 
 1 tick = 1 game minute, 1440 per day, 6 days per year. `Game` runs 5 ticks per real second at 1x (speeds 0, 1, 2, 5, 20; at most 40 steps per frame).
-Order inside `Sim.step`: hourly town bookkeeping (homes, jobs, stats) at `tick % 60 == 0`, daily rules at 06:00 (life stages, tiers), then every person by ascending id, then `tick += 1`. Commands are applied by `Game` before the step.
+Order inside `Sim.step`: per-town hourly bookkeeping, the daily schedule, ECON's tick (`SimEcon.step`), then every person by ascending id, then `tick += 1`. Commands are applied by `Game` before the step.
+
+**No spikes (wave 3).** Work that used to land on one tick is spread, always on the same minutes (deterministic):
+- Towns do their hourly work (homes, jobs, stats, social contacts, settler expiry, ECON's `town_hourly`) at minute `3 * i` of every hour (town `i` in id order; `Sim.TOWN_STAGGER`).
+- The day's rules start at 06:00: minutes 06:01-06:20 run 20 slices (`Sim.DAILY_SLICES`) of the per-person rules (people/households with `id % 20 == slice`: aging, deaths, births, leaving home, weddings, faith drift); from 06:21 one town per minute runs migration (attractiveness, settlers, emigration); 06:50 runs feuds, tiers and ECON's `daily_late` (economy, goals, rival standings, scenarios). `Sim.daily(w)` runs all of it at once for tests and tools.
+- Pathfinding grids refresh only the cells a construction or cleared trees touched (`World.note_terrain_change`); unknown changes rebuild the grid. Trade routes are cached per `World.road_revision` (roads and bridges only).
+- Measured with `tools/balance_perf.gd` (worst ticks of a replayed day, minimum of 3 runs, warm caches): 609 people in 4 towns, mean 3.3 ms per tick, worst 9.6 ms (target < 16 ms). One-off rebuilds: a town's pathfinding grid about 18 ms (after load or a tier change), coverage about 8 ms per town (ECON, when buildings finish), a trade route 2-5 ms.
 
 **Coarse stepping (plan §4.8):** `Town.lod = N > 1` updates that town's people every N ticks with N-tick steps. The host sets it for towns no player watches. Deterministic for a given setting history (the setting is part of the state).
 
@@ -35,7 +41,8 @@ Order inside `Sim.step`: hourly town bookkeeping (homes, jobs, stats) at `tick %
 - Trees: `tree_tiles`/`tree_kinds` (0 oak, 1 birch, 2 pine, 3 fruit); rocks: `rock_tiles`. Construction removes nature under a footprint and bumps `nature_revision`.
 - Finished roads and fields change `ground` (ROAD_DIRT/ROAD_PAVED/FIELD) and bump `terrain_revision`.
 - `town_sites`: `{id, tile, radius, score (0..1, sites sorted by score), parts {flat, water, forest, rock, fertility, shelter}}`. Counts 3-4 / 6-8 / 10-12 for 192/384/512.
-- Old trails (`ROAD_DIRT` ground) link all sites and leave the map from site 0.
+- Old trails (`ROAD_DIRT` ground) link all sites and leave the map from site 0. Where a trail crosses water, worldgen builds finished `bridge` structures (town 0, owner 0; rotation 0 = deck east-west, 1 = north-south); diagonal trail steps past water bridge the corner tiles too, so every crossing is connected edge to edge. Trails stay walkable on any slope. `WorldGen.sites_connected(w)` checks that every site is reachable on foot with the pathfinding rules (tested over many seeds and all sizes).
+- **Bridges** (catalog `bridge`, Village tier, 4 wood + 6 stone): players build them on water next to a bank, a road or another bridge (codes `needs_water`, `bridge_unanchored`). The water stays below; pathfinding and trade routes cross them like roads.
 
 ## 4. Commands
 
@@ -119,3 +126,13 @@ Settler group (UI card): `{id, town, kind, family_name, arrived_tick, expires_ti
 **Balance notes.** Quarry and workshop are available at Hamlet tier (stone and tools otherwise run out before Village). Skills scale output by `0.8 + skill/200`. Balance bot (greedy, 60 days): wagon start grows from 5 to about 34 people and reaches Village around day 50; big_valley grows from 30 to about 100.
 
 **Commands (new).** `accept_settlers {town, group}`, `decline_settlers {town, group}`, `set_auto_accept {enabled}` (per player), `hold_festival {town}`. Codes: `no_group, festival_running, festival_too_soon, not_enough_food, not_enough_coins`.
+
+## 11. Presets, auto player, pacing (wave 3)
+
+**Wagon start** (plan §3 "first 20 minutes" = 6000 ticks at 1x): 2 households (5-6 people), 80 wood, 30 stone, 10 tools, 80 food, 50 coins, a shrine and a stockpile. With an ordinary player (the greedy auto player) everyone has a roof within two days, the first harvest lands on day 2-3, and the **first settler family** asks to join as soon as the founders are housed and the first harvest is in (`SimMigration._first_settlers`, once per town, `Town.stats.first_settlers`). The first prayer (ECON petition) arrives at 07:00 within the first days.
+
+**big_valley**: 30 people in households built first (including one clan of three generations: grandparents, their grown child's family), then streets (main, cross and two side streets), a cottage per household (everyone housed on day one), one farm field per 6 people, two woodcutters, quarry, workshop, well, storehouse, shrine, stockpile.
+
+**SimAutoPlayer** (greedy): founders' roof (at most two cottages) → farm field → woodcutter → homes for anyone still homeless → quarry, more fields while food is short, workshop, more woodcutters while wood is short, room for newcomers, well, storehouse, then at Village the Town tier's needs (market, school, chapel) and services (tavern, healer, mill and bakery), the town hall at Town tier, gardens. It answers settlers (accept when a home fits, or into tents while food and wood are plenty), holds festivals when feuds simmer or spirits sag, and uses powers through `use_powers`: answers affordable petitions (keeping 20 faith), blesses a field when food is short, mediates feuds, hastens a home for the homeless when rich in faith. All commands are validated first; it never issues a rejected command (tested).
+
+**Catalog changes for pacing:** school and chapel are Village-tier buildings (they are requirements of the Town tier, which made Town unreachable when they unlocked only at Town). Wood output 1.0 per worker-hour; wagon wood 80; tents for 3 days; immigration `tier_caps` 1.5/1.5/2/3 with exponent `migration.rate_exponent` 1.25.

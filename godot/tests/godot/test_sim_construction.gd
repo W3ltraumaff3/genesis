@@ -58,6 +58,7 @@ func test_cottage_consumes_exact_cost_and_finishes() -> void:
 
 func test_shortage_stops_progress_at_material_share() -> void:
 	town.stock["stone"] = 3
+	town.policies["auto_trade"] = false   # no traveling trader buying the stone
 	var s := _place("cottage")
 	Sim.run(w, World.TICKS_PER_DAY)
 	assert_true(s.state != Structure.State.DONE, "can't finish without stone")
@@ -140,3 +141,38 @@ func test_construction_clears_trees() -> void:
 	for dy in s.footprint.y:
 		for dx in s.footprint.x:
 			assert_eq(w.tree_mask()[w.index(spot.x + dx, spot.y + dy)], 0, "no tree under the garden")
+
+
+func test_bridge_placement_rules() -> void:
+	town.tier = Town.Tier.VILLAGE
+	town.radius = w.size
+	var water := Vector2i(-1, -1)
+	var inland := Vector2i(-1, -1)
+	for y in range(2, w.size - 2):
+		for x in range(2, w.size - 2):
+			if w.ground[w.index(x, y)] != World.Ground.WATER or w.structure_at(x, y) != null:
+				continue
+			var bank := false
+			var all_water := true
+			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var t := Vector2i(x, y) + o
+				if w.ground[w.index(t.x, t.y)] != World.Ground.WATER or w.structure_at(t.x, t.y) != null:
+					bank = true
+					all_water = false
+			if bank and water.x < 0:
+				water = Vector2i(x, y)
+			if all_water and inland.x < 0:
+				inland = Vector2i(x, y)
+	assert_true(water.x >= 0, "a bank tile")
+	assert_eq(str(SimCommands.check_placement(w, town, "bridge", town.center + Vector2i(3, 3), 0)["code"]) in ["needs_water", "occupied", "outside_territory", "other_territory"], true, "not on land")
+	if inland.x >= 0:
+		assert_eq(str(SimCommands.check_placement(w, town, "bridge", inland, 0)["code"]), "bridge_unanchored", "must start at a bank")
+	var res := SimCommands.check_placement(w, town, "bridge", water, 0)
+	assert_true(bool(res["ok"]), "bridge from the bank: %s" % res)
+	var s := SimConstruction.create_done(w, town, "bridge", water, 0, 1)
+	assert_eq(w.ground[w.index(water.x, water.y)], World.Ground.WATER, "the water stays")
+	var nav := SimNav.for_town(w, town.id)
+	if nav.contains(water):
+		assert_true(nav.is_walkable(w, water), "walkable")
+	SimCommands.execute(w, 1, {"type": "demolish", "structure": s.id})
+	assert_eq(w.ground[w.index(water.x, water.y)], World.Ground.WATER, "demolishing leaves water")

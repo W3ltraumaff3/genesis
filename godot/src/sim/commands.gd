@@ -49,6 +49,8 @@ const REASONS := {
 	"blocks_door": "Would block another building's door",
 	"door_blocked": "The door would face water, rock or a wall",
 	"needs_forest": "Needs forest nearby",
+	"needs_water": "Bridges are built over water",
+	"bridge_unanchored": "A bridge must start from the bank or another bridge",
 	"needs_rock": "Needs rock nearby",
 	"too_many_sites": "Too many blueprints at once",
 	"no_structure": "There is no such building",
@@ -339,6 +341,8 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 	var is_road := SimCatalog.is_road(b)
 	var is_field := SimCatalog.is_field(b)
 	var rocks := w.rock_mask()
+	if bool(b.get("on_water", false)):
+		return _check_bridge(w, tile, fp)
 	var lo := INF
 	var hi := -INF
 	for dy in fp.y:
@@ -391,6 +395,25 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 	elif need == "rock":
 		if count_rock_nearby(w, tile, fp, SimCatalog.bali("nearby.rock_radius", 8)) < SimCatalog.bali("nearby.rock_min_tiles", 3):
 			return fail("needs_rock")
+	return result(true)
+
+
+## Bridges go on water only, next to land, a road or another bridge.
+static func _check_bridge(w: World, tile: Vector2i, fp: Vector2i) -> Dictionary:
+	var touches := false
+	for dy in fp.y:
+		for dx in fp.x:
+			var i := w.index(tile.x + dx, tile.y + dy)
+			if w.ground[i] != World.Ground.WATER:
+				return fail("needs_water")
+			if w.occupancy.size() == w.size * w.size and w.occupancy[i] != 0:
+				return fail("occupied")
+	for o: Vector2i in [Vector2i(-1, 0), Vector2i(fp.x, 0), Vector2i(0, -1), Vector2i(0, fp.y)]:
+		var t := tile + o
+		if w.in_bounds(t.x, t.y) and (w.ground[w.index(t.x, t.y)] != World.Ground.WATER or w.structure_at(t.x, t.y) != null):
+			touches = true
+	if not touches:
+		return fail("bridge_unanchored")
 	return result(true)
 
 

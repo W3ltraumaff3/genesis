@@ -16,14 +16,24 @@ const MIGRATION_START := DAILY_START + 1 + DAILY_SLICES        ## 06:21
 const LATE_MINUTE := DAILY_START + 50                          ## 06:50
 
 
+## Towns do their hourly bookkeeping at staggered minutes (town i at minute
+## TOWN_STAGGER * i of each hour), so a world of several towns has no
+## hourly spike.
+const TOWN_STAGGER := 3
+
+
 static func step(w: World) -> void:
 	var tick := w.tick
-	if tick % World.TICKS_PER_HOUR == 0:
-		for tid in World.sorted_ids(w.towns):
-			var town: Town = w.towns[tid]
+	var in_hour := tick % World.TICKS_PER_HOUR
+	if in_hour % TOWN_STAGGER == 0:
+		var ids := World.sorted_ids(w.towns)
+		var k := in_hour / TOWN_STAGGER
+		if k < ids.size():
+			var town: Town = w.towns[ids[k]]
 			SimTowns.hourly(w, town)
 			SimSocial.hourly(w, town)
 			SimMigration.hourly(w, town)
+			SimEcon.town_hourly(w, town, (tick % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR)
 	_daily_schedule(w, tick % World.TICKS_PER_DAY)
 	SimEcon.step(w)   # economy, faith, goals, trade (stream SIM-ECON)
 	for pid in w.person_ids():

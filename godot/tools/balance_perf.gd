@@ -49,6 +49,9 @@ func _initialize() -> void:
 			if tid != World.sorted_ids(rw.towns)[0]:
 				t.lod = 4
 		run_case("same, 3 unobserved towns at lod 4", rw, 1, false)
+		for tid in World.sorted_ids(rw.towns):
+			(rw.towns[tid] as Town).lod = 1
+		spike_report(rw)
 	quit()
 
 
@@ -82,3 +85,50 @@ static func run_case(label: String, w: World, days: int, report: bool) -> void:
 				float(town.stats.get("happiness", 0.0)), meals])
 	var tps := float(days * World.TICKS_PER_DAY) / (float(total_us) / 1e6)
 	print("  => %.0f ticks/s (%.1fx of the 100 ticks/s needed at 20x), %.3f ms/tick, worst tick %.1f ms" % [tps, tps / 100.0, 1000.0 / tps, worst_us / 1000.0])
+
+
+## Worst ticks of one game day, noise-free: the same day replayed 3 times
+## from a snapshot, taking each tick's fastest run (other processes on the
+## machine only ever add time).
+static func spike_report(w: World) -> void:
+	var snap := SimCodec.encode(w)
+	var best := PackedInt32Array()
+	best.resize(World.TICKS_PER_DAY)
+	best.fill(1 << 30)
+	var start := w.tick
+	for rep in 3:
+		var x := SimCodec.decode(snap)
+		warm_caches(x)
+		for k in World.TICKS_PER_DAY:
+			var ts := Time.get_ticks_usec()
+			Sim.step(x)
+			best[k] = mini(best[k], Time.get_ticks_usec() - ts)
+	var order: Array = []
+	var total := 0
+	for k in World.TICKS_PER_DAY:
+		order.append([best[k], k])
+		total += best[k]
+	order.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var top: Array = []
+	for i in 6:
+		var m: int = (start + int(order[i][1])) % World.TICKS_PER_DAY
+		top.append("%.1f ms at %02d:%02d" % [order[i][0] / 1000.0, m / 60, m % 60])
+	print("
+== spikes (%d people, min of 3 replays): mean %.2f ms/tick; worst %s" % [w.people.size(),
+		float(total) / World.TICKS_PER_DAY / 1000.0, ", ".join(top)])
+
+
+## Fills the transient caches a running game already has (pathfinding grids,
+## coverage, trade routes) without changing the world, so a decoded snapshot
+## measures like the live game.
+static func warm_caches(w: World) -> void:
+	var ids := World.sorted_ids(w.towns)
+	for tid in ids:
+		var t: Town = w.towns[tid]
+		SimNav.for_town(w, tid).is_walkable(w, t.center)
+		SimCoverage.data(w, tid)
+		SimTowns.residents(w, tid)
+	for a in ids:
+		for b in ids:
+			if a < b:
+				SimTrade.route(w, w.towns[a], w.towns[b])

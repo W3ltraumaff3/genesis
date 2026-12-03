@@ -10,7 +10,8 @@ extends RefCounted
 var town_id: int = 0
 var region := Rect2i()
 var grid: AStarGrid2D
-var _terrain_rev: int = -1
+var _t_rev: int = -1
+var _n_rev: int = -1
 var _struct_rev: int = -1
 var _base_w := PackedFloat32Array()
 var _base_solid := PackedByteArray()
@@ -45,10 +46,17 @@ func contains(t: Vector2i) -> bool:
 
 
 func _ensure(w: World) -> void:
-	var trev := w.terrain_revision * 100003 + w.nature_revision
-	if grid == null or trev != _terrain_rev:
+	if grid == null:
 		_build_base(w)
-		_terrain_rev = trev
+	elif w.terrain_revision != _t_rev or w.nature_revision != _n_rev:
+		# Known local changes (construction, cleared trees) refresh only their
+		# cells; anything else (e.g. a miracle) rebuilds the whole grid.
+		if w.terrain_changes_known(_t_rev, _n_rev):
+			_refresh_cells(w, w.terrain_changes_since(_t_rev, _n_rev))
+		else:
+			_build_base(w)
+		_t_rev = w.terrain_revision
+		_n_rev = w.nature_revision
 		_struct_rev = -1
 	if w.structures_revision != _struct_rev:
 		_apply_structures(w)
@@ -67,6 +75,26 @@ func _build_base(w: World) -> void:
 	_base_w.resize(n)
 	_base_solid.resize(n)
 	_overlay.clear()
+	_t_rev = w.terrain_revision
+	_n_rev = w.nature_revision
+	_struct_rev = -1
+	_update_rect(w, region)
+
+
+## Recomputes the terrain part of the cells in `rects` (structure weights are
+## re-applied afterwards by _ensure_structures).
+func _refresh_cells(w: World, rects: Array[Rect2i]) -> void:
+	for r in rects:
+		var cut := r.grow(1).intersection(region)   # slope depends on neighbours
+		if cut.has_area():
+			_update_rect(w, cut)
+			# These cells hold terrain values again; structures re-apply.
+			for ty in range(cut.position.y, cut.end.y):
+				for tx in range(cut.position.x, cut.end.x):
+					_overlay.erase((ty - region.position.y) * region.size.x + (tx - region.position.x))
+
+
+func _update_rect(w: World, rect: Rect2i) -> void:
 	var slope_solid := SimCatalog.balf("nav.slope_solid_m", 1.6)
 	var slope_cost := SimCatalog.balf("nav.slope_cost", 1.5)
 	var forest_cost := SimCatalog.balf("nav.forest_cost", 1.25)
@@ -75,15 +103,15 @@ func _build_base(w: World) -> void:
 	var road_paved := SimCatalog.balf("walk.road_paved_factor", 1.6)
 	var trees := w.tree_mask()
 	var rocks := w.rock_mask()
-	for y in region.size.y:
-		for x in region.size.x:
-			var tx := region.position.x + x
-			var ty := region.position.y + y
+	for ty in range(rect.position.y, rect.end.y):
+		for tx in range(rect.position.x, rect.end.x):
 			var wi := w.index(tx, ty)
-			var li := y * region.size.x + x
+			var li := (ty - region.position.y) * region.size.x + (tx - region.position.x)
 			var g := w.ground[wi]
 			var s := w.slope_at(tx, ty)
-			var solid := g == World.Ground.WATER or g == World.Ground.ROCK or rocks[wi] != 0 or s > slope_solid
+			var road := g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED
+			# Roads and old trails stay walkable on any slope.
+			var solid := g == World.Ground.WATER or g == World.Ground.ROCK or rocks[wi] != 0 or (s > slope_solid and not road)
 			var c := 1.0 + s * slope_cost
 			if g == World.Ground.ROAD_DIRT:
 				c = 1.0 / road_dirt
@@ -131,7 +159,7 @@ func _apply_structures(w: World) -> void:
 				if region.has_point(p):
 					fresh[(p.y - region.position.y) * region.size.x + (p.x - region.position.x)] = c
 	for li in _overlay:
-		if not fresh.has(li):
+		if not fresh.has(li) and li < _base_w.size():
 			var p := Vector2i(region.position.x + li % region.size.x, region.position.y + li / region.size.x)
 			grid.set_point_weight_scale(p, _base_w[li])
 			grid.set_point_solid(p, _base_solid[li] != 0)

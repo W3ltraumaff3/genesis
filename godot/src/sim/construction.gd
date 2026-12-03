@@ -250,7 +250,9 @@ static func _complete(w: World, s: Structure) -> void:
 	w.clear_nature(Rect2i(s.tile, s.footprint))
 	var b := SimCatalog.building(s.type)
 	var g := -1
-	if SimCatalog.is_field(b):
+	if bool(b.get("on_water", false)):
+		w.road_revision += 1   # bridges keep the water below; trade routes change
+	elif SimCatalog.is_field(b):
 		g = World.Ground.FIELD
 	elif s.type == "road_paved":
 		g = World.Ground.ROAD_PAVED
@@ -263,6 +265,7 @@ static func _complete(w: World, s: Structure) -> void:
 				if w.in_bounds(t.x, t.y):
 					w.ground[w.index(t.x, t.y)] = g
 		w.terrain_revision += 1
+		w.note_terrain_change(Rect2i(s.tile, s.footprint), "t")
 	var town: Town = w.towns.get(s.town_id)
 	if town != null:
 		town.stats["built"] = int(town.stats.get("built", 0)) + 1
@@ -304,13 +307,16 @@ static func demolish(w: World, s: Structure) -> Dictionary:
 		if p.inside == s.id:
 			p.inside = 0
 	var b := SimCatalog.building(s.type)
-	if SimCatalog.is_road(b) or SimCatalog.is_field(b):
+	if bool(b.get("on_water", false)):
+		w.road_revision += 1
+	if (SimCatalog.is_road(b) or SimCatalog.is_field(b)) and not bool(b.get("on_water", false)):
 		for dy in s.footprint.y:
 			for dx in s.footprint.x:
 				var t := s.tile + Vector2i(dx, dy)
 				if w.in_bounds(t.x, t.y):
 					w.ground[w.index(t.x, t.y)] = World.Ground.DIRT
 		w.terrain_revision += 1
+		w.note_terrain_change(Rect2i(s.tile, s.footprint), "t")
 	_remove(w, s)
 	return refund
 

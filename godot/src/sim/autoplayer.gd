@@ -5,7 +5,12 @@ extends RefCounted
 ## gods later. It never touches the world directly: `think` returns commands.
 ##
 ## Styles: "greedy" builds whatever the town lacks as soon as it can afford
-## it; "passive" only houses people and grows food; "neglect" does nothing.
+## it and uses the god's powers; "passive" only houses people and grows food;
+## "neglect" does nothing.
+##
+## Opening (plan §3): a roof for the founders, then a farm field and a
+## woodcutter, then the homes still missing; later stone and tools, services
+## (well, storehouse), the next tier's buildings and room for newcomers.
 
 
 ## Commands for this moment (usually 0 or 1). Call about once per game hour.
@@ -18,6 +23,7 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 	out.append_array(answer_settlers(w, town, style))
 	if style == "greedy":
 		out.append_array(maybe_festival(w, town))
+		out.append_array(use_powers(w, town))
 	if (idx["sites"] as Array).size() >= 3:
 		return out
 	var want := _next_building(w, town, style)
@@ -43,7 +49,8 @@ static func answer_settlers(w: World, town: Town, style: String) -> Array[Dictio
 	for g: Dictionary in w.pending_settlers.get(town.id, []):
 		var size := (g["members"] as Array).size()
 		var fits := SimTowns.free_home(w, town, size) != 0
-		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0
+		# Greedy also takes people into tents when it can build them a home soon.
+		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0 			and SimTowns.stock(town, "wood") >= 20
 		if (fits and town.food_days > 1.5) or bold:
 			out.append({"type": "accept_settlers", "town": town.id, "group": g["id"]})
 			break   # one group per think: the next answer sees the new beds
@@ -62,6 +69,40 @@ static func maybe_festival(w: World, town: Town) -> Array[Dictionary]:
 	var cmd := {"type": "hold_festival", "town": town.id}
 	if bool(SimCommands.validate(w, town.founder_player, cmd)["ok"]) and town.food_days > 4.0:
 		out.append(cmd)
+	return out
+
+
+## The god at work (greedy): answers prayers it can afford, blesses fields
+## when food runs short, mediates feuds and hastens homes for the homeless.
+## Every command is validated first, so the bot never wastes a turn.
+static func use_powers(w: World, town: Town) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var god := town.founder_player if town.founder_player != 0 else 1
+	var pool := SimFaith.pool(w, god)
+	var reserve := 20.0   # keep a little for emergencies
+	var tries: Array[Dictionary] = []
+	for pe in SimFaith.open_petitions(town):
+		if float(pe.get("cost", 0)) <= pool - reserve:
+			tries.append({"type": "answer_petition", "petition": pe["id"]})
+	if town.food_days < 3.0:
+		for sid in SimTowns.index(w, town.id)["all"]:
+			var s: Structure = w.structures[sid]
+			if s.type == "farm_field" and s.state == Structure.State.DONE and s.blessed_until <= w.tick:
+				tries.append({"type": "power_bless_field", "structure": sid})
+				break
+	for f in w.feuds:
+		if int(f["town"]) == town.id:
+			tries.append({"type": "power_mediate", "feud": f["id"]})
+	if town.homeless > 0 and pool > 80.0:
+		for sid in SimTowns.index(w, town.id)["sites"]:
+			var s: Structure = w.structures[sid]
+			if SimCatalog.is_home(SimCatalog.building(s.type)):
+				tries.append({"type": "power_hasten", "structure": sid})
+				break
+	for cmd in tries:
+		if bool(SimCommands.validate(w, god, cmd)["ok"]):
+			out.append(cmd)
+			break   # one miracle per hour at most
 	return out
 
 
@@ -97,14 +138,19 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		if SimCatalog.is_home(SimCatalog.building((w.structures[sid] as Structure).type)):
 			homes_planned += 1
 	SimTowns.update_stats(w, town)
-	if town.homeless > homes_planned * 3:
-		return "cottage"
 	var farms := _count(w, town, "farm_field")
+	var cutters := _count(w, town, "woodcutter")
+	# A roof for the founders first (at most two cottages at once)...
+	if town.homeless > homes_planned * 3 and homes_planned < 2 and (farms == 0 or cutters == 0) \
+			and _count(w, town, "cottage") + _count(w, town, "house") < 2:
+		return "cottage"
+	# ...then food and wood: the wagon's goods are finite.
 	if farms == 0:
 		return "farm_field"
-	# Raw materials before they run out: the wagon's wood and stone are finite.
-	if _count(w, town, "woodcutter") == 0:
+	if cutters == 0:
 		return "woodcutter"
+	if town.homeless > homes_planned * 3:
+		return "cottage"
 	if _count(w, town, "quarry") == 0 and SimTowns.stock(town, "stone") < 60:
 		return "quarry"
 	if town.food_days < 6.0 and farms < 1 + pop / 6:
@@ -122,8 +168,12 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 	if pop >= 8 and _count(w, town, "storehouse") == 0:
 		return "storehouse"
 	if town.tier >= Town.Tier.VILLAGE:
-		if _count(w, town, "market") == 0:
-			return "market"
+		# What the Town tier asks for, then services people enjoy.
+		for b in ["market", "school", "chapel", "tavern", "healer", "mill_bakery"]:
+			if _count(w, town, b) == 0:
+				return b
+	if town.tier >= Town.Tier.TOWN and _count(w, town, "town_hall") == 0:
+		return "town_hall"
 	if SimTowns.stock(town, "wood") > 60 and _count(w, town, "garden") < pop / 8:
 		return "garden"
 	return ""

@@ -24,14 +24,18 @@ static func step(w: World) -> void:
 	# The daily rules (daily_late, SimFaith.daily) are scheduled by Sim.step
 	# over the morning so no single tick carries the whole day's work.
 	SimFaith.world_hourly(w)
-	for tid in World.sorted_ids(w.towns):
-		var town: Town = w.towns[tid]
-		SimEconomy.hourly(w, town, hour)
-		SimFaith.hourly(w, town, hour)
-		SimGoals.hourly(w, town)
+	# Per-town hourly rules run staggered from Sim.step (town_hourly).
 	if hour == 9:
 		SimTrade.dispatch(w)
 	SimScenarios.check(w, false)
+
+
+## One town's hourly economy, faith and goals. Sim.step staggers towns over
+## the hour (town i at minute 3 i) so their work doesn't pile onto one tick.
+static func town_hourly(w: World, town: Town, hour: int) -> void:
+	SimEconomy.hourly(w, town, hour)
+	SimFaith.hourly(w, town, hour)
+	SimGoals.hourly(w, town)
 
 
 ## All daily rules at once (tests, tools). The tick loop runs them spread

@@ -137,3 +137,37 @@ func test_heights_trees_fertility_sensible() -> void:
 	for t in w.tree_tiles:
 		var g := w.ground[w.index(int(t.x), int(t.y))]
 		assert_true(g != World.Ground.WATER and g != World.Ground.ROAD_DIRT, "no trees in water or on trails")
+
+
+func test_every_site_pair_connected() -> void:
+	# Many seeds on the small map, a few on the larger ones (time budget).
+	var plan := {192: [1, 2, 3, 4, 5, 6, 7, 8], 384: [11, 12, 13], 512: [21]}
+	for size in plan:
+		for seed_value in plan[size]:
+			var w := WorldGen.generate(int(size), int(seed_value))
+			assert_true(WorldGen.sites_connected(w), "size %d seed %d: all sites reachable on foot" % [size, seed_value])
+
+
+func test_trails_cross_rivers_on_bridges() -> void:
+	var found := false
+	for seed_value in [1, 2, 3, 4, 5]:
+		var w := WorldGen.generate(192, seed_value)
+		for sid in World.sorted_ids(w.structures):
+			var s: Structure = w.structures[sid]
+			assert_eq(s.type, "bridge", "worldgen only builds bridges")
+			assert_eq(s.state, Structure.State.DONE, "finished")
+			assert_eq(w.ground[w.index(s.tile.x, s.tile.y)], World.Ground.WATER, "over water")
+			assert_eq(w.structure_at(s.tile.x, s.tile.y), s, "in the occupancy grid")
+			found = true
+		if found:
+			# Town pathfinding walks across: found a town whose grid holds a bridge.
+			for site in w.town_sites:
+				var town := SimSetup.found_wagon_town(w, int(site["id"]), "", 1)
+				var nav := SimNav.for_town(w, town.id)
+				for sid in World.sorted_ids(w.structures):
+					var b: Structure = w.structures[sid]
+					if b.type == "bridge" and nav.contains(b.tile):
+						assert_true(nav.is_walkable(w, b.tile), "bridge walkable in town pathfinding")
+				break
+			break
+	assert_true(found, "some trail crosses water")

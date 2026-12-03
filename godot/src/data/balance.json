@@ -80,7 +80,7 @@
       "fertility_weight": 0.6
     },
     "wood": {
-      "per_worker_hour": 0.8
+      "per_worker_hour": 1.0
     },
     "stone": {
       "per_worker_hour": 0.6
@@ -146,7 +146,7 @@
   },
   "wagon": {
     "stock": {
-      "wood": 60,
+      "wood": 80,
       "stone": 30,
       "tools": 10,
       "food": 80
@@ -159,14 +159,14 @@
   },
   "big_valley": {
     "people": 30,
-    "cottages": 5,
     "stock": {
       "wood": 120,
       "stone": 80,
       "tools": 20,
       "food": 260
     },
-    "treasury": 150
+    "treasury": 150,
+    "people_per_field": 6
   },
   "tiers": {
     "hamlet": {
@@ -256,8 +256,8 @@
   },
   "migration": {
     "tier_caps": [
-      1.0,
-      1.0,
+      1.5,
+      1.5,
       2.0,
       3.0
     ],
@@ -274,12 +274,13 @@
       "elders": 10
     },
     "settler_wait_hours": 24,
-    "tent_days": 2,
+    "tent_days": 3,
     "emigration_mood": 25.0,
     "emigration_days": 3,
     "grace_hours": 24,
     "recover_margin": 5.0,
-    "homeless_penalty_cap": 25.0
+    "homeless_penalty_cap": 25.0,
+    "rate_exponent": 1.25
   },
   "festival": {
     "food_per_person": 2,

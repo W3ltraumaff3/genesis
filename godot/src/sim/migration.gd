@@ -46,7 +46,7 @@ static func daily_rate(w: World, town: Town) -> float:
 		return 0.0
 	var caps: Array = SimCatalog.bal("migration.tier_caps", [1.0, 1.0, 2.0, 3.0])
 	var cap := float(caps[clampi(town.tier, 0, caps.size() - 1)])
-	return cap * pow(town.attractiveness / 100.0, 1.5)
+	return cap * pow(town.attractiveness / 100.0, SimCatalog.balf("migration.rate_exponent", 1.25)) * SimHooks.immigration_factor(w, town)
 
 
 # --- Daily / hourly -------------------------------------------------------------
@@ -72,6 +72,7 @@ static func daily_town(w: World, town: Town) -> void:
 
 
 static func hourly(w: World, town: Town) -> void:
+	_first_settlers(w, town)
 	# Unanswered groups move on.
 	var waiting: Array = w.pending_settlers.get(town.id, [])
 	if not waiting.is_empty():
@@ -88,6 +89,17 @@ static func hourly(w: World, town: Town) -> void:
 		var hh: Household = w.households.get(hid)
 		if hh != null and hh.town_id == town.id and hh.leaving_tick >= 0 and w.tick >= hh.leaving_tick and not departed(w, hh):
 			depart(w, hh, hh.leave_reasons)
+
+
+## Plan §3 step 4: once the founders all have a roof and the first harvest
+## is in, the first settler family asks to join (once per town).
+static func _first_settlers(w: World, town: Town) -> void:
+	if town.stats.has("first_settlers") or int(town.stats.get("made_food", 0)) <= 0 or town.homeless > 0:
+		return
+	town.stats["first_settlers"] = w.tick
+	if SimTowns.residents(w, town.id).size() >= SimCatalog.bali("migration.max_population", 150):
+		return
+	make_group(w, town, w.rng.stream("migration"))
 
 
 # --- Settler groups -------------------------------------------------------------

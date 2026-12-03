@@ -326,6 +326,7 @@ static func rain(w: World, player: int, tile: Vector2i) -> int:
 			w.fertility[i] = mini(255, int(w.fertility[i]) + add)
 			n += 1
 	w.terrain_revision += 1
+	w.note_terrain_change(Rect2i(tile - Vector2i(r, r), Vector2i(2 * r + 1, 2 * r + 1)), "t")
 	for key in w.cache.keys():
 		if str(key).begins_with("fert_"):
 			w.cache.erase(key)

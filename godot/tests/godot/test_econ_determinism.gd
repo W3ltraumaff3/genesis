@@ -75,8 +75,10 @@ func test_caravans_deterministic_across_save() -> void:
 	var save: GDScript = load(SAVE)
 	var b: World = save.from_bytes(save.to_bytes(a))
 	assert_eq(b.caravans.size(), 1, "the caravan was saved")
-	Sim.run(a, 240)
-	Sim.run(b, 240)
+	# Routes count every road tile since rivers have bridges (SIM wave 3),
+	# so the caravan needs a little longer than before.
+	Sim.run(a, 420)
+	Sim.run(b, 420)
 	assert_eq(SimCodec.state_hash(a), SimCodec.state_hash(b), "same arrival after load")
 	assert_true(a.caravans.is_empty(), "arrived")
 

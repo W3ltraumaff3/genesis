@@ -52,7 +52,7 @@ static func generate(size: int, seed_value: int) -> World:
 	rocks.resize(n)
 	_surface(w, r, slope, moist, trees, rocks)
 	_sites(w, r, slope, trees, rocks)
-	_trails(w, r, nav, slope, trees, rocks)
+	var bridges := _trails(w, r, nav, slope, trees, rocks)
 	# Nature arrays in row-major order.
 	for i in n:
 		if trees[i] != 0:
@@ -62,8 +62,86 @@ static func generate(size: int, seed_value: int) -> World:
 			w.rock_tiles.append(Vector2(i % size, i / size))
 	w.terrain_revision = 1
 	w.nature_revision = 1
+	for b: Array in bridges:
+		_bridge(w, b[0], b[1])
 	w.rebuild_occupancy()
 	return w
+
+
+static func _open_land(w: World, i: int, rocks: PackedByteArray, slope: PackedFloat32Array) -> bool:
+	var g := w.ground[i]
+	if g == World.Ground.WATER or g == World.Ground.ROCK or rocks[i] != 0:
+		return false
+	return g == World.Ground.ROAD_DIRT or slope[i] <= SimCatalog.balf("nav.slope_solid_m", 1.6)
+
+
+## A finished bridge of the world (no town, no owner) where a trail crosses
+## water. Rotation 0 = deck runs east-west, 1 = north-south.
+static func _bridge(w: World, tile: Vector2i, rotation: int) -> void:
+	var s := Structure.new()
+	s.id = w.new_id()
+	s.type = "bridge"
+	s.town_id = 0
+	s.owner_player = 0
+	s.tile = tile
+	s.rotation = rotation
+	s.footprint = Vector2i.ONE
+	s.entrance = tile
+	s.state = Structure.State.DONE
+	s.stage = 3
+	s.progress = 1.0
+	s.finished_tick = 0
+	s.delivered = (SimCatalog.building("bridge").get("cost_int", {}) as Dictionary).duplicate()
+	s.variant_seed = SimRng.hash_ints(w.seed, s.id, tile.x * 4096 + tile.y)
+	w.structures[s.id] = s
+	w.structures_revision += 1
+
+
+## Every site reachable from site 0 on foot (water only over bridges, no
+## rock, steep ground only on trails): the pathfinding rules of SimNav.
+static func sites_connected(w: World) -> bool:
+	if w.town_sites.size() < 2:
+		return true
+	var size := w.size
+	var walk := PackedByteArray()
+	walk.resize(size * size)
+	var rocks := w.rock_mask()
+	var slope_solid := SimCatalog.balf("nav.slope_solid_m", 1.6)
+	for y in size:
+		for x in size:
+			var i := y * size + x
+			var g := w.ground[i]
+			var road := g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED
+			var ok := g != World.Ground.WATER and g != World.Ground.ROCK and rocks[i] == 0 and (road or w.slope_at(x, y) <= slope_solid)
+			if g == World.Ground.WATER:
+				var s := w.structure_at(x, y)
+				ok = s != null and s.type == "bridge"
+			walk[i] = 1 if ok else 0
+	var start: Vector2i = w.town_sites[0]["tile"]
+	var seen := PackedByteArray()
+	seen.resize(size * size)
+	var q := PackedInt32Array([start.y * size + start.x])
+	seen[q[0]] = 1
+	var head := 0
+	while head < q.size():
+		var i := q[head]
+		head += 1
+		var x := i % size
+		var y := i / size
+		for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx := x + o.x
+			var ny := y + o.y
+			if nx < 0 or ny < 0 or nx >= size or ny >= size:
+				continue
+			var j := ny * size + nx
+			if seen[j] == 0 and walk[j] != 0:
+				seen[j] = 1
+				q.append(j)
+	for s in w.town_sites:
+		var t: Vector2i = s["tile"]
+		if seen[t.y * size + t.x] == 0:
+			return false
+	return true
 
 
 static func _noise(seed_value: int, freq: float, octaves: int, kind: int = FastNoiseLite.TYPE_SIMPLEX_SMOOTH) -> FastNoiseLite:
@@ -584,10 +662,11 @@ static func _boxf_count(nb: int, x0: int, y0: int, x1: int, y1: int) -> float:
 ## Old dirt trails: a minimum spanning tree over the sites plus one road
 ## leaving the valley from the best site (where settlers will arrive).
 static func _trails(w: World, _r: RandomNumberGenerator, nav: AStarGrid2D, slope: PackedFloat32Array,
-		trees: PackedByteArray, rocks: PackedByteArray) -> void:
+		trees: PackedByteArray, rocks: PackedByteArray) -> Array:
 	var size := w.size
+	var bridges: Array = []
 	if w.town_sites.is_empty():
-		return
+		return bridges
 	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	nav.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	nav.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
@@ -645,11 +724,38 @@ static func _trails(w: World, _r: RandomNumberGenerator, nav: AStarGrid2D, slope
 				best_cost = cost
 				exit_tile = c
 	routes.append(nav.get_id_path(start, exit_tile))
+	var bridged := {}
 	for route: Array[Vector2i] in routes:
-		for p in route:
+		for k in route.size():
+			var p := route[k]
 			var i := w.index(p.x, p.y)
+			var prev := route[maxi(0, k - 1)]
+			var nxt := route[mini(route.size() - 1, k + 1)]
+			var along := nxt - prev
 			if w.ground[i] == World.Ground.WATER:
-				continue   # a ford
-			w.ground[i] = World.Ground.ROAD_DIRT
-			trees[i] = 0
-			rocks[i] = 0
+				if not bridged.has(i):
+					bridged[i] = true
+					bridges.append([p, 0 if absi(along.x) >= absi(along.y) else 1])
+			else:
+				w.ground[i] = World.Ground.ROAD_DIRT
+				trees[i] = 0
+				rocks[i] = 0
+			# A diagonal step past water: bridge the corner tiles so the
+			# crossing is connected edge to edge.
+			if k > 0 and absi(p.x - prev.x) == 1 and absi(p.y - prev.y) == 1:
+				var corners: Array[Vector2i] = [Vector2i(prev.x, p.y), Vector2i(p.x, prev.y)]
+				var open_corner := false
+				for c in corners:
+					var ci := w.index(c.x, c.y)
+					if w.ground[ci] == World.Ground.WATER and not bridged.has(ci):
+						bridged[ci] = true
+						bridges.append([c, 0 if absi(along.x) >= absi(along.y) else 1])
+					if bridged.has(ci) or _open_land(w, ci, rocks, slope):
+						open_corner = true
+				if not open_corner:
+					# Rock or a cliff on both corners: cut the trail through one.
+					var ci := w.index(corners[0].x, corners[0].y)
+					w.ground[ci] = World.Ground.ROAD_DIRT
+					trees[ci] = 0
+					rocks[ci] = 0
+	return bridges
