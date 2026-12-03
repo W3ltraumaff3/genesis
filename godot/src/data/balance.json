@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "time": {
+    "ticks_per_second": 5,
+    "speeds": [0, 1, 2, 5, 20],
+    "max_steps_per_frame": 40
+  },
+  "walk": {
+    "tiles_per_tick": 0.25,
+    "child_factor": 0.85,
+    "elder_factor": 0.8,
+    "carry_factor": 0.85,
+    "forest_factor": 0.85,
+    "road_dirt_factor": 1.3,
+    "road_paved_factor": 1.6
+  },
+  "nav": {
+    "margin": 14,
+    "slope_solid_m": 1.6,
+    "slope_cost": 1.5,
+    "forest_cost": 1.25,
+    "tree_cost": 1.6,
+    "building_cost": 8.0,
+    "field_cost": 1.2,
+    "cache_limit": 4096
+  },
+  "needs": {
+    "interval_ticks": 10,
+    "hunger_per_hour": 4.0,
+    "hunger_sleep_per_hour": 1.5,
+    "energy_per_hour": 4.0,
+    "energy_work_per_hour": 5.0,
+    "energy_sleep_per_hour": 11.0,
+    "social_per_hour": 2.0,
+    "fun_per_hour": 1.5,
+    "faith_per_hour": 0.8,
+    "comfort_home_per_hour": 2.0,
+    "comfort_homeless_per_hour": -1.5,
+    "starving_health_per_hour": -2.0,
+    "exhausted_health_per_hour": -0.6,
+    "recover_health_per_hour": 0.5,
+    "happiness_smoothing": 0.08
+  },
+  "meal": {
+    "food": 1,
+    "hunger": 38.0,
+    "ticks": 25,
+    "pantry_target": 6,
+    "pantry_low": 3
+  },
+  "schedule": {
+    "wake_hour": 6.0,
+    "work_start_hour": 7.0,
+    "work_end_hour": 18.0,
+    "bed_hour": 21.5,
+    "work_chunk_ticks": 120,
+    "build_chunk_ticks": 60
+  },
+  "carry": {
+    "capacity": 8,
+    "pantry_trip": 6
+  },
+  "construction": {
+    "builder_rate": 1.0,
+    "helper_rate": 0.5,
+    "tools_bonus": 0.0,
+    "refund_cancel": 1.0,
+    "refund_demolish": 0.5,
+    "stage_frame_at": 0.45
+  },
+  "production": {
+    "food": { "per_worker_hour": 1.0, "fertility_weight": 0.6 },
+    "wood": { "per_worker_hour": 0.8 },
+    "stone": { "per_worker_hour": 0.6 },
+    "tools": { "per_worker_hour": 0.25, "inputs": { "wood": 2 } }
+  },
+  "nearby": {
+    "forest_radius": 8,
+    "forest_min_trees": 6,
+    "rock_radius": 8,
+    "rock_min_tiles": 3
+  },
+  "placement": {
+    "max_slope_building_m": 1.5,
+    "max_slope_field_m": 2.5,
+    "max_slope_road_m": 2.0,
+    "road_access_tiles": 2
+  },
+  "territory": {
+    "base_radius": 22,
+    "per_tier": 6
+  },
+  "social": {
+    "talk_per_hour": 22.0,
+    "company_radius": 3.0,
+    "company_bonus": 1.6,
+    "pray_faith_per_hour": 30.0,
+    "play_fun_per_hour": 25.0
+  },
+  "wagon": {
+    "stock": { "wood": 60, "stone": 30, "tools": 10, "food": 80 },
+    "households": 2,
+    "people_min": 5,
+    "people_max": 6,
+    "builders": 1
+  },
+  "big_valley": {
+    "people": 30,
+    "cottages": 5,
+    "stock": { "wood": 120, "stone": 80, "tools": 20, "food": 260 }
+  },
+  "tiers": {
+    "hamlet": { "people": 12, "food_days": 3.0 },
+    "village": { "people": 30, "happiness": 55.0, "food_days": 5.0, "buildings": ["shrine", "well", "storehouse"] },
+    "town": { "people": 70, "happiness": 60.0, "buildings": ["chapel", "market", "school"] }
+  },
+  "ages": {
+    "child_years": 3,
+    "teen_years": 13,
+    "adult_years": 18,
+    "elder_years": 60
+  }
+}

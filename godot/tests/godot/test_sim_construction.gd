@@ -1,0 +1,142 @@
+extends TestCase
+## Construction: blueprints consume exactly the catalog cost from the town
+## stock, pass through the stages and finish; cancel and demolish refund.
+
+const AREAS := ["sim"]
+
+var w: World
+var town: Town
+
+
+func before_each() -> void:
+	w = SimSetup.start_new_world(192, 21, "solo", [1], "wagon")
+	town = w.towns[World.sorted_ids(w.towns)[0]]
+
+
+func _place(building: String) -> Structure:
+	var spot := SimSetup.find_spot(w, town, building, town.center, 20)
+	assert_true(bool(spot["ok"]), "spot for %s" % building)
+	var res := SimCommands.execute(w, 1, {"type": "place_blueprint", "building": building, "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})
+	assert_true(bool(res["ok"]), "placed %s: %s" % [building, res])
+	return w.structures[int(res["id"])]
+
+
+func _run_until(s: Structure, max_ticks: int) -> Array[int]:
+	var stages: Array[int] = []
+	var t := 0
+	while t < max_ticks and s.state != Structure.State.DONE:
+		Sim.step(w)
+		t += 1
+		if stages.is_empty() or stages[stages.size() - 1] != s.stage:
+			stages.append(s.stage)
+	return stages
+
+
+func test_cottage_consumes_exact_cost_and_finishes() -> void:
+	var before := town.stock.duplicate()
+	var s := _place("cottage")
+	var rev := w.structures_revision
+	var stages := _run_until(s, 3 * World.TICKS_PER_DAY)
+	assert_eq(s.state, Structure.State.DONE, "finished within 3 days (%s, progress %.2f)" % [SimConstruction.status_text(w, s), s.progress])
+	assert_eq(s.stage, 3, "final stage")
+	assert_true(stages.has(1) and stages.has(2), "passed foundation and frame: %s" % [stages])
+	assert_true(w.structures_revision > rev, "revision bumped")
+	var cost := SimConstruction.cost_of(s)
+	for g in ["wood", "stone", "tools"]:
+		var used := int(before.get(g, 0)) - SimTowns.stock(town, g)
+		assert_eq(used, int(cost.get(g, 0)), "used exactly the %s cost" % g)
+		assert_eq(int(s.delivered.get(g, 0)), int(cost.get(g, 0)), "delivered == cost for %s" % g)
+	assert_true(s.incoming.is_empty(), "no reservations left")
+	# The finished home takes a household within the hour.
+	Sim.run(w, 61)
+	var housed := 0
+	for hid in w.households:
+		if (w.households[hid] as Household).home_id == s.id:
+			housed += 1
+	assert_eq(housed, 1, "one household moved in")
+
+
+func test_shortage_stops_progress_at_material_share() -> void:
+	town.stock["stone"] = 3
+	var s := _place("cottage")
+	Sim.run(w, World.TICKS_PER_DAY)
+	assert_true(s.state != Structure.State.DONE, "can't finish without stone")
+	assert_true(s.progress <= SimConstruction.material_fraction(s) + 0.0001, "progress capped by materials")
+	assert_eq(int(s.delivered.get("stone", 0)), 3, "all stone delivered")
+	assert_eq(SimTowns.stock(town, "stone"), 0, "stock emptied, never negative")
+	assert_true(SimConstruction.status_text(w, s).begins_with("Waiting for"), "readable shortage: %s" % SimConstruction.status_text(w, s))
+	# More stone arrives: the site finishes.
+	town.stock["stone"] = 10
+	_run_until(s, 2 * World.TICKS_PER_DAY)
+	assert_eq(s.state, Structure.State.DONE, "finished after the delivery")
+	assert_eq(SimTowns.stock(town, "stone"), 5, "used exactly the rest")
+
+
+func test_cancel_refunds_delivered_materials() -> void:
+	var s := _place("cottage")
+	var total_before := SimTowns.stock(town, "wood")
+	var t := 0
+	while int(s.delivered.get("wood", 0)) == 0 and t < World.TICKS_PER_DAY:
+		Sim.step(w)
+		t += 1
+	assert_true(int(s.delivered.get("wood", 0)) > 0, "some wood delivered")
+	var res := SimCommands.execute(w, 1, {"type": "cancel_blueprint", "structure": s.id})
+	assert_true(bool(res["ok"]), "cancelled")
+	# Haulers already carrying wood bring it back when they arrive.
+	Sim.run(w, 240)
+	var carried := 0
+	for pid in w.people:
+		var p: Person = w.people[pid]
+		if p.carry_good == "wood":
+			carried += p.carry_amount
+	assert_eq(SimTowns.stock(town, "wood") + carried, total_before, "all wood back in stock")
+
+
+func test_demolish_refunds_half_and_evicts() -> void:
+	var s := _place("cottage")
+	_run_until(s, 3 * World.TICKS_PER_DAY)
+	Sim.run(w, 61)
+	var wood := SimTowns.stock(town, "wood")
+	var res := SimCommands.execute(w, 1, {"type": "demolish", "structure": s.id})
+	assert_true(bool(res["ok"]), "demolished")
+	assert_eq(SimTowns.stock(town, "wood"), wood + 10, "half the wood back")
+	assert_false(w.structures.has(s.id), "removed")
+	for hid in w.households:
+		assert_true((w.households[hid] as Household).home_id != s.id, "household evicted")
+	assert_eq(w.structure_at(s.tile.x, s.tile.y), null, "tiles free again")
+
+
+func test_road_and_field_change_ground() -> void:
+	var road := _place("road_dirt")
+	var field := _place("farm_field")
+	var rev := w.terrain_revision
+	_run_until(field, 2 * World.TICKS_PER_DAY)
+	_run_until(road, World.TICKS_PER_DAY)
+	assert_eq(field.state, Structure.State.DONE, "field done")
+	assert_eq(w.ground[w.index(field.tile.x, field.tile.y)], World.Ground.FIELD, "field ground")
+	assert_eq(w.ground[w.index(road.tile.x, road.tile.y)], World.Ground.ROAD_DIRT, "road ground")
+	assert_true(w.terrain_revision > rev, "terrain revision bumped")
+
+
+func test_construction_clears_trees() -> void:
+	town.radius = 40
+	var spot := Vector2i(-1, -1)
+	var trees := w.tree_mask()
+	for y in range(town.center.y - 30, town.center.y + 30):
+		for x in range(town.center.x - 30, town.center.x + 30):
+			if trees[w.index(x, y)] != 0 and bool(SimCommands.check_placement(w, town, "garden", Vector2i(x, y), 0)["ok"]):
+				spot = Vector2i(x, y)
+				break
+		if spot.x >= 0:
+			break
+	if spot.x < 0:
+		return
+	var nature := w.nature_revision
+	var res := SimCommands.execute(w, 1, {"type": "place_blueprint", "building": "garden", "tile": spot, "town": town.id})
+	var s: Structure = w.structures[int(res["id"])]
+	_run_until(s, World.TICKS_PER_DAY)
+	assert_eq(s.state, Structure.State.DONE, "garden done")
+	assert_true(w.nature_revision > nature, "nature revision bumped")
+	for dy in s.footprint.y:
+		for dx in s.footprint.x:
+			assert_eq(w.tree_mask()[w.index(spot.x + dx, spot.y + dy)], 0, "no tree under the garden")
