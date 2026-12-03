@@ -126,7 +126,7 @@ func _setup_shot(name: String) -> void:
 func _process(delta: float) -> bool:
 	if _frame < 0:
 		_apply_debug()
-		_setup_shot(_queue[0] if not _queue.is_empty() else "wide")
+		_setup_shot(_queue[0] if not _queue.is_empty() else str(_args.get("view", "top")))
 		return false
 	_frame += 1
 	if _state == "warmup":

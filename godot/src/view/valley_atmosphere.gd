@@ -244,6 +244,8 @@ func set_hour(h: float) -> void:
 	env.fog_density = fog_base_density * haze
 	env.volumetric_fog_density = 0.0009 * haze if volumetric else 0.0
 	env.volumetric_fog_albedo = (k["fog"] as Color).lerp(Color.WHITE, 0.4)
+	# Moonlight drains colour: less saturation at night.
+	env.adjustment_saturation = lerpf(1.22, 0.78, night)
 
 
 func _process(delta: float) -> void:
