@@ -119,25 +119,88 @@ PULLED = hl_keys([(0, 33), (40, 26), (65, 6), (90, 8), (120, -14), (180, -36)])
 HIGH = hl_keys([(0, 36), (40, 30), (70, 14), (95, 14), (130, -6), (180, -28)])
 
 
+
+def _key(v):
+    return (round(v.x, 5), round(v.y, 5), round(v.z, 5))
+
+
+def locks(hl, q, rows=2, cols=18, over=6.0, off0=0.017, off1=0.03, width=0.07, seed=1.0, lift=0.0,
+          drape=0.0, drift=7.0, part_phi=None):
+    """Layered strand cards (locks) over the scalp: each a tapering ribbon from a
+    root near the crown down past the hairline, its UV running root (v 0) to tip
+    (v 1) over the strand texture. Returns a Part with per-vertex UVs."""
+    g = Geo()
+    uv = {}
+    if q >= 1:
+        cols = max(8, cols * 2 // 3)
+        rows = max(1, rows - 1)
+    segs = 5 if q == 0 else 3
+    rnd = lambda k: (math.sin(k * 12.9898 + seed * 78.233) * 43758.5453) % 1.0
+    n = 0
+    for r in range(rows):
+        th_root = 84.0 - r * (60.0 / max(rows, 1)) * 0.55
+        for j in range(cols):
+            n += 1
+            phi = -180.0 + 360.0 * (j + 0.5 * (r % 2) + 0.35 * (rnd(n) - 0.5)) / cols
+            if part_phi is not None and abs(phi - part_phi) < 6:
+                phi += 6 * (1 if phi >= part_phi else -1)
+            end = hl(abs(phi)) - over * (0.6 + 0.8 * rnd(n + 7))
+            sway = drift * (1 if phi >= (part_phi or 0.0) else -1) * (0.5 + rnd(n + 3))
+            pts = []
+            for k in range(segs + 1):
+                t = k / segs
+                th = th_root + (end - th_root) * t
+                pts.append(on_head(phi + sway * t, th, off0 + (off1 - off0) * t + lift * t * t))
+            if drape > 0.0 and abs(phi) > 95:
+                last = pts[-1]
+                outward = Vector((last.x - HC.x, last.y - HC.y, 0)).normalized()
+                for k in range(1, 4):
+                    pts.append(last + Vector((0, 0, -drape * k / 3)) + outward * 0.012 * k)
+            w0 = width * (0.8 + 0.4 * rnd(n + 11))
+            rows_v = []
+            m = len(pts)
+            for k, p in enumerate(pts):
+                t = k / (m - 1)
+                tan = (pts[min(m - 1, k + 1)] - pts[max(0, k - 1)]).normalized()
+                nrm = (p - HC).normalized()
+                side = nrm.cross(tan).normalized()
+                hw = w0 * 0.5 * (1.0 - 0.45 * t)
+                a = g.add_v(p - side * hw)
+                b = g.add_v(p + side * hw)
+                # glTF flips V on export: store 1 - v so the game sees v = 0 at the root.
+                uv[_key(g.v[a])] = (0.0, 1.0 - t)
+                uv[_key(g.v[b])] = (1.0, 1.0 - t)
+                rows_v.append((a, b))
+            for k in range(m - 1):
+                a0, b0 = rows_v[k]
+                a1, b1 = rows_v[k + 1]
+                g.add_f((a0, b0, b1, a1))
+    return Part("locks", g, HAIR, HEAD, subdiv=0, recalc=False, uv=lambda cen, v, uv=uv: uv.get(_key(v), (0.5, 0.5)))
+
+
 def hair_short(q, messy=0.0, seed=1.0):
     g = shell(SHORT, rows=6 if q == 0 else 4, cols=16 if q == 0 else 10, off=0.016,
               extra=lambda p, t: 0.012 * max(0.0, math.sin(math.radians(t))), noise=0.012 + messy, seed=seed, fringe=4.0 + messy * 200)
-    return [Part("hair", g, HAIR, HEAD, subdiv=1 if q == 0 else 0, solidify=0.012)]
+    return [Part("hair", g, HAIR, HEAD, subdiv=0, solidify=0.012),
+            locks(SHORT, q, rows=2, cols=20, over=5.0 + messy * 300, seed=seed, lift=messy * 0.8, part_phi=25.0)]
 
 
 def hair_bob(q, seed=2.0):
     g = shell(BOB, rows=7 if q == 0 else 4, cols=18 if q == 0 else 10, off=0.018,
               extra=lambda p, t: 0.03 * max(0.0, -math.sin(math.radians(t))) + 0.008, noise=0.016, seed=seed, fringe=5.0)
-    return [Part("hair", g, HAIR, HEAD, subdiv=1 if q == 0 else 0, solidify=0.014)]
+    return [Part("hair", g, HAIR, HEAD, subdiv=0, solidify=0.014),
+            locks(BOB, q, rows=3, cols=22, over=7.0, off0=0.02, off1=0.04, width=0.075, seed=seed, part_phi=-20.0)]
 
 
 def hair_pulled(q, seed=3.0, hl=PULLED):
     g = shell(hl, rows=6 if q == 0 else 4, cols=16 if q == 0 else 10, off=0.012, noise=0.006, seed=seed, fringe=2.0)
-    return [Part("hair", g, HAIR, HEAD, subdiv=1 if q == 0 else 0, solidify=0.012)]
+    return [Part("hair", g, HAIR, HEAD, subdiv=0, solidify=0.012),
+            locks(hl, q, rows=2, cols=22, over=2.0, off0=0.014, off1=0.02, width=0.06, seed=seed, drift=4.0, part_phi=0.0)]
 
 
 def hair_long(q):
     parts = hair_bob(q, seed=4.0)
+    parts.append(locks(BOB, q, rows=1, cols=16, over=4.0, off0=0.03, off1=0.05, width=0.08, seed=9.0, drape=0.26, part_phi=-20.0))
     # Drape down the back.
     path = [on_head(180, -10, 0.02), on_head(180, -40, 0.03), HC + Vector((0, R.y * 0.9, -0.24)),
             HC + Vector((0, R.y * 0.8 + 0.02, -0.36))]

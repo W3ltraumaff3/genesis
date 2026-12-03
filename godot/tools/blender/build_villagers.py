@@ -29,6 +29,7 @@ import villager_parts as PT  # noqa: E402
 import villager_anims as A  # noqa: E402
 import villager_faces as F  # noqa: E402
 import villager_btg as BTG  # noqa: E402
+import villager_hair_tex as HT  # noqa: E402
 
 
 def tris(obj):
@@ -95,6 +96,7 @@ def main():
     L.export_glb(os.path.join(out, "villager_anims.glb"), [arm], animations=True)
 
     F.save_png(os.path.join(out, "villager_faces.png"))
+    HT.save_png(os.path.join(out, "villager_hair.png"))
 
     rig = {"ref": B.REF, "fps": A.FPS, "variants": {}}
     for var, (Pv, outfits, head_s, hand_s) in B.VARIANTS.items():

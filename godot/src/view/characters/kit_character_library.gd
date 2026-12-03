@@ -9,6 +9,7 @@ extends CharacterLibrary
 
 const DIR := "res://assets/models/characters/"
 const SHADER := "res://src/view/characters/villager.gdshader"
+const HAIR_SHADER := "res://src/view/characters/villager_hair.gdshader"
 const FACES := DIR + "villager_faces.png"
 const RIG_JSON := DIR + "villager_rig.json"
 ## Elders stoop a little: extra forward bend per bone (degrees).
@@ -26,6 +27,7 @@ var _variants: Dictionary = {}
 ## part name ("hair_bun", "prop_hoe" ...) -> {meshes: [Mesh lod0, lod1], skin: Skin}
 var _parts: Dictionary = {}
 var _material: ShaderMaterial
+var _hair_material: ShaderMaterial
 var _clip_len: Dictionary = {}
 
 
@@ -73,6 +75,10 @@ func _load() -> bool:
 		return false
 	_material = ShaderMaterial.new()
 	_material.shader = load(SHADER)
+	_hair_material = ShaderMaterial.new()
+	_hair_material.shader = load(HAIR_SHADER)
+	if ResourceLoader.exists(DIR + "villager_hair.png"):
+		_hair_material.set_shader_parameter("strands", load(DIR + "villager_hair.png"))
 	var faces := dir + "villager_faces.png"
 	if ResourceLoader.exists(faces):
 		_material.set_shader_parameter("face_atlas", load(faces))
@@ -243,11 +249,14 @@ func create(look: Dictionary) -> CharacterRig:
 		hair = ""
 	if hair != "" and _parts.has("hair_" + hair):
 		rig.slots["hair"] = _part_instance(rig, "Hair", "hair_" + hair, true)
+		(rig.slots["hair"] as MeshInstance3D).material_override = _hair_material
 	if hat != "" and _parts.has("hat_" + hat):
 		rig.slots["hat"] = _part_instance(rig, "Hat", "hat_" + hat, true)
 	var beard: String = look.get("beard", "")
 	if beard != "" and _parts.has("beard_" + beard):
 		rig.slots["beard"] = _part_instance(rig, "Beard", "beard_" + beard, false)
+		if beard != "glasses":
+			(rig.slots["beard"] as MeshInstance3D).material_override = _hair_material
 	var player := AnimationPlayer.new()
 	player.name = "AnimationPlayer"
 	model.add_child(player)
@@ -304,7 +313,7 @@ static func _palette_on(g: GeometryInstance3D, look: Dictionary) -> void:
 		if c is Color:
 			g.set_instance_shader_parameter(p, c)
 	g.set_instance_shader_parameter("opts", Vector4(float(look.get("face", 0)), 1.0 if look.get("rolled", false) else 0.0,
-		float(look.get("apron", 0)), float(look.get("blink", 0.0))))
+		float(int(look.get("apron", 0)) | (4 if look.get("shawl", false) else 0)), float(look.get("blink", 0.0))))
 
 
 func set_prop(rig: CharacterRig, slot: String, prop: String) -> void:

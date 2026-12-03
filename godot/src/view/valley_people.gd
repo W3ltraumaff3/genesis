@@ -92,8 +92,8 @@ func update(alpha: float, delta: float, cam: Vector3) -> void:
 		if not _rigs.has(id):
 			_rigs[id] = _make_rig(p)
 		_update_one(p, _rigs[id], alpha, delta, cam, camera)
-		if alerts_now:
-			_update_alert(p, _rigs[id])
+	if alerts_now:
+		_update_alerts()
 	if _rigs.size() != world.people.size():
 		for id in _rigs.keys():
 			if not world.people.has(id):
@@ -117,6 +117,7 @@ func _update_one(p: Person, r: Dictionary, alpha: float, delta: float, cam: Vect
 		gy = buildings.walk_height(wx, wz, gy)
 	var wp := Vector3(wx, gy, wz)
 	var dist := wp.distance_to(cam)
+	r["dist"] = dist
 	var inside: Variant = p.get("inside")
 	# Sleepers indoors are hidden with everyone inside; outdoor sleepers (camps) lie on the ground.
 	var hidden := (not p.alive and p.anim != "dead") or (inside is int and int(inside) != 0)
@@ -326,6 +327,7 @@ func set_highlight(id: int, v: float) -> void:
 	if rig == null:
 		return
 	rig.set_highlight(v)
+	_alert_timer = 0.0   # refresh alert icons on the next update
 	if v >= 0.99 and was < 0.99 and rig.clip in ["idle", "walk", "talk", "sit"]:
 		var p: Person = world.people.get(id)
 		if p != null and p.stage >= Person.Stage.CHILD and p.anim != "sit":
@@ -368,12 +370,52 @@ func alert_for(p: Person) -> String:
 	return ""
 
 
-func _update_alert(p: Person, r: Dictionary) -> void:
-	var spr: Sprite3D = r["alert"]
-	var a := alert_for(p) if show_alerts else ""
-	spr.visible = a != ""
-	if a != "":
-		var tex := _icon(a)
+## Alert icons are rare on purpose: the selected or hovered villager, plus the
+## few most urgent cases on screen (sick before hungry before homeless,
+## nearer first), fading with distance.
+const MAX_ALERTS := 5
+const ALERT_RANK := {"healer": 3, "food": 2, "cottage": 1}
+const ALERT_FADE := [40.0, 110.0]
+
+
+func _update_alerts() -> void:
+	var picks: Array = []
+	for id in _rigs:
+		var r: Dictionary = _rigs[id]
+		(r["alert"] as Sprite3D).visible = false
+		var p: Person = world.people.get(id)
+		if p == null or not show_alerts or not (r["root"] as Node3D).visible:
+			continue
+		var a := alert_for(p)
+		if a == "":
+			continue
+		var dist := float(r.get("dist", 0.0))
+		var focused := float(r["hl"]) > 0.0
+		if not focused and dist > ALERT_FADE[1]:
+			continue
+		picks.append([1000000.0 if focused else float(ALERT_RANK.get(a, 0)) * 1000.0 - dist, id, a, dist, focused])
+	picks.sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) > float(y[0]))
+	var shown := 0
+	for e in picks:
+		var focused: bool = e[4]
+		if not focused and shown >= MAX_ALERTS:
+			continue
+		if not focused:
+			shown += 1
+		var r: Dictionary = _rigs[e[1]]
+		var spr: Sprite3D = r["alert"]
+		var tex := _icon(str(e[2]))
 		spr.texture = tex
 		spr.pixel_size = 0.032 / float(maxi(tex.get_height(), 1))
-		spr.modulate = Color(1, 1, 1, 0.92)
+		var fade := 1.0 if focused else clampf(1.0 - (float(e[3]) - ALERT_FADE[0]) / (ALERT_FADE[1] - ALERT_FADE[0]), 0.2, 1.0)
+		spr.modulate = Color(1, 1, 1, 0.92 * fade)
+		spr.visible = true
+
+
+## Alerts currently drawn (tests).
+func visible_alerts() -> int:
+	var n := 0
+	for id in _rigs:
+		if (_rigs[id]["alert"] as Sprite3D).visible:
+			n += 1
+	return n

@@ -115,23 +115,27 @@ def _w_torso(P, segs):
 
 
 def _w_skirt(P, top_z, bottom_z, leg=0.6):
-    """Skirts/hems: hips plus the thigh on the same side, more toward the hem."""
+    """Skirts/hems: hips plus the leg on the same side. The front drapes over the
+    thighs and, below the knee, hangs from the shins (sitting, kneeling,
+    striding); the back stays with the hips."""
 
     def fn(p):
         t = max(0.0, min(1.0, (top_z - p.z) / max(top_z - bottom_z, 0.01)))
-        # The front follows the thighs more (sitting, striding), the back stays with the hips.
         front = max(0.0, min(1.0, -p.y / 0.12))
-        lw = min(0.92, leg * (0.8 + 0.5 * front) * t * t * (3 - 2 * t))
+        lw = min(0.95, leg * (0.7 + 0.6 * front) * t * t * (3 - 2 * t))
         s = max(0.0, min(1.0, 0.5 + p.x / 0.12))
+        shin = 0.0
+        if bottom_z < P["knee"]:
+            kt = max(0.0, min(1.0, (P["knee"] + 0.05 - p.z) / 0.15))
+            shin = kt * (0.25 + 0.6 * front)
         out = {"Hips": 1.0 - lw}
-        lower = 0.25 if bottom_z < P["knee"] else 0.0
         if lw > 0.0:
             for side, k in (("Left", s), ("Right", 1.0 - s)):
-                k = 0.12 + 0.76 * k
+                k = 0.1 + 0.8 * k
                 if k * lw > 0.005:
-                    out[side + "UpperLeg"] = k * lw * (1.0 - lower * t)
-                    if lower > 0.0:
-                        out[side + "LowerLeg"] = k * lw * lower * t
+                    out[side + "UpperLeg"] = k * lw * (1.0 - shin)
+                    if shin > 0.0:
+                        out[side + "LowerLeg"] = k * lw * shin
         tot = sum(out.values())
         return {b: w / tot for b, w in out.items()}
     return fn

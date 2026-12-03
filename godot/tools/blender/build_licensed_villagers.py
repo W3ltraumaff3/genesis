@@ -36,6 +36,7 @@ from mathutils.geometry import barycentric_transform  # noqa: E402
 import villager_lib as L  # noqa: E402
 import villager_bodies as B  # noqa: E402
 import villager_faces as F  # noqa: E402
+import villager_garments as G  # noqa: E402
 from villager_lib import (SKIN, TOP, FOREARM, ACCENT, BOTTOM, SHIN, SHOES, BELT, SOLE, EYE_WHITE, IRIS, PUPIL)  # noqa: E402
 
 DEFAULT_SRC = r"D:/Game Dev Assets/Superhive/Base Meshes Collection"
@@ -240,17 +241,8 @@ def process(variant, blend, outfits, out_dir, scratch_name="Scratch"):
         pts[pre + "Toes"] = (toe, toe + (tt - toe).normalized() * max((tt - toe).length, 0.04), Vector((0, 0, 1)))
     # --- proportions for the clothing builders -------------------------------------------------
     P = _measure(co, weights, J)
-    # --- zones and slight inflation of clothed areas ----------------------------------------------
-    vz = [_vertex_zone(co[i], weights[i], P, i in eye_of) for i in range(len(co))]
-    _smooth_feet(co, faces, weights, keyco)
-    normals = _vertex_normals(co, faces)
-    push = {TOP: 0.006, ACCENT: 0.008, FOREARM: 0.005, BOTTOM: 0.007, SHIN: 0.01, SHOES: 0.014, BELT: 0.01}
-    for i in range(len(co)):
-        d = normals[i] * push.get(vz[i], 0.0)
-        co[i] = co[i] + d
-        for kpos in keyco.values():
-            kpos[i] = kpos[i] + d
-    # --- LODs ------------------------------------------------------------------------------------
+    # --- clothing geometry -----------------------------------------------------------------------
+    body = G.Body(co, faces, weights)
     scratch = L.new_collection(scratch_name)
     col = L.new_collection("Out_" + variant)
     rig = L.make_armature("Rig_" + variant, P, col, points=pts)
@@ -258,16 +250,22 @@ def process(variant, blend, outfits, out_dir, scratch_name="Scratch"):
     objs = [rig]
     report = {}
     fc = _face_coords(eye_mid, eye_dx)
+    female = "_f" in variant
     for outfit in outfits:
+        garments = [g for g, z in G.outfit_garments(body, P, J, outfit)]
+        if female:
+            garments.append(G.shawl_garment(body, P, J))
+        shells = [(g, G.build(body, g)) for g in garments]
+        covered = [any(g.opaque and g.covers(body, i) for g in garments) for i in range(len(co))]
+        bfaces = [f for f in faces if not all(covered[i] for i in f) or any(i in eye_of for i in f)]
+        shares = _shares(shells)
         for lod, target in enumerate(LOD_TRIS):
-            gco, gfaces, gw, gkeys, geye = _decimate(co, faces, weights, keyco if lod == 0 else {}, eye_of, target, lod)
+            body_target = target * shares["body"]
+            gco, gfaces, gw, gkeys, geye = _decimate(co, bfaces, weights, keyco if lod == 0 else {}, eye_of, body_target, lod)
             geo = L.Geo()
             geo.v = gco
             geo.f = [tuple(f) for f in gfaces]
-            kd = KDTree(len(gco))
-            for i, p in enumerate(gco):
-                kd.insert(p, i)
-            kd.balance()
+            kd = _kd(gco)
 
             def zone(cen, nrm, P=P, outfit=outfit, kd=kd, gw=gw, geye=geye):
                 idx = kd.find(cen)[1]
@@ -279,7 +277,11 @@ def process(variant, blend, outfits, out_dir, scratch_name="Scratch"):
                     if dirv.y < -0.5:
                         return IRIS
                     return EYE_WHITE
-                return _face_zone(cen, nrm, P, outfit, weights=gw[idx])
+                # Exposed body: skin; legs under a dress wear stockings.
+                if outfit == "dress" and cen.z < P["belt"] and gw[idx].get("Head", 0.0) < 0.5 and \
+                        sum(gw[idx].get(b, 0.0) for b in ("LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "Hips")) > 0.4:
+                    return BOTTOM
+                return SKIN
 
             def uv(cen, v, fc=fc, P=P, kd=kd, gw=gw, geye=geye):
                 idx = kd.find(cen)[1]
@@ -288,6 +290,17 @@ def process(variant, blend, outfits, out_dir, scratch_name="Scratch"):
                 return (0.5 + (v.x - fc["cx"]) / fc["span"], 0.5 + (v.z - fc["cz"]) / fc["span"])
 
             parts = _split_eyes(geo, gw, gkeys, geye, zone, uv)
+            for g, (sv, sf, sw) in shells:
+                if not sf:
+                    continue
+                if lod == 2 and g.name in ("vest", "bodice"):
+                    # Far away the jerkin and bodice are painted on the shirt instead.
+                    continue
+                dco, dfaces, dw, _k, _e = _decimate(sv, sf, sw, {}, {}, target * shares[g.name], 0)
+                gg = L.Geo()
+                gg.v = dco
+                gg.f = [tuple(f) for f in dfaces]
+                parts.append(L.Part(g.name, gg, _garment_zone(g, dco, dw), None, subdiv=0, recalc=False, vertex_weights=dw))
             q = min(lod, 2)
             parts.append(_center(B.skirt_part(P, outfit, (16, 12, 10)[q], q), P))
             parts += [_center(p, P) for p in B.belt_parts(P, outfit, (10, 10, 8)[q], q)]
@@ -306,6 +319,38 @@ def process(variant, blend, outfits, out_dir, scratch_name="Scratch"):
         "outfits": outfits, "expressions": sorted(keyco.keys()), "eyes": len(eyes),
     }
     return info, report
+
+
+def _kd(points):
+    kd = KDTree(len(points))
+    for i, p in enumerate(points):
+        kd.insert(p, i)
+    kd.balance()
+    return kd
+
+
+def _shares(shells):
+    """Triangle budget per LOD split between the body and the garments (by their size)."""
+    sizes = {"body": 3.0}
+    for g, (sv, sf, sw) in shells:
+        sizes[g.name] = {"shirt": 1.2, "vest": 0.5, "bodice": 0.4, "trousers": 0.8, "boots": 0.45, "shawl": 0.45}.get(g.name, 0.5) \
+            if sf else 0.0
+    tot = sum(sizes.values())
+    return {k: v / tot for k, v in sizes.items()}
+
+
+def _garment_zone(g, verts, weights):
+    """Sleeves past the elbow are FOREARM (rolled sleeves show skin), the rest the garment's zone."""
+    if g.name != "shirt":
+        return g.zone
+    kd = _kd(verts)
+
+    def zone(cen, nrm):
+        w = weights[kd.find(cen)[1]]
+        lo = w.get("LeftLowerArm", 0.0) + w.get("RightLowerArm", 0.0)
+        up = w.get("LeftUpperArm", 0.0) + w.get("RightUpperArm", 0.0)
+        return FOREARM if lo > up and lo > 0.3 else g.zone
+    return zone
 
 
 def _split_eyes(geo, gw, gkeys, geye, zone, uv):
