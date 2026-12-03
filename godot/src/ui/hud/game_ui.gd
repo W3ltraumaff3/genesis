@@ -51,6 +51,7 @@ var overlay_bar: OverlayBar
 var world_map: WorldMapWindow
 var tutorial: TutorialCards
 var help: HelpOverlay
+var session_banner: SessionBanner
 var left_column: VBoxContainer
 var right_column: VBoxContainer
 
@@ -60,6 +61,9 @@ var _pending: Dictionary = {}   ## Net request id -> Callable
 var _world_ref: World = null
 var _summary: Dictionary = {}
 var _cam_rig: Node = null
+## Frames until we look for the player's home town (it may arrive later in
+## multiplayer: a late joiner's wagon); -1 = done.
+var _home_wait := 0
 
 
 func _ready() -> void:
@@ -145,8 +149,9 @@ func _build() -> void:
 	world_map = WorldMapWindow.new()
 	help = HelpOverlay.new()
 	toasts = UiToasts.new()
+	session_banner = SessionBanner.new()
 	for panel: Control in [overlay_bar, build_bar, inspector, alerts, goals_panel, cards, tutorial, powers, hud_top,
-			register, world_map, help, toasts]:
+			register, world_map, help, toasts, session_banner]:
 		panel.set("ui", self)
 	# Left column: alerts over the inspector.
 	left_column = VBoxContainer.new()
@@ -181,7 +186,7 @@ func _build() -> void:
 	right_column.add_child(cards)
 	for c: Control in [alerts, tutorial, goals_panel, cards]:
 		c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	for panel: Control in [powers, hud_top, register, world_map, help, toasts]:
+	for panel: Control in [powers, hud_top, session_banner, register, world_map, help, toasts]:
 		add_child(panel)
 	add_child(powers.quick_panel)
 	move_child(powers.quick_panel, powers.get_index())
@@ -237,6 +242,7 @@ func _on_world_started(_a: Variant = null, _b: Variant = null) -> void:
 	if w == null:
 		return
 	town_id = GameUiData.default_town(w, player_id())
+	_home_wait = 3
 	select("", 0)
 	feed.reset(w)
 	cards.clear_all()
@@ -293,6 +299,7 @@ func _process(delta: float) -> void:
 		return
 	if not w.towns.has(town_id):
 		town_id = GameUiData.default_town(w, player_id())
+	_watch_home(w)
 	_fast += delta
 	_slow += delta
 	if _fast >= REFRESH_FAST:
@@ -300,6 +307,26 @@ func _process(delta: float) -> void:
 		_refresh(false)
 	if follow_id != 0:
 		_update_follow()
+
+
+## Multiplayer: once the player's own town exists (in the first snapshot, or
+## when a late joiner's wagon arrives), select it and look at it, unless the
+## view already starts there (the first town).
+func _watch_home(w: World) -> void:
+	if _home_wait < 0:
+		return
+	if _home_wait > 0:
+		_home_wait -= 1
+		return
+	var home := GameUiData.home_town(w, player_id())
+	if home == 0:
+		return
+	_home_wait = -1
+	var first := int(GameUiData.town_ids(w)[0])
+	if home == town_id and home == first:
+		return
+	set_town(home)
+	focus_tile(Vector2((w.towns[home] as Town).center))
 
 
 ## Refreshes every visible panel (slow panels once per second or when forced).
@@ -310,6 +337,7 @@ func _refresh(force: bool) -> void:
 	_summary = GameUiData.summary(w, town(), player_id())
 	feed.poll(w)
 	hud_top.refresh()
+	session_banner.refresh()
 	inspector.refresh()
 	cards.refresh()
 	build_tool.refresh()

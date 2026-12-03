@@ -555,7 +555,10 @@ func start_new_world(opts: Dictionary) -> void:
 		_fail_to_menu(tr("Could not host the world"), err)
 		return
 	var players := [{"id": ShellApi.local_player_id(), "name": player}]
-	var w: Object = await generate_world(size, int(opts.get("seed", 1)), mode, players, str(opts.get("preset", "wagon")), name)
+	# Co-op: every player their own start unless the host chose one shared town.
+	var own := mode == "rivals" or (mode == "coop" and str(opts.get("towns", "own")) != "shared")
+	var w: Object = await generate_world(size, int(opts.get("seed", 1)), mode, players, str(opts.get("preset", "wagon")),
+			name, own)
 	if w == null:
 		ShellApi.call_on("Net", "leave", ["failed"])
 		_fail_to_menu(tr("The valley could not be created"), tr("World generation is not available in this build."))
@@ -565,6 +568,8 @@ func start_new_world(opts: Dictionary) -> void:
 	var g := ShellApi.game()
 	if g != null and "difficulty" in g:
 		g.set("difficulty", str(opts.get("difficulty", "normal")))
+	if not host_opts.is_empty():
+		begin_waiting()
 	ls.set_progress(0.82, tr("Writing the valley into the chronicle ..."))
 	await _frames(1)
 	ShellApi.call_on("Game", "save_current")
@@ -572,9 +577,29 @@ func start_new_world(opts: Dictionary) -> void:
 	busy = false
 
 
+## A hosted multiplayer world (new or loaded) waits for players until the
+## host presses Start (`--start-when=N`: by itself once N players are here).
+func begin_waiting() -> void:
+	ShellApi.call_on("Game", "begin_waiting")
+	var g := ShellApi.game()
+	if g != null and "autostart_players" in g:
+		g.set("autostart_players", start_when_arg(_args()))
+
+
+## `--start-when=N` (also `--autostart=N`) from the command line; -1 = none.
+static func start_when_arg(args: PackedStringArray) -> int:
+	for a in args:
+		if a.begins_with("--start-when=") or a.begins_with("--autostart="):
+			var v := a.get_slice("=", 1)
+			if v.is_valid_int() and int(v) > 0:
+				return int(v)
+	return -1
+
+
 ## Generates the world on a worker thread when SIM's SimSetup is available
 ## (the loading screen keeps animating), else through Game.start_new_world.
-func generate_world(size: int, seed_value: int, mode: String, players: Array, preset: String, name: String) -> Object:
+func generate_world(size: int, seed_value: int, mode: String, players: Array, preset: String, name: String,
+		own_towns: bool = false) -> Object:
 	var game := ShellApi.game()
 	if game == null:
 		return null
@@ -584,7 +609,7 @@ func generate_world(size: int, seed_value: int, mode: String, players: Array, pr
 	if setup != null and game.has_method("set_world") and ShellSaves.script_has(setup, "start_new_world"):
 		var thread := Thread.new()
 		var t0 := Time.get_ticks_msec()
-		thread.start(Callable(setup, "start_new_world").bind(size, seed_value, mode, players, preset))
+		thread.start(Callable(setup, "start_new_world").bind(size, seed_value, mode, players, preset, "normal", own_towns))
 		var expect: float = GEN_MS.get(size, 5000.0)
 		while thread.is_alive():
 			var f := float(Time.get_ticks_msec() - t0) / expect
@@ -606,7 +631,9 @@ func generate_world(size: int, seed_value: int, mode: String, players: Array, pr
 		await _frames(2)
 		var argc := game.get_method_argument_count("start_new_world")
 		var res: Variant
-		if argc >= 6:
+		if argc >= 8:
+			res = game.call("start_new_world", size, seed_value, mode, players, preset, name, "normal", own_towns)
+		elif argc >= 6:
 			res = game.call("start_new_world", size, seed_value, mode, players, preset, name)
 		elif argc >= 5:
 			res = game.call("start_new_world", size, seed_value, mode, players, preset)
@@ -658,6 +685,9 @@ func load_world(save_name: String, host: bool = true) -> void:
 		# Port busy: still play, just offline.
 		begin_session(mode, _player_name(), {}, false)
 		toast(err, "warning")
+	elif not host_opts.is_empty():
+		# Players rejoin first; the host starts when everyone is back.
+		begin_waiting()
 	await enter_game()
 	busy = false
 
@@ -689,7 +719,7 @@ func enter_game() -> void:
 		menu.close()
 	menu = null
 	close_all_screens()
-	if ShellApi.is_authority():
+	if ShellApi.is_authority() and not bool(ShellApi.prop("Game", "waiting", false)):
 		ShellApi.call_on("Game", "set_speed", [1])
 	autosave_left = float(ShellPrefs.get_value("gameplay", "autosave_minutes")) * 60.0
 	apply_prefs()

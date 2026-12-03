@@ -214,12 +214,13 @@ func set_speed(s: int) -> void:
 	if ui == null or ui.game == null:
 		return
 	if ui.is_client():
-		ui.toast(tr("The host sets the speed"), "info")
+		ui.toast(tr("Only the host can change the speed"), "info")
 		_sync_speed()
 		return
 	if s > 0:
 		_last_speed = s
-	ui.game.call("set_speed", s)
+	# A speed above 0 also starts a world that waits for players.
+	ui.game.call("set_speed", s, ui.player_id())
 	_sync_speed()
 
 
@@ -232,10 +233,21 @@ func toggle_pause() -> void:
 
 func _sync_speed() -> void:
 	var cur := int(ui.game.get("speed")) if ui != null and ui.game != null else 1
+	var waiting := ui != null and ui.game != null and "waiting" in ui.game and bool(ui.game.get("waiting"))
+	if waiting:
+		cur = 0
+	var client := ui != null and ui.is_client()
+	var keys := {0: "Space", 1: "1", 2: "2", 5: "3", 20: "4"}
 	for s in _speed_btns:
 		var b: Button = _speed_btns[s]
 		b.set_pressed_no_signal(s == cur)
-		b.disabled = ui != null and ui.is_client()
+		b.disabled = client
+		if client:
+			b.tooltip_text = tr("Only the host can change the speed")
+		elif s == 0:
+			b.tooltip_text = tr("Pause (%s)") % keys[s]
+		else:
+			b.tooltip_text = (tr("Start the world at %d× (%s)") if waiting else tr("Speed %d× (%s)")) % [s, keys[s]]
 
 
 func _open_town_menu() -> void:
@@ -248,11 +260,22 @@ func _open_town_menu() -> void:
 		var who := ""
 		if w.players.size() > 1 or w.mode != "solo":
 			who = "  ·  " + ui.player_name(t.founder_player) if t.founder_player != 0 else ""
+			if t.founder_player != 0 and not _is_connected(t.founder_player):
+				who += " (%s)" % tr("away")
 		_town_menu.add_icon_item(UiIcons.glyph("crown", 24), "%s  (%s, %d)%s" % [t.name, GameUiData.tier_name(t.tier), t.population, who], tid)
 	_town_menu.reset_size()
 	_town_menu.position = Vector2i(_town_btn.get_screen_position() + Vector2(0, (_town_btn.size.y + 4) * ui.scale.y))
 	_town_menu.content_scale_factor = ui.scale.x
 	_town_menu.popup()
+
+
+## False when the Session knows the player and they are not connected.
+func _is_connected(pid: int) -> bool:
+	var sess := ui.session
+	if sess == null or not ("players" in sess):
+		return true
+	var ps: Dictionary = sess.get("players")
+	return not ps.has(pid) or bool((ps[pid] as Dictionary).get("connected", true)) or pid == ui.player_id()
 
 
 func _chip_clicked(key: String) -> void:
