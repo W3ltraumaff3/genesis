@@ -22,7 +22,7 @@ Progress lives in `user://tutorial.cfg` (`TutorialStore`): section `chapters` ke
 
 ### 1.2 The tutorial valley
 
-Playing a chapter starts a **solo** world through the normal shell flow (loading screen, `Net.start_solo`, `Main.generate_world`, `Main.enter_game`): Valley size (192), **fixed seed** (`tutorial.json world.seed`), difficulty **gentle**, save name `tutorial`. Each chapter names a **setup**:
+Playing a chapter starts a **solo** world through the normal shell flow (loading screen, `Net.start_solo`, `Main.generate_world`, `Main.enter_game`): Valley size (192), **fixed seed** (`tutorial.json world.seed`), difficulty **gentle**, save name `tutorial`. Worlds start at midnight, so the tutorial valley runs on to `world.start_hour` (07:00) before the first lesson: daylight, villagers up and about. Each chapter names a **setup**:
 
 | Setup | Built from | Then (tutorial code, before the first tick) |
 |---|---|---|
@@ -69,7 +69,7 @@ A step (`tutorial.json chapters[].steps[]`):
  guide: "<topic id>"}                # "More in the Guide" link
 ```
 
-**Panel** (`TutorialGuided`, top of the HUD's right column, 352 px; the goals panel folds while it runs): chapter "Chapter 2 of 10 · Building", step "Step 3 of 6", title, text, a progress line for counting checks ("1 / 2"), and buttons **Back**, **Skip step**, **Continue** (info steps), **Show me** (do steps, appears after `hint_after` seconds, default 20), a menu button with **Skip chapter** and **Exit tutorial**. A short chime and a gold flash on completion; the step advances after a 1 s pause so the player sees it worked.
+**Panel** (`TutorialGuided`, 352 px, top right under the bar with a spacer holding its room at the top of the right column; it moves left of the Miracles panel while that is open and to the top left while the register, world map or guide covers the right side; the goals panel folds while it runs): chapter "Chapter 2 of 10 · Building", step "Step 3 of 6", title, text, a progress line for counting checks ("1 / 2"), and buttons **Back**, **Skip step**, **Continue** (info steps), **Show me** (do steps, appears after `hint_after` seconds, default 20), a menu button with **Skip chapter** and **Exit tutorial**. A short chime and a gold flash on completion; the step advances after a 1 s pause so the player sees it worked.
 
 **Back** returns to the previous step in *review*: its text with a Continue button and no check (otherwise a satisfied check would bounce straight forward). **Skip step** advances without the check. **Skip chapter** goes to the chapter's end card. Nothing traps the player: Esc and the pause menu work as always, every gate is lifted on skip and exit.
 
@@ -115,7 +115,7 @@ Checks read the world replica and the HUD state only (`TutorialChecks`, pure fun
 
 ### 1.5 End of a chapter
 
-An end card in the panel: "Chapter complete", what was learned (the chapter's `summary`), and **Next: <chapter>** (same world when the setup matches, else a new tutorial valley), **Tutorial menu** (leave to the main menu and open the chapter menu), **Keep playing here** (end the guided mode; the world becomes a normal save). After the last chapter: "You are ready", Keep playing / Main menu. Finishing marks the chapter done (`TutorialStore`); skipping a chapter does not.
+Chapters close what they opened (Miracles, register, world map, guide, overlay, selection, tools). An end card in the panel: "Chapter complete", what was learned (the chapter's `summary`), and **Next: <chapter>** (same world when the setup matches, else a new tutorial valley), **Tutorial menu** (leave to the main menu and open the chapter menu), **Keep playing here** (end the guided mode; the world becomes a normal save). After the last chapter: "You are ready", Keep playing / Main menu. Finishing marks the chapter done (`TutorialStore`); skipping a chapter does not.
 
 **Exit tutorial** (panel menu) asks: **Keep playing here** or **Main menu**.
 
@@ -178,7 +178,7 @@ F1 (and the top bar's help button) opens the **Guide** (`GuideWindow`, extends `
 
 ## 5. Layout and scale
 
-Everything is themed with the HUD theme (`GameUiStyle`, built on `genesis_theme.tres` tokens) and lives under `GameUi`, so it follows the interface size (75-150 %) and 1280x720 to 4K. Widths: panel 352 (the right column), tip min(480, view width - 40), guide as the help window but using the full height minus 100. Texts wrap; no fixed heights.
+Everything is themed with the HUD theme (`GameUiStyle`, built on `genesis_theme.tres` tokens) and lives under `GameUi`, so it follows the interface size (75-150 %) and 1280x720 to 4K. Widths: panel 352 (floating, see §1.4), tip min(480, view width - 40), guide as the help window but using the full height minus 100. Texts wrap; no fixed heights.
 
 ## 6. Hooks outside `src/ui/tutorial/`
 
