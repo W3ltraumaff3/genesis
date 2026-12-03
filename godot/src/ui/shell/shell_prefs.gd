@@ -20,7 +20,7 @@ const PATH := "user://settings.cfg"
 static var file_path: String = "user://settings.cfg"
 
 const DEFAULTS := {
-	"audio": {"master": 0.8, "music": 0.65, "ambience": 0.8, "sfx": 0.8, "ui": 0.8, "mute_unfocused": true,
+	"audio": {"master": 0.5, "music": 0.65, "ambience": 0.8, "sfx": 0.8, "ui": 0.8, "mute_unfocused": true,
 			"music_style": "medieval"},
 	"gameplay": {"ui_scale": 1.0, "edge_pan": true, "auto_accept_settlers": false, "autosave_minutes": 5,
 			"tutorial": true},
