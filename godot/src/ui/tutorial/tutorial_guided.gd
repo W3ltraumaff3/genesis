@@ -1,7 +1,8 @@
 class_name TutorialGuided
 extends PanelContainer
 ## The guided tutorial in the tutorial valley (tutorial.md §1.4, §1.5): the
-## instruction panel at the top of the HUD's right column, plus the logic
+## instruction panel at the top right (it steps aside for the Miracles panel
+## and the big windows; a spacer keeps the right column below it), plus the logic
 ## that runs a chapter: checks against the world and HUD, highlights and
 ## world markers (TutorialOverlay), pausing while explaining, gated build
 ## categories, "Show me", Back / Skip step / Skip chapter / Exit, the end card.
@@ -10,8 +11,12 @@ signal ended
 
 const REFRESH := 0.25
 
+const WIDTH := 352.0
+
 var ui: GameUi
 var overlay: TutorialOverlay
+## Holds the panel's room at the top of the HUD's right column.
+var spacer: Control
 var director := TutorialDirector.new()
 
 var _base: Dictionary = {}
@@ -52,8 +57,7 @@ var _actions: VBoxContainer
 func _ready() -> void:
 	name = "TutorialGuided"
 	theme_type_variation = "GameCard"
-	custom_minimum_size = Vector2(340, 0)
-	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	custom_minimum_size = Vector2(WIDTH, 0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var m := MarginContainer.new()
 	for side in ["left", "right"]:
@@ -153,6 +157,8 @@ func stop() -> void:
 	_hook_commands(false)
 	director.stop()
 	visible = false
+	if spacer != null:
+		spacer.visible = false
 	if ui != null and ui.world() != null:
 		_set_speed(1)
 		if ui.goals_panel != null:
@@ -262,7 +268,10 @@ func _draw_step() -> void:
 
 func _process(delta: float) -> void:
 	if not director.is_running() or ui == null or ui.world() == null:
+		if spacer != null and spacer.visible:
+			spacer.visible = false
 		return
+	place()
 	# The step's speed holds at its start (entering the game sets 1x after
 	# the HUD) and after a shell menu closes (the pause menu resumes at 1x).
 	var back_from_menu := ui.input_enabled and not _input_was
@@ -308,6 +317,30 @@ func _step_done() -> void:
 	modulate = Color(1.25, 1.2, 0.95)
 	tw.tween_property(self, "modulate", Color.WHITE, 0.6)
 	_completing = float(TutorialData.panel_cfg().get("advance_delay", 1.0))
+
+
+## Top right under the bar; left of the Miracles panel while it is open; at
+## the top left while the register, world map or guide covers the right side.
+func place() -> void:
+	var vs := ui.view_size()
+	var top := float(GameUiStyle.HUD_HEIGHT) + 12.0
+	var home := vs.x - 16.0 - WIDTH
+	var x := home
+	var wide := false
+	for win: Control in [ui.register, ui.world_map, ui.help]:
+		if win != null and win.visible:
+			wide = true
+	if wide:
+		x = 16.0
+	elif ui.powers != null and ui.powers.visible and ui.powers.size.x > 0.0:
+		x = minf(x, ui.powers.position.x - 12.0 - WIDTH)
+	x = maxf(16.0, x)
+	reset_size()
+	position = Vector2(x, top)
+	if spacer != null:
+		var keep := visible and is_equal_approx(x, home)
+		spacer.visible = keep
+		spacer.custom_minimum_size = Vector2(0, size.y if keep else 0.0)
 
 
 ## Only the save step reads the save's header (file IO).
@@ -644,6 +677,7 @@ func _show_end() -> void:
 	if overlay != null:
 		overlay.clear()
 	_set_speed(0)
+	tidy_up()
 	var ch := director.chapter()
 	var nxt := director.next_chapter_id()
 	_chapter_lbl.text = tr("Chapter %d of %d · %s") % [director.chapter_number(), TutorialData.chapters().size(), tr(str(ch.get("title", "")))]
@@ -722,6 +756,21 @@ func _action(id: String) -> void:
 			go_back()
 
 
+## Closes what a chapter opened, so the next one starts clean.
+func tidy_up() -> void:
+	if ui == null:
+		return
+	if ui.tool != "":
+		ui.build_tool.cancel()
+	ui.powers.visible = false
+	ui.register.close()
+	ui.world_map.close()
+	ui.help.visible = false
+	if ui.overlay_bar.current != "":
+		ui.overlay_bar.set_overlay("")
+	ui.select("", 0)
+
+
 func _finish_quietly() -> void:
 	_lift_gates()
 	if overlay != null:
@@ -729,3 +778,5 @@ func _finish_quietly() -> void:
 	_hook_commands(false)
 	director.stop()
 	visible = false
+	if spacer != null:
+		spacer.visible = false

@@ -9,7 +9,8 @@
     "village_stock": {"wood": 220, "stone": 140, "tools": 24},
     "faith_fill": 0.9,
     "faith_min": 260,
-    "trader_hours": 24
+    "trader_hours": 24,
+    "start_hour": 7
   },
   "panel": {
     "hint_after": 20,

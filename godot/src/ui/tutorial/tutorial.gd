@@ -116,11 +116,19 @@ func _ensure_layers() -> void:
 		tips.ui = ui
 		ui.add_child(tips)
 	if guided == null and get_parent() != null:
+		# The panel floats (it steps aside for Miracles and the big windows);
+		# a spacer at the top of the right column keeps the cards below it.
+		var spacer := Control.new()
+		spacer.name = "TutorialSpace"
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spacer.visible = false
+		get_parent().add_child(spacer)
+		get_parent().move_child(spacer, get_index())
 		guided = TutorialGuided.new()
 		guided.ui = ui
 		guided.overlay = overlay
-		get_parent().add_child(guided)
-		get_parent().move_child(guided, get_index())
+		guided.spacer = spacer
+		ui.add_child(guided)
 		guided.ended.connect(func() -> void:
 			if overlay != null:
 				overlay.clear())

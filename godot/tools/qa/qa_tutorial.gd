@@ -402,7 +402,7 @@ func _after_tutorial() -> void:
 		await d.click_text("Skip tutorial", u.tutorial)
 	var t := d.my_town()
 	var tips := u.tutorial.tips
-	tips._started_at = -1000.0
+	tips._started_at = 0.001   # the first delay is over
 	tips._last_shown = -1000.0
 	TutorialWorld.prepare(d.world(), d.local_player(), ["trader"])
 	if not await d.until(func() -> bool: return tips.current != "", 12.0, "a contextual tip"):

@@ -31,8 +31,10 @@ static func build(setup: String, player: int = 1, player_name: String = "Player"
 	return w
 
 
-## After SimSetup: gentle difficulty, stock for the lessons, and the village
-## at the Village tier (territory as SimTowns.update_tier would set it).
+## After SimSetup: gentle difficulty, stock for the lessons, the village at
+## the Village tier (territory as SimTowns.update_tier would set it), and the
+## clock run on to the morning (worlds start at midnight; lessons need light
+## and villagers who are up and about).
 static func apply_setup(w: World, setup: String, player: int) -> void:
 	var cfg := TutorialData.world_cfg()
 	w.difficulty = str(cfg.get("difficulty", "gentle"))
@@ -48,6 +50,9 @@ static func apply_setup(w: World, setup: String, player: int) -> void:
 		w.navs.erase(t.id)
 		w.structures_revision += 1
 		t.stats["tier_up_tick_%d" % t.tier] = w.tick
+	var until := int(float(cfg.get("start_hour", 7)) * World.TICKS_PER_HOUR)
+	while w.tick < until:
+		Sim.step(w)
 
 
 ## Chapter preparations (tutorial.json chapters[].prepare). Returns what was

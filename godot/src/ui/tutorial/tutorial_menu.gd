@@ -102,14 +102,14 @@ func _play(id: String) -> void:
 
 
 func _confirm_reset() -> void:
+	if app == null or not app.has_method("push_screen"):
+		TutorialStore.reset_progress()
+		refresh()
+		return
 	var d: MessageDialog = MessageDialog.new().as_confirm(tr("Reset tutorial progress?"),
 			tr("Every chapter is marked as not done again."), tr("Reset"), true)
 	d.answered.connect(func(a: String) -> void:
 		if a == "ok":
 			TutorialStore.reset_progress()
 			refresh())
-	if app != null and app.has_method("push_screen"):
-		app.call("push_screen", d)
-	else:
-		TutorialStore.reset_progress()
-		refresh()
+	app.call("push_screen", d)
