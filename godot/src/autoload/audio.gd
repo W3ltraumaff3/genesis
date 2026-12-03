@@ -570,6 +570,20 @@ func set_time_of_day(h: float) -> void:
 		set_music_mood(mood_for_hour(hour))
 
 
+## Back to the main menu: ambience fades out (until the next set_time_of_day),
+## construction loops stop and the menu theme takes over.
+func leave_world() -> void:
+	hour = -1.0
+	stop_all_loops()
+	set_music_mood("menu")
+
+
+## A world was entered: hand the music over to the clock (call set_time_of_day next).
+func enter_world() -> void:
+	if mood == "menu":
+		set_music_mood("")
+
+
 func stop_music(fade: float = MUSIC_FADE) -> void:
 	set_music_mood("", fade)
 

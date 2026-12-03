@@ -207,7 +207,9 @@ All calls are safe at any time, headless included; a missing file is skipped (re
 
 | Call | Who calls it | When |
 |---|---|---|
-| `Audio.set_music_mood("menu")` | UI | main menu opens |
+| `Audio.set_music_mood("menu")` | UI | main menu opens (first time) |
+| `Audio.enter_world()` | UI / Game | a world was loaded or joined: the menu theme fades, the clock takes over |
+| `Audio.leave_world()` | UI | back to the main menu: ambience fades, loops stop, menu theme |
 | `Audio.set_time_of_day(hour)` | VIEW (or Game) | every frame or every game minute with `world.time_of_day()` |
 | `Audio.set_ambience({"river": r, "village": v, "wind": w, "rain": x})` | VIEW | a few times a second from the camera focus: water tiles, houses and terrain height around it, weather |
 | `Audio.set_camera(camera.global_transform, focus_point)` | VIEW | every frame (3D listener) |

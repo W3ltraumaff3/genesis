@@ -277,3 +277,20 @@ func test_loops_start_move_cap_and_stop() -> void:
 	assert_eq(audio._loops.size(), AudioScript.MAX_LOOPS, "loop count capped")
 	audio.stop_all_loops()
 	assert_eq(audio._loops.size(), 0, "all loops stopped")
+
+
+func test_enter_and_leave_world() -> void:
+	audio.set_music_mood("menu")
+	audio.set_time_of_day(12.0)
+	assert_eq(audio.mood, "menu", "the clock does not override the menu")
+	audio.enter_world()
+	audio.set_time_of_day(12.0)
+	assert_eq(audio.mood, "day", "after enter_world the clock drives the mood")
+	audio.start_loop("site:1", "construction_loop", Vector3.ZERO)
+	audio.advance(AudioScript.AMBIENCE_FADE + 0.1)
+	assert_near(audio.ambience_levels()["day"], 1.0, 0.001, "day ambience in the world")
+	audio.leave_world()
+	assert_eq(audio.mood, "menu", "menu theme again")
+	assert_eq(audio._loops.size(), 0, "loops stopped")
+	audio.advance(AudioScript.AMBIENCE_FADE + 0.1)
+	assert_near(audio.ambience_levels()["day"], 0.0, 0.001, "ambience faded out")
