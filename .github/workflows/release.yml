@@ -1,0 +1,143 @@
+name: Release
+
+# GENESIS 2 (Godot) release builds.
+# Manual run: test, export and package everything, upload the zips as a workflow artifact.
+# Tag push (v*): additionally create a DRAFT GitHub Release with the zips and generated
+# notes. A maintainer reviews and publishes the draft by hand.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a release mid-way; a second run for the same ref waits instead.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+# Third-party actions are pinned to commit SHAs (verified against the actions'
+# release tags; Dependabot updates them).
+jobs:
+  build:
+    name: Test, export and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+
+      - uses: ./.github/actions/setup-godot-templates
+        with:
+          version: ${{ env.GODOT_VERSION }}
+
+      # On a tag the tag becomes the game version (menu, handshake, Windows file
+      # info); host and clients must run the same build to play together.
+      - name: Set version
+        id: version
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="$(python3 godot/tools/release/set_version.py "$GITHUB_REF_NAME")"
+          else
+            version="dev-${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building GENESIS $version"
+
+      - name: Import assets
+        run: ~/godot/godot --headless --path godot --import
+
+      - name: Run tests
+        run: ~/godot/godot --headless --path godot -s res://tests/godot/run_tests.gd
+
+      - name: Export
+        run: |
+          set -euo pipefail
+          export_one() {  # preset, output path (relative to the repo root)
+            mkdir -p "$(dirname "$2")"
+            ~/godot/godot --headless --path godot --export-release "$1" "$GITHUB_WORKSPACE/$2"
+            test -s "$2" || { echo "::error::export of '$1' produced no $2"; exit 1; }
+          }
+          export_one "Windows Desktop" build/windows/GENESIS.exe
+          export_one "Linux"           build/linux/GENESIS.x86_64
+          export_one "Windows Server"  build/server-windows/GENESISServer.exe
+          export_one "Linux Server"    build/server-linux/GENESISServer.x86_64
+          ls -la build/*
+
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 godot/tools/release/package.py --version "$VERSION"
+
+      # Runs the packaged Linux binaries exactly as players get them: headless boot of
+      # the game, then the dedicated server with a real client joining and reconnecting.
+      - name: Smoke test the packaged Linux builds
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 godot/tools/release/smoke_export.py \
+            --game "dist/stage/GENESIS-${VERSION}-linux/GENESIS.x86_64" \
+            --server-bin "dist/stage/GENESIS-Server-${VERSION}-linux/GENESISServer.x86_64" \
+            --godot ~/godot/godot
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: genesis-${{ steps.version.outputs.version }}
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0  # already zipped
+
+  publish:
+    name: Draft GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: genesis-${{ needs.build.outputs.version }}
+          path: dist
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          extra=()
+          [[ "$GITHUB_REF_NAME" == *-* ]] && extra+=(--prerelease)  # e.g. v0.2.0-beta.1
+          {
+            echo "## Download"
+            echo
+            echo "- **Windows:** \`GENESIS-${VERSION}-windows.zip\` - unzip, double-click \`GENESIS.exe\`."
+            echo "- **Linux:** \`GENESIS-${VERSION}-linux.zip\` - unzip, run \`./GENESIS.x86_64\`."
+            echo "- **Dedicated server (optional):** \`GENESIS-Server-${VERSION}-windows.zip\` / \`-linux.zip\` - run \`start_server\`."
+            echo
+            echo "Everyone who plays together needs the same version. Hosting, joining, local AI and"
+            echo "troubleshooting: see \`README.md\` in the zip ([online](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/godot/README.md))."
+            echo "Checksums: \`SHA256SUMS.txt\`."
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "GENESIS $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --generate-notes \
+            --draft \
+            --verify-tag \
+            "${extra[@]}"
