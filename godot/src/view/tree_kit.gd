@@ -323,11 +323,15 @@ static func _pine(b: MeshBuilder, rng: RandomNumberGenerator, lod: int) -> void:
 			var i1 := b.vert("needle", p0, n0, cb.lerp(light, 0.3), Vector2(0, 1))
 			var i2 := b.vert("needle", p1, n1, cb.lerp(light, 0.3), Vector2(1, 1))
 			b.tri_idx("needle", i0, i2, i1)
-			# Underside skirt towards the trunk.
-			var u0 := b.vert("needle", inner[i], -n0, cb, Vector2(0, 0))
-			var u1 := b.vert("needle", inner[(i + 1) % segs], -n1, cb, Vector2(1, 0))
-			var j1 := b.vert("needle", p0, n0, cb, Vector2(0, 1))
-			var j2 := b.vert("needle", p1, n1, cb, Vector2(1, 1))
+			# Underside skirt towards the trunk: every corner gets an outward-down
+			# normal (opposite normals on one triangle interpolate through zero
+			# and normalise to NaN: black pixels that glow/DOF spread into discs).
+			var d0 := Vector3(p0.x, -0.3 * r, p0.z).normalized()
+			var d1 := Vector3(p1.x, -0.3 * r, p1.z).normalized()
+			var u0 := b.vert("needle", inner[i], d0, cb, Vector2(0, 0))
+			var u1 := b.vert("needle", inner[(i + 1) % segs], d1, cb, Vector2(1, 0))
+			var j1 := b.vert("needle", p0, d0, cb, Vector2(0, 1))
+			var j2 := b.vert("needle", p1, d1, cb, Vector2(1, 1))
 			b.tri_idx("needle", j1, j2, u1)
 			b.tri_idx("needle", j1, u1, u0)
 

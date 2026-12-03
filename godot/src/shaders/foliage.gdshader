@@ -86,6 +86,18 @@ void fragment() {
 	if (keep_normals && !FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
+	// Guard: a degenerate interpolated normal normalises to NaN (black pixel).
+	if (any(isnan(NORMAL))) {
+		NORMAL = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+	}
+	// Kept (unflipped) normals on back faces point away from the camera; the
+	// screen-space GI passes (SSIL, SDFGI) can turn those into NaN pixels at
+	// silhouettes, which depth of field spreads into black discs. Bend them to
+	// grazing instead (only back-facing silhouette pixels change).
+	float nv = dot(NORMAL, VIEW);
+	if (nv < 0.05) {
+		NORMAL = normalize(NORMAL + VIEW * (0.05 - nv));
+	}
 	ROUGHNESS = 0.78;
 	SPECULAR = 0.3;
 	BACKLIGHT = c * translucency;
