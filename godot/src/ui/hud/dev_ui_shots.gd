@@ -515,7 +515,7 @@ func _miracle_target_shots(w: World, t: Town) -> void:
 
 func _living_shots(w: World, t: Town) -> void:
 	if not only.is_empty() and not only.has("25") and not only.has("26") and not only.has("27") and not only.has("28") \
-			and not only.has("29"):
+			and not only.has("29") and not only.has("30"):
 		return
 	w.faith_pools[ui.player_id()] = maxf(300.0, SimFaith.pool(w, ui.player_id()))
 	# A lonely single prays for a partner; a feuding elder and a sick child's mother pray too.

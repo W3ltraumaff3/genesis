@@ -32,12 +32,18 @@ var last_usec := 0
 
 
 class Tail extends Control:
+	## Below the label: the bottom content margin (6) less the border (2), so
+	## the tail covers the border where it joins.
+	const BOTTOM := 4.0
 	var color := Color("#fbf3df")
 	var border := Color("#8a6a3a")
 
+	## The panel container stretches this over its content rect, so the
+	## tail is drawn below that rect: across the bottom border and out.
 	func _draw() -> void:
 		var w := size.x
-		var pts := PackedVector2Array([Vector2(w * 0.5 - 7, 0), Vector2(w * 0.5 + 7, 0), Vector2(w * 0.5, 9)])
+		var y := size.y + BOTTOM
+		var pts := PackedVector2Array([Vector2(w * 0.5 - 7, y), Vector2(w * 0.5 + 7, y), Vector2(w * 0.5, y + 9)])
 		draw_colored_polygon(pts, color)
 		draw_line(pts[1], pts[2], border, 1.5, true)
 		draw_line(pts[2], pts[0], border, 1.5, true)
@@ -89,9 +95,6 @@ func _make_panel() -> PanelContainer:
 	var tail := Tail.new()
 	tail.name = "Tail"
 	tail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tail.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	tail.offset_top = -1
-	tail.offset_bottom = 9
 	panel.add_child(tail)
 	panel.visible = false
 	add_child(panel)

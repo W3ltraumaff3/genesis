@@ -21,9 +21,9 @@ const PRAYER_TOPIC := {
 }
 const STATE_TASK := {
 	"open": "Write the prayer itself: the villager's own words to the god, a humble plea.",
-	"answered": "The god answered this prayer. Write the villager's short, heartfelt thanks to the god.",
-	"fulfilled": "This prayer came true. Write the villager's short, heartfelt thanks to the god.",
-	"expired": "Nobody answered this prayer. Write the villager's short, sad or bitter sigh about it (never cruel).",
+	"answered": "The god has just answered this prayer with a miracle, giving what was asked. Write the villager's short, heartfelt thanks for exactly that gift. Never say the prayer is still unanswered and never thank for anything else.",
+	"fulfilled": "This prayer came true: they got what they asked for. Write the villager's short, heartfelt thanks to the god for exactly that. Never say the prayer is still unanswered.",
+	"expired": "Nobody answered this prayer and they did not get what they asked for. Write the villager's short, sad or bitter sigh about it (never cruel). Mention no other gifts.",
 }
 
 ## Situations of bubble kinds, for the model.
@@ -119,6 +119,10 @@ static func petition(world: World, pe: Dictionary, state: String) -> Dictionary:
 		"Asks for: " + str(PRAYER_TOPIC.get(str(pe.get("kind", "")), "the god's help")),
 		"In short: \"" + AiPrompts.sanitize(str(pe.get("text", "")), 120) + "\""]
 	parts.append_array(_prayer_about(world, pe))
+	if state in ["answered", "fulfilled"]:
+		parts.append("OUTCOME: they received %s." % SimPetitions.what(pe))
+	elif state == "expired":
+		parts.append("OUTCOME: they did not receive %s." % SimPetitions.what(pe))
 	return {
 		"purpose": "petition",
 		"priority": 1,
