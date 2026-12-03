@@ -635,7 +635,9 @@ func _hotkey(k: InputEventKey) -> bool:
 		KEY_3:
 			hud_top.set_speed(5)
 		KEY_4:
-			hud_top.set_speed(20)
+			hud_top.set_speed(10)
+		KEY_N:
+			hud_top.skip_to_morning()
 		KEY_P:
 			toggle_register()
 		KEY_M:

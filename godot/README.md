@@ -103,7 +103,8 @@ Press **F1** in game for the full, current list.
 | Time and game | |
 |---|---|
 | `Space` | Pause / resume |
-| `1` `2` `3` `4` | Speed 1x, 2x, 5x, 20x |
+| `1` `2` `3` `4` | Speed 1x, 2x, 5x, 10x (interesting moments slow it back to 1x unless the speed is locked; padlock button) |
+| `N` | Skip to morning (at night, 20:00-05:00; the moon button) |
 | `F5` | Quick save (solo and host) |
 | `F11` | Fullscreen on/off |
 | `Esc` | Back / close panel; with nothing open: pause menu |
