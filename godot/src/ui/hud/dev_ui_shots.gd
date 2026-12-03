@@ -1,11 +1,13 @@
 extends SceneTree
 ## Screenshots of the in-game UI panels for review (needs the GPU lock,
 ## docs/specs/README.md §5):
-##   godot --path godot --resolution 1920x1080 -s res://src/ui/hud/dev_ui_shots.gd [-- out=<dir>] [size=1280x720] [only=01,10,20]
+##   godot --path godot --resolution 1920x1080 -s res://src/ui/hud/dev_ui_shots.gd [-- out=<dir>] [size=1280x720] [scale=1.5] [only=01,10,20]
 ## The window gets the game's canvas_items stretch and interface size
-## (ShellPrefs.apply_ui_scale, prefs in memory only). Every shot also lists
-## visible buttons that lie outside the screen ("OFFSCREEN"); headless runs
-## (--headless) only print that layout check.
+## (ShellPrefs.apply_ui_scale with scale= as the Settings interface size,
+## prefs in memory only). Every shot also lists visible buttons that lie
+## outside the screen, a build bar under a corner bar or side column, and a
+## top bar wider than the screen ("OFFSCREEN"); headless runs (--headless)
+## only print that layout check.
 ## Uses VIEW's valley (res://src/view/valley.tscn) as the backdrop when it is
 ## in the project, else a simple shaded terrain. Writes JPEGs to
 ## docs/screenshots/ui/ (or out=).
@@ -67,17 +69,22 @@ func _run() -> void:
 				only.append(o.left(2))
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var res := Vector2i(1920, 1080)
+	var ui_scale := 1.0
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("size="):
 			var parts := a.trim_prefix("size=").split("x")
 			res = Vector2i(parts[0].to_int(), parts[1].to_int())
+		elif a.begins_with("scale="):
+			ui_scale = a.trim_prefix("scale=").to_float()
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(res)
 	root.size = res
 	ShellPrefs.configure(false)
+	ShellPrefs.set_value("gameplay", "ui_scale", ui_scale, false)
 	ShellPrefs.apply_ui_scale(root)
 	await _frames(3)
-	print("window ", root.size, " content scale ", root.content_scale_factor, " logical ", root.get_visible_rect().size)
+	print("window ", root.size, " interface ", ui_scale, " content scale ", root.content_scale_factor, " logical ", root.get_visible_rect().size,
+			" ", ShellPrefs.ui_scale_note(res, ui_scale))
 	for n in ["Settings", "Save"]:
 		if root.get_node_or_null(n) == null:
 			var node: Node = load("res://src/autoload/%s.gd" % n.to_lower()).new()
@@ -158,6 +165,21 @@ func _check_onscreen(shot: String) -> void:
 		if br.position.x / ui.scale.x < ui.overlay_bar.strip_right() - 1.0 or (qp.size.x > 0.0 and br.end.x > qp.position.x + 1.0):
 			print("OFFSCREEN ", shot, " build bar overlaps a corner bar ", br, " strip ", ui.overlay_bar.strip_right(), " quick ", qp)
 			offscreen += 1
+		# Cards and the inspector end above the bar where they reach over it.
+		for col: Control in [ui.right_column, ui.left_column]:
+			var used := Rect2()
+			for c in col.get_children():
+				if c is Control and (c as Control).is_visible_in_tree() and (c as Control).size.y > 0.0:
+					var cr := (c as Control).get_global_rect()
+					used = cr if used.size == Vector2.ZERO else used.merge(cr)
+			if used.size != Vector2.ZERO and used.grow(-1.0).intersects(br):
+				print("OFFSCREEN ", shot, " ", col.name, " overlaps the build bar ", used, " bar ", br)
+				offscreen += 1
+	# The top bar row fits the screen (HudTopFit folds it first).
+	var row := ui.hud_top.get_child(0) as Control
+	if row.get_global_rect().end.x > vp.end.x + 1.0 or row.get_global_rect().position.x < -1.0:
+		print("OFFSCREEN ", shot, " top bar ", row.get_global_rect(), " fold ", ui.top_fit.fold)
+		offscreen += 1
 	for n in ui.find_children("*", "Window", true, false):
 		var win := n as Window
 		if win.visible:

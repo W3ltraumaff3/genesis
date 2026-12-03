@@ -338,12 +338,24 @@ func _process(delta: float) -> void:
 ## bar right), so cards and the inspector never slide under them (QA: a
 ## settler card's buttons hid behind Register / World map / Miracles).
 func _fit_columns() -> void:
-	var h := view_size().y
+	var vs := view_size()
+	var h := vs.y
 	var qp := powers.quick_panel if powers != null else null
 	if qp != null and qp.is_inside_tree() and qp.visible and qp.size.y > 0.0:
 		right_column.offset_bottom = minf(-84.0, qp.position.y - h - 10.0)
 	if overlay_bar != null and overlay_bar.visible and overlay_bar.size.y > 0.0:
 		left_column.offset_bottom = minf(-84.0, overlay_bar.position.y - h - 10.0)
+	# On narrow screens the centred build bar reaches under a column: that
+	# column ends above the bar (QA, 1280x720 at 150 %: event cards covered
+	# the Roads tab and the workshop card).
+	if build_bar != null and build_bar.visible and build_bar.size.y > 0.0:
+		var bar_left := vs.x * 0.5 + build_bar.offset_left
+		var bar_right := vs.x * 0.5 + build_bar.offset_right
+		var above := build_bar.offset_top - 10.0
+		if bar_right > vs.x + right_column.offset_left:
+			right_column.offset_bottom = minf(right_column.offset_bottom, above)
+		if bar_left < left_column.offset_right:
+			left_column.offset_bottom = minf(left_column.offset_bottom, above)
 
 
 ## Multiplayer: once the player's own town exists (in the first snapshot, or

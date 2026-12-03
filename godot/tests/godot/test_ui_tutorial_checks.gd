@@ -110,8 +110,9 @@ func test_pure_checks() -> void:
 	var panel := {"type": "panel", "panel": "register", "tab": 1}
 	assert_false(bool(TutorialChecks.evaluate(panel, {"panels": {"register": true, "register_tab": 0}}, {})["done"]))
 	assert_true(bool(TutorialChecks.evaluate(panel, {"panels": {"register": true, "register_tab": 1}}, {})["done"]))
-	assert_eq(TutorialChecks.next_morning(0), 6 * World.TICKS_PER_HOUR)
-	assert_eq(TutorialChecks.next_morning(7 * World.TICKS_PER_HOUR), World.TICKS_PER_DAY + 6 * World.TICKS_PER_HOUR)
+	assert_eq(TutorialChecks.next_morning(0), 7 * World.TICKS_PER_HOUR, "where a skip to morning ends")
+	assert_eq(TutorialChecks.next_morning(7 * World.TICKS_PER_HOUR), World.TICKS_PER_DAY + 7 * World.TICKS_PER_HOUR)
+	assert_eq(TutorialChecks.next_morning(21 * World.TICKS_PER_HOUR), World.TICKS_PER_DAY + 7 * World.TICKS_PER_HOUR)
 
 
 func test_world_checks_count_from_the_step_start() -> void:
@@ -272,11 +273,13 @@ func test_goal_cards_point_at_their_controls() -> void:
 func test_panel_and_tip_fit_small_and_large_screens() -> void:
 	_start("wagon", "camera")
 	var g := ui.tutorial.guided
+	g.height_override = 330.0   # headless labels do not wrap to their real height
 	for vs: Vector2 in [Vector2(853, 480), Vector2(1920, 1080), Vector2(2560, 1440)]:
 		ui.size = vs
 		g.place()
 		assert_true(g.position.x >= 16.0 and g.position.x + TutorialGuided.WIDTH <= vs.x - 15.0, "panel inside %s: %s" % [vs, g.position])
-		assert_true(g.spacer.visible, "the right column keeps room for it")
+		if vs.y >= 1080.0:
+			assert_true(g.spacer.visible, "the right column keeps room for it")
 		ui.tutorial.tips._layout()
 		assert_true(ui.tutorial.tips.custom_minimum_size.x <= vs.x - 40.0, "tip fits %s" % vs)
 	ui.size = Vector2(1920, 1080)
@@ -285,7 +288,79 @@ func test_panel_and_tip_fit_small_and_large_screens() -> void:
 	g.place()
 	assert_true(g.position.x + TutorialGuided.WIDTH <= ui.powers.position.x - 11.0, "left of the Miracles panel")
 	assert_false(g.spacer.visible, "no room held while it stands aside")
+	# 1366x768 (1280x720 at 150 %): next to the wide Miracles panel it would
+	# cover the middle of the view, so it goes to the left.
+	ui.size = Vector2(1366, 768)
+	ui.powers._layout()
+	g.place()
+	assert_true(g.position.x + TutorialGuided.WIDTH <= 1366.0 * 0.5 or g.position.x >= 1366.0 * 0.5, "the middle stays free: %s" % g.position)
 	ui.powers.visible = false
+	# Cards that would not fit below it: the panel stands aside on the left.
+	ui.size = Vector2(1920, 1080)
+	g.place()
+	assert_true(g.spacer.visible)
+	var tall := Control.new()
+	tall.custom_minimum_size = Vector2(10, 700)
+	ui.right_column.add_child(tall)
+	g.place()
+	assert_true(g.column_crowded(), "a full right column")
+	assert_eq(g.position.x, 16.0, "at the left while the cards need the column")
+	assert_false(g.spacer.visible, "the cards get its room")
+	tall.free()
+	g.place()
+	assert_true(g.spacer.visible, "back at the top right")
 	ui.toggle_register()
 	g.place()
 	assert_eq(g.position.x, 16.0, "at the left while the register is open")
+
+
+## Chapter 9 on SIM's speed API (Game.SPEEDS [0, 1, 2, 5, 10], speed lock,
+## skip to morning at night, signal slowed_down): no step is dropped, the
+## tutorial's own pauses work while the speed is locked, and the night step
+## runs the world on to the evening so the skip can be played.
+func test_time_chapter_with_the_real_speed_api() -> void:
+	_start("village", "time")
+	var g := ui.tutorial.guided
+	assert_true(g.is_running())
+	var f := g.features()
+	for k in f:
+		assert_true(bool(f[k]), "%s found on Game" % k)
+	assert_eq(g.director.step_count(), 7, "every time step on this build")
+	assert_eq(TutorialChecks.fastest(g.speeds()), 10, "4 = 10x is the fastest")
+	assert_eq(g.director.step_id(), "pause")
+	assert_eq(int(game.get("speed")), 1, "the pause step starts running")
+	# The lock only stops automatic slow-downs: the tutorial still pauses.
+	game.call("set_speed_lock", true)
+	g._set_speed(0)
+	assert_eq(int(game.get("speed")), 0, "paused while locked")
+	g._set_speed(10)
+	assert_eq(int(game.get("speed")), 10)
+	game.call("set_speed_lock", false)
+	while g.director.step_id() != "lock":
+		g.director.skip_step()
+	g.do_action({"do": "lock"})
+	assert_true(bool(game.get("speed_locked")), "Show me locks the speed")
+	g._process(0.3)
+	assert_true(g._completing > 0.0, "locking passes the step")
+	g.director.complete_step()
+	assert_eq(g.director.step_id(), "morning")
+	var w := ui.world()
+	var hour := (w.tick % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR
+	assert_true(hour >= 5 and hour < 20, "the tutorial valley is in daylight here (%d:00)" % hour)
+	assert_true(g.evening_pending(), "the night step runs on to the evening")
+	assert_eq(int(game.get("speed")), 0, "paused meanwhile")
+	assert_false(bool((game.call("can_skip") as Dictionary)["ok"]), "no skip by day")
+	g.run_to_evening(0.0)
+	assert_false(g.evening_pending())
+	assert_eq((w.tick % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR, 20, "evening")
+	assert_eq(int(game.get("speed")), 1, "running again")
+	assert_true(bool((game.call("can_skip") as Dictionary)["ok"]), "skip to morning possible now")
+	g.do_action({"do": "skip"})
+	assert_true(bool(game.get("skipping")), "Show me skips to morning")
+	var guard := 0
+	while bool(game.get("skipping")) and guard < 5000:
+		game.call("_process", 0.016)
+		guard += 1
+	assert_eq(w.tick % World.TICKS_PER_DAY, 7 * World.TICKS_PER_HOUR, "the skip ends at 07:00")
+	g._process(0.3)
+	assert_true(g._completing > 0.0, "the morning passes the step")

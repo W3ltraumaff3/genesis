@@ -176,3 +176,49 @@ func test_toasts_stay_below_open_window_titles() -> void:
 	stack.toast("Saved", "success")
 	assert_true(stack._list.offset_top >= head.end.y, "shell toasts below the dialog header: %s vs %s" % [stack._list.offset_top, head.end.y])
 	host.free()
+
+
+## Coordinator QA, 1280x720 at 125 % / 150 %: the top bar cut off the speed
+## buttons and event cards covered the build bar. A big interface size on a
+## small window is limited so the HUD keeps UiTokens.MIN_LOGICAL_SIZE, and
+## Settings says so.
+func test_big_interface_sizes_fit_small_windows() -> void:
+	var small := Vector2i(1280, 720)
+	assert_eq(ShellPrefs.ui_scale_note(small, 1.0), "", "100 % fits 720p")
+	assert_near(ShellPrefs.effective_ui_scale(Vector2i(1920, 1080), 1.25), 1.25, 0.001, "1080p keeps 125 %")
+	assert_eq(ShellPrefs.ui_scale_note(Vector2i(1920, 1080), 1.25), "")
+	assert_near(ShellPrefs.effective_ui_scale(Vector2i(1920, 1080), 1.5), 1.405, 0.002, "1080p allows 140 %")
+	assert_has(ShellPrefs.ui_scale_note(Vector2i(1920, 1080), 1.5), "140 %")
+	assert_near(ShellPrefs.content_scale_for(Vector2i(3840, 2160), 1.25), 1.25, 0.001, "4K keeps 125 %")
+	for us in [1.25, 1.5]:
+		var logical := ShellPrefs.logical_size_for(small, us)
+		assert_true(logical.x >= UiTokens.MIN_LOGICAL_SIZE.x and logical.y >= UiTokens.MIN_LOGICAL_SIZE.y,
+				"%d %%: lays out at %s" % [int(us * 100), logical])
+		assert_has(ShellPrefs.ui_scale_note(small, us), "100 %", "%d %%: Settings names the limit" % int(us * 100))
+		# Still readable: never below the 100 % floor.
+		assert_true(ShellPrefs.content_scale_for(small, us) >= ShellPrefs.content_scale_for(small, 1.0))
+		_resize(logical)
+		_resize(logical)
+		var top := ui.hud_top
+		var row := top.get_child(0) as Control
+		assert_true(row.get_combined_minimum_size().x <= logical.x - 28.0, "%d %%: the top row fits (%s)" % [int(us * 100), row.get_combined_minimum_size().x])
+		for b: Button in [top._lock_btn, top._skip_btn]:
+			assert_true(b.is_visible_in_tree(), "%s stays on the bar" % b.tooltip_text)
+		for b in top.find_children("*", "BaseButton", true, false):
+			if (b as Control).is_visible_in_tree():
+				assert_true((b as Control).get_global_rect().end.x <= logical.x + 1.0, "top bar button on screen")
+		# The side columns end above the build bar where they reach over it.
+		ui._fit_columns()
+		var bar_left := logical.x * 0.5 + ui.build_bar.offset_left
+		var bar_right := logical.x * 0.5 + ui.build_bar.offset_right
+		var bar_top := logical.y + ui.build_bar.offset_top
+		if bar_right > logical.x + ui.right_column.offset_left:
+			assert_true(logical.y + ui.right_column.offset_bottom <= bar_top, "right column ends above the build bar")
+		if bar_left < ui.left_column.offset_right:
+			assert_true(logical.y + ui.left_column.offset_bottom <= bar_top, "left column ends above the build bar")
+		# The Miracles panel keeps its header on screen above the quick bar.
+		ui.powers.visible = true
+		ui.powers._layout()
+		assert_true(ui.powers.position.y >= 0.0, "Miracles panel top on screen: %s" % ui.powers.position.y)
+		assert_true(ui.powers.position.y + ui.powers.size.y <= ui.powers.quick_panel.position.y, "and above the quick bar")
+		ui.powers.visible = false

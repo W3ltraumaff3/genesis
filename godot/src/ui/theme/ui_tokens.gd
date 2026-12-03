@@ -89,6 +89,11 @@ const UI_SCALE_MAX := 1.5
 ## window to 0.67, which drew 15 px captions at 10 px (QA). 0.93 keeps the
 ## smallest HUD text (14 px) at 13 px, captions at 14 px, body text at 17.7 px.
 const MIN_EFFECTIVE_SCALE := 0.93
+## The HUD needs at least this much room in canvas units (the folded top bar
+## alone is about 1300 wide); a larger interface size is limited so the
+## layout never gets smaller than this (QA: 1280x720 at 150 % left an
+## 917x516 HUD with the speed buttons off screen and cards over the build bar).
+const MIN_LOGICAL_SIZE := Vector2(1366, 768)
 const DIALOG_WIDTH_S := 520
 const DIALOG_WIDTH_M := 760
 const DIALOG_WIDTH_L := 980

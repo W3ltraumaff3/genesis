@@ -21,6 +21,9 @@ var director := TutorialDirector.new()
 
 var _base: Dictionary = {}
 var _step_time := 0.0
+## Panel height for column_crowded (tests; <= 0: the laid-out height).
+var height_override := -1.0
+var _evening_to := -1               ## fast-forward target tick ("evening" pre), -1: none
 var _acc := 0.0
 var _commands: Array[String] = []
 var _spot: Dictionary = {}           ## marker spot of the current step {tile: Vector2i, size: Vector2i}
@@ -151,6 +154,7 @@ func begin(chapter_id: String) -> bool:
 
 ## Ends the guided mode (the world keeps running at 1x).
 func stop() -> void:
+	_evening_to = -1
 	_lift_gates()
 	if overlay != null:
 		overlay.clear()
@@ -174,7 +178,7 @@ func is_running() -> bool:
 func features() -> Dictionary:
 	var g: Object = ui.game if ui != null else null
 	return {
-		"game.auto_slow": g != null and "auto_slow" in g,
+		"game.auto_slow": g != null and g.has_signal("slowed_down"),
 		"game.speed_locked": g != null and "speed_locked" in g,
 		"game.skip_to_morning": g != null and g.has_method("skip_to_morning"),
 	}
@@ -221,6 +225,7 @@ func _enter_step() -> void:
 	_commands.clear()
 	_spot = {}
 	_shown_hint = false
+	_evening_to = -1
 	if not director.in_review():
 		_pre(s.get("pre", {}))
 	var ctx := context(_needs_save_info(s))
@@ -280,6 +285,8 @@ func _process(delta: float) -> void:
 		return
 	if _want_speed >= 0 and ui.input_enabled and (_step_time < 0.6 or back_from_menu):
 		_set_speed(_want_speed)
+	if _evening_to >= 0:
+		run_to_evening(0.012)
 	_step_time += delta
 	_enforce_gates()
 	if _completing > 0.0:
@@ -320,13 +327,17 @@ func _step_done() -> void:
 
 
 ## Top right under the bar; left of the Miracles panel while it is open; at
-## the top left while the register, world map or guide covers the right side.
+## the top left while the register, world map or guide covers the right side,
+## while the right column's cards would not fit below it, and where it would
+## cover the middle of the view next to the Miracles panel (short screens,
+## 1366x768 logical: QA at 1280x720, 150 %).
 func place() -> void:
 	var vs := ui.view_size()
 	var top := float(GameUiStyle.HUD_HEIGHT) + 12.0
 	var home := vs.x - 16.0 - WIDTH
 	var x := home
 	var wide := false
+	reset_size()
 	for win: Control in [ui.register, ui.world_map, ui.help]:
 		if win != null and win.visible:
 			wide = true
@@ -334,13 +345,48 @@ func place() -> void:
 		x = 16.0
 	elif ui.powers != null and ui.powers.visible and ui.powers.size.x > 0.0:
 		x = minf(x, ui.powers.position.x - 12.0 - WIDTH)
+		if x < vs.x * 0.5 and x + WIDTH > vs.x * 0.5:
+			x = _left_slot()
+	elif column_crowded():
+		x = _left_slot()
 	x = maxf(16.0, x)
-	reset_size()
 	position = Vector2(x, top)
 	if spacer != null:
 		var keep := visible and is_equal_approx(x, home)
 		spacer.visible = keep
 		spacer.custom_minimum_size = Vector2(0, size.y if keep else 0.0)
+
+
+## Left edge for the panel on the left: right of the inspector when one
+## shows, unless that would cover the middle of the view (where markers and
+## the camera's focus are; QA at 1366x768 logical: it hid the market's spot),
+## then over the inspector's top at the left edge.
+func _left_slot() -> float:
+	var lx := 16.0
+	if ui.inspector != null and ui.inspector.visible and ui.left_column != null:
+		lx = maxf(lx, ui.left_column.get_global_rect().end.x / maxf(0.01, ui.scale.x) + 12.0)
+		if lx + WIDTH > ui.view_size().x * 0.5 - 60.0:
+			lx = 16.0
+	return lx
+
+
+## True when the right column's cards and panels would not fit below the
+## panel's spacer (the column's room from its anchors, as EventCards.overflow).
+func column_crowded() -> bool:
+	var col := ui.right_column if ui != null else null
+	if col == null or not is_inside_tree():
+		return false
+	var sep := float(col.get_theme_constant("separation"))
+	var used := 0.0
+	for c in col.get_children():
+		if c != spacer and c is Control and (c as Control).visible:
+			used += (c as Control).get_combined_minimum_size().y + sep
+	var holder := col.get_parent() as Control
+	var room := col.size.y
+	if holder != null:
+		room = holder.size.y * (col.anchor_bottom - col.anchor_top) + col.offset_bottom - col.offset_top
+	var h := height_override if height_override > 0.0 else size.y
+	return used + h + sep > room
 
 
 ## Only the save step reads the save's header (file IO).
@@ -375,14 +421,14 @@ func context(with_save: bool = false) -> Dictionary:
 	return ctx
 
 
-## Game.SPEEDS (SIM's list; tests and old builds: [0, 1, 2, 5, 20]).
+## Game.SPEEDS (SIM's list; fallback without it: [0, 1, 2, 5, 10]).
 func speeds() -> Array:
 	var g: Object = ui.game if ui != null else null
 	if g != null and g.get_script() != null:
 		var v: Variant = (g.get_script() as Script).get_script_constant_map().get("SPEEDS")
 		if v is Array:
 			return v
-	return [0, 1, 2, 5, 20]
+	return [0, 1, 2, 5, 10]
 
 
 ## Sets the speed through the top bar (keeps its buttons in step); a speed
@@ -627,6 +673,12 @@ func do_action(a: Dictionary) -> void:
 				_set_speed(TutorialChecks.fastest(speeds()))
 			else:
 				_set_speed(int(arg))
+		"lock":
+			if ui.hud_top != null and not bool(ui.game.get("speed_locked")):
+				ui.hud_top.toggle_lock()
+		"skip":
+			if ui.hud_top != null:
+				ui.hud_top.skip_to_morning()
 		"camera_move":
 			if rig != null and "target" in rig:
 				rig.set("target", Vector3(rig.get("target")) + Vector3(0, 0, -24))
@@ -655,6 +707,33 @@ func _pre(a: Dictionary) -> void:
 			ui.build_bar.set_category(str(a.get("arg", "homes")))
 		"speed":
 			_set_speed(int(a.get("arg", 1)))
+		"evening":
+			# Skip to morning works only at night (Game.can_skip): run the
+			# world on to the evening, a slice per frame, paused meanwhile.
+			var w := ui.world()
+			_evening_to = TutorialWorld.evening_tick(w) if w != null and not ui.is_client() else -1
+			if _evening_to >= 0:
+				_set_speed(0)
+
+
+## Advances the world towards `_evening_to` for at most `budget` seconds (all
+## of it when budget <= 0), through Game.step_tick so the view and the event
+## feed see every tick; then runs on at 1x.
+func run_to_evening(budget: float) -> void:
+	var w := ui.world() if ui != null else null
+	if w == null or ui.game == null or not ui.game.has_method("step_tick"):
+		_evening_to = -1
+		return
+	var t0 := Time.get_ticks_usec()
+	while w.tick < _evening_to and (budget <= 0.0 or float(Time.get_ticks_usec() - t0) < budget * 1e6):
+		ui.game.call("step_tick")
+	if w.tick >= _evening_to:
+		_evening_to = -1
+		_set_speed(1)
+
+
+func evening_pending() -> bool:
+	return _evening_to >= 0
 
 
 func _focus_marker() -> void:

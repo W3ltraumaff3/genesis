@@ -55,6 +55,19 @@ static func apply_setup(w: World, setup: String, player: int) -> void:
 		Sim.step(w)
 
 
+## The tick the "Skip the night" step runs the world on to: half past the
+## hour skipping starts (balance.json speed.skip_from_hour, 20:30), or -1 when
+## it is night already (Game.can_skip: 20:00-05:00).
+static func evening_tick(w: World) -> int:
+	var from := SimCatalog.bali("speed.skip_from_hour", 20)
+	var until := SimCatalog.bali("speed.skip_until_hour", 5)
+	var day := w.tick / World.TICKS_PER_DAY
+	var h := (w.tick % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR
+	if h >= from or h < until:
+		return -1
+	return day * World.TICKS_PER_DAY + from * World.TICKS_PER_HOUR + World.TICKS_PER_HOUR / 2
+
+
 ## Chapter preparations (tutorial.json chapters[].prepare). Returns what was
 ## done, for the log and tests.
 static func prepare(w: World, player: int, kinds: Array) -> Array[String]:

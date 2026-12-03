@@ -683,9 +683,15 @@ func _layout() -> void:
 		qp.reset_size()
 		qp.position = Vector2(vp.x - qp.size.x - 16, vp.y - qp.size.y - 14)
 	if visible:
-		reset_size()
 		var bottom := (qp.position.y if qp != null else vp.y) - 10.0
-		position = Vector2(vp.x - size.x - 16, bottom - size.y)
+		# Short screens (1366x768 logical): a wider grid, one row less, so the
+		# panel's header stays on screen above the quick bar.
+		for cols in [3, 4]:
+			_grid.columns = cols
+			reset_size()
+			if bottom - size.y >= 8.0:
+				break
+		position = Vector2(vp.x - size.x - 16, maxf(8.0, bottom - size.y))
 
 
 # --- petitions ---------------------------------------------------------------------------

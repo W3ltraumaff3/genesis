@@ -208,15 +208,46 @@ static func apply_ui_scale(root: Window) -> void:
 ## interface size: the player's factor, raised on windows smaller than the
 ## reference so the stretch times the factor never drops below
 ## UiTokens.MIN_EFFECTIVE_SCALE times the player's factor (1280x720 at 100 %
-## draws like 0.93 of 1080p: 1376x774 logical, captions 14 px).
+## draws like 0.93 of 1080p: 1376x774 logical, captions 14 px), and limited
+## so the HUD keeps at least UiTokens.MIN_LOGICAL_SIZE canvas units (a big
+## interface size on a small window: 1280x720 at 150 % draws as 100 %).
 static func content_scale_for(window: Vector2i, user_scale: float) -> float:
 	var user := clampf(user_scale, UiTokens.UI_SCALE_MIN, UiTokens.UI_SCALE_MAX)
 	if window.x <= 0 or window.y <= 0:
 		return user
 	var stretch := minf(float(window.x) / UiTokens.REFERENCE_SIZE.x, float(window.y) / UiTokens.REFERENCE_SIZE.y)
-	if stretch >= UiTokens.MIN_EFFECTIVE_SCALE:
+	var f := user
+	if stretch < UiTokens.MIN_EFFECTIVE_SCALE:
+		f = user * UiTokens.MIN_EFFECTIVE_SCALE / stretch
+	var cap := minf(float(window.x) / (stretch * UiTokens.MIN_LOGICAL_SIZE.x),
+			float(window.y) / (stretch * UiTokens.MIN_LOGICAL_SIZE.y))
+	# Never below the readability floor of 100 % because of the cap.
+	var floor_f := minf(user, 1.0) * maxf(1.0, UiTokens.MIN_EFFECTIVE_SCALE / stretch)
+	var limit := maxf(cap, floor_f)
+	if f > limit:
+		# Rounded down, so the layout keeps the full minimum size.
+		return floorf(limit * 1000.0) / 1000.0
+	return snappedf(f, 0.001)
+
+
+## The interface size the player actually gets on this window (the slider's
+## value unless the window is too small for it), for Settings.
+static func effective_ui_scale(window: Vector2i, user_scale: float) -> float:
+	var user := clampf(user_scale, UiTokens.UI_SCALE_MIN, UiTokens.UI_SCALE_MAX)
+	if window.x <= 0 or window.y <= 0:
 		return user
-	return snappedf(user * UiTokens.MIN_EFFECTIVE_SCALE / stretch, 0.001)
+	var stretch := minf(float(window.x) / UiTokens.REFERENCE_SIZE.x, float(window.y) / UiTokens.REFERENCE_SIZE.y)
+	var boost := maxf(1.0, UiTokens.MIN_EFFECTIVE_SCALE / stretch)
+	return minf(user, content_scale_for(window, user) / boost)
+
+
+## "Interface size limited to 100 % at this window size", or "".
+static func ui_scale_note(window: Vector2i, user_scale: float) -> String:
+	var eff := effective_ui_scale(window, user_scale)
+	if eff >= clampf(user_scale, UiTokens.UI_SCALE_MIN, UiTokens.UI_SCALE_MAX) - 0.004:
+		return ""
+	# In the slider's 5 % steps, rounded down.
+	return TranslationServer.translate("Interface size limited to %d %% at this window size") % (int(floor(eff * 20.0 + 0.001)) * 5)
 
 
 ## Logical (canvas) size of the interface for a window and interface size.

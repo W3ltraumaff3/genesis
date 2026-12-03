@@ -177,11 +177,12 @@ static func waiting_groups(w: World, town_id: int) -> int:
 	return TutorialWorld._waiting_groups(w, town_id)
 
 
-## The first tick at 06:00 after `tick`.
+## The first tick at the wake hour (07:00, where a skip to morning ends,
+## balance.json speed.wake_hour) after `tick`.
 static func next_morning(tick: int) -> int:
 	var day := tick / World.TICKS_PER_DAY
-	var six := day * World.TICKS_PER_DAY + 6 * World.TICKS_PER_HOUR
-	return six if six > tick else six + World.TICKS_PER_DAY
+	var wake := day * World.TICKS_PER_DAY + SimCatalog.bali("speed.wake_hour", 7) * World.TICKS_PER_HOUR
+	return wake if wake > tick else wake + World.TICKS_PER_DAY
 
 
 static func fastest(speeds: Array) -> int:

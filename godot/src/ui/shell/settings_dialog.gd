@@ -70,6 +70,10 @@ var edge_pan_check: BaseButton
 var auto_accept_check: BaseButton
 var tutorial_check: BaseButton
 var tips_check: BaseButton
+## "Interface size limited to N % at this window size" (small windows).
+var ui_scale_note: Label
+## Window size the note is worked out for (tests); zero = the game window.
+var note_window := Vector2i.ZERO
 var autosave_option: OptionButton
 # AI.
 var provider_seg: UiSegmented
@@ -458,6 +462,10 @@ func _gameplay_page() -> VBoxContainer:
 		else:
 			_apply_ui_scale())
 	v.add_child(ui_scale)
+	ui_scale_note = UiKit.label("", "Muted", true)
+	ui_scale_note.visible = false
+	v.add_child(ui_scale_note)
+	_refresh_ui_scale_note()
 	tutorial_check = UiKit.check(tr("Show goal cards for new players"), bool(ShellPrefs.get_value("gameplay", "tutorial")))
 	tutorial_check.toggled.connect(func(on: bool) -> void: _set_pref("gameplay", "tutorial", on))
 	v.add_child(tutorial_check)
@@ -493,13 +501,26 @@ func _apply_ui_scale() -> void:
 	ShellPrefs.set_value("gameplay", "ui_scale", snappedf(ui_scale.get_value(), 0.05))
 	if is_inside_tree():
 		ShellPrefs.apply_ui_scale(get_tree().root)
+	_refresh_ui_scale_note()
 	settings_changed.emit("gameplay")
+
+
+## Shows the interface size the window allows when it is below the slider's.
+func _refresh_ui_scale_note() -> void:
+	if ui_scale_note == null:
+		return
+	var win := note_window
+	if win == Vector2i.ZERO and is_inside_tree():
+		win = get_tree().root.size
+	ui_scale_note.text = ShellPrefs.ui_scale_note(win, float(ShellPrefs.get_value("gameplay", "ui_scale")))
+	ui_scale_note.visible = ui_scale_note.text != ""
 
 
 func _set_pref(section: String, key: String, value: Variant) -> void:
 	ShellPrefs.set_value(section, key, value)
 	if section == "display":
 		ShellPrefs.apply_display()
+		_refresh_ui_scale_note()
 	app_call("apply_prefs")
 	settings_changed.emit(section)
 

@@ -212,11 +212,15 @@ func _do_step(ch: String, sid: String, step: Dictionary) -> void:
 		"time.faster":
 			await d.key(KEY_2)
 		"time.fastest":
-			await d.click(TutorialTargets.resolve(u, "speed:fastest"), "fastest speed")
+			await d.key(KEY_4)
 		"time.lock":
 			await d.click(TutorialTargets.resolve(u, "speed_find:lock"), "lock speed")
 		"time.morning":
-			await d.click(TutorialTargets.resolve(u, "speed_find:morning"), "skip to morning")
+			# The step runs the world on to the evening first; then N skips.
+			await d.until(func() -> bool: return not g.evening_pending() and bool((u.game.call("can_skip") as Dictionary)["ok"]), 30.0, "evening", true)
+			await d.frames(20)
+			await d.shot("ch09_time_night")
+			await d.key(KEY_N)
 		"time.save":
 			await d.key(KEY_F5)
 		_:
