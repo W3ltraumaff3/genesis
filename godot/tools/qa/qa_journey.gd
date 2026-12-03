@@ -105,6 +105,8 @@ func run() -> void:
 	var prayed := await _answer_prayer(900.0)
 	if not prayed:
 		d.issue("could not answer a prayer")
+	if d.opt("until", "") == "prayer":
+		return
 	d.set_stage("hamlet")
 	set_hamlet_bot()
 	var hamlet := await d.until(func() -> bool: return d.my_town().tier >= Town.Tier.HAMLET, 900.0, "hamlet tier")
