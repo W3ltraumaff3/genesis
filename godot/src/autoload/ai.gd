@@ -34,6 +34,15 @@ var reachable: int = -1
 const PROBE_RETRY_MS := 15_000
 const PROBE_RETRY_MAX_MS := 120_000
 
+## Tests: the Net node used for client -> host requests (else /root/Net).
+var net_override: Node = null
+## Client: requests waiting for the host, request id -> {ticket, fallback, deadline}.
+var _remote: Dictionary = {}
+var _net_hooked: Node = null
+## A client gives up on the host after this long and shows the fallback.
+const REMOTE_TIMEOUT_MS := 100_000
+const REMOTE_KINDS: Array[String] = ["dialogue", "group_backstory"]
+
 var _probing: bool = false
 var _probe_gen: int = 0
 var _next_probe_ms: int = 0
@@ -64,10 +73,22 @@ func _ready() -> void:
 		configure({})
 
 
+## Leaving the tree (game exit, tests) ends every open ticket.
+func _exit_tree() -> void:
+	if scheduler != null:
+		scheduler.shutdown()
+	for rid in _remote.keys():
+		var entry: Dictionary = _remote[rid]
+		(entry["ticket"] as AiTicket).finish(true, str(entry["fallback"]), "Shutting down.")
+	_remote.clear()
+
+
 func _process(_delta: float) -> void:
 	if scheduler != null:
 		_maybe_probe()
 		scheduler.pump()
+	if not _remote.is_empty():
+		_check_remote()
 
 
 # --- reachability -------------------------------------------------------------
@@ -150,9 +171,110 @@ func check_connection() -> Dictionary:
 func is_host() -> bool:
 	if host_override >= 0:
 		return host_override == 1
+	var net := _net()
+	if net != null and net.has_method("is_client"):
+		return not bool(net.call("is_client"))
 	if not is_inside_tree():
 		return true
 	return multiplayer.multiplayer_peer == null or multiplayer.is_server()
+
+
+func _net() -> Node:
+	if net_override != null:
+		return net_override
+	return get_node_or_null("/root/Net") if is_inside_tree() else null
+
+
+# --- network clients (ai.md §2) ---------------------------------------------------
+# A client never talks to a model. Chat and settler stories go to the host
+# through Net.request_ai; the host answers through its own scheduler (fair
+# share by the requester's Session id). The client computes the same
+# deterministic fallback from its replica, so a timeout, rate limit or lost
+# connection still ends the ticket with usable text.
+
+func _ask_host(kind: String, args: Dictionary, fallback: String) -> AiTicket:
+	var net := _net()
+	var rid := -1
+	if net != null and net.has_method("request_ai"):
+		if _net_hooked != net and net.has_signal("ai_result"):
+			net.connect("ai_result", _on_ai_result)
+			_net_hooked = net
+		rid = int(net.call("request_ai", kind, args))
+	if rid < 0:
+		return _finished(fallback, CLIENT_MESSAGE)
+	var t := AiTicket.new()
+	t.purpose = kind
+	t.reason = "remote"
+	_remote[rid] = {"ticket": t, "fallback": fallback, "deadline": int(clock.call()) + REMOTE_TIMEOUT_MS}
+	return t
+
+
+func _on_ai_result(request_id: int, result: Dictionary) -> void:
+	var entry: Dictionary = _remote.get(request_id, {})
+	if entry.is_empty():
+		return
+	_remote.erase(request_id)
+	var t: AiTicket = entry["ticket"]
+	# The host is trusted for content, but its text still passes the same
+	# sanitizing before any UI shows it.
+	var text := AiPrompts.sanitize(str(result.get("text", "")), AiPrompts.CHRONICLE_MAX_CHARS)
+	if bool(result.get("ok", false)) and text != "":
+		t.source = "ai" if str(result.get("source", "")) == "ai" else "fallback"
+		t.finish(true, text, str(result.get("error", "")))
+	else:
+		t.source = "fallback"
+		t.finish(true, str(entry["fallback"]), str(result.get("error", "The host did not answer.")))
+
+
+func _check_remote() -> void:
+	var now: int = clock.call()
+	var net := _net()
+	var connected := net != null and net.has_method("is_client") and bool(net.call("is_client"))
+	for rid in _remote.keys():
+		var entry: Dictionary = _remote[rid]
+		if not connected or now >= int(entry["deadline"]):
+			_remote.erase(rid)
+			var t: AiTicket = entry["ticket"]
+			t.source = "fallback"
+			t.finish(true, str(entry["fallback"]), "timeout" if connected else "Disconnected from the host.")
+
+
+## Host: answers a client's request (called by Net._rpc_ai_request with the
+## requester's Session id). Arguments are untrusted: re-validated against the
+## host's own world. `reply.call({ok, text, source, error})` runs once.
+func serve_remote(world: World, player_id: int, kind: String, args: Dictionary, reply: Callable) -> void:
+	if not is_host() or world == null or not REMOTE_KINDS.has(kind):
+		reply.call({"ok": false, "error": "AI_BAD_REQUEST"})
+		return
+	var t: AiTicket = null
+	match kind:
+		"dialogue":
+			var pid := int(args.get("person", 0)) if typeof(args.get("person")) == TYPE_INT else 0
+			var p := world.people.get(pid) as Person
+			if p == null:
+				reply.call({"ok": false, "error": "Unknown person."})
+				return
+			var history: Array = []
+			var raw: Variant = args.get("history", [])
+			if raw is Array:
+				for h in (raw as Array).slice(maxi(0, (raw as Array).size() - 3)):
+					if h is Dictionary:
+						history.append({"god": str(h.get("god", "")).left(200), "reply": str(h.get("reply", "")).left(200)})
+			t = dialogue(world, pid, str(args.get("question", "")).left(AiPrompts.QUESTION_MAX_CHARS), player_id, history)
+		"group_backstory":
+			var town_id := int(args.get("town", 0)) if typeof(args.get("town")) == TYPE_INT else 0
+			var group_id := int(args.get("group", 0)) if typeof(args.get("group")) == TYPE_INT else 0
+			var g := SimMigration.find_group(world, town_id, group_id)
+			if g.is_empty():
+				reply.call({"ok": false, "error": "Unknown settler group."})
+				return
+			t = group_backstory(world, town_id, g)
+	var send := func(_ok: bool, _text: String, _err: String) -> void:
+		reply.call({"ok": t.ok, "text": t.text, "source": t.source, "error": t.error})
+	if t.done:
+		send.call(t.ok, t.text, t.error)
+	else:
+		t.completed.connect(send, CONNECT_ONE_SHOT)
 
 
 ## Applies AI settings; missing keys keep their current value. Never starts
@@ -309,6 +431,12 @@ func list_models(probe: Dictionary = {}) -> Array[String]:
 ## source "ai" or "fallback". history: [{"god": str, "reply": str}].
 func dialogue(world: World, person_id: int, question: String, player_id: int, history: Array = []) -> AiTicket:
 	var fallback := AiPrompts.dialogue_fallback(world, person_id, question)
+	if not is_host():
+		var hist: Array = []
+		for h in history.slice(maxi(0, history.size() - 3)):
+			if h is Dictionary:
+				hist.append({"god": str(h.get("god", "")).left(200), "reply": str(h.get("reply", "")).left(200)})
+		return _ask_host("dialogue", {"person": person_id, "question": question.left(AiPrompts.QUESTION_MAX_CHARS), "history": hist}, fallback)
 	var spec := AiPrompts.dialogue(world, person_id, question, history)
 	if spec.is_empty():
 		return _finished(fallback, "Unknown person.")
@@ -317,6 +445,20 @@ func dialogue(world: World, person_id: int, question: String, player_id: int, hi
 	spec["subject_key"] = "%s:p%d:%s" % [spec["subject_key"], player_id, question.strip_edges().to_lower().md5_text().left(8)]
 	var first: String = spec["first_name"]
 	return _run(spec, player_id, fallback, func(raw: String) -> String: return AiPrompts.parse_dialogue(raw, first))
+
+
+## Settler group card (P1): one short paragraph about a group waiting in
+## `World.pending_settlers` ({id, kind, family_name, backstory_seed, members:
+## [{first_name, sex, age, traits, skills}]}). Fallback keyed by backstory_seed.
+## On a client the host writes it from its own copy of the group.
+func group_backstory(world: World, town_id: int, group: Dictionary) -> AiTicket:
+	var fallback := AiPrompts.group_backstory_fallback(world, town_id, group)
+	if not is_host():
+		return _ask_host("group_backstory", {"town": town_id, "group": int(group.get("id", 0))}, fallback)
+	var spec := AiPrompts.group_backstory(world, town_id, group)
+	if spec.is_empty():
+		return _finished(fallback, "Empty settler group.")
+	return _run(spec, 0, fallback, _field_parser(spec))
 
 
 ## Settler card backstory (P1).
