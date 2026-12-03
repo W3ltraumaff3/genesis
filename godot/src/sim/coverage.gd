@@ -1,0 +1,233 @@
+class_name SimCoverage
+extends RefCounted
+## Coverage and beauty grids per town (economy.md §2). Grids cover the
+## town's territory window and are rebuilt only when the set of finished
+## structures of the town (or its radius) changes. They live in World.cache:
+## transient, never saved or synced; clients compute their own.
+
+const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "bakery", "fun"]
+const MARGIN := 4
+const BEAUTIFUL := 70
+## Industry that makes its surroundings less pleasant (beauty penalty).
+const NOISE := {"woodcutter": 10, "quarry": 12, "workshop": 8, "mill_bakery": 6, "stockpile": 4}
+
+
+## The cached grids of a town (rebuilt on demand):
+## { sig, origin: Vector2i, size: Vector2i, grids: { kind: PackedByteArray }, homes: {}, beautiful: int }.
+static func data(w: World, town_id: int) -> Dictionary:
+	var town: Town = w.towns.get(town_id)
+	if town == null:
+		return {}
+	var key := "cov_%d" % town_id
+	var cached: Dictionary = w.cache.get(key, {})
+	if not cached.is_empty() and int(cached["rev"]) == w.structures_revision and int(cached["radius"]) == town.radius:
+		return cached
+	# Revision moved: rebuild only if the finished set changed.
+	var done := PackedInt32Array()
+	for sid in SimTowns.index(w, town_id)["all"]:
+		if (w.structures[sid] as Structure).state == Structure.State.DONE:
+			done.append(sid)
+	var sig := "%d|%d|%d" % [town.radius, w.nature_revision, hash(done)]
+	if not cached.is_empty() and str(cached["sig"]) == sig:
+		cached["rev"] = w.structures_revision
+		return cached
+	var out := _build(w, town, done)
+	out["sig"] = sig
+	out["rev"] = w.structures_revision
+	out["radius"] = town.radius
+	w.cache[key] = out
+	return out
+
+
+static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
+	var r := town.radius + MARGIN
+	var o := Vector2i(maxi(0, town.center.x - r), maxi(0, town.center.y - r))
+	var e := Vector2i(mini(w.size, town.center.x + r + 1), mini(w.size, town.center.y + r + 1))
+	var sz := e - o
+	var n := sz.x * sz.y
+	var grids := {}
+	for k in KINDS:
+		var g := PackedByteArray()
+		g.resize(n)
+		grids[k] = g
+	var beauty := PackedFloat32Array()
+	beauty.resize(n)
+	for sid in done:
+		var s: Structure = w.structures[sid]
+		var b := SimCatalog.building(s.type)
+		var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5 - Vector2(0.5, 0.5)
+		var cov: Dictionary = b.get("coverage", {})
+		for k in cov:
+			if grids.has(k):
+				_stamp_max(grids[k], o, sz, c, float(cov[k]))
+		var bv := float(b.get("beauty", 0))
+		if bv > 0.0:
+			_stamp_add(beauty, o, sz, c, bv * 0.6 + 2.0, bv * 2.5)
+		if NOISE.has(s.type):
+			_stamp_add(beauty, o, sz, c, 4.0 + float(maxi(s.footprint.x, s.footprint.y)) * 0.5, -float(NOISE[s.type]))
+	# Nature: trees within 3 tiles (+2 each, max +12), water within 4 (+8).
+	var trees := w.tree_mask()
+	var tree_sat := _sat(w, o, sz, func(i: int) -> int: return 1 if trees[i] != 0 else 0)
+	var water_sat := _sat(w, o, sz, func(i: int) -> int: return 1 if w.ground[i] == World.Ground.WATER else 0)
+	var g_beauty := PackedByteArray()
+	g_beauty.resize(n)
+	var beautiful := 0
+	for y in sz.y:
+		for x in sz.x:
+			var i := y * sz.x + x
+			var v := 30.0 + beauty[i]
+			v += minf(12.0, 2.0 * float(_box(tree_sat, sz, x, y, 3)))
+			if _box(water_sat, sz, x, y, 4) > 0:
+				v += 8.0
+			var gi := w.index(o.x + x, o.y + y)
+			var gr := w.ground[gi]
+			if gr == World.Ground.WATER:
+				v = 0.0
+			var bv := clampi(roundi(v), 0, 100)
+			g_beauty[i] = bv
+			if bv >= BEAUTIFUL and (gr == World.Ground.ROAD_DIRT or gr == World.Ground.ROAD_PAVED):
+				beautiful += 1
+	grids["beauty"] = g_beauty
+	return {"origin": o, "size": sz, "grids": grids, "homes": {}, "beautiful": beautiful}
+
+
+## Strongest provider wins: 255 * (1 - d / r), at least 1 inside the radius.
+static func _stamp_max(g: PackedByteArray, o: Vector2i, sz: Vector2i, c: Vector2, r: float) -> void:
+	var x0 := maxi(0, int(floor(c.x - r)) - o.x)
+	var x1 := mini(sz.x - 1, int(ceil(c.x + r)) - o.x)
+	var y0 := maxi(0, int(floor(c.y - r)) - o.y)
+	var y1 := mini(sz.y - 1, int(ceil(c.y + r)) - o.y)
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var d := Vector2(o.x + x, o.y + y).distance_to(c)
+			if d <= r:
+				var v := maxi(1, int(255.0 * (1.0 - d / maxf(r, 0.001))))
+				var i := y * sz.x + x
+				if v > g[i]:
+					g[i] = v
+
+
+## Adds `amount` with a linear falloff to 0 at distance `r`.
+static func _stamp_add(g: PackedFloat32Array, o: Vector2i, sz: Vector2i, c: Vector2, r: float, amount: float) -> void:
+	var x0 := maxi(0, int(floor(c.x - r)) - o.x)
+	var x1 := mini(sz.x - 1, int(ceil(c.x + r)) - o.x)
+	var y0 := maxi(0, int(floor(c.y - r)) - o.y)
+	var y1 := mini(sz.y - 1, int(ceil(c.y + r)) - o.y)
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var d := Vector2(o.x + x, o.y + y).distance_to(c)
+			if d < r:
+				g[y * sz.x + x] += amount * (1.0 - d / r)
+
+
+## Summed-area table ((w+1) x (h+1)) of a per-tile 0/1 value.
+static func _sat(w: World, o: Vector2i, sz: Vector2i, value: Callable) -> PackedInt32Array:
+	var sw := sz.x + 1
+	var t := PackedInt32Array()
+	t.resize(sw * (sz.y + 1))
+	for y in sz.y:
+		var row := 0
+		for x in sz.x:
+			row += int(value.call(w.index(o.x + x, o.y + y)))
+			t[(y + 1) * sw + x + 1] = t[y * sw + x + 1] + row
+	return t
+
+
+## Sum of the box (x-r..x+r, y-r..y+r) clamped to the window.
+static func _box(t: PackedInt32Array, sz: Vector2i, x: int, y: int, r: int) -> int:
+	var sw := sz.x + 1
+	var x0 := maxi(0, x - r)
+	var y0 := maxi(0, y - r)
+	var x1 := mini(sz.x, x + r + 1)
+	var y1 := mini(sz.y, y + r + 1)
+	return t[y1 * sw + x1] - t[y0 * sw + x1] - t[y1 * sw + x0] + t[y0 * sw + x0]
+
+
+# --- Queries -----------------------------------------------------------------
+
+## { origin: Vector2i, size: Vector2i, data: PackedByteArray } of one kind
+## (coverage 0..255 or "beauty" 0..100); empty data when unknown.
+static func grid(w: World, town_id: int, kind: String) -> Dictionary:
+	var dd := data(w, town_id)
+	if dd.is_empty() or not (dd["grids"] as Dictionary).has(kind):
+		return {"origin": Vector2i.ZERO, "size": Vector2i.ZERO, "data": PackedByteArray()}
+	return {"origin": dd["origin"], "size": dd["size"], "data": dd["grids"][kind]}
+
+
+## Value at a tile (0 outside the town window).
+static func at(w: World, town_id: int, kind: String, tile: Vector2i) -> int:
+	var dd := data(w, town_id)
+	if dd.is_empty():
+		return 0
+	var o: Vector2i = dd["origin"]
+	var sz: Vector2i = dd["size"]
+	var l := tile - o
+	if l.x < 0 or l.y < 0 or l.x >= sz.x or l.y >= sz.y:
+		return 0
+	var g: PackedByteArray = (dd["grids"] as Dictionary).get(kind, PackedByteArray())
+	return g[l.y * sz.x + l.x] if not g.is_empty() else 0
+
+
+static func covered(w: World, town_id: int, kind: String, tile: Vector2i) -> bool:
+	return at(w, town_id, kind, tile) > 0
+
+
+## Coverage of a home: { water: bool, faith: bool, ..., beauty: int } (door
+## or footprint centre counts), cached until the grids change.
+static func home(w: World, home_id: int) -> Dictionary:
+	var s: Structure = w.structures.get(home_id)
+	if s == null:
+		return {}
+	var dd := data(w, s.town_id)
+	if dd.is_empty():
+		return {}
+	var homes: Dictionary = dd["homes"]
+	if homes.has(home_id):
+		return homes[home_id]
+	var mid := s.tile + s.footprint / 2
+	var out := {}
+	for k in KINDS:
+		out[k] = at(w, s.town_id, k, s.entrance) > 0 or at(w, s.town_id, k, mid) > 0
+	out["beauty"] = maxi(at(w, s.town_id, "beauty", s.entrance), at(w, s.town_id, "beauty", mid))
+	homes[home_id] = out
+	return out
+
+
+## Homes of a town served by `kind`: Vector2i(covered, total).
+static func homes_share(w: World, town_id: int, kind: String) -> Vector2i:
+	var n := 0
+	var homes: Array = SimTowns.index(w, town_id)["homes"]
+	for sid in homes:
+		if bool(home(w, sid).get(kind, false)):
+			n += 1
+	return Vector2i(n, homes.size())
+
+
+## Road tiles of the town with beauty >= 70 ("a beautiful street").
+static func beautiful_tiles(w: World, town_id: int) -> int:
+	var dd := data(w, town_id)
+	return int(dd.get("beautiful", 0))
+
+
+## Mean beauty of the town's homes (50 when there are none).
+static func mean_home_beauty(w: World, town_id: int) -> float:
+	var homes: Array = SimTowns.index(w, town_id)["homes"]
+	if homes.is_empty():
+		return 50.0
+	var sum := 0.0
+	for sid in homes:
+		sum += float(home(w, sid).get("beauty", 50))
+	return sum / float(homes.size())
+
+
+## L8 image of a grid for UI overlays (origin/size from grid()).
+static func overlay(w: World, town_id: int, kind: String) -> Image:
+	var g := grid(w, town_id, kind)
+	var sz: Vector2i = g["size"]
+	if sz.x <= 0 or sz.y <= 0:
+		return null
+	var bytes: PackedByteArray = (g["data"] as PackedByteArray).duplicate()
+	if kind == "beauty":
+		for i in bytes.size():
+			bytes[i] = mini(255, int(bytes[i]) * 255 / 100)
+	return Image.create_from_data(sz.x, sz.y, false, Image.FORMAT_L8, bytes)

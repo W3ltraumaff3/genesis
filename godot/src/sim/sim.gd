@@ -12,6 +12,7 @@ static func step(w: World) -> void:
 			SimTowns.hourly(w, w.towns[tid])
 		if tick % World.TICKS_PER_DAY == 6 * World.TICKS_PER_HOUR:
 			daily(w)
+	SimEcon.step(w)   # economy, faith, goals, trade (stream SIM-ECON)
 	for pid in w.person_ids():
 		var p: Person = w.people[pid]
 		var town: Town = w.towns.get(p.town_id)

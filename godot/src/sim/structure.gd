@@ -25,6 +25,10 @@ var delivered: Dictionary = {}  ## good id -> int delivered to the site
 const NET_SKIP: Array[String] = ["work_accum"]
 
 var entrance: Vector2i = Vector2i.ZERO  ## tile in front of the door (outside the footprint)
+## ECON: materials this structure costs (difficulty-scaled at placement; {} =
+## the catalog cost) and the end of a field blessing (tick, 0 = none).
+var cost: Dictionary = {}
+var blessed_until: int = 0
 var incoming: Dictionary = {}   ## good id -> int on the way to this site (reserved by haulers)
 var priority: int = 0           ## higher builds first; prioritize_blueprint bumps it
 var placed_tick: int = 0

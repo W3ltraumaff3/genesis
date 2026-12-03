@@ -18,6 +18,24 @@ var attractiveness: float = 0.0 ## 0..100
 var site_id: int = 0            ## index into World.town_sites (-1 = none)
 var radius: int = 22            ## territory radius in tiles around `center`
 var faith: float = 0.0          ## faith pool earned in this town (faith economy, plan §4.5)
+## --- ECON additions (docs/specs/economy.md, faith_and_goals.md) ---
+## Readable shortage chains, most severe first:
+## [{ id, level: "info"|"warn"|"danger", text, causes: [String], fix }].
+var alerts: Array[Dictionary] = []
+## Prayers to the gods: [{ id, kind, text, person, household, god, created, expires, state, cost, power }].
+var petitions: Array[Dictionary] = []
+## Milestone goals: { active: [ids], done: [ids], progress: { id: value } }.
+var goals: Dictionary = {}
+## Policies: { tax: "low"|"normal"|"high", auto_trade: bool, trade_open: bool }.
+var policies: Dictionary = {"tax": "normal", "auto_trade": true, "trade_open": true}
+## Cumulative coin flows of this town (wages, rent, tax, market, trader_in, trader_out, ...).
+var ledger: Dictionary = {}
+## Traveling trader while present: { until, sells: {good: price}, buys: {good: price}, stock: {good: n} }.
+var trader: Dictionary = {}
+## Faith earned in this town over the last day (all gods), for UI.
+var faith_per_day: float = 0.0
+## ECON bookkeeping (market economy on, carries, counters).
+var econ: Dictionary = {}
 var food_days: float = 0.0      ## food in stock / daily consumption (updated hourly)
 var population: int = 0         ## living people (updated hourly)
 var homeless: int = 0           ## people whose household has no home (updated hourly)

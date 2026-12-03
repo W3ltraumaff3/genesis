@@ -1,0 +1,261 @@
+extends TestCase
+## Economy (economy.md §3-§5, §8): ledger, wages/rent/market flows, traders,
+## tools, alerts, difficulty multipliers.
+
+const AREAS := ["sim", "econ"]
+
+
+func _world(preset: String = "wagon", seed_value: int = 21, difficulty: String = "") -> World:
+	var w := SimSetup.start_new_world(192, seed_value, "solo", [1], preset)
+	if not difficulty.is_empty():
+		var res := SimCommands.execute(w, 0, {"type": "configure_world", "difficulty": difficulty})
+		assert_true(bool(res["ok"]), "difficulty %s accepted: %s" % [difficulty, res])
+	Sim.step(w)
+	return w
+
+
+func _town(w: World) -> Town:
+	return w.towns[World.sorted_ids(w.towns)[0]]
+
+
+## A staffed market (the market economy switches on).
+func _open_market(w: World, town: Town) -> Structure:
+	town.tier = maxi(town.tier, Town.Tier.VILLAGE)
+	town.econ["tier_seen"] = town.tier
+	var m := SimSetup.place_done(w, town, "market", town.center, 20)
+	assert_true(m != null, "market placed")
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		if SimTowns.can_work(p) and p.stage == Person.Stage.ADULT and p.workplace_id == 0:
+			SimTowns.take_job(w, p, m.id)
+			break
+	w.cache.erase("market_%d" % town.id)
+	assert_true(SimEconomy.market_on(w, town), "market economy on")
+	return m
+
+
+func _purses(w: World, town: Town) -> int:
+	var n := 0
+	for hh in SimEconomy.households_of(w, town.id):
+		n += hh.purse
+	return n
+
+
+func test_start_money_and_ledger_balance() -> void:
+	var w := _world("big_valley")
+	var town := _town(w)
+	assert_eq(town.treasury, SimEconData.i("economy.start.treasury"), "start treasury")
+	for hh in SimEconomy.households_of(w, town.id):
+		assert_eq(hh.purse, SimEconData.i("economy.start.purse"), "start purse")
+	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "books balance at the start")
+	_open_market(w, town)
+	town.policies["auto_trade"] = false
+	var t0 := town.treasury
+	var p0 := _purses(w, town)
+	Sim.run(w, 2 * World.TICKS_PER_DAY)
+	var l := town.ledger
+	assert_true(int(l.get("wages", 0)) > 0, "wages were paid (%s)" % l)
+	assert_true(int(l.get("rent", 0)) > 0, "rent was paid")
+	assert_true(int(l.get("market", 0)) > 0, "households bought food")
+	assert_true(int(l.get("tax", 0)) > 0, "wage tax kept")
+	var inflow := int(l.get("rent", 0)) + int(l.get("market", 0)) + int(l.get("goods", 0))
+	assert_eq(town.treasury - t0, inflow - int(l.get("wages", 0)) + int(l.get("trader_in", 0)) - int(l.get("trader_out", 0)),
+		"treasury change matches the ledger")
+	assert_eq(_purses(w, town) - p0, int(l.get("wages", 0)) - inflow, "purses change matches the ledger")
+	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "no free money")
+	assert_eq(int((w.econ["money"] as Dictionary)["life"]), 0, "no unexplained flows")
+
+
+func test_wages_tax_and_rent() -> void:
+	var w := _world("big_valley")
+	var town := _town(w)
+	_open_market(w, town)
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		p.paid_minutes = int(p.stats.get("work_minutes", 0)) + int(p.stats.get("build_minutes", 0))
+		p.wage_acc = 0.0
+	var worker: Person = null
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		if p.workplace_id != 0:
+			worker = p
+			break
+	worker.stats["work_minutes"] = int(worker.stats.get("work_minutes", 0)) + 600
+	var hh: Household = w.households[worker.household_id]
+	for h in SimEconomy.households_of(w, town.id):
+		h.purse = 10
+	var t0 := town.treasury
+	var l0 := town.ledger.duplicate()
+	SimEconomy.payday(w, town)
+	var gross := int(floor(10.0 * SimEconData.f("economy.wage_per_hour")))
+	var tax := roundi(float(gross) * SimEconData.f("economy.tax_rate.normal"))
+	var rent := SimEconData.i("economy.rent.normal") if hh.home_id != 0 else 0
+	assert_eq(hh.purse, 10 + gross - tax - rent, "net wage minus rent")
+	assert_eq(int(town.ledger.get("wages", 0)) - int(l0.get("wages", 0)), gross - tax, "wages booked net")
+	assert_eq(int(town.ledger.get("tax", 0)) - int(l0.get("tax", 0)), tax, "tax booked")
+	var rent_in := int(town.ledger.get("rent", 0)) - int(l0.get("rent", 0))
+	assert_true(rent_in >= rent, "rent collected")
+	assert_eq(town.treasury - t0, rent_in - (gross - tax), "treasury paid the net wage and took rent")
+	# High taxes keep more.
+	town.policies["tax"] = "high"
+	assert_true(SimEconomy.tax_rate(town) > SimEconData.f("economy.tax_rate.normal"), "high tax rate")
+	# An empty treasury owes wages.
+	town.treasury = 0
+	worker.stats["work_minutes"] = int(worker.stats["work_minutes"]) + 600
+	SimEconomy.payday(w, town)
+	assert_true(worker.wages_owed > 0, "unpaid wages are owed")
+	assert_eq(int(town.econ.get("unpaid", 0)), 1, "one worker unpaid")
+	var labels: Array = []
+	for m in SimHooks.happiness_modifiers(w, worker):
+		labels.append(m["label"])
+	assert_has(labels, "Wages unpaid", "unpaid wages hurt")
+	SimEconomy.update_alerts(w, town)
+	var ids: Array = []
+	for a in town.alerts:
+		ids.append(a["id"])
+	assert_has(ids, "wages", "wage alert")
+	SimEconomy.reconcile(w)
+	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "books still balance")
+
+
+func test_no_wages_before_the_market() -> void:
+	var w := _world("big_valley")
+	var town := _town(w)
+	var p0 := _purses(w, town)
+	Sim.run(w, World.TICKS_PER_DAY)
+	assert_false(SimEconomy.market_on(w, town), "no market")
+	assert_eq(_purses(w, town), p0, "communal economy: purses untouched")
+	assert_eq(int(town.ledger.get("wages", 0)), 0, "no wages")
+
+
+func test_trader_premium_and_round_trip_loss() -> void:
+	var w := _world()
+	var town := _town(w)
+	var bad := SimCommands.execute(w, 1, {"type": "trade", "town": town.id, "good": "wood", "amount": 10})
+	assert_eq(str(bad["code"]), "no_trader", "no trader yet")
+	SimEconomy._trader_arrives(w, town)
+	assert_true(SimEconomy.trader_present(w, town), "trader in town")
+	var buy := SimEconomy.trade_quote(town, "wood", 10)
+	var sell := SimEconomy.trade_quote(town, "wood", -10)
+	assert_eq(buy, int(ceil(10.0 * 2.0 * SimEconData.f("economy.trader.sell_premium"))), "buy at a premium")
+	assert_eq(sell, int(floor(10.0 * 2.0 * SimEconData.f("economy.trader.buy_discount"))), "sell at a discount")
+	assert_true(buy > sell, "a round trip loses money")
+	var t0 := town.treasury
+	var wood0 := SimTowns.stock(town, "wood")
+	var r1 := SimCommands.execute(w, 1, {"type": "trade", "town": town.id, "good": "wood", "amount": 10})
+	assert_true(bool(r1["ok"]), "bought: %s" % r1)
+	var r2 := SimCommands.execute(w, 1, {"type": "trade", "town": town.id, "good": "wood", "amount": -10})
+	assert_true(bool(r2["ok"]), "sold: %s" % r2)
+	assert_eq(SimTowns.stock(town, "wood"), wood0, "wood back where it was")
+	assert_eq(town.treasury, t0 - buy + sell, "lost the premium")
+	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "books balance")
+	assert_eq(str(SimCommands.validate(w, 1, {"type": "trade", "town": town.id, "good": "wood", "amount": 999})["code"]),
+		"trader_sold_out", "trader stock is limited")
+	assert_eq(str(SimCommands.validate(w, 1, {"type": "trade", "town": town.id, "good": "gold", "amount": 1})["code"]), "bad_good", "unknown good")
+	assert_eq(str(SimCommands.validate(w, 1, {"type": "trade", "town": town.id, "good": "stone", "amount": -500})["code"]),
+		"not_enough_goods", "can't sell what we don't have")
+	town.treasury = 0
+	assert_eq(str(SimCommands.validate(w, 1, {"type": "trade", "town": town.id, "good": "tools", "amount": 2})["code"]),
+		"not_enough_coins", "can't pay")
+	# Hard traders charge more.
+	var hw := _world("wagon", 21, "hard")
+	var ht := _town(hw)
+	SimEconomy._trader_arrives(hw, ht)
+	assert_true(SimEconomy.trade_quote(ht, "wood", 10) > buy, "hard traders are dearer")
+
+
+func test_auto_trade_sells_surplus_and_buys_site_needs() -> void:
+	var w := _world()
+	var town := _town(w)
+	town.stock["wood"] = 400
+	town.stock["stone"] = 0
+	var spot := SimSetup.find_spot(w, town, "cottage", town.center, 20)
+	SimCommands.execute(w, 1, {"type": "place_blueprint", "building": "cottage", "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})
+	var t0 := town.treasury
+	SimEconomy._trader_arrives(w, town)
+	assert_true(SimTowns.stock(town, "wood") < 400, "surplus wood sold")
+	assert_true(SimTowns.stock(town, "stone") > 0, "missing stone bought")
+	assert_true(int(town.ledger.get("trader_in", 0)) > 0 and int(town.ledger.get("trader_out", 0)) > 0, "both directions booked")
+	assert_eq(town.treasury, t0 + int(town.ledger["trader_in"]) - int(town.ledger["trader_out"]), "treasury follows the trades")
+	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "books balance")
+
+
+func test_tools_wear_and_boost_production() -> void:
+	var made := {}
+	for with_tools in [false, true]:
+		var w := SimSetup.start_new_world(192, 23, "solo", [1], "wagon")
+		var town := _town(w)
+		SimSetup.place_done(w, town, "farm_field", town.center + Vector2i(6, 6), 14)
+		SimSetup.place_done(w, town, "farm_field", town.center + Vector2i(-6, 6), 14)
+		for pid in SimTowns.residents(w, town.id):
+			var p: Person = w.people[pid]
+			if p.profession == "builder":
+				p.profession = ""
+		town.stock["tools"] = 20 if with_tools else 0
+		SimTowns.hourly(w, town)
+		Sim.run(w, 3 * World.TICKS_PER_DAY)
+		made[with_tools] = int(town.stats.get("made_food", 0))
+		if with_tools:
+			var worn := int(town.stats.get("tools_worn", 0))
+			assert_true(worn > 0, "tools wore out (%d, wear %.2f)" % [worn, float(town.econ.get("tool_wear", 0.0))])
+			assert_eq(SimTowns.stock(town, "tools"), 20 - worn, "worn tools left the stock")
+			var equipped := 0
+			for pid in SimTowns.residents(w, town.id):
+				if (w.people[pid] as Person).has_tool:
+					equipped += 1
+			assert_true(equipped > 0, "workers carry tools")
+	assert_true(float(made[true]) > float(made[false]) * 1.12, "tools raise output (%d vs %d)" % [made[true], made[false]])
+
+
+func test_food_alert_reads_as_a_cause_chain() -> void:
+	var w := _world()
+	var town := _town(w)
+	SimSetup.place_done(w, town, "farm_field", town.center + Vector2i(6, 6), 14)
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		SimTowns.take_job(w, p, 0)
+		if SimTowns.can_work(p) and p.stage == Person.Stage.ADULT:
+			p.profession = "builder"
+	town.stock["food"] = 3
+	SimTowns.update_stats(w, town)
+	SimEconomy.update_alerts(w, town)
+	var food: Dictionary = {}
+	for a in town.alerts:
+		if str(a["id"]) == "food":
+			food = a
+	assert_false(food.is_empty(), "food alert raised (%s)" % [town.alerts])
+	var text := str(food.get("text", ""))
+	assert_true(text.begins_with("Food for 0."), "starts with the days: %s" % text)
+	assert_true(text.contains("2 of 2 farm slots empty"), "names the empty slots: %s" % text)
+	assert_true(text.contains("no free home for new settlers"), "explains why nobody can be hired: %s" % text)
+	assert_eq(str(food["level"]), "danger", "danger below 1.5 days")
+	assert_eq(str(town.alerts[0]["level"]), "danger", "most severe first")
+	var ids: Array = []
+	for a in town.alerts:
+		ids.append(a["id"])
+	assert_has(ids, "homeless", "homeless alert too")
+
+
+func test_difficulty_food_costs_and_start() -> void:
+	var hard := _world("wagon", 21, "hard")
+	var gentle := _world("wagon", 21, "gentle")
+	var ht := _town(hard)
+	var gt := _town(gentle)
+	assert_eq(SimTowns.stock(ht, "wood"), roundi(60 * 0.75), "hard starts with fewer materials")
+	assert_eq(SimTowns.stock(gt, "wood"), roundi(60 * 1.5), "gentle starts with more")
+	var spot := SimSetup.find_spot(hard, ht, "cottage", ht.center, 20)
+	var res := SimCommands.execute(hard, 1, {"type": "place_blueprint", "building": "cottage", "tile": spot["tile"], "rotation": spot["rotation"], "town": ht.id})
+	var s: Structure = hard.structures[int(res["id"])]
+	assert_eq(SimConstruction.cost_of(s), {"wood": 25, "stone": 10}, "hard cottages cost 25 %")
+	var gs := SimConstruction.create(gentle, gt, "cottage", Vector2i(5, 5), 0, 1)
+	assert_eq(SimConstruction.cost_of(gs), {"wood": 15, "stone": 6}, "gentle cottages cost 25 % less")
+	Sim.run(hard, 2 * World.TICKS_PER_DAY)
+	Sim.run(gentle, 2 * World.TICKS_PER_DAY)
+	assert_true(int(ht.stats.get("food_spoiled", 0)) > 0, "hard: people eat more")
+	assert_true(int(gt.stats.get("food_saved", 0)) > 0, "gentle: people eat less")
+	var meals := int(ht.econ.get("meals_seen", 0))
+	assert_near(float(ht.stats.get("food_spoiled", 0)), float(meals) * 0.25, 1.01, "a quarter extra")
+	assert_eq(SimDifficulty.mult(hard, "faith"), 0.75, "hard faith")
+	assert_eq(SimDifficulty.mult(gentle, "emigration_mood"), 15.0, "gentle emigration threshold")
+	assert_eq(SimHooks.emigration_mood(hard), 35.0, "hard emigration threshold via hook")
+	assert_eq(str(SimCommands.validate(hard, 0, {"type": "configure_world", "difficulty": "brutal"})["code"]), "bad_difficulty", "unknown preset")

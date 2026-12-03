@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "start": { "treasury": 50, "purse": 15 },
+  "prices": { "food": 1.0, "wood": 2.0, "stone": 3.0, "tools": 8.0 },
+  "wage_per_hour": 0.6,
+  "tax_rate": { "low": 0.1, "normal": 0.2, "high": 0.3 },
+  "rent": { "low": 1, "normal": 2, "high": 3 },
+  "market": {
+    "pantry_target": 6,
+    "goods_threshold": 30,
+    "goods_price": 6,
+    "goods_mood": 4.0,
+    "goods_days": 2,
+    "min_merchants": 1
+  },
+  "trader": {
+    "interval_days": 2,
+    "arrive_hour": 10,
+    "leave_hour": 16,
+    "sell_premium": 1.6,
+    "buy_discount": 0.6,
+    "budget_share": 0.5,
+    "stock": { "food": 60, "wood": 60, "stone": 50, "tools": 12 },
+    "demand": { "food": 80, "wood": 60, "stone": 60, "tools": 20 },
+    "surplus": { "wood": 140, "stone": 140, "tools": 30 },
+    "food_surplus_days": 8.0,
+    "food_buy_days": 2.0
+  },
+  "tools": { "wear_per_hour": 1.0, "bonus": 0.25 },
+  "bonus": { "blessing": 0.5, "bakery": 0.5 },
+  "unpaid_mood": -6.0,
+  "alerts": { "food_warn_days": 3.0, "food_danger_days": 1.5, "max": 6 },
+  "trade": {
+    "target": { "wood": 80, "stone": 80, "tools": 15 },
+    "food_target_days": 5.0,
+    "min_gap": 0.6,
+    "caravan_size": 30,
+    "tiles_per_hour": 60.0,
+    "migration_margin": 10.0
+  },
+  "found": {
+    "min_tier": 1,
+    "min_cart": { "wood": 30, "food": 30 },
+    "min_distance": 30
+  }
+}

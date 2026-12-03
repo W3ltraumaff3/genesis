@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "scenarios": {
+    "refugees": {
+      "name": "Refugees",
+      "text": "Twenty hungry refugees arrive at once. Shelter and feed everyone within 12 days.",
+      "day_limit": 12,
+      "refugee_households": 5,
+      "refugees": 20,
+      "refugee_hunger": 25.0,
+      "food_mult": 0.5,
+      "win": { "homeless": 0, "food_days": 3.0 }
+    },
+    "old_grudge": {
+      "name": "The Old Grudge",
+      "text": "The two founding families have hated each other for years. End the feud and reach Hamlet tier within 15 days.",
+      "day_limit": 15,
+      "feud_heat": 80.0,
+      "resentment": 60.0,
+      "win": { "tier": 1 }
+    },
+    "faithless": {
+      "name": "Faithless",
+      "text": "No shrine, no faith, and the settlers barely believe. Build a shrine and gather 150 faith within 15 days.",
+      "day_limit": 15,
+      "devotion": 10.0,
+      "win": { "faith": 150.0, "building": "shrine" }
+    }
+  }
+}

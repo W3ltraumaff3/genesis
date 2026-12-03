@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "active": 3,
+  "tier_reward": [0, 20, 40, 80],
+  "town_generations": { "families": 3, "generations": 3 },
+  "features": {
+    "camp": [],
+    "hamlet": ["Village buildings preview"],
+    "village": ["Market economy: wages, rent and shopping", "Festivals", "Trade policy"],
+    "town": ["Town hall policies", "Shape the land"]
+  },
+  "goals": [
+    { "id": "roof", "text": "Give everyone a roof", "metric": "homes_for_all", "target": 1, "reward": 10, "min_tier": 0 },
+    { "id": "harvest", "text": "Bring in the first harvest", "metric": "harvest", "target": 1, "reward": 10, "min_tier": 0 },
+    { "id": "feed", "text": "Feed the hamlet: food for 3 days", "metric": "food_days", "target": 3, "reward": 10, "min_tier": 0 },
+    { "id": "petition", "text": "Answer a prayer", "metric": "petitions_answered", "target": 1, "reward": 10, "min_tier": 0 },
+    { "id": "pop12", "text": "Grow to 12 people", "metric": "population", "target": 12, "reward": 15, "min_tier": 0 },
+    { "id": "built10", "text": "Finish 10 buildings", "metric": "built", "target": 10, "reward": 15, "min_tier": 0 },
+    { "id": "first_child", "text": "First child born in the valley", "metric": "births", "target": 1, "reward": 20, "min_tier": 0 },
+    { "id": "first_wedding", "text": "First wedding", "metric": "weddings", "target": 1, "reward": 20, "min_tier": 0 },
+    { "id": "water_all", "text": "Every home has water", "metric": "water_homes", "target": 1, "reward": 20, "min_tier": 1 },
+    { "id": "no_hunger", "text": "Nobody hungry for 5 days", "metric": "fed_days", "target": 5, "reward": 20, "min_tier": 1 },
+    { "id": "big_family", "text": "A household with 6 members", "metric": "household_size", "target": 6, "reward": 20, "min_tier": 1 },
+    { "id": "market", "text": "Open a market", "metric": "market_open", "target": 1, "reward": 20, "min_tier": 2 },
+    { "id": "pop30", "text": "Grow to 30 people", "metric": "population", "target": 30, "reward": 25, "min_tier": 1 },
+    { "id": "treasury", "text": "Save 200 coins in the treasury", "metric": "treasury", "target": 200, "reward": 25, "min_tier": 2 },
+    { "id": "feuds", "text": "Resolve two feuds", "metric": "feuds_resolved", "target": 2, "reward": 30, "min_tier": 1 },
+    { "id": "street", "text": "A beautiful street (beauty 70 on 10 tiles)", "metric": "beautiful_tiles", "target": 10, "reward": 30, "min_tier": 1 },
+    { "id": "pop70", "text": "Grow to 70 people", "metric": "population", "target": 70, "reward": 40, "min_tier": 2 },
+    { "id": "town", "text": "Become a town", "metric": "tier", "target": 3, "reward": 50, "min_tier": 2 }
+  ]
+}
