@@ -159,6 +159,36 @@ Godot checks for leaks before scripts are unloaded, so static vars, running audi
 
 Streams adding a static cache of objects add its script path and var names to `AppCleanup.STATICS`. `test_ui_shell_exit.gd` boots the game headless in a child process (main menu, and `-- --quickstart` into a solo Valley with view, HUD and audio), quits with `--quit-after` and fails on any leak report or script error. `--quickstart` (user arg) skips the menu and starts a small solo world, also handy during development.
 
+## 10. In-game HUD: faith and miracles (stream UI-GAME)
+
+Rules from [`faith_and_goals.md`](faith_and_goals.md) §1b and §3; files `src/ui/hud/powers_panel.gd`, `hud_top.gd`, `ui_data.gd`, `src/ui/inspector/inspector.gd`, `src/ui/build/build_tool.gd`.
+
+**Faith versus the soft cap.** `GameUiData.summary()` carries `faith` (the local god's pool), `faith_cap` (`SimFaith.cap(w, god)`, synced as `World.faith_caps`) and `faith_income`. The top bar's faith chip reads "420 / 950" with a thin bar under it and "+35/day" as its caption; the Miracles panel header shows "Faith 420 / 950" with a wider bar. The bar is gold below 60 % of the cap, amber from 60 % (income slows) and berry from 80 % (faith fades); the chip turns to its warning style above 80 %. Tooltip (both places): pool, cap, income per day, then "Income slows above 60 % of the cap (%d) and faith above 80 % (%d) slowly fades. Spend it: it is worth more as a miracle than in the pool." and what raises the cap (believers, shrines, chapels, consecrated places).
+
+**Powers palette.** The Powers tab lists the small miracles (3 columns) and, under a "Big works" heading, `power_bless_town` (Bless the town, target: a town), `power_consecrate` (Consecrate, target: a shrine, chapel, garden or fountain) and `power_convert` (Sermon in a rival town, target: a rival's town). The sermon button is hidden unless `World.mode == "rivals"`. Every button shows the **real price** from `SimPowers.cost()` for the selected town (bless field, gentle rain and mediate include the tier multiplier `powers.json tier_cost`): bless the town "6 per resident (min 80)" priced for the selected town, consecrate the cheapest candidate in the selected town ("120-400 faith" when there is none), the sermon the cheapest rival town ("from 100 faith"). Tooltips: name, effect, price rule, target, and the reason when it can't be used.
+
+**Disabled states.** A button is disabled with a readable reason (tooltip, and the cost line turns berry) when the power can't be used right now. The HUD validates a probe command against the replica (`SimEconCommands.validate`, pure) and maps the code:
+
+| code | text |
+|---|---|
+| `tier_too_low_power` | "Needs a Village (Oakford is a Hamlet)" |
+| `already_blessed` | "Oakford is already blessed (2 days left)" |
+| `already_consecrated` | "Already consecrated" (every candidate) |
+| `not_holy` | "Build a shrine, a chapel, a garden or a fountain to consecrate" (no candidate) |
+| `not_rivals` | "Sermons only exist between rival gods" |
+| `own_town` | "These people already follow you; preach in a rival's town" |
+| `too_soon` | "You preached there recently (again in 20 hours)" |
+| `not_enough_faith` | "Not enough faith (250 needed, you have 120)" |
+| other | the simulation's reason text |
+
+Bless the town checks the selected town; consecrate passes when any finished candidate in the selected town passes (otherwise the most useful failure: faith, then tier, then already consecrated); the sermon passes when any rival town passes. On a client without the NET permission "powers" every power is disabled with "The host has not allowed you to use miracles".
+
+**Targeting.** Clicking a power starts BuildTool's power targeting (`target`: `site`, `field`, `tile`, `person`, `household`, `structure`, `holy` (shrine, chapel, garden, fountain) or `town` (the town whose radius holds the cursor; a 2x radius square is outlined, the sermon's 14-tile radius for `power_convert`)). Single-step powers carry a `check` callable: the hover tip shows the price for that target ("Click to use · 360 faith") or the mapped reason in berry, and a click on an invalid target shows the reason instead of sending. The command goes through `GameUi.submit` (Net on host and clients, NET permission "powers"): `{type: "power_bless_town", town}`, `{type: "power_consecrate", structure}`, `{type: "power_convert", town}` (plus the panel's `power`, `target_kind`, `target` fields, which the simulation ignores).
+
+**Inspector.** A consecrated structure says so in its subtitle ("Finished · Consecrated", or "Holy site" for a garden or fountain) and in its Status section ("Prayers here count double", holy sites "Faith reaches 12 tiles, +10 beauty"). Finished shrines, chapels, gardens and fountains that are not consecrated get a "Consecrate (N faith)" button, disabled with the mapped reason. The town inspector's Overview shows "Blessed season: 2 days left" while `Town.stats.blessed_until` is ahead (hours below one day), the top bar's town tooltip adds the same line and its tier caption ends with " · Blessed".
+
+Tests: `tests/godot/test_ui_faith.gd` (palette entries and visibility per mode, prices from `SimPowers.cost` with the tier multiplier, every mapped reason, cap display text and bar levels, inspector marks, a bless-the-town and consecrate command sent through the panel).
+
 ## 8. Tests and screenshots
 
 Headless (`AREAS ["ui"]`): `test_ui_shell_theme.gd` (theme loads, variations, baked == built, fonts/textures, contrast, nine-patch tiling, widgets), `test_ui_shell_screens.gd` (every screen builds with fakes and with no services, main boots to the menu with all hook nodes), `test_ui_shell_flows.gd` (new-world options and validation, address parsing (= Net), join/password flow, LAN list, settings and prefs round trip on disk, saves list and delete, Continue, lobby, sessions started by the app, Esc/pause, save and leave). Fakes: `test_ui_shell_fakes.gd`.
