@@ -1,0 +1,442 @@
+class_name EventCards
+extends VBoxContainer
+## Event cards (right side): settler arrivals with accept/decline (names,
+## ages, skills, a backstory from Ai.backstory or the procedural fallback),
+## births, weddings, deaths, feuds (mediate), emigration warnings and
+## tier-ups, illustrated from assets/art/cards. Up to three show at once;
+## more wait in a queue. Read cards drift into the history (the chronicle).
+
+const MAX_VISIBLE := 3
+const INFO_LIFETIME := 24.0
+const HISTORY_MAX := 120
+
+var ui: GameUi
+var queue: Array[Dictionary] = []      ## waiting to be shown
+var shown: Array[Dictionary] = []      ## on screen
+var history: Array[Dictionary] = []    ## newest last
+var _keys: Dictionary = {}
+var _widgets: Dictionary = {}          ## key -> Control
+var _more: Button
+var _hist_btn: Button
+var _hist_pop: PanelContainer
+var _hist_list: VBoxContainer
+var _stories: Dictionary = {}          ## offer key -> backstory text
+
+
+func _ready() -> void:
+	name = "EventCards"
+	add_theme_constant_override("separation", 10)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bar := GameUiStyle.hbox(6)
+	bar.alignment = BoxContainer.ALIGNMENT_END
+	_more = GameUiStyle.button("", "HudToggle", _show_next, tr("Show the next waiting card"))
+	_more.visible = false
+	bar.add_child(_more)
+	_hist_btn = GameUiStyle.button(tr("Chronicle"), "HudToggle", _toggle_history, tr("Everything that happened, newest first"))
+	_hist_btn.icon = UiIcons.glyph("scroll", 32)
+	_hist_btn.add_theme_constant_override("icon_max_width", 18)
+	bar.add_child(_hist_btn)
+	add_child(bar)
+	_hist_pop = PanelContainer.new()
+	_hist_pop.theme_type_variation = "GamePanel"
+	_hist_pop.visible = false
+	var v := GameUiStyle.vbox(6)
+	v.add_child(GameUiStyle.label(tr("Chronicle"), "PanelTitle"))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 300)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_hist_list = GameUiStyle.vbox(4)
+	_hist_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(_hist_list)
+	v.add_child(sc)
+	_hist_pop.add_child(v)
+	add_child(_hist_pop)
+
+
+func clear_all() -> void:
+	queue.clear()
+	shown.clear()
+	history.clear()
+	_keys.clear()
+	for k in _widgets:
+		var c: Control = _widgets[k]
+		if is_instance_valid(c):
+			c.queue_free()
+	_widgets.clear()
+	_update_bar()
+
+
+## Adds an event card (duplicates by key are ignored).
+func push(card: Dictionary) -> void:
+	var key := str(card.get("key", ""))
+	if key == "" or _keys.has(key):
+		return
+	var t := ui.town() if ui != null else null
+	# Other towns' small news go straight to the chronicle.
+	if t != null and int(card.get("town", 0)) != 0 and int(card.get("town", 0)) != t.id and not bool(card.get("actionable", false)):
+		_keys[key] = true
+		_archive(card)
+		return
+	_keys[key] = true
+	card["born"] = Time.get_ticks_msec()
+	if shown.size() < MAX_VISIBLE:
+		_show(card)
+	else:
+		# Decisions jump the queue.
+		if bool(card.get("actionable", false)):
+			queue.push_front(card)
+		else:
+			queue.append(card)
+	_update_bar()
+
+
+func _show(card: Dictionary) -> void:
+	shown.append(card)
+	var w := _card_widget(card)
+	_widgets[str(card["key"])] = w
+	add_child(w)
+	move_child(w, 1)
+	w.modulate.a = 0.0
+	var tw := w.create_tween()
+	tw.tween_property(w, "modulate:a", 1.0, 0.25)
+	if str(card.get("kind", "")) == "settlers":
+		_fetch_backstory(card)
+
+
+func dismiss(key: String) -> void:
+	for i in shown.size():
+		if str(shown[i]["key"]) == key:
+			var card: Dictionary = shown[i]
+			shown.remove_at(i)
+			_archive(card)
+			break
+	var wdg: Control = _widgets.get(key)
+	_widgets.erase(key)
+	if wdg != null and is_instance_valid(wdg):
+		wdg.queue_free()
+	if not queue.is_empty() and shown.size() < MAX_VISIBLE:
+		_show(queue.pop_front())
+	_update_bar()
+
+
+func _archive(card: Dictionary) -> void:
+	history.append(card)
+	if history.size() > HISTORY_MAX:
+		history.remove_at(0)
+	if _hist_pop.visible:
+		_fill_history()
+
+
+func _show_next() -> void:
+	if queue.is_empty():
+		return
+	if shown.size() >= MAX_VISIBLE:
+		# Make room: retire the oldest informational card.
+		for c in shown:
+			if not bool(c.get("actionable", false)):
+				dismiss(str(c["key"]))
+				return
+		return
+	_show(queue.pop_front())
+	_update_bar()
+
+
+func _update_bar() -> void:
+	if _more == null:
+		return
+	_more.visible = not queue.is_empty()
+	_more.text = tr("%d more") % queue.size()
+
+
+func refresh() -> void:
+	# Informational cards retire on their own.
+	var now := Time.get_ticks_msec()
+	for c in shown.duplicate():
+		if not bool(c.get("actionable", false)) and float(now - int(c.get("born", now))) / 1000.0 > INFO_LIFETIME:
+			dismiss(str(c["key"]))
+	# Offers answered elsewhere (another player, auto-accept) disappear.
+	var w := ui.world() if ui != null else null
+	if w == null:
+		return
+	var open: Dictionary = {}
+	for o in EventFeed.offers(w):
+		open["offer:%s" % str(o.get("id", ""))] = true
+	for c in shown.duplicate():
+		if str(c.get("kind", "")) == "settlers" and not open.has(str(c["key"])) and bool(c.get("actionable", false)) and EventFeed.has_event_log(w):
+			dismiss(str(c["key"]))
+
+
+# --- card widget -----------------------------------------------------------------------------
+
+func _card_widget(card: Dictionary) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.theme_type_variation = "GameCard"
+	p.custom_minimum_size = Vector2(340, 0)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	var v := GameUiStyle.vbox(8)
+	p.add_child(v)
+	v.add_child(_art(card))
+	var inner := GameUiStyle.vbox(6)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", 16)
+	m.add_theme_constant_override("margin_right", 16)
+	m.add_child(inner)
+	v.add_child(m)
+	var w := ui.world()
+	var when := GameUiStyle.label(GameUiData.date_text(int(card.get("tick", 0))) + " · " + GameUiData.clock_text(int(card.get("tick", 0))), "Hint")
+	inner.add_child(when)
+	var title := GameUiStyle.label(str(card.get("title", "")), "CardTitle", true)
+	inner.add_child(title)
+	if str(card.get("text", "")) != "":
+		var body := GameUiStyle.label(str(card["text"]), "Small", true)
+		body.name = "Body"
+		inner.add_child(body)
+	if str(card.get("kind", "")) == "settlers":
+		var story := GameUiStyle.label(str(card.get("backstory", "")), "Caption", true)
+		story.name = "Story"
+		story.add_theme_font_override("font", GameUiStyle.font("serif"))
+		story.add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
+		if story.text == "":
+			story.text = tr("They tell their story…")
+		inner.add_child(story)
+	var people: Array = card.get("people", [])
+	if not people.is_empty() and w != null:
+		var f := HFlowContainer.new()
+		f.add_theme_constant_override("h_separation", 4)
+		for pid in people:
+			var q: Person = w.people.get(int(pid))
+			if q == null:
+				continue
+			var b := Button.new()
+			b.theme_type_variation = "RowButton"
+			b.focus_mode = Control.FOCUS_NONE
+			b.icon = UiIcons.portrait(q, 48)
+			b.add_theme_constant_override("icon_max_width", 24)
+			b.text = q.first_name
+			b.tooltip_text = tr("Inspect %s") % GameUiData.display_name(q)
+			var qid := q.id
+			b.pressed.connect(func() -> void: ui.select_person(qid))
+			f.add_child(b)
+		inner.add_child(f)
+	var actions := GameUiStyle.hbox(8)
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	_add_actions(card, actions)
+	inner.add_child(actions)
+	return p
+
+
+func _art(card: Dictionary) -> Control:
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(340, 118)
+	holder.clip_contents = true
+	var tex := UiIcons.card_art(str(card.get("art", "")))
+	if tex != null:
+		var r := TextureRect.new()
+		r.texture = tex
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		holder.add_child(r)
+	else:
+		var g := _painted(str(card.get("kind", "")))
+		g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		holder.add_child(g)
+		var icon := TextureRect.new()
+		icon.texture = UiIcons.glyph(str(card.get("glyph", "info")), 96)
+		icon.custom_minimum_size = Vector2(72, 72)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		icon.offset_left = -36
+		icon.offset_right = 36
+		icon.offset_top = -36
+		icon.offset_bottom = 36
+		holder.add_child(icon)
+	var close := GameUiStyle.button("✕", "HudButton", func() -> void: _close(card), tr("Put it in the chronicle"))
+	close.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	close.offset_left = -40
+	close.offset_top = 4
+	close.offset_right = -6
+	close.add_theme_stylebox_override("normal", GameUiStyle.flat(Color(0.1, 0.05, 0.0, 0.45), Color(0, 0, 0, 0), 0, 8, Vector4(8, 2, 8, 2)))
+	holder.add_child(close)
+	var top := GameUiStyle.flat(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0)
+	top.corner_radius_top_left = 12
+	top.corner_radius_top_right = 12
+	return holder
+
+
+## A warm painted backdrop when the card art is not there yet.
+func _painted(kind: String) -> Control:
+	var cols := {
+		"birth": [Color("#f6d9a8"), Color("#e7a77a")], "wedding": [Color("#f7e3c2"), Color("#d9a0a8")],
+		"death": [Color("#8a94a8"), Color("#4a5268")], "feud": [Color("#e0a070"), Color("#8a3a2a")],
+		"tierup": [Color("#f8dd8a"), Color("#c98a3a")], "settlers": [Color("#f4d79a"), Color("#8fb85e")],
+		"arrival": [Color("#f4d79a"), Color("#8fb85e")], "leaving": [Color("#d8c0a0"), Color("#8a6a4a")],
+		"festival": [Color("#f8c870"), Color("#a8402e")], "petition": [Color("#f0d8a0"), Color("#7a6aa8")],
+	}
+	var pair: Array = cols.get(kind, [Color("#f3e5c4"), Color("#c9a86f")])
+	var grad := Gradient.new()
+	grad.set_color(0, pair[0])
+	grad.set_color(1, pair[1])
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.35)
+	gt.fill_to = Vector2(1.1, 1.1)
+	gt.width = 256
+	gt.height = 96
+	var r := TextureRect.new()
+	r.texture = gt
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	return r
+
+
+func _close(card: Dictionary) -> void:
+	if str(card.get("kind", "")) == "settlers" and bool(card.get("actionable", false)):
+		# Closing a settler card keeps the offer open: it comes back to the queue.
+		dismiss(str(card["key"]))
+		_keys.erase(str(card["key"]))
+		history.pop_back()
+		queue.append(card)
+		_update_bar()
+		return
+	dismiss(str(card["key"]))
+
+
+func _add_actions(card: Dictionary, row: HBoxContainer) -> void:
+	var kind := str(card.get("kind", ""))
+	var key := str(card["key"])
+	match kind:
+		"settlers":
+			var accept := GameUi.command_type(["accept_settlers", "settlers_accept", "answer_settlers", "settler_answer"])
+			var decline := GameUi.command_type(["decline_settlers", "settlers_decline", "answer_settlers", "settler_answer"])
+			var b_no := GameUiStyle.button(tr("Decline"), "SecondaryButton", func() -> void: _answer(card, decline, false))
+			var b_yes := GameUiStyle.button(tr("Welcome them"), "PrimaryButton", func() -> void: _answer(card, accept, true))
+			var free := int(ui.summary().get("free_beds", 0))
+			var n := (card.get("members", []) as Array).size()
+			b_yes.tooltip_text = tr("They move into a free home, or camp for up to 2 days until one is ready.") if free < n else tr("There are %d free beds.") % free
+			if accept == "":
+				b_yes.disabled = true
+				b_no.disabled = true
+				b_yes.tooltip_text = tr("Settler answers arrive with the families update")
+			row.add_child(b_no)
+			row.add_child(b_yes)
+		"feud":
+			var type := GameUi.command_type(["mediate_feud", "use_power", "power"])
+			var cost := 25
+			var b := GameUiStyle.button(tr("Mediate (%d faith)") % cost, "PrimaryButton", func() -> void:
+				var cmd := {"type": type, "feud": card.get("feud", 0), "power": "mediate", "town": int(card.get("town", ui.town_id))}
+				var ppl: Array = card.get("people", [])
+				if not ppl.is_empty():
+					cmd["person"] = int(ppl[0])
+					cmd["target"] = int(ppl[0])
+				ui.submit(cmd, func(r: Dictionary) -> void:
+					if bool(r.get("ok", false)):
+						dismiss(key)))
+			b.disabled = type == ""
+			b.tooltip_text = tr("Ends the feud if both sides trust you enough") if type != "" else tr("Mediation arrives with the faith update")
+			row.add_child(GameUiStyle.button(tr("Later"), "SecondaryButton", func() -> void: dismiss(key)))
+			row.add_child(b)
+		_:
+			var people: Array = card.get("people", [])
+			if not people.is_empty():
+				var first := int(people[0])
+				row.add_child(GameUiStyle.button(tr("Show"), "SecondaryButton", func() -> void:
+					ui.select_person(first)
+					dismiss(key)))
+			row.add_child(GameUiStyle.button(tr("OK"), "PrimaryButton", func() -> void: dismiss(key)))
+
+
+func _answer(card: Dictionary, type: String, yes: bool) -> void:
+	if type == "":
+		return
+	var cmd := {"type": type, "offer": card.get("offer", 0), "accept": yes}
+	var key := str(card["key"])
+	ui.submit(cmd, func(r: Dictionary) -> void:
+		if bool(r.get("ok", false)):
+			ui.toast(tr("Welcome to the valley!") if yes else tr("They move on down the road."), "ok" if yes else "info")
+			card["actionable"] = false
+			card["text"] = str(card.get("text", "")) + "\n" + (tr("Accepted") if yes else tr("Declined"))
+			dismiss(key))
+
+
+func _fetch_backstory(card: Dictionary) -> void:
+	var key := str(card["key"])
+	if str(card.get("backstory", "")) != "":
+		return
+	if _stories.has(key):
+		_set_story(key, str(_stories[key]))
+		return
+	var w := ui.world()
+	var ids: Array = card.get("people", [])
+	var text := ""
+	if not ids.is_empty() and ui.ai != null and ui.ai.has_method("backstory"):
+		var t: Variant = ui.ai.call("backstory", w, int(ids[0]))
+		if t is AiTicket:
+			var r: Dictionary = await (t as AiTicket).wait()
+			text = str(r.get("text", ""))
+	elif not ids.is_empty():
+		text = AiPrompts.backstory_fallback(w, int(ids[0]))
+	if text == "":
+		text = procedural_backstory(card)
+	_stories[key] = text
+	card["backstory"] = text
+	_set_story(key, text)
+
+
+func _set_story(key: String, text: String) -> void:
+	var wdg: Control = _widgets.get(key)
+	if wdg == null or not is_instance_valid(wdg):
+		return
+	var story := wdg.find_child("Story", true, false) as Label
+	if story != null:
+		story.text = "“%s”" % text
+
+
+const ORIGINS: Array[String] = ["from the river towns in the south", "over the mountain pass", "from a burnt-out farm in the east",
+	"from the coast, following rumours of good soil", "from a crowded city", "after a hard winter in the north"]
+const HOPES: Array[String] = ["a quiet place to raise their children", "fields of their own", "a fresh start",
+	"a valley where the gods still listen", "neighbours they can trust", "work for willing hands"]
+
+
+## Backstory without AI or person records (offers given as plain data).
+static func procedural_backstory(card: Dictionary) -> String:
+	var h := absi(str(card.get("key", "")).hash())
+	var members: Array = card.get("members", [])
+	var who := TranslationServer.translate("They")
+	if members.size() == 1:
+		who = str((members[0] as Dictionary).get("first_name", who))
+	return TranslationServer.translate("%s came %s, hoping for %s.") % [who, TranslationServer.translate(ORIGINS[h % ORIGINS.size()]),
+		TranslationServer.translate(HOPES[(h / 7) % HOPES.size()])]
+
+
+# --- history --------------------------------------------------------------------------------
+
+func _toggle_history() -> void:
+	_hist_pop.visible = not _hist_pop.visible
+	if _hist_pop.visible:
+		_fill_history()
+
+
+func _fill_history() -> void:
+	GameUiStyle.clear(_hist_list)
+	if history.is_empty():
+		_hist_list.add_child(GameUiStyle.label(tr("Nothing yet. The story of your valley is just beginning."), "Caption", true))
+		return
+	for i in range(history.size() - 1, -1, -1):
+		var c: Dictionary = history[i]
+		var b := Button.new()
+		b.theme_type_variation = "RowButton"
+		b.focus_mode = Control.FOCUS_NONE
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.icon = UiIcons.glyph(str(c.get("glyph", "info")), 32)
+		b.add_theme_constant_override("icon_max_width", 20)
+		b.text = "%s · %s" % [tr("Day %d") % (int(c.get("tick", 0)) / World.TICKS_PER_DAY + 1), str(c.get("title", ""))]
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.clip_text = true
+		b.tooltip_text = str(c.get("text", ""))
+		var ppl: Array = c.get("people", [])
+		if not ppl.is_empty():
+			var first := int(ppl[0])
+			b.pressed.connect(func() -> void: ui.select_person(first))
+		_hist_list.add_child(b)
