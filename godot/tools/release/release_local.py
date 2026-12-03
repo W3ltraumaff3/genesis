@@ -97,9 +97,22 @@ def find_godot(arg: str | None) -> str:
 
 # --- 1. git ---------------------------------------------------------------
 
+def is_import_byproduct(path: str) -> bool:
+    """Untracked files Godot's import creates by itself: *.import / *.uid sidecars
+    and textures it extracts from model files (assets/models/**.png)."""
+    if path.endswith((".import", ".uid")):
+        return True
+    return path.startswith("godot/assets/models/") and path.endswith(".png")
+
+
 def check_git(version: str, upload: bool, allow_dirty: bool) -> str:
     step("git")
-    dirty = out(["git", "status", "--porcelain"])
+    lines = out(["git", "status", "--porcelain"]).splitlines()
+    generated = [ln for ln in lines if ln.startswith("?? ") and is_import_byproduct(ln[3:].strip().strip('"'))]
+    dirty = "\n".join(ln for ln in lines if ln not in generated)
+    if generated:
+        print(f"  note: {len(generated)} untracked files that Godot's import generates (.import, .uid, textures "
+              f"extracted from models) are ignored; their stream should commit or git-ignore them")
     if dirty:
         msg = "the working tree has uncommitted or untracked changes:\n" + dirty
         if not allow_dirty:

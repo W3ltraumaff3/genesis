@@ -46,8 +46,18 @@ def find_godot(arg: str | None) -> str:
     return "godot"
 
 
+# Godot's leak report at shutdown ("... leaked at exit", "... still in use at exit")
+# is listed as a warning, not a failure: it says nothing about the game running.
+EXIT_LEAK_MARKERS = ("leaked at exit", "still in use at exit")
+
+
 def bad_lines(lines: list[str]) -> list[str]:
-    return [ln for ln in lines if ln.lstrip().startswith(BAD_PREFIXES)]
+    return [ln for ln in lines if ln.lstrip().startswith(BAD_PREFIXES)
+            and not any(m in ln for m in EXIT_LEAK_MARKERS)]
+
+
+def leak_lines(lines: list[str]) -> list[str]:
+    return [ln for ln in lines if any(m in ln for m in EXIT_LEAK_MARKERS)]
 
 
 class Proc:
@@ -104,6 +114,11 @@ def boot_test(game: str, frames: int) -> bool:
     print(f"boot: exit {code}, {len(errs)} error lines, {time.monotonic() - start:.1f} s -> {'ok' if ok else 'FAIL'}")
     for e in errs[:10]:
         print(f"  {e}")
+    leaks = leak_lines(proc.lines)
+    if leaks:
+        print(f"boot: WARNING, {len(leaks)} leak reports at shutdown (not counted as failures):")
+        for e in leaks:
+            print(f"  {e.strip()}")
     return ok
 
 
