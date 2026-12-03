@@ -8,12 +8,16 @@ extends SceneTree
 ##   godot --path godot -s res://tools/screenshot_kit.gd -- ids=cottage,house,... [stages=3|0,1,2,3]
 ##         [shots=day,night] [view=row|each] [out=<dir>] [prefix=] [size=1600x900]
 ##         [preset=high] [frames=90] [yaw=] [dist=] [tilt=] [hour=] [gap=1]
-##         [seq=1] [seq_frames=24] [levels=] [focus=<index>]
+##         [seq=1] [seq_frames=24] [levels=] [focus=<index>] [joined=4x2,...] [lines=rail,...]
+##         [district=N bench=SECS]
 ##
 ## `stages=0,1,2,3` adds a row per construction stage (front row finished).
 ## `view=each` takes the shots per building, `row` frames the whole gallery.
 ## `seq=N` takes N shots per view, `seq_frames` apart (spinning parts).
 ## `levels=1,2,..` draws the first id at each home level (upgrade in place).
+## `district=N` builds a dense modern district of N homes (levels 6-8, some
+## joined blocks) on a street grid; with `bench=SECS` the camera orbits it and
+## the frame time, GPU time and draw calls are printed (graphics.md §7).
 
 const SHOTS := {
 	"day": {"hour": 14.5, "yaw": 18.0, "tilt": -4.0},
@@ -176,6 +180,33 @@ func _gallery_world() -> World:
 		for xx in range(x0 - 2, x + 2):
 			for yy in [front, front + 1]:
 				w.ground[w.index(xx, yy)] = World.Ground.ROAD_PAVED
+	# Network pieces (lines=rail,power_line,...): an L of tiles in front of
+	# the street per id, so straights, a curve and ends show.
+	var lk := 0
+	for id in str(_args.get("lines", "")).split(",", false):
+		var ox := x0 + lk * 9
+		var tiles: Array[Vector2i] = []
+		for i in 6:
+			tiles.append(Vector2i(ox + i, street_y + 3))
+		for i in range(1, 5):
+			tiles.append(Vector2i(ox + 5, street_y + 3 + i))
+		tiles.append(Vector2i(ox + 2, street_y + 4))
+		for t in tiles:
+			var st := Structure.new()
+			st.id = w.new_id()
+			st.type = id
+			st.town_id = town.id
+			st.tile = t
+			st.footprint = Vector2i.ONE
+			st.stage = 3
+			st.state = Structure.State.DONE
+			st.variant_seed = 77 + t.x * 31 + t.y
+			w.structures[st.id] = st
+		if lk == 0:
+			_placed.append({"id": id, "tile": Vector2i(ox, street_y + 3), "size": Vector2i(6, 5), "level": 0, "seed": 1})
+		lk += 1
+	if int(_args.get("district", "0")) > 0:
+		_district(w, town, int(_args["district"]), Vector2i(int(c.x), int(c.y)))
 	# Trees behind the gallery and along the sides.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
@@ -191,6 +222,68 @@ func _gallery_world() -> World:
 
 
 var _lots: Dictionary = {}
+var _bench_ms: PackedFloat32Array = PackedFloat32Array()
+var _bench_gpu: PackedFloat32Array = PackedFloat32Array()
+var _bench_draws: PackedFloat32Array = PackedFloat32Array()
+var _bench_t := 0.0
+var _bench_last := 0
+
+
+## A dense district: blocks of 4x3 lots (2x3 tiles each) between 2-tile
+## streets, levels 6-8, every fifth block joined into one tall building.
+func _district(w: World, town: Town, n: int, center: Vector2i) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	var per_block := 4
+	var blocks := ceili(float(n) / float(per_block * 2))
+	var side := ceili(sqrt(float(blocks)))
+	var bw := per_block * 2 + 2
+	var bd := 2 * 3 + 2
+	var ox := center.x - side * bw / 2
+	var oy := center.y - side * bd / 2 - 10
+	var placed := 0
+	for by in side:
+		for bx in side:
+			if placed >= n:
+				break
+			var x0 := ox + bx * bw
+			var y0 := oy + by * bd
+			for xx in range(x0 - 2, x0 + bw - 2):
+				for yy in range(y0 - 2, y0 + bd - 2):
+					if xx >= x0 and xx < x0 + per_block * 2 and yy >= y0 and yy < y0 + 6:
+						continue
+					w.ground[w.index(xx, yy)] = World.Ground.ROAD_PAVED
+			var joined := (bx + by * side) % 5 == 4
+			for row in 2:
+				var rot := 0 if row == 1 else 2
+				if joined:
+					var st := _home(w, town, Vector2i(x0, y0 + row * 3), Vector2i(per_block * 2, 3), rot, rng.randi_range(7, 8), rng)
+					var lots: Array = []
+					for k in per_block:
+						lots.append(Rect2i(k * 2, 0, 2, 3))
+					st.set_meta("lots", lots)
+					placed += per_block
+					continue
+				for k in per_block:
+					_home(w, town, Vector2i(x0 + k * 2, y0 + row * 3), Vector2i(2, 3), rot, rng.randi_range(6, 8), rng)
+					placed += 1
+	print("district: %d homes in %d blocks" % [placed, blocks])
+
+
+func _home(w: World, town: Town, tile: Vector2i, size: Vector2i, rot: int, level: int, rng: RandomNumberGenerator) -> Structure:
+	var st := Structure.new()
+	st.id = w.new_id()
+	st.type = ["apartment", "highrise", "skyscraper"][clampi(level - 6, 0, 2)]
+	st.town_id = town.id
+	st.tile = tile
+	st.footprint = size
+	st.rotation = rot
+	st.level = level
+	st.stage = 3
+	st.state = Structure.State.DONE
+	st.variant_seed = rng.randi()
+	w.structures[st.id] = st
+	return st
 
 
 func _entry_size(e: Array) -> Vector2i:
@@ -216,6 +309,56 @@ func _plan_jobs() -> void:
 		for s in shots:
 			for k in seq:
 				_jobs.append({"target": t, "shot": s, "k": k, "seq": seq})
+
+
+## Orbits the camera for `bench` seconds and prints frame and GPU times.
+func _bench_step(delta: float) -> bool:
+	var secs := float(_args.get("bench", "0"))
+	if secs <= 0.0:
+		return true
+	var vp := root.get_viewport_rid()
+	if _bench_last == 0:
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+		var rig: CameraRig = _valley.get("camera_rig")
+		var terrain: ValleyTerrain = _valley.get("terrain")
+		var c := Vector3(float(_world.size), 0, float(_world.size) - 20.0)
+		rig.set_view(Vector3(c.x, terrain.height_at(c.x, c.z) + 15.0, c.z), 0.3, float(_args.get("dist", "110")), deg_to_rad(float(_args.get("tilt", "0"))))
+		rig.snap()
+		_valley.set("time_override", float(_args.get("hour", "15")))
+		_bench_last = Time.get_ticks_usec()
+		return false
+	var now := Time.get_ticks_usec()
+	_bench_t += delta
+	if _bench_t > 1.0:
+		_bench_ms.append(float(now - _bench_last) / 1000.0)
+		_bench_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+		_bench_draws.append(float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)))
+	_bench_last = now
+	var rig2: CameraRig = _valley.get("camera_rig")
+	rig2.yaw += delta * 0.2
+	if _bench_t < secs + 1.0:
+		return false
+	var ms := _bench_ms.duplicate()
+	ms.sort()
+	var gpu := _bench_gpu.duplicate()
+	gpu.sort()
+	var avg := 0.0
+	for v in ms:
+		avg += v
+	avg /= float(maxi(ms.size(), 1))
+	var gavg := 0.0
+	for v in gpu:
+		gavg += v
+	gavg /= float(maxi(gpu.size(), 1))
+	var dr := 0.0
+	for v in _bench_draws:
+		dr += v
+	dr /= float(maxi(_bench_draws.size(), 1))
+	var b: ValleyBuildings = _valley.get("buildings")
+	print("BENCH district=%s preset=%s size=%s structures=%d frames=%d frame_avg=%.2fms p50=%.2fms p99=%.2fms gpu_avg=%.2fms gpu_p99=%.2fms draws=%.0f instances=%d adapter=%s" % [
+		_args.get("district", "0"), _args.get("preset", "high"), _args.get("size", "1600x900"), _world.structures.size(), ms.size(), avg,
+		ms[ms.size() / 2], ms[int(ms.size() * 0.99)], gavg, gpu[int(gpu.size() * 0.99)], dr, b.instance_count(), RenderingServer.get_video_adapter_name()])
+	return true
 
 
 func _height_of(i: int) -> float:
@@ -263,9 +406,9 @@ func _setup(job: Dictionary) -> void:
 	_valley.call("set_weather", "", 1.0, true)
 
 
-func _process(_delta: float) -> bool:
+func _process(delta: float) -> bool:
 	if _jobs.is_empty():
-		return true
+		return _bench_step(delta)
 	var job: Dictionary = _jobs[0]
 	if _frame < 0:
 		_setup(job)
