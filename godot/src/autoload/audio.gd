@@ -13,7 +13,7 @@ const ROOT := "res://assets/audio/"
 const BUSES := ["Music", "Ambience", "SFX", "UI"]
 ## Slider defaults (0..1, the same as ShellPrefs "audio"). Gain in dB = 20*log10(slider)
 ## (amplitude = slider, as ShellPrefs.linear_to_bus_db), see slider_to_db().
-const DEFAULT_VOLUME := {"master": 0.5, "music": 0.65, "ambience": 0.8, "sfx": 0.8, "ui": 0.8}
+const DEFAULT_VOLUME := {"master": 0.5, "music": 0.5, "ambience": 0.8, "sfx": 0.8, "ui": 0.8}
 const BUS_OF := {"master": "Master", "music": "Music", "ambience": "Ambience", "sfx": "SFX", "ui": "UI"}
 const SILENT_DB := -80.0
 
