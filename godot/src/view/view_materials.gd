@@ -140,6 +140,16 @@ const KIND_TEXTURE := {
 }
 
 
+## Metres covered by one texture repeat, and the palette colour the texture
+## already represents (vertex tints are applied relative to it).
+const KIND_SCALE := {"plaster": 3.0, "timber": 1.6, "roof": 6.5, "stone": 5.0, "planks": 3.0, "thatch": 3.0, "cobble": 4.0}
+const KIND_REF := {
+	"plaster": Color(0.94, 0.86, 0.7), "timber": Color(0.26, 0.16, 0.1), "roof": Color(0.74, 0.37, 0.22),
+	"stone": Color(0.71, 0.67, 0.59), "planks": Color(0.55, 0.4, 0.25), "thatch": Color(0.85, 0.7, 0.38),
+	"cobble": Color(0.65, 0.62, 0.56),
+}
+
+
 static func building_materials() -> Dictionary:
 	if not _building.is_empty():
 		return _building
@@ -154,6 +164,8 @@ static func building_materials() -> Dictionary:
 		if tex != null:
 			m.set_shader_parameter("albedo_tex", tex)
 			m.set_shader_parameter("use_tex", true)
+			m.set_shader_parameter("tex_scale", KIND_SCALE.get(key, 2.0))
+			m.set_shader_parameter("tex_ref", KIND_REF.get(key, Color.WHITE))
 			var nrm := asset_texture(tex_name, "normal")
 			if nrm != null:
 				m.set_shader_parameter("normal_tex", nrm)

@@ -12,6 +12,7 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform bool use_tex = false;
 uniform bool use_normal = false;
 uniform float tex_scale = 2.0;
+uniform vec3 tex_ref : source_color = vec3(1.0);   // palette colour the texture already represents
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float night = 0.0;
 
@@ -61,13 +62,29 @@ void fragment() {
 	float n_hi = texture(noise_tex, uv * 1.7).b;
 
 	if (use_tex && kind != GLASS) {
-		vec4 t = texture(albedo_tex, uv / tex_scale);
-		col = t.rgb * base * 1.6;
+		vec2 tuv = uv / tex_scale;
+		if (kind == ROOF) {
+			tuv = vec2(uv.x, uv.y) / tex_scale;
+		}
+		vec4 t = texture(albedo_tex, tuv);
+		vec3 ratio = clamp(base / max(tex_ref, vec3(0.02)), vec3(0.4), vec3(1.8));
+		col = t.rgb * ratio;
+		// Large-scale variation and weathering on top of the texture.
+		float blot = texture(noise_tex, uv * 0.17 + bh).r;
+		col *= 0.88 + 0.24 * blot;
+		if (kind == PLASTER || kind == PLANKS) {
+			float grime = 1.0 - smoothstep(0.0, 1.0, UV2.x);
+			col = mix(col, col * vec3(0.7, 0.68, 0.58), grime * 0.5);
+		}
+		if (kind == ROOF || kind == STONE) {
+			float moss = smoothstep(0.66, 0.85, texture(noise_tex, w_pos.xz * 0.13 + uv * 0.04).g + n_lo * 0.3);
+			col = mix(col, vec3(0.33, 0.38, 0.18) * 0.75, moss * 0.35);
+		}
 		if (use_normal) {
-			nmap = texture(normal_tex, uv / tex_scale).rgb;
+			nmap = texture(normal_tex, tuv).rgb;
 			nmap_depth = 1.0;
 		}
-		rough = 0.85;
+		rough = kind == ROOF ? 0.72 : 0.88;
 	} else if (kind == PLASTER) {
 		float blot = texture(noise_tex, uv * 0.23 + bh).r;
 		col *= 0.9 + 0.2 * blot;

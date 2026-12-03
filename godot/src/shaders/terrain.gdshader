@@ -18,6 +18,8 @@ uniform float normal_strength = 0.6;
 
 // grass, meadow, dirt, sand, forest, tilled, path, cobble, rock
 const float SCALE[9] = float[](5.0, 5.5, 4.0, 3.5, 4.5, 3.0, 3.2, 2.4, 7.0);
+// Metres per repeat when the layer is a real (ASSETS) texture.
+const float TEX_SCALE[9] = float[](4.0, 5.0, 4.5, 4.0, 4.5, 9.0, 4.5, 5.5, 9.0);
 const vec3 C_DARK[9] = vec3[](
 	vec3(0.20, 0.36, 0.07), vec3(0.34, 0.47, 0.11), vec3(0.33, 0.24, 0.15),
 	vec3(0.66, 0.58, 0.42), vec3(0.20, 0.21, 0.09), vec3(0.27, 0.18, 0.11),
@@ -43,9 +45,13 @@ void vertex() {
 
 // rgb = linear albedo, a = height for blending.
 vec4 layer_albedo(int i, vec2 p, float macro) {
-	vec2 uv = p / SCALE[i];
+	bool textured = (textured_mask & (1 << i)) != 0;
+	vec2 uv = p / (textured ? TEX_SCALE[i] : SCALE[i]);
+	if (textured && i == 5) {
+		uv = uv.yx;
+	}
 	vec4 t = texture(albedo_arr, vec3(uv, float(i)));
-	if ((textured_mask & (1 << i)) != 0) {
+	if (textured) {
 		float l = dot(t.rgb, vec3(0.3, 0.5, 0.2));
 		vec3 c = t.rgb;
 		if (i <= 1) {
@@ -88,7 +94,11 @@ vec4 layer_albedo(int i, vec2 p, float macro) {
 }
 
 vec3 layer_normal(int i, vec2 p) {
-	vec2 uv = p / SCALE[i];
+	bool textured = (textured_mask & (1 << i)) != 0;
+	vec2 uv = p / (textured ? TEX_SCALE[i] : SCALE[i]);
+	if (textured && i == 5) {
+		uv = uv.yx;
+	}
 	vec3 n = texture(normal_arr, vec3(uv, float(i))).xyz * 2.0 - 1.0;
 	return n;
 }
