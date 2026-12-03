@@ -290,7 +290,7 @@ func _compose_ground() -> void:
 					continue
 				if road:
 					d1[o + 1] = 255 if st.type == "road_dirt" else d1[o + 1]
-					d1[o + 2] = 255 if st.type == "road_paved" else d1[o + 2]
+					d1[o + 2] = 255 if st.type == "road_paved" or st.type == "road_avenue" else d1[o + 2]
 					d0[o] = 0
 					d0[o + 3] = 0
 					df[i * 3] = 0
