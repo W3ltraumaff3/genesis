@@ -208,3 +208,51 @@ func test_people_rigs_follow_world() -> void:
 	assert_eq(pv.get_child_count(), d.world.people.size(), "rig removed with the person")
 	pv.free()
 	t.free()
+
+
+class FakeAudio:
+	extends Node
+	var steps: Array = []
+	var sfx: Array = []
+
+	func footstep(pos: Vector3, ground: int, gait: String = "walk") -> Node:
+		steps.append([pos, ground, gait])
+		return null
+
+	func play_sfx(name: String, _pos: Vector3) -> void:
+		sfx.append(name)
+
+
+func test_footsteps_and_work_sounds() -> void:
+	assert_true(ValleyPeople._crossed(0.9, 0.1, 0.0), "wrap crosses phase 0")
+	assert_true(ValleyPeople._crossed(0.4, 0.6, 0.5), "crosses 0.5")
+	assert_false(ValleyPeople._crossed(0.1, 0.3, 0.5), "no crossing")
+	var d := DemoWorld.create(3)
+	var t := ValleyTerrain.new()
+	t.build(d.world)
+	var pv := ValleyPeople.new()
+	var fa := FakeAudio.new()
+	pv.audio = fa
+	pv.setup(d.world, t)
+	var walker: Person = null
+	var worker: Person = null
+	for id in d.world.people:
+		var p: Person = d.world.people[id]
+		if p.anim == "work_axe" and worker == null:
+			worker = p
+		elif p.stage == Person.Stage.ADULT and walker == null and p.anim != "work_axe":
+			walker = p
+	walker.anim = "walk"
+	walker.carry_good = ""
+	var cam := Vector3(walker.pos.x * 2.0 + 1.0, 20.0, walker.pos.y * 2.0 + 8.0)
+	for i in 90:
+		walker.prev_pos = walker.pos
+		walker.pos += Vector2(0.02, 0.0)
+		pv.update(1.0, 1.0 / 30.0, cam)
+	assert_true(fa.steps.size() >= 2, "walking plants feet (%d steps)" % fa.steps.size())
+	if not fa.steps.is_empty():
+		assert_eq(fa.steps[0][2], "walk", "walk gait")
+		assert_true(int(fa.steps[0][1]) >= 0, "ground id")
+	pv.free()
+	fa.free()
+	t.free()

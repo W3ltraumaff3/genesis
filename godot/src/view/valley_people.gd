@@ -156,8 +156,12 @@ func _update_one(p: Person, r: Dictionary, alpha: float, delta: float, cam: Vect
 		return
 	rig.tick(delta, 1)
 	stats["animated"] = int(stats["animated"]) + 1
-	if audio != null and dist < SOUND_RANGE:
-		_work_sound(p, r, rig, wp)
+	if dist < SOUND_RANGE:
+		if audio == null and is_inside_tree():
+			audio = get_node_or_null("/root/Audio")
+		if audio != null:
+			_work_sound(p, r, rig, wp)
+			_footsteps(r, rig)
 
 
 ## Picks clip, playback speed and props from the SIM hint.
@@ -212,8 +216,52 @@ func _work_sound(p: Person, r: Dictionary, rig: CharacterRig, wp: Vector3) -> vo
 	var hit_at := float(spec[1])
 	var prev := float(r.get("ph", ph))
 	r["ph"] = ph
-	if (prev < hit_at and ph >= hit_at) or (prev > ph and (prev < hit_at or ph >= hit_at)):
+	if _crossed(prev, ph, hit_at):
 		audio.call("play_sfx", spec[0], wp)
+
+
+## True when the phase moved past `at` (wrapping at 1).
+static func _crossed(prev: float, ph: float, at: float) -> bool:
+	if prev <= ph:
+		return prev < at and at <= ph
+	return at > prev or at <= ph
+
+
+## Clips whose left foot lands at phase 0 and the right at 0.5 (villager_anims.walk_legs).
+const STEP_CLIPS := {"walk": "walk", "carry_walk": "walk", "shoulder_walk": "walk", "baby_walk": "walk",
+	"cane_walk": "walk", "run": "run", "play_skip": "run"}
+
+
+## Foot-plant sounds for walkers near the camera (Audio.footstep caps and culls voices).
+func _footsteps(r: Dictionary, rig: CharacterRig) -> void:
+	if not STEP_CLIPS.has(rig.clip) or not audio.has_method("footstep"):
+		r.erase("fph")
+		return
+	var length := rig.anim_length()
+	if length <= 0.0:
+		return
+	var ph := rig.anim_position() / length
+	var prev := float(r.get("fph", ph))
+	r["fph"] = ph
+	for foot in [[0.0, "LeftFoot"], [0.5, "RightFoot"]]:
+		if _crossed(prev, ph, float(foot[0])):
+			# People live at the valley origin: rig -> model -> skeleton transforms give world space.
+			var xf := rig.transform * rig.model.transform * rig.skeleton.transform
+			var pos := xf.origin
+			var b := rig.skeleton.find_bone(str(foot[1]))
+			if b >= 0:
+				pos = xf * rig.skeleton.get_bone_global_pose(b).origin
+			audio.call("footstep", pos, ground_at(pos), STEP_CLIPS[rig.clip])
+
+
+## World.Ground under a world position; Audio.GROUND_WOOD (100) on bridge decks.
+func ground_at(pos: Vector3) -> int:
+	var t := Vector2i(int(pos.x / World.TILE_SIZE), int(pos.z / World.TILE_SIZE))
+	if buildings != null and buildings.bridge_decks.has(t):
+		return 100
+	if world == null or not world.in_bounds(t.x, t.y) or world.ground.is_empty():
+		return World.Ground.GRASS
+	return int(world.ground[world.index(t.x, t.y)])
 
 
 ## Babies ride in the arms of a parent standing next to them.
