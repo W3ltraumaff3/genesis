@@ -3,7 +3,7 @@ extends TestCase
 ## resolution, the top bar folds instead of pushing buttons off screen, the
 ## bottom bars drop their texts so the build bar fits between them, windows
 ## grow left instead of past the right edge, and toasts never cover an open
-## window's title bar.
+## window's title bar, tabs or toolbar, nor each other.
 
 const AREAS := ["ui"]
 const RESOLUTIONS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080),
@@ -152,6 +152,16 @@ func test_toasts_stay_below_open_window_titles() -> void:
 	ui.toasts._process(0.0)
 	var top_global := (ui.toasts.get_parent() as CanvasItem).get_global_transform() * Vector2(0.0, ui.toasts.offset_top)
 	assert_true(top_global.y >= title.end.y, "toasts start below the title bar: %s vs %s" % [top_global.y, title.end.y])
+	# Screenshot QA: toasts sat on the register's People/Households tabs and
+	# filter pills. They start below those too.
+	var tab_bar := ui.register.tabs.get_tab_bar().get_global_rect()
+	assert_true(top_global.y >= tab_bar.end.y, "below the tabs: %s vs %s" % [top_global.y, tab_bar.end.y])
+	var pills := (ui.register.people.get_child(0) as Control).get_global_rect()
+	assert_true(top_global.y >= pills.end.y, "below the filter pills: %s vs %s" % [top_global.y, pills.end.y])
+	var table := ui.register.people.tree.get_global_rect()
+	assert_true(top_global.y >= table.position.y + 20.0, "and below the table's column titles: %s vs %s" % [top_global.y, table.position.y])
+	var panel := ui.register.panel.get_global_rect()
+	assert_true(top_global.y <= panel.position.y + panel.size.y * 0.5, "but in the upper half of the window")
 	ui.register.close()
 	ui.toasts._process(0.0)
 	assert_eq(ui.toasts.offset_top, float(UiToasts.TOP), "back under the top bar")
@@ -176,6 +186,37 @@ func test_toasts_stay_below_open_window_titles() -> void:
 	stack.toast("Saved", "success")
 	assert_true(stack._list.offset_top >= head.end.y, "shell toasts below the dialog header: %s vs %s" % [stack._list.offset_top, head.end.y])
 	host.free()
+
+
+## Screenshot QA: "Saved Meadowbrook" (shell toasts) lay on top of "Not enough
+## wood" (HUD toasts). The shell's stack goes below the HUD's; a repeated
+## message counts up instead of stacking; one group keeps one toast.
+func test_toast_stacks_do_not_cover_each_other() -> void:
+	_resize(Vector2(1920, 1080))
+	ui.toast("Not enough wood: the cart needs 30", "error")
+	ui.toast("Not enough wood: the cart needs 30", "error")
+	ui.toast("Not enough wood: the cart needs 30", "error")
+	assert_eq(ui.toasts.get_child_count(), 1, "one toast for the same message")
+	var label := UiToasts._label_of(ui.toasts.get_child(0))
+	assert_eq(label.text, "Not enough wood: the cart needs 30 (×3)", "counted")
+	ui.toast("Slowed down: a birth", "info", "slowed_down")
+	ui.toast("Slowed down: a wedding", "info", "slowed_down")
+	assert_eq(ui.toasts.get_child_count(), 2, "one slow-down toast")
+	assert_eq(UiToasts._label_of(ui.toasts.get_child(1)).text, "Slowed down: a wedding", "the latest reason")
+	_sort(ui)
+	var hud := ui.toasts.toast_avoid_rect()
+	assert_true(hud.size.y > 20.0, "the HUD toasts report where they are: %s" % hud)
+	var stack := ToastStack.new()
+	ui.add_child(stack)
+	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stack.toast("Saved Meadowbrook", "success")
+	stack._process(0.0)
+	var top := (stack._list.get_parent() as CanvasItem).get_global_transform() * Vector2(0.0, stack._list.offset_top)
+	assert_true(top.y >= hud.end.y, "shell toasts below the HUD toasts: %s vs %s" % [top.y, hud.end.y])
+	# The HUD stack never avoids itself.
+	ui.toasts._process(0.0)
+	assert_eq(ui.toasts.offset_top, float(UiToasts.TOP), "HUD toasts stay under the top bar")
+	stack.free()
 
 
 ## Coordinator QA, 1280x720 at 125 % / 150 %: the top bar cut off the speed

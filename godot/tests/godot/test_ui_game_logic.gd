@@ -334,34 +334,131 @@ func test_place_toast_names_the_building_with_async_net() -> void:
 func test_cards_queue_and_history() -> void:
 	var cards := ui.cards
 	cards.clear_all()
-	for i in 5:
-		cards.push(EventFeed.make("birth", i, ui.town_id, "Child %d" % i, "", []))
-	assert_eq(cards.shown.size(), EventCards.MAX_VISIBLE, "three on screen")
+	cards.now_ms = 100000
+	# Kinds that never merge, so each waits on its own.
+	for k in ["festival", "harvest", "market_open"]:
+		cards.push(EventFeed.make(k, 1, ui.town_id, "News: %s" % k, "", []))
+	assert_eq(cards.shown.size(), 1, "one news card at a time")
 	assert_eq(cards.queue.size(), 2, "two waiting")
-	cards.push(EventFeed.make("birth", 0, ui.town_id, "Child 0", "", []))
+	cards.push(EventFeed.make("festival", 1, ui.town_id, "News: festival", "", []))
 	assert_eq(cards.queue.size(), 2, "duplicates ignored")
 	var decision := EventFeed.make("feud_started", 9, ui.town_id, "A feud", "", [])
 	decision["actionable"] = true
 	cards.push(decision)
 	assert_eq(str(cards.queue[0]["key"]), str(decision["key"]), "decisions jump the queue")
+	assert_eq(cards.shown.size(), 1, "but wait for the gap")
+	cards.now_ms += int(EventCards.MIN_GAP * 1000.0)
+	cards._pump()
+	assert_eq(cards.shown.size(), 2, "the decision shows beside the news card")
+	assert_eq(str(cards.shown[1]["key"]), str(decision["key"]))
+	cards.now_ms += int(EventCards.MIN_GAP * 1000.0)
+	cards._pump()
+	assert_eq(cards.shown.size(), 2, "still one news card at a time")
 	cards.dismiss(str(cards.shown[0]["key"]))
 	assert_eq(cards.history.size(), 1, "dismissed card in the chronicle")
-	assert_eq(cards.shown.size(), 3, "next card moves up")
-	assert_eq(str(cards.shown[cards.shown.size() - 1]["key"]), str(decision["key"]), "the decision shows next")
+	assert_eq(cards.shown.size(), 2, "the next news card moves up")
+	assert_eq(str(cards.shown[1]["title"]), "News: harvest", "in order")
 	var quiet := EventFeed.make("insult", 3, ui.town_id, "Words were said", "", [])
 	quiet["quiet"] = true
 	cards.push(quiet)
 	assert_eq(str(cards.history[cards.history.size() - 1]["key"]), str(quiet["key"]), "quiet news go to the chronicle")
+	# "n more" shows the next one at once.
+	cards._show_next()
+	assert_eq(str(cards.shown[cards.shown.size() - 1]["title"]), "News: market_open", "n more skips the gap")
 
 
-## QA: a busy town queued hundreds of news cards behind the visible three.
+## Owner: "a lot of stuff plopped up". Cards come out one by one, at least
+## MIN_GAP apart; a news card retires sooner while others wait.
+func test_cards_are_spaced_out() -> void:
+	var cards := ui.cards
+	cards.clear_all()
+	cards.now_ms = 50000
+	for k in ["festival", "harvest", "market_open", "trader"]:
+		cards.push(EventFeed.make(k, 1, ui.town_id, "News: %s" % k, "", []))
+	var appeared: Array[int] = []
+	assert_eq(cards.shown.size(), 1, "the first shows at once")
+	var seen := {str(cards.shown[0]["key"]): true}
+	for step in 400:
+		cards.now_ms += 100
+		cards.refresh()
+		for c in cards.shown:
+			if not seen.has(str(c["key"])):
+				seen[str(c["key"])] = true
+				appeared.append(cards.now_ms)
+	assert_eq(appeared.size(), 3, "the other three followed (the first was there at once)")
+	var last := 50000
+	for t in appeared:
+		assert_true(t - last >= int(EventCards.MIN_GAP * 1000.0), "at least the gap apart: %d" % (t - last))
+		assert_true(t - last <= int((EventCards.BUSY_LIFETIME + EventCards.MIN_GAP) * 1000.0) + 200, "and not much later: %d" % (t - last))
+		last = t
+	assert_true(cards.queue.is_empty(), "all shown")
+
+
+## Several of a kind waiting together merge: "3 children were born".
+func test_cards_batch_same_kind() -> void:
+	var cards := ui.cards
+	cards.clear_all()
+	cards.now_ms = 10000
+	cards.push(EventFeed.make("festival", 1, ui.town_id, "A festival", "", []))
+	for i in 3:
+		cards.push(EventFeed.make("birth", 10 + i, ui.town_id, "Child %d was born" % i, "", [100 + i]))
+	assert_eq(cards.queue.size(), 1, "one card for the three births")
+	var c: Dictionary = cards.queue[0]
+	assert_eq(str(c["title"]), "3 children were born")
+	for i in 3:
+		assert_has(str(c["text"]), "Child %d was born" % i, "each birth listed")
+	assert_eq(c["people"], [100, 101, 102], "everyone on the card")
+	# Other towns' births and decisions never merge into it.
+	var other := EventFeed.make("birth", 20, ui.town_id + 999, "Far away", "", [])
+	other["news"] = true
+	cards.push(other)
+	assert_eq(str(cards.queue[0]["title"]), "3 children were born", "other town kept apart")
+	# Long batches name the first few and count the rest.
+	for i in 6:
+		cards.push(EventFeed.make("birth", 30 + i, ui.town_id, "Baby %d" % i, "", []))
+	assert_eq(str(cards.queue[0]["title"]), "9 children were born")
+	assert_has(str(cards.queue[0]["text"]), "… and 4 more")
+
+
+## Danger and prayers come before good news; decisions before everything.
+func test_cards_priority_order() -> void:
+	var cards := ui.cards
+	cards.clear_all()
+	cards.now_ms = 10000
+	cards.push(EventFeed.make("festival", 1, ui.town_id, "First", "", []))
+	cards.push(EventFeed.make("trader", 2, ui.town_id, "A trader", "", []))
+	cards.push(EventFeed.make("birth", 3, ui.town_id, "A birth", "", []))
+	cards.push(EventFeed.make("petition", 4, ui.town_id, "A prayer", "", []))
+	cards.push(EventFeed.make("death", 5, ui.town_id, "A death", "", []))
+	var decision := EventFeed.make("settlers", 6, ui.town_id, "Settlers", "", [])
+	decision["actionable"] = true
+	cards.push(decision)
+	var order: Array[String] = []
+	for c in cards.queue:
+		order.append(str(c["title"]))
+	assert_eq(order, ["Settlers", "A death", "A prayer", "A birth", "A trader"] as Array[String])
+
+
+## QA: a busy town queued hundreds of news cards behind the visible ones.
 func test_card_queue_stays_short() -> void:
 	var cards := ui.cards
 	cards.clear_all()
+	cards.now_ms = 10000
 	var decision := EventFeed.make("feud_started", 1, ui.town_id, "A feud", "", [])
 	decision["actionable"] = true
 	for i in 40:
 		cards.push(EventFeed.make("birth", 100 + i, ui.town_id, "Child %d" % i, "", []))
+		if i == 20:
+			cards.push(decision)
+	assert_true(cards.queue.size() <= 2, "births merged: %d waiting" % cards.queue.size())
+	var batched := 0
+	for c in cards.shown + cards.queue:
+		batched += (c.get("batch", [c["title"]]) as Array).size() if str(c["kind"]) == "birth" else 0
+	assert_eq(batched, 40, "no birth lost")
+	# Kinds that never merge: the oldest least important news go to the chronicle.
+	cards.clear_all()
+	for i in 40:
+		cards.push(EventFeed.make("harvest", 100 + i, ui.town_id, "Harvest %d" % i, "", []))
 		if i == 20:
 			cards.push(decision)
 	assert_true(cards.queue.size() <= EventCards.MAX_QUEUE, "queue capped: %d" % cards.queue.size())
@@ -369,7 +466,7 @@ func test_card_queue_stays_short() -> void:
 	for c in cards.shown + cards.queue:
 		keys.append(str(c["key"]))
 	assert_true(keys.has(str(decision["key"])), "the decision still waits")
-	assert_true(cards.history.size() >= 40 + 1 - EventCards.MAX_VISIBLE - EventCards.MAX_QUEUE, "the rest is in the chronicle")
+	assert_eq(cards.history.size() + cards.queue.size() + cards.shown.size(), 41, "the rest is in the chronicle")
 
 
 func test_events_from_the_log() -> void:
