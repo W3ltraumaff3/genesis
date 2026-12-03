@@ -13,7 +13,7 @@ var _sig := ""
 func _ready() -> void:
 	name = "Research"
 	modal = true
-	_setup_window(tr("Research"), UiIcons.icon("knowledge_book", 64), "T")
+	_setup_window(tr("Research"), UiIcons.icon("knowledge_book" if ResourceLoader.exists(UiIcons.ICONS + "knowledge_book.png") else "knowledge", 64), "T")
 	_head = GameUiStyle.vbox(6)
 	body.add_child(_head)
 	body.add_child(HSeparator.new())

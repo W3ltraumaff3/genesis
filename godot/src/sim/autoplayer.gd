@@ -161,6 +161,13 @@ static func _god(town: Town) -> int:
 ## economy, people, faith so bots try them all).
 static func progress_moves(w: World, town: Town) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	# Saving up for the stage's landmark: high taxes until its coins are there.
+	if SimCoins.active(w, town) and _count(w, town, "town_hall") > 0:
+		var lm := SimProgress.landmark_for_stage(town.tier)
+		var saving := not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) 			and SimCoins.build_fee(w, town, lm) > town.treasury
+		var want := "high" if saving else "normal"
+		if str(town.policies.get("tax", "normal")) != want:
+			out.append({"type": "set_policy", "town": town.id, "policy": "tax", "value": want})
 	var r := SimProgress.research(town)
 	if str(r.get("current", "")).is_empty():
 		var pick := ""
@@ -283,15 +290,15 @@ static func _stage_wants(w: World, town: Town) -> String:
 	var req := SimProgress.stage_req(next)
 	for b in req.get("buildings", []):
 		var id := str(b)
-		if _count(w, town, id) == 0 and _can_build(town, id) and _chain_ready(w, town, id):
+		if _count(w, town, id) == 0 and _can_build(town, id) and _chain_ready(w, town, id) and _affordable(w, town, id):
 			return id
 	var lm := SimProgress.landmark_for_stage(town.tier)
-	if not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm):
-		return lm
+	if not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm):
+		return lm   # (its coins first: an unaffordable want must not block the others)
 	# Chains of stages 5-6: raw material first, then the workshop.
 	for pair: Array in [["clay_pit", "brickworks"], ["iron_mine", "smithy"], ["sheep_farm", "weaver"], ["sand_pit", "glassworks"]]:
 		for id in pair:
-			if _count(w, town, str(id)) == 0 and _can_build(town, str(id)) and _chain_ready(w, town, str(id)):
+			if _count(w, town, str(id)) == 0 and _can_build(town, str(id)) and _chain_ready(w, town, str(id)) and _affordable(w, town, str(id)):
 				return str(id)
 	var cov: Dictionary = req.get("coverage", {})
 	for k in ["water", "faith", "health", "school", "running_water"]:
@@ -301,7 +308,7 @@ static func _stage_wants(w: World, town: Town) -> String:
 		if share.y == 0 or float(share.x) / float(share.y) >= float(cov[k]):
 			continue
 		var id := str(COVERAGE_PROVIDER[k])
-		if not _can_build(town, id):
+		if not _can_build(town, id) or not _affordable(w, town, id):
 			continue
 		# Near an uncovered home, a different one each day: a crowded corner
 		# with no free spot must not block the others.
