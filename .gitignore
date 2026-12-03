@@ -43,3 +43,10 @@ Thumbs.db
 
 # The Godot game keeps its content data in godot/src/data (tracked).
 !godot/src/data/
+
+# Licensed third-party audio (INeedMusic.co pack): never commit, never upload.
+# Only the README and .gitignore in godot/assets/audio/licensed/ are tracked.
+godot/assets/audio/licensed/**
+!godot/assets/audio/licensed/.gitignore
+!godot/assets/audio/licensed/README.md
+licensed-audio/

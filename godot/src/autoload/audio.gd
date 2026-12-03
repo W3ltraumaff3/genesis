@@ -11,8 +11,9 @@ signal music_changed(track: String)
 
 const ROOT := "res://assets/audio/"
 const BUSES := ["Music", "Ambience", "SFX", "UI"]
-## Slider defaults (0..1). Gain in dB = 40*log10(slider) (amplitude = slider²), see slider_to_db().
-const DEFAULT_VOLUME := {"master": 1.0, "music": 0.75, "ambience": 0.8, "sfx": 0.9, "ui": 0.8}
+## Slider defaults (0..1, the same as ShellPrefs "audio"). Gain in dB = 20*log10(slider)
+## (amplitude = slider, as ShellPrefs.linear_to_bus_db), see slider_to_db().
+const DEFAULT_VOLUME := {"master": 0.8, "music": 0.65, "ambience": 0.8, "sfx": 0.8, "ui": 0.8}
 const BUS_OF := {"master": "Master", "music": "Music", "ambience": "Ambience", "sfx": "SFX", "ui": "UI"}
 const SILENT_DB := -80.0
 
@@ -43,6 +44,29 @@ const MUSIC := {
 	"night": ["night"],
 }
 const STINGERS := ["sting_tier_up", "sting_wedding", "sting_birth", "sting_funeral", "sting_festival"]
+
+## Licensed "Medieval Music" pack (INeedMusic.co). Never in git: imported locally by
+## tools/audio/import_licensed_music.py into a git-ignored folder (audio.md §5.4).
+const LICENSED_DIR := "res://assets/audio/licensed/medieval/"
+## Mood -> [[track, weight], ...]. "_loop" files are seamless loops: they play one
+## pass and fade out across their loop point; "_full" files have a written ending.
+const MEDIEVAL := {
+	"menu": [["howdy_full", 1.0]],
+	"morning": [["iris_loop", 1.0], ["july_loop", 1.0]],
+	"day": [["july_loop", 3.0], ["dublin_loop", 1.0], ["howdy_loop", 1.0], ["kingdom_loop", 0.7]],
+	"evening": [["lilly_loop", 1.0], ["justice_loop", 1.0]],
+	"night": [["iris_loop", 1.0], ["lilly_loop", 1.0]],
+	"celebration": [["newport_loop", 1.0], ["kingdom_loop", 1.0]],
+}
+## The owner's favourite: the first track in a world and the most-played day loop.
+const MAIN_TRACK := "july_loop"
+## Music styles for the settings screen: "medieval" (the pack, when present) or "original".
+const STYLES := ["medieval", "original"]
+const STYLE_NAMES := {"medieval": "Medieval pack", "original": "Original score"}
+const MIN_PLAY := 75.0            # s a track plays before a mood change may crossfade it away
+const LOOP_TAIL := 6.0            # s: a loop version fades out over its last seconds
+const CELEBRATION_GAP := 2.0      # s of silence before the clock's music returns
+const SETTINGS_PATH := "user://settings.cfg"
 ## Ambience layers (assets/audio/ambience/<layer>.ogg, seamless loops).
 const AMBIENCE := ["day", "night", "river", "village", "rain", "wind"]
 
@@ -132,8 +156,21 @@ var _music_dir: Array[float] = [0.0, 0.0]     # +1 fading in, -1 fading out, 0 s
 var _active := -1                 # index of the player that carries the current track
 var _track := ""
 var _gap_left := 0.0              # s until the next track starts (when nothing plays)
-var _music_fade_time := MUSIC_FADE
-var _last_track := {}             # mood -> last track name
+var _music_fade: Array[float] = [MUSIC_FADE, MUSIC_FADE]   # fade time per player
+var _last_track := {}             # mood -> last track path
+var music_style := "medieval"     # preference; falls back to "original" per mood when the pack is absent
+var persist := true               # false in tests: the style is not written to disk
+var _licensed := {}               # pack track name -> imported and loadable
+var _track_path := ""
+var _track_mood := ""             # the mood the playing track was chosen for
+var _track_time := 0.0            # s the current track has played
+var _track_len := 0.0
+var _track_loop := false
+var _override := ""               # "celebration" while a festival/tier-up track plays
+var _celebrate_in := -1.0         # s until a queued celebration starts (after a stinger)
+var _celebrate_first := ""
+var _first_in_world := false      # the next pick is MAIN_TRACK when available
+var _prefs: Script                # ShellPrefs (if the project has it), looked up by name
 var _duck_t := -1.0               # s since the duck started (-1 = no duck)
 var _duck_hold := 0.0
 var _stinger: AudioStreamPlayer
@@ -190,10 +227,19 @@ func _ready() -> void:
 		_pool3d.append(p)
 	_listener = AudioListener3D.new()
 	add_child(_listener)
+	_prefs = _global_script("ShellPrefs")
+	scan_licensed()
+	music_style = _load_style()
 	apply_settings()
 	var settings := get_node_or_null("/root/Settings")
 	if settings and settings.has_signal("changed"):
 		settings.connect("changed", apply_settings)
+	var notifier: Variant = _prefs.get("notifier") if _prefs else null
+	if notifier is Object and (notifier as Object).has_signal("changed"):
+		(notifier as Object).connect("changed", _on_pref_changed)
+	# the main menu has music without anyone asking; a world takes over on its first hour
+	if DisplayServer.get_name() != "headless":
+		set_music_mood("menu")
 
 
 func _process(delta: float) -> void:
@@ -202,11 +248,51 @@ func _process(delta: float) -> void:
 
 # --------------------------------------------------------------------------- pure helpers (tested)
 
-## Slider 0..1 -> bus gain in dB (amplitude = slider², so 0.5 is -12 dB). 0 -> silent.
+## Slider 0..1 -> bus gain in dB (amplitude = slider, so 0.5 is -6 dB; matches
+## ShellPrefs.linear_to_bus_db). 0 -> silent.
 static func slider_to_db(v: float) -> float:
-	if v <= 0.0001:
+	if v <= 0.001:
 		return SILENT_DB
-	return maxf(SILENT_DB, 40.0 * log(clampf(v, 0.0, 1.0)) / log(10.0))
+	return maxf(SILENT_DB, linear_to_db(clampf(v, 0.0, 1.0)))
+
+
+## [[path, weight], ...] for a mood. style "medieval" uses the licensed tracks that
+## exist (available: track -> bool); anything else, or a mood the pack has nothing
+## for, uses the original score. "celebration" has no original tracks (empty).
+static func select_playlist(mood_name: String, style: String, available: Dictionary) -> Array:
+	var out: Array = []
+	if style == "medieval" and MEDIEVAL.has(mood_name):
+		for e in MEDIEVAL[mood_name]:
+			if bool(available.get(e[0], false)):
+				out.append([LICENSED_DIR + "%s.ogg" % e[0], float(e[1])])
+	if out.is_empty():
+		for t in MUSIC.get(mood_name, []):
+			out.append([ROOT + "music/%s.ogg" % t, 1.0])
+	return out
+
+
+## Weighted pick of a path that avoids `last` when there is a choice. roll in [0, 1).
+static func pick_weighted(list: Array, last: String, roll: float) -> String:
+	var pool: Array = []
+	for e in list:
+		if list.size() == 1 or str(e[0]) != last:
+			pool.append(e)
+	var total := 0.0
+	for e in pool:
+		total += float(e[1])
+	var x := roll * total
+	for e in pool:
+		x -= float(e[1])
+		if x < 0.0:
+			return str(e[0])
+	return str(pool[-1][0]) if not pool.is_empty() else ""
+
+
+static func _global_script(cls: String) -> Script:
+	for c in ProjectSettings.get_global_class_list():
+		if str(c.get("class", "")) == cls:
+			return load(str(c["path"])) as Script
+	return null
 
 
 ## Equal-power crossfade at progress u (0..1): x = outgoing gain, y = incoming gain.
@@ -320,18 +406,28 @@ static func ensure_buses() -> void:
 		AudioServer.add_bus_effect(master, lim)
 
 
-## Reads volume_master/music/ambience/sfx/ui from the Settings autoload when it
-## has them, else uses DEFAULT_VOLUME.
+## Volume per bus: Settings.volume_<key> if that field exists, else the ShellPrefs
+## "audio" section (what the settings screen writes), else DEFAULT_VOLUME.
 func apply_settings() -> void:
 	var settings := get_node_or_null("/root/Settings")
 	for key in DEFAULT_VOLUME:
 		var v: float = DEFAULT_VOLUME[key]
 		var field := "volume_" + str(key)
-		if settings and field in settings:
-			var s = settings.get(field)
-			if s is float or s is int:
-				v = float(s)
+		var pref: Variant = _prefs.call("get_value", "audio", key) if _prefs else null
+		if settings and field in settings and (settings.get(field) is float or settings.get(field) is int):
+			v = float(settings.get(field))
+		elif pref is float or pref is int:
+			v = float(pref)
 		set_volume(key, v)
+
+
+func _on_pref_changed(section: String, key: String, value: Variant) -> void:
+	if section != "audio":
+		return
+	if key == "music_style":
+		set_music_style(str(value), false)
+	elif DEFAULT_VOLUME.has(key):
+		apply_settings()
 
 
 ## key: master, music, ambience, sfx or ui; value: slider 0..1.
@@ -546,25 +642,92 @@ func set_camera(cam: Variant, focus: Variant = null) -> void:
 
 # --------------------------------------------------------------------------- music
 
+## Checks which licensed pack tracks are imported. Called at startup; call again
+## after importing the pack while the game runs.
+func scan_licensed() -> void:
+	_licensed.clear()
+	for m in MEDIEVAL:
+		for e in MEDIEVAL[m]:
+			_licensed[e[0]] = ResourceLoader.exists(LICENSED_DIR + "%s.ogg" % e[0])
+
+
+func licensed_available() -> bool:
+	for k in _licensed:
+		if _licensed[k]:
+			return true
+	return false
+
+
+## For the settings screen: [{"id", "name", "available"}] per style.
+func music_styles() -> Array:
+	var out: Array = []
+	for st in STYLES:
+		out.append({"id": st, "name": STYLE_NAMES[st], "available": st != "medieval" or licensed_available()})
+	return out
+
+
+## Switches between the licensed pack ("medieval") and the original score
+## ("original"). The playing track crossfades at once; the choice is saved in
+## user://settings.cfg [audio] music_style.
+func set_music_style(style: String, save: bool = true) -> void:
+	if not STYLES.has(style):
+		return
+	var changed := style != music_style
+	music_style = style
+	if save and persist:
+		var cfg := ConfigFile.new()
+		cfg.load(SETTINGS_PATH)   # keep everyone else's sections
+		cfg.set_value("audio", "music_style", style)
+		cfg.save(SETTINGS_PATH)
+	if changed and _active >= 0:
+		_start_track(_pick_track(_effective_mood()), MUSIC_FADE)
+
+
+func _load_style() -> String:
+	var settings := get_node_or_null("/root/Settings")
+	if settings and "music_style" in settings and STYLES.has(str(settings.get("music_style"))):
+		return str(settings.get("music_style"))
+	var pref: Variant = _prefs.call("get_value", "audio", "music_style") if _prefs else null
+	if pref is String and STYLES.has(pref):
+		return pref
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		var v: Variant = cfg.get_value("audio", "music_style", "")
+		if v is String and STYLES.has(v):
+			return v
+	return "medieval"
+
+
 ## Explicit mood ("menu", "morning", "day", "evening", "night"; "" stops the music).
+## A playing track gives way at once when the menu is involved; otherwise only
+## after it has played MIN_PLAY seconds (checked every frame), so the fast game
+## clock doesn't reshuffle the music every minute.
 func set_music_mood(new_mood: String, fade: float = MUSIC_FADE) -> void:
 	if new_mood == mood:
 		return
+	var old := mood
 	mood = new_mood
 	if mood == "" or not MUSIC.has(mood):
 		_fade_out_music(fade)
 		_track = ""
+		_track_path = ""
 		_gap_left = 0.0
+		_override = ""
 		return
 	if _active >= 0 and _music[_active].playing:
-		_start_track(_next_track(), fade)
+		if old == "menu" or mood == "menu" or _track_time >= MIN_PLAY:
+			_start_track(_pick_track(_effective_mood()), fade)
 	else:
 		_gap_left = minf(_gap_left, MOOD_GAP) if _gap_left > 0.0 else FIRST_GAP
 
 
-## Hour 0..24 from the world clock: picks the music mood (unless the menu is
-## playing) and crossfades the day/night ambience.
+## Hour 0..24 from the world clock: picks the music mood and crossfades the
+## day/night ambience. The first call after the menu counts as entering a world.
 func set_time_of_day(h: float) -> void:
+	if hour < 0.0:
+		_first_in_world = true
+		if mood == "menu":
+			set_music_mood("")
 	hour = fposmod(h, 24.0)
 	if mood != "menu":
 		set_music_mood(mood_for_hour(hour))
@@ -574,12 +737,16 @@ func set_time_of_day(h: float) -> void:
 ## construction loops stop and the menu theme takes over.
 func leave_world() -> void:
 	hour = -1.0
+	_override = ""
+	_celebrate_in = -1.0
 	stop_all_loops()
 	set_music_mood("menu")
 
 
-## A world was entered: hand the music over to the clock (call set_time_of_day next).
+## A world was entered: hand the music over to the clock (set_time_of_day does
+## this by itself on its first call).
 func enter_world() -> void:
+	_first_in_world = true
 	if mood == "menu":
 		set_music_mood("")
 
@@ -588,63 +755,135 @@ func stop_music(fade: float = MUSIC_FADE) -> void:
 	set_music_mood("", fade)
 
 
+## Name of the playing (or last chosen) track: "day", "july_loop", ...
 func current_track() -> String:
 	return _track
 
 
-func _next_track() -> String:
-	var list: Array = MUSIC.get(mood, [])
+## A festive track from the pack (festival, tier-up) that interrupts the clock's
+## music for one pass. prefer: a track name from MEDIEVAL["celebration"].
+## Returns false (nothing happens) with the original score or without the pack.
+func celebrate(prefer: String = "") -> bool:
+	if music_style != "medieval" or mood == "" or mood == "menu":
+		return false
+	var list := select_playlist("celebration", music_style, _licensed)
+	if list.is_empty():
+		return false
+	_override = "celebration"
+	var path := ""
+	for e in list:
+		if str(e[0]).get_file().get_basename() == prefer:
+			path = str(e[0])
+	_start_track(path if path != "" else _pick_track("celebration"), MUSIC_FADE * 0.5)
+	return true
+
+
+func _effective_mood() -> String:
+	return _override if _override != "" else mood
+
+
+func _pick_track(for_mood: String) -> String:
+	var list := select_playlist(for_mood, music_style, _licensed)
 	if list.is_empty():
 		return ""
-	if list.size() == 1:
-		return str(list[0])
-	var last: String = _last_track.get(mood, "")
-	var pick := str(list[rng.randi_range(0, list.size() - 1)])
-	while pick == last:
-		pick = str(list[rng.randi_range(0, list.size() - 1)])
-	return pick
+	if _first_in_world and for_mood != "menu":
+		_first_in_world = false
+		for e in list + select_playlist("day", music_style, _licensed):
+			if str(e[0]).get_file().get_basename() == MAIN_TRACK:
+				return str(e[0])
+	return pick_weighted(list, str(_last_track.get(for_mood, "")), rng.randf())
 
 
-func _start_track(track: String, fade: float) -> void:
-	if track == "":
+func _start_track(path: String, fade: float) -> void:
+	if path == "":
 		return
-	var stream := _stream(ROOT + "music/%s.ogg" % track)
-	_last_track[mood] = track
-	_track = track
-	music_changed.emit(track)
+	var em := _effective_mood()
+	var is_loop := path.get_file().get_basename().ends_with("_loop")
+	var stream := _stream(path, is_loop)
+	_last_track[em] = path
+	_track_path = path
+	_track = path.get_file().get_basename()
+	_track_mood = em
+	_track_time = 0.0
+	_track_loop = is_loop
+	_track_len = stream.get_length() if stream else 0.0
+	music_changed.emit(_track)
 	if stream == null:
 		_gap_left = MUSIC_GAP.x
 		return
 	var nxt := 0 if _active != 0 else 1
+	if _active < 0 and _music[0].playing:
+		# both free: take the quieter one (the other may still be fading out)
+		nxt = 1 if _music_level[1] < _music_level[0] or not _music[1].playing else 0
 	if _active >= 0:
 		_music_dir[_active] = -1.0
+		_music_fade[_active] = maxf(fade, 0.001)
 	_music[nxt].stream = stream
 	_music_level[nxt] = 0.0 if fade > 0.0 else 1.0
 	_music_dir[nxt] = 1.0
-	_music_fade_time = maxf(fade, 0.001)
+	_music_fade[nxt] = maxf(fade, 0.001)
 	_music[nxt].play()
 	_active = nxt
 	_apply_music_volume()
 
 
-
 func _fade_out_music(fade: float) -> void:
-	_music_fade_time = maxf(fade, 0.001)
 	for i in 2:
 		if _music[i].playing:
 			_music_dir[i] = -1.0
+			_music_fade[i] = maxf(fade, 0.001)
 	_active = -1
+
+
+## The current track is over (natural end, or a loop's tail fade): silence, then
+## the next track. A celebration returns to the clock's mood quickly.
+func _track_done() -> void:
+	_active = -1
+	if mood == "":
+		return
+	if _override != "":
+		_override = ""
+		_gap_left = CELEBRATION_GAP
+	else:
+		_gap_left = MENU_GAP if mood == "menu" else rng.randf_range(MUSIC_GAP.x, MUSIC_GAP.y)
 
 
 func _on_music_finished(i: int) -> void:
 	if i != _active:
 		return
-	_active = -1
 	_music_level[i] = 0.0
 	_music_dir[i] = 0.0
-	if mood == "":
-		return
-	_gap_left = MENU_GAP if mood == "menu" else rng.randf_range(MUSIC_GAP.x, MUSIC_GAP.y)
+	_track_done()
+
+
+func _update_music(delta: float) -> void:
+	for i in 2:
+		if _music_dir[i] != 0.0:
+			_music_level[i] = clampf(_music_level[i] + _music_dir[i] * delta / _music_fade[i], 0.0, 1.0)
+			if _music_level[i] >= 1.0 and _music_dir[i] > 0.0:
+				_music_dir[i] = 0.0
+			elif _music_level[i] <= 0.0 and _music_dir[i] < 0.0:
+				_music_dir[i] = 0.0
+				_music[i].stop()
+	if _celebrate_in >= 0.0:
+		_celebrate_in -= delta
+		if _celebrate_in < 0.0:
+			celebrate(_celebrate_first)
+	if _active >= 0:
+		_track_time += delta
+		var want := _effective_mood()
+		if want != _track_mood and _track_time >= MIN_PLAY:
+			_start_track(_pick_track(want), MUSIC_FADE)
+		elif _track_loop and _track_len > LOOP_TAIL * 2.0 and _track_time >= _track_len - LOOP_TAIL:
+			# one pass of a seamless loop: fade out across its loop point
+			_music_dir[_active] = -1.0
+			_music_fade[_active] = LOOP_TAIL
+			_track_done()
+	elif mood != "" and _gap_left > 0.0:
+		_gap_left -= delta
+		if _gap_left <= 0.0:
+			_gap_left = 0.0
+			_start_track(_pick_track(_effective_mood()), 2.0)
 
 
 func _apply_music_volume() -> void:
@@ -728,7 +967,14 @@ func on_event(kind: String, data: Dictionary = {}) -> void:
 	if not EVENTS.has(kind):
 		return
 	var e: Dictionary = EVENTS[kind]
-	if e.has("stinger"):
+	if kind == "festival" and celebrate("newport_loop"):
+		pass   # the pack's festive track replaces the original stinger (different key)
+	elif kind == "tier_up" and e.has("stinger"):
+		# fanfare first, then (with the pack) a grand track once the music is free again
+		if play_stinger(e["stinger"]) and music_style == "medieval":
+			_celebrate_in = maxf(0.0, _duck_hold)
+			_celebrate_first = "kingdom_loop"
+	elif e.has("stinger"):
 		play_stinger(e["stinger"])
 	if e.has("sfx"):
 		play_sfx(e["sfx"], data.get("pos"))
@@ -737,21 +983,7 @@ func on_event(kind: String, data: Dictionary = {}) -> void:
 # --------------------------------------------------------------------------- frame update
 
 func advance(delta: float) -> void:
-	# music fades
-	for i in 2:
-		if _music_dir[i] != 0.0:
-			_music_level[i] = clampf(_music_level[i] + _music_dir[i] * delta / _music_fade_time, 0.0, 1.0)
-			if _music_level[i] >= 1.0 and _music_dir[i] > 0.0:
-				_music_dir[i] = 0.0
-			elif _music_level[i] <= 0.0 and _music_dir[i] < 0.0:
-				_music_dir[i] = 0.0
-				_music[i].stop()
-	# gap between tracks
-	if mood != "" and _active < 0 and _gap_left > 0.0:
-		_gap_left -= delta
-		if _gap_left <= 0.0:
-			_gap_left = 0.0
-			_start_track(_next_track(), 2.0)
+	_update_music(delta)
 	# ducking
 	if _duck_t >= 0.0:
 		_duck_t += delta

@@ -1,0 +1,7 @@
+# Licensed music (INeedMusic.co "Medieval Music" pack) must never be committed:
+# the license forbids distributing the tracks on their own. Only this file and
+# README.md are tracked; populate the folder with
+# godot/tools/audio/import_licensed_music.py (see README.md).
+*
+!.gitignore
+!README.md
