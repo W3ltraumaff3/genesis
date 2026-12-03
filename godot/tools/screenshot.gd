@@ -12,8 +12,8 @@ extends SceneTree
 
 const SHOTS := {
 	"wide": {"off": Vector2(-3.0, -7.0), "yaw": 40.0, "dist": 135.0, "tilt": -23.0, "hour": 15.2},
-	"golden": {"off": Vector2(-2.0, -5.0), "yaw": 118.0, "dist": 115.0, "tilt": -25.0, "hour": 19.15},
-	"night": {"off": Vector2(0.0, -3.0), "yaw": 30.0, "dist": 75.0, "tilt": -10.0, "hour": 22.5},
+	"golden": {"off": Vector2(0.0, -3.0), "yaw": 15.0, "dist": 118.0, "tilt": -25.0, "hour": 19.0},
+	"night": {"off": Vector2(0.0, -3.0), "yaw": 30.0, "dist": 78.0, "tilt": -18.0, "hour": 22.5},
 	"street": {"off": Vector2(2.0, 3.0), "yaw": 15.0, "dist": 26.0, "tilt": 3.0, "hour": 16.3},
 	"market": {"off": Vector2(3.0, 2.0), "yaw": -25.0, "dist": 14.0, "tilt": 2.0, "hour": 11.0},
 	"overview": {"off": Vector2(0.0, 0.0), "yaw": 15.0, "dist": 240.0, "tilt": 0.0, "hour": 13.0},

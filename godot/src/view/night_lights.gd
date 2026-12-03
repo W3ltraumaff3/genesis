@@ -71,8 +71,8 @@ func _assign(cam: Vector3, buildings: ValleyBuildings) -> void:
 		var l := _pool[k]
 		l.position = pos
 		l.visible = true
-		l.set_meta("base", 1.6 if c.w < pos.distance_to(cam) else 1.0)
-		l.omni_range = 7.5 if c.w < pos.distance_to(cam) else 5.5
+		l.set_meta("base", 2.6 if c.w < pos.distance_to(cam) else 1.8)
+		l.omni_range = 9.0 if c.w < pos.distance_to(cam) else 6.5
 		k += 1
 	for i in range(k, _pool.size()):
 		_pool[i].visible = false
