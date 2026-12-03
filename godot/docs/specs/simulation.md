@@ -56,7 +56,7 @@ Permissions: solo/co-op any player in any town; `rivals` only in the player's ow
 ## 5. Construction
 
 PLANNED (stage 0, stakes) -> BUILDING on the first delivery or work (stage 1 foundation, stage 2 frame from 45 %) -> DONE (stage 3).
-Haulers reserve `incoming` and carry at most 8 units from the nearest storage (stockpile/storehouse) entrance. Work progress never exceeds the delivered share of materials (`status_text` gives "Waiting for 8 stone"). Builders work at full rate, idle adults at half; when a town has no builders, workers take turns on the sites. Exactly the catalog cost leaves the stock.
+Haulers reserve `incoming` and carry at most 8 units from the nearest storage (stockpile/storehouse) entrance. Work progress never exceeds the delivered share of materials (`status_text` gives "Waiting for 8 stone"). Builders work at full rate, idle adults at half; when a town has no builders, workers take turns on the sites. Haulers (storehouse jobs) only carry materials. Exactly the catalog cost leaves the stock.
 
 ## 6. People
 
@@ -113,6 +113,9 @@ Files: `life.gd` (`SimLife`), `social.gd` (`SimSocial`), `migration.gd` (`SimMig
 
 **Happiness.** Recomputed hourly per person: a target from needs, housing, `mood_effects` [{label, value, until}], feuds, rivals and `SimHooks.happiness_modifiers`; `Person.happiness_reasons` [{label, value}] explains it (largest first). Happiness eases toward the target.
 
-**Events.** `World.events` (newest last, at most 200; ids from `World.next_event_id`, so peers can sync by id): `{id, tick, kind, town, text, people: [ids], households: [ids], data}`. Kinds: `birth, death, wedding, wedding_delayed, coming_of_age, left_home, settlers_waiting, settlers_arrived, settlers_declined, settlers_moved_on, emigration_warning, emigration_cancelled, left_town, feud_started, feud_ended, insult, crime, festival, cemetery`. Important events also go to `Person.memories` (text lines, newest last, at most 12).
+**Events.** `World.events` (newest last, at most 200; ids from `World.next_event_id`, so peers can sync by id): `{id, tick, kind, town, text, people: [ids], households: [ids], data}`. Kinds: `birth, death, wedding, wedding_delayed, coming_of_age, left_home, settlers_waiting, settlers_arrived, settlers_declined, settlers_moved_on, emigration_warning, emigration_cancelled, left_town, feud_started, feud_ended, insult, crime, festival, cemetery`. Helpers: `SimEvents.since(world, id, kind)`, `SimEvents.count(world, kind, town)`.
+Settler group (UI card): `{id, town, kind, family_name, arrived_tick, expires_tick, backstory_seed, members: [{first_name, sex, age, temperament, traits, skills, appearance_seed}]}`. Important events also go to `Person.memories` (text lines, newest last, at most 12).
+
+**Balance notes.** Quarry and workshop are available at Hamlet tier (stone and tools otherwise run out before Village). Skills scale output by `0.8 + skill/200`. Balance bot (greedy, 60 days): wagon start grows from 5 to about 34 people and reaches Village around day 50; big_valley grows from 30 to about 100.
 
 **Commands (new).** `accept_settlers {town, group}`, `decline_settlers {town, group}`, `set_auto_accept {enabled}` (per player), `hold_festival {town}`. Codes: `no_group, festival_running, festival_too_soon, not_enough_food, not_enough_coins`.

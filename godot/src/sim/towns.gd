@@ -74,7 +74,8 @@ static func socializers(w: World, town_id: int) -> PackedInt32Array:
 	return out
 
 
-## Builders and haulers in the town (cached per tick).
+## Builders in the town (cached per tick). Haulers only carry materials, so
+## they don't count: without builders, workers take turns on the sites.
 static func builder_count(w: World, town_id: int) -> int:
 	var key := "builders_%d" % town_id
 	var cached: Array = w.cache.get(key, [])
@@ -83,7 +84,7 @@ static func builder_count(w: World, town_id: int) -> int:
 	var n := 0
 	for pid in residents(w, town_id):
 		var prof := (w.people[pid] as Person).profession
-		if prof == "builder" or prof == "hauler":
+		if prof == "builder":
 			n += 1
 	w.cache[key] = [w.tick, n]
 	return n

@@ -113,6 +113,8 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		return ""
 	if _count(w, town, "workshop") == 0 and SimTowns.stock(town, "tools") < 6:
 		return "workshop"
+	if SimTowns.stock(town, "wood") < 30 and _count(w, town, "woodcutter") < 1 + pop / 15:
+		return "woodcutter"
 	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40:
 		return "cottage"   # room for newcomers
 	if pop >= 8 and _count(w, town, "well") == 0:
