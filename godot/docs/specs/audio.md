@@ -111,6 +111,47 @@ restarts the oldest); `gap` = minimum ms between two starts (a start inside is d
 
 "2D" rows are non-positional by intent, but every name accepts a position.
 
+### 4.1 Footsteps
+
+Villagers' steps go through `Audio.footstep(pos: Vector3, ground: int, gait: String = "walk")`,
+called by the people renderer on every foot-plant (`pos` = the foot in world metres, `ground`
+= the `World.Ground` under it, or `Audio.GROUND_WOOD` (100) on bridges, jetties and wooden
+floors; `gait` = "walk", "run", "sprint" or "sneak").
+
+| Ground | Material | In rain |
+|---|---|---|
+| GRASS, MEADOW | grass | grass |
+| DIRT, FIELD | dirt | mud |
+| ROAD_DIRT | gravel | mud |
+| ROCK, ROAD_PAVED | concrete (stone, cobbles) | concrete |
+| SAND | sand | sand |
+| WATER (shallows, fords) | shallow_water | shallow_water |
+| FOREST_FLOOR | undergrowth | undergrowth |
+| `GROUND_WOOD` | wood | wood |
+
+"In rain" = the ambience context `rain` > 0.4 (`set_ambience`).
+
+- **Sound:** the licensed TomWinandySFX footstep pack when imported (below): 25 variants per
+  material for walk and for run; sprint uses run (+1.5 dB), sneak uses walk (-7 dB). Without
+  the pack: the synthesised `footstep_grass` (soft grounds) or `footstep_path` (gravel, stone,
+  wood).
+- **Variation:** a random variant that is never the previous one of that material and gait,
+  pitch ±5 %, volume ±1.5 dB.
+- **Budget:** at most 6 steps sound at once (`FOOTSTEP_CAP`), and a step only takes a free
+  3D voice, never steals one from a bell or a hammer. Steps more than 45 m from the listener
+  are skipped before any work is done; within that they attenuate in 3D with a 3 m unit size.
+- **Licensed footstep pack:** "Footsteps Sound FX – Essential Collection Bundle" by
+  TomWinandySFX, bought by the owner. Its readme gives no redistribution terms, so it is
+  handled exactly like the music pack: **never committed or uploaded**.
+  `tools/audio/import_licensed_sfx.py [--src DIR]` (default
+  `D:/Game Dev Assets/SFX/Footsteps - TomWinandySFX Essential Collection`) converts walk and
+  run for nine materials (450 files) into the git-ignored
+  `assets/audio/licensed/footsteps/<material>_<gait>_<nn>.ogg`: mono, 44.1 kHz OGG q4,
+  leading silence trimmed to 5 ms, each step's loudest 100 ms pulled 70 % toward its
+  group and each group set to -27 dB (walk) / -24 dB (run), the synthesised steps' level,
+  peaks ≤ -8 dBFS. The tool writes a `.gitignore` (`*`) into that folder as well.
+  `Audio.scan_footsteps()` counts the imported variants at startup.
+
 ## 5. Music
 
 ### 5.1 Moods and tracks
@@ -294,6 +335,7 @@ All calls are safe at any time, headless included; a missing file is skipped (re
 | `Audio.set_volume(key, slider)` / `Audio.apply_settings()` | UI options | slider moved / settings loaded (also automatic via ShellPrefs) |
 | `Audio.music_styles()` / `Audio.set_music_style(id)` / `Audio.music_style` | UI options | "Music style: Medieval pack / Original score" (§5.4) |
 | `Audio.celebrate(track)` | Game / UI | a festive moment not covered by `on_event` (pack only) |
+| `Audio.footstep(foot_pos, ground, gait)` | CHARACTERS (`valley_people.gd`) | each foot-plant of a villager near the camera (§4.1); `Audio.GROUND_WOOD` on bridges |
 | `Audio.music_changed(track)` | signal | for a "now playing" line if wanted |
 
 **Event kinds for `on_event`** (`Audio.EVENTS`):
@@ -329,5 +371,7 @@ ambience day→night crossfade and layer release; construction loops (reuse, mov
 Licensed music (§5.4): playlist selection and fallback, weighted picks without repeats,
 July first in a world, the style setting, loop versions fading out across their seam,
 celebrations only with the pack, and (only where the pack is imported) that every pack track
-loads and loops. The suite passes with and without the pack. Generator determinism is checked
+loads and loops. Footsteps: ground → material (incl. rain and bridges), fallbacks exist, the step cap, distance
+cull, licensed or synthesised choice, volume spread and (with the pack) variant rotation. The
+suite passes with and without the packs. Generator determinism is checked
 in Python: `build_all.py --verify`.
