@@ -126,6 +126,10 @@ func test_tent_settlers_leave_after_two_days() -> void:
 	var g := SimMigration.make_group(w, town, r)
 	var hh := SimMigration.accept(w, town, int(g["id"]))
 	assert_true(hh.tent, "camping in tents")
+	# A family larger than any home (8 beds): no home that frees up in this
+	# crowded valley (a wedding, a move) can take them in.
+	while hh.member_ids.size() < 9:
+		SimPeople.create(w, town, hh, Person.Sex.FEMALE, 25.0, town.center)
 	var ids := Array(hh.member_ids)
 	# Checked each morning (06:21). The world begins at 07:00: count the tent
 	# days from midnight, so the check on the morning they are up sees them

@@ -60,7 +60,15 @@ func test_shortage_stops_progress_at_material_share() -> void:
 	town.stock["stone"] = 3
 	town.policies["auto_trade"] = false   # no traveling trader buying the stone
 	var s := _place("cottage")
-	Sim.run(w, World.TICKS_PER_DAY)
+	# Build until the materials run out: at least a day, longer when the
+	# builders need the next morning (that depends on the generated valley).
+	# No fieldstones gathered by hand meanwhile (a stuck site's way out after
+	# a day, economy.gd scavenge): this test is about the material cap.
+	var t := 0
+	while t < 3 * World.TICKS_PER_DAY and (t < World.TICKS_PER_DAY or SimConstruction.has_work(w, town, s)):
+		town.econ["stuck_stone"] = w.tick
+		Sim.step(w)
+		t += 1
 	assert_true(s.state != Structure.State.DONE, "can't finish without stone")
 	assert_true(s.progress <= SimConstruction.material_fraction(s) + 0.0001, "progress capped by materials")
 	assert_eq(int(s.delivered.get("stone", 0)), 3, "all stone delivered")
