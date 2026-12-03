@@ -5,6 +5,9 @@ extends RefCounted
 ## backlog of recent deltas for reconnects.
 
 const BACKLOG := 480
+## Entity parts with a cadence (NetCodec.CADENCE) are diffed every that many
+## rounds; a full step() diffs everything.
+const SLOW_EVERY := NetCodec.SLOW_CADENCE
 
 var seq: int = 0
 var tick: int = 0
@@ -16,8 +19,11 @@ var tree_kinds := PackedByteArray()
 var rock_tiles := PackedVector2Array()
 var trees: Dictionary = {}          # multiset Vector3(x, y, kind) -> count
 var rocks: Dictionary = {}          # multiset Vector2 -> count
-var entities: Dictionary = {}       # kind -> {id: bytes}
+var entities: Dictionary = {}       # kind -> {id: parts (Array of PackedByteArray)}
+var events: Array = []              # encoded log entries, last NetCodec.EVENTS_MAX
+var events_last_id: int = 0
 var active := false
+var rounds: int = 0
 
 var _round: Dictionary = {}         # time-sliced diff in progress (see advance())
 var _round_kinds: Dictionary = {}
@@ -43,6 +49,8 @@ func reset(world: World) -> void:
 	trees = NetCodec.tree_set(tree_tiles, tree_kinds)
 	rocks = NetCodec.rock_set(rock_tiles)
 	entities = NetCodec.encode_entities(world)
+	events = NetCodec.encode_events(world.events)
+	events_last_id = NetCodec.event_id(world.events.back()) if not world.events.is_empty() else 0
 	_backlog.clear()
 	_hash_seq = -1
 	_cancel_round()
@@ -55,6 +63,8 @@ func clear() -> void:
 	meta = {}
 	trees = {}
 	rocks = {}
+	events = []
+	events_last_id = 0
 	_backlog.clear()
 	_hash_seq = -1
 	_cancel_round()
@@ -74,8 +84,18 @@ func needs_reset(world: World) -> bool:
 ## Diffs the world against the baseline and advances it, all in one go.
 ## Returns the encoded delta, or an empty array if nothing (not even the tick)
 ## changed. `changes_out` receives the summary for local listeners.
+## A full step also diffs the parts with a cadence.
 func step(world: World, changes_out: Dictionary = {}) -> PackedByteArray:
+	if _round.is_empty():
+		_round = _new_round(true)
+	else:
+		_round["round_no"] = -1   # kinds still to visit; visited ones wait for the next round
 	return advance(world, -1, changes_out)
+
+
+func _new_round(full: bool) -> Dictionary:
+	rounds += 1
+	return {"kind": 0, "keys": null, "pos": 0, "new": {}, "acc": {}, "round_no": -1 if full else rounds}
 
 
 ## True while a time-sliced diff round is running.
@@ -90,7 +110,7 @@ func round_active() -> bool:
 ## exactly what was sent, which is all the checksum relies on.
 func advance(world: World, budget_usec: int, changes_out: Dictionary = {}) -> Variant:
 	if _round.is_empty():
-		_round = {"kind": 0, "keys": null, "pos": 0, "new": {}, "acc": {}}
+		_round = _new_round(false)
 	var deadline := Time.get_ticks_usec() + budget_usec if budget_usec >= 0 else -1
 	var count := 0
 	while int(_round["kind"]) < NetCodec.KINDS.size():
@@ -106,6 +126,7 @@ func advance(world: World, budget_usec: int, changes_out: Dictionary = {}) -> Va
 		var acc: Dictionary = _round["acc"]
 		var base_m: Dictionary = entities.get(kind, {})
 		var pos: int = _round["pos"]
+		var round_no: int = _round["round_no"]
 		while pos < keys.size():
 			var key: Variant = keys[pos]
 			pos += 1
@@ -113,17 +134,27 @@ func advance(world: World, budget_usec: int, changes_out: Dictionary = {}) -> Va
 			if obj == null:
 				continue
 			var id := int(key)
-			var b := NetCodec.encode_entity(kind, obj)
-			new_m[id] = b
 			var old: Variant = base_m.get(id)
 			if old == null:
-				acc["changed"].append(b)
+				var all := NetCodec.encode_parts(kind, obj)
+				new_m[id] = all
+				acc["changed"].append([id, PackedInt32Array(), all])
 				acc["added"].append(id)
 				if kind == "people":
 					acc["added_pos"].append(NetPositions.entry_of(obj))
-			elif old != b:
-				acc["changed"].append(b)
-				acc["changed_ids"].append(id)
+			else:
+				var prev: Array = old
+				var cur := NetCodec.encode_parts(kind, obj, prev, round_no)
+				new_m[id] = cur
+				var idxs := PackedInt32Array()
+				var bytes: Array = []
+				for pi in cur.size():
+					if pi >= prev.size() or cur[pi] != prev[pi]:
+						idxs.append(pi)
+						bytes.append(cur[pi])
+				if not idxs.is_empty():
+					acc["changed"].append([id, idxs, bytes])
+					acc["changed_ids"].append(id)
 			count += 1
 			if deadline >= 0 and count % 16 == 0 and Time.get_ticks_usec() > deadline:
 				_round["pos"] = pos
@@ -193,15 +224,28 @@ func advance(world: World, budget_usec: int, changes_out: Dictionary = {}) -> Va
 		rock_tiles = world.rock_tiles.duplicate()
 		nature_changed = nature_changed or not (d2[0] as Array).is_empty() or not (d2[1] as Array).is_empty()
 
+	# Events: append-only by id; send the new ones, trim like the client does.
+	var new_events: Array = []
+	if not world.events.is_empty() and NetCodec.event_id(world.events.back()) > events_last_id:
+		for e in world.events:
+			if NetCodec.event_id(e) > events_last_id:
+				new_events.append(var_to_bytes(NetCodec.quant(e, NetCodec.DEFAULT_STEP)))
+		events_last_id = NetCodec.event_id(world.events.back())
+		events.append_array(new_events)
+		if events.size() > NetCodec.EVENTS_MAX:
+			events = events.slice(events.size() - NetCodec.EVENTS_MAX)
+
 	var tick_changed := world.tick != tick
 	tick = world.tick
-	if meta_changed.is_empty() and terrain_chunks.is_empty() and not nature_changed and kinds.is_empty() 			and not tick_changed:
+	var quiet: bool = meta_changed.is_empty() and terrain_chunks.is_empty() and not nature_changed
+	if quiet and kinds.is_empty() and new_events.is_empty() and not tick_changed:
 		return PackedByteArray()
 	changes_out["terrain"] = not terrain_chunks.is_empty()
 	changes_out["nature"] = nature_changed
 	changes_out["meta"] = meta_changed.keys()
+	changes_out["events"] = new_events.size()
 	seq += 1
-	var body := var_to_bytes([seq, tick, meta_changed, terrain_chunks, nature, kinds])
+	var body := var_to_bytes([seq, tick, meta_changed, terrain_chunks, nature, kinds, new_events])
 	var out := PackedByteArray([NetCodec.DELTA_VERSION, 0])
 	if body.size() >= NetCodec.DELTA_COMPRESS_MIN:
 		out[1] = NetCodec.DELTA_FLAG_ZSTD
@@ -236,12 +280,12 @@ func deltas_since(after_seq: int) -> Variant:
 ## Snapshot of the baseline (people positions taken from the live world).
 func snapshot(world: World) -> PackedByteArray:
 	return NetCodec.encode_snapshot(seq, tick, meta, size, terrain, tree_tiles,
-			tree_kinds, rock_tiles, entities, NetPositions.encode_all(world))
+			tree_kinds, rock_tiles, entities, NetPositions.encode_all(world), events)
 
 
 ## Hash of the baseline: what every synced client must have at `seq`.
 func state_hash() -> String:
 	if _hash_seq != seq:
-		_hash_cache = NetCodec.hash_parts(tick, meta, size, terrain, trees, rocks, entities)
+		_hash_cache = NetCodec.hash_parts(tick, meta, size, terrain, trees, rocks, entities, events)
 		_hash_seq = seq
 	return _hash_cache

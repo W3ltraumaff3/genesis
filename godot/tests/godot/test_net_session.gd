@@ -182,3 +182,49 @@ func test_sim_command_types() -> void:
 	assert_eq(s.check_command(c, found), "", "rival gods found towns")
 	s.set_role(c, "visitor")
 	assert_eq(s.check_command(c, found), "PERM_BUILD", "visitors don't")
+
+
+func test_settlers_festival_auto_accept() -> void:
+	assert_eq(SessionScript.permission_for({"type": "accept_settlers"}), "build")
+	assert_eq(SessionScript.permission_for({"type": "decline_settlers"}), "build")
+	assert_eq(SessionScript.permission_for({"type": "set_auto_accept"}), "player")
+	assert_eq(SessionScript.permission_for({"type": "hold_festival"}), "spend")
+	s.reset("coop")
+	s.register(KEY_A, "Host", "host")
+	var b: int = s.register(KEY_B, "B")
+	var v: int = s.register(KEY_C, "V", "visitor")
+	var accept := {"type": "accept_settlers", "town": 5, "group": 1}
+	assert_eq(s.check_command(b, accept), "", "coop builders decide about settlers")
+	assert_eq(s.check_command(v, accept), "PERM_BUILD", "visitors don't")
+	assert_eq(s.check_command(b, {"type": "set_auto_accept", "enabled": true}), "", "own setting")
+	assert_eq(s.check_command(v, {"type": "set_auto_accept", "enabled": true}), "PERM_PLAYER", "not for visitors")
+	assert_eq(s.check_command(b, {"type": "hold_festival", "town": 5}), "", "spend allowed")
+	s.set_permission(b, "spend", false)
+	assert_eq(s.check_command(b, {"type": "hold_festival", "town": 5}), "PERM_SPEND", "spend revoked")
+	# Rivals: only the town's founding god decides about its settlers.
+	var w := World.new()
+	var t1 := Town.new()
+	t1.id = 5
+	t1.founder_player = b
+	w.towns[5] = t1
+	s.set_mode("rivals")
+	var d: int = s.register("dddddddddddddddd", "D")
+	assert_eq(s.check_command(b, accept, w), "", "founder")
+	assert_eq(s.check_command(d, accept, w), "PERM_TOWN", "another god")
+	assert_eq(s.check_command(d, {"type": "decline_settlers", "town": 5, "group": 1}, w), "PERM_TOWN", "decline too")
+	assert_eq(s.check_command(d, {"type": "accept_settlers", "town": 99, "group": 1}, w), "", "unknown town: SIM answers")
+
+
+func test_preferred_colours() -> void:
+	s.reset("coop")
+	var a: int = s.register(KEY_A, "A", "host", 3)
+	assert_eq(s.player_color(a), SessionScript.COLORS[3], "wish granted")
+	var b: int = s.register(KEY_B, "B", "", 3)
+	assert_true(s.player_color(b) != SessionScript.COLORS[3], "taken colours are not shared")
+	assert_true(s.set_color(b, 5), "free colour")
+	assert_eq(s.player_color(b), SessionScript.COLORS[5])
+	assert_false(s.set_color(b, 3), "A's colour")
+	assert_false(s.set_color(b, 99), "out of range")
+	assert_true(s.set_color(a, 3), "own colour again is fine")
+	var c: int = s.register(KEY_C, "C", "", -1)
+	assert_true(s.player_color(c) != s.player_color(a) and s.player_color(c) != s.player_color(b), "auto colour")

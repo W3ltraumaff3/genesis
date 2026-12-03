@@ -52,14 +52,15 @@ Net then calls `Game.host_world(opts)` if Game has it (SIM loads or creates the 
 - **Peer timeouts:** lenient (`set_timeout(32, 5000, 15000)`), short lags never disconnect.
 - **UPnP:** discover + `add_port_mapping(port, port, "GENESIS", "UDP")` on a worker `Thread`. `Net.upnp_status`: `""` idle, `"pending"` while running, `"ok"`, `"failed: discover|no gateway|mapping (code)"`. Signal `upnp_status_changed(status)`. `Net.external_ip` is filled on success (shown in the host panel so friends can join by IP). The mapping is removed on `leave()` and on quit; a mapping that finishes after the host already left is removed at once.
 - **LAN discovery:** the host broadcasts once per second to `255.255.255.255:24714`:
-  `GENESIS|<protocol>|<name>|<port>|<players>|<max>|<mode>|<password 0/1>`
+  `GENESIS|<protocol>|<name>|<port>|<players>|<max>|<mode>|<password 0/1>|<world>`
+  (`<name>` = host player or server name, `<world>` = the world's name: `host(…, {world_name})`, the dedicated `--world=`, else `Game.world_name`).
   (the plan's minimum `GENESIS|proto|name|port|players|mode` plus max players and a lock flag for the browser).
-  `Net.start_lan_discovery()` listens and keeps `Net.lan_games = [{name, ip, port, players, max_players, mode, password}]`, deduplicated by `ip:port`, expiring after 4 s, sorted by name. Other magic, other protocol, malformed fields or out-of-range numbers are ignored. `|` in names is replaced by `/`. If 24714 is busy, `Net.lan_listening` stays false; joining by IP still works.
+  `Net.start_lan_discovery()` listens and keeps `Net.lan_games = [{name, world, ip, port, players, max_players, mode, password}]`, deduplicated by `ip:port`, expiring after 4 s, sorted by name. Other magic, other protocol, malformed fields or out-of-range numbers are ignored. `|` in names is replaced by `/`. If 24714 is busy, `Net.lan_listening` stays false; joining by IP still works.
 - **Join by IP:** `Net.join(ip, port, name, password)`; `parse_address("host:port")` helper for one text field.
 
 ## 4. Handshake
 
-`Net.PROTOCOL_VERSION` is 2 (1: first version; 2: `water_surface` as a terrain array, snapshot and delta format 2). Bump it with every wire-format change.
+`Net.PROTOCOL_VERSION` is 3 (1: first version; 2: `water_surface` as a terrain array, snapshot and delta format 2; 3: entity parts with cadences, `World.events` by id, snapshot and delta format 3, world name in LAN announcements, `_rpc_set_color`). Bump it with every wire-format change.
 
 RPCs whose names sort first (`_rpc_00_*`) keep stable RPC ids across versions (Godot numbers RPCs by sorted name), so an old client always gets a readable rejection. Never rename them or change their arguments.
 
@@ -112,9 +113,11 @@ Player key: 32 hex chars, created once per install (`Crypto.generate_random_byte
 ### 5.2 Entity encoding (`NetCodec`)
 - The codec syncs every **script variable** of `World`, `Town`, `Household`, `Person`, `Structure` by reflection, so SIM can add fields without touching NET. Excluded: names starting with `_`, Object-typed properties, typed arrays of objects, and names listed in a class constant `NET_SKIP: Array[String]` (SIM uses it for host-only data such as RNGs or logs).
 - Person's volatile `pos`, `prev_pos`, `facing`, `anim` are **not** in the entity encoding (positions channel), except that a newly added person carries its position once.
-- An entity = `var_to_bytes([values in schema order])`, `id` first. The schema (property names per kind) is part of the snapshot and is checked on the client.
-- **Quantisation** (stops slow floats from re-sending every tick; idempotent, so host and client hash the same bytes): floats snap to 1/64 by default, recursively inside Vector2/Vector3/Array/Dictionary; per field overrides in `NetCodec.QUANT` (Person `needs` 1.0, `happiness` 0.5; Household `mood` 1.0; Town `attractiveness` 0.5; Structure `progress` 1/256, `condition` 1.0).
-- **World meta:** the remaining World script variables (seed, size, water_level, revisions, next_id, town_sites, SIM additions), one encoding per field, sent per changed field.
+- An entity is a list of **parts**, each `var_to_bytes([values])` (`NetCodec.encode_parts`): part 0 = the plain fields that rarely change (identity, `id` first), part 1 = the plain fields in `NetCodec.LIVE` (people: happiness, activity, action, inside, carry ...; structures: state, progress, stage ...; towns: treasury, food_days ...; households: purse, mood ...), then one part per Array/Dictionary field (needs, relations, memories, stock ...). A delta carries `[id, changed part indices, part bytes]`, so a change of a person's needs resends ~200 B, not the whole person with ~3 KB of relationships. The schema (property names per kind) is part of the snapshot and is checked on the client.
+- **Cadence** (`NetCodec.CADENCE`, a class may add names in `NET_SLOW`): parts are diffed every round by default; people's `needs` every 2nd round (0.5 s); inspector data (`relations`, `happiness_reasons`, `memories`, `skills`, `stats`, `temperament`, `traits`; town `stats`, `attractiveness_terms`; household `leave_reasons`) every 8th round (2 s). A full `step()` (before a snapshot or backlog resume) diffs everything. The baseline still equals exactly what was sent, so checksums stay exact.
+- **Events:** `World.events` is an append-only log (ids grow, `NetCodec.EVENTS_MAX` = 200 = `SimEvents.MAX_EVENTS`). It is not a meta field: deltas carry only the entries with an id above the last sent one; both sides trim to the newest 200. The snapshot carries the window, the hash covers every entry in order. Entries must not change after they were appended.
+- **Quantisation** (stops slow floats from re-sending every tick; idempotent, so host and client hash the same bytes): floats snap to 1/64 by default, recursively inside Vector2/Vector3/Array/Dictionary; per field overrides in `NetCodec.QUANT` (Person `needs` 2.0, `happiness` 1.0, `relations`/`skills`/`temperament`/`happiness_reasons` 1.0; Household `mood` 1.0; Town `attractiveness` 0.5, `food_days`/`faith` 0.25; Structure `progress` 1/256, `condition` 1.0).
+- **World meta:** the remaining World script variables (seed, size, water_level, revisions, next_id, next_event_id, town_sites, mode, players, pending_settlers, feuds, auto_accept, SIM additions), one encoding per field, sent per changed field. All small (`test_meta_fields_stay_small`).
 - **Terrain:** the per-tile arrays `NetCodec.TERRAIN_ARRAYS` = `height`, `ground`, `fertility`, `water_surface` (river surfaces, SIM), exact. They are not meta fields: deltas send only changed 2048-element chunks (compared natively per chunk), plus a resize entry when an array changes length. A world size change forces a snapshot. Every other World field (`mode`, `players`, `nature_revision`, revisions, `town_sites`) is small and stays meta; `test_meta_fields_stay_small` guards that.
 - **Client-side caches:** the replica lacks SIM's host-only fields (`occupancy`, `cache`, person order). After a snapshot and after deltas that touch them, `NetReplica.refresh_derived()` calls `World.rebuild_occupancy()` and `World.mark_people_changed()` and clears `World.cache`, so helpers such as `structure_at()` and `SimSetup.find_spot()` work on clients.
 - **Nature:** trees as the set of `Vector3(x, y, kind)`, rocks as the set of `Vector2`; deltas send removed and added keys. Clients keep array order of arrival; the hash sorts keys.
@@ -123,9 +126,10 @@ Player key: 32 hex chars, created once per install (`Crypto.generate_random_byte
 ### 5.3 Formats
 All multi-byte numbers little endian. `var_to_bytes` never with objects.
 
-- **Snapshot** (`NetCodec.encode_snapshot`, version 2): `"GNS" + u8 SNAPSHOT_VERSION + u32 raw_size + zstd(var_to_bytes(payload))`, payload `[seq, tick, schemas, meta{name: bytes}, terrain[size, height, ground, fertility, water_surface], nature[tree_tiles, tree_kinds, rock_tiles], entities{kind: [bytes]}, positions bytes]`. Sent as 64 KB chunks `_rpc_snapshot_chunk(id, index, count, bytes)`; `Net.snapshot_progress(done, total)` for a loading bar.
-- **Delta**: `u8 DELTA_VERSION + u8 flags(1 = zstd) + [u32 raw_size] + body`, body `var_to_bytes([seq, tick, meta{name: bytes}, terrain_chunks[[array_index, chunk_index, packed] or [array_index, -1, new_length]], nature[trees_removed, trees_added, rocks_removed, rocks_added], kinds{kind: [changed bytes, removed ids, added positions]}])`. Compressed with zstd when the body is over 512 bytes.
-- **Hash**: MD5 over meta (sorted names), the terrain arrays, sorted nature keys and every entity encoding by kind and sorted id; hex string.
+- **Snapshot** (`NetCodec.encode_snapshot`, version 3): `"GNS" + u8 SNAPSHOT_VERSION + u32 raw_size + zstd(var_to_bytes(payload))`, payload `[seq, tick, schemas, meta{name: bytes}, terrain[size, height, ground, fertility, water_surface], nature[tree_tiles, tree_kinds, rock_tiles], entities{kind: [parts]}, positions bytes, events[bytes]]`. Sent as 64 KB chunks `_rpc_snapshot_chunk(id, index, count, bytes)`; `Net.snapshot_progress(done, total)` for a loading bar.
+- **Delta**: `u8 DELTA_VERSION + u8 flags(1 = zstd) + [u32 raw_size] + body`, body `var_to_bytes([seq, tick, meta{name: bytes}, terrain_chunks[[array_index, chunk_index, packed] or [array_index, -1, new_length]], nature[trees_removed, trees_added, rocks_removed, rocks_added], kinds{kind: [[[id, part indices (empty = all, for new entities), part bytes]], removed ids, added positions]}, new events[bytes]])` (version 3). Compressed with zstd when the body is over 512 bytes.
+- **Hash**: MD5 over meta (sorted names), the terrain arrays, sorted nature keys, every entity's parts by kind and sorted id, and the event window in order; hex string.
+- **Positions** go out in packets of at most 150 people (`NetPositions.PER_PACKET`), so an unreliable packet never exceeds the ENet MTU.
 
 ### 5.4 People positions and interest
 - 10 Hz unreliable-ordered packet per client (`NetPositions`): `u8 version, u32 tick, u8 anim_count, anim strings (u8 len + utf8), u16 count`, per person `varint id delta (ids ascending), u16 x, u16 y, u8 facing, u8 anim index`.
@@ -135,14 +139,16 @@ All multi-byte numbers little endian. `var_to_bytes` never with objects.
 
 ### 5.5 Budget
 
-With the **real simulation** (`test_net_real_game.gd::test_real_bandwidth_150_people`: big_valley town filled to 150 people, camera on the town, measured from the host's byte counters with 28 B per message overhead):
+With the **real simulation** (`test_net_real_game.gd`, measured from the host's byte counters with 28 B per message overhead, camera on a town):
 
-| Speed | Deltas | Positions | Total per client |
-|---|---|---|---|
-| 1x (5 ticks/s) | ≈ 8.5 KB/s | ≈ 1.7 KB/s | **≈ 10 KB/s** |
-| 20x (100 ticks/s) | ≈ 21 KB/s | ≈ 6.5 KB/s | **≈ 28 KB/s** |
+| World | Speed | Deltas | Positions | Total per client |
+|---|---|---|---|---|
+| 150 people after two game days (≈ 21 relations each) | 1x (5 ticks/s) | ≈ 1.7 KB/s | ≈ 1.4 KB/s | **≈ 3 KB/s** |
+| same | 20x (100 ticks/s) | ≈ 9 KB/s | ≈ 7 KB/s | **≈ 16 KB/s** |
+| 4 towns, 610 people (384 map) | 1x | ≈ 1.7 KB/s | ≈ 4.6 KB/s | **≈ 6 KB/s** |
+| same | 20x | ≈ 15 KB/s | ≈ 9 KB/s | **≈ 25 KB/s** |
 
-Both are under the 50 KB/s budget (asserted for 1x).
+All under the 50 KB/s budget (asserted for 150 people at 1x and 20x and 610 people at 1x). Before entity parts and cadences, the SIM-LIFE fields (relations, happiness reasons, skills) cost ≈ 17 KB/s at 1x and ≈ 41 KB/s at 20x for 150 people, ≈ 48 KB/s at 20x for 610.
 
 Synthetic baseline (`test_net_codec.gd::test_bandwidth_budget`, demo world, 28-40 B per packet overhead included):
 - Positions: 150 people in view, 10 Hz, 7 B each when moving, idle people once a second: **≈ 6 KB/s** (worst case, all 150 walking every packet: ≈ 11 KB/s). Far people add ≈ 0.7 KB/s per 100.
@@ -174,8 +180,12 @@ A fifth permission, **found** (found new towns), is ✔ for hosts, solo and riva
 | `place_blueprint`, `cancel_blueprint`, `prioritize_blueprint` | build |
 | `assign_job` | build (running the town's workforce) |
 | `demolish` | demolish |
+| `accept_settlers`, `decline_settlers` | build; in rivals also the town's founding god (`PERM_TOWN`; Net passes the world to `check_command`, SIM checks it again) |
+| `set_auto_accept` | any player, not visitors (`player`, the player's own setting) |
+| `hold_festival` | spend (uses the town's food and coins) |
 
   Game speed is `Game.set_speed` (a host-only call, never a command). Future types fall back to prefix rules (`place*`/`build*`/`plan*`/`road*`/`upgrade*` -> build, `found*` -> found, `demolish*`/`remove*` -> demolish, `spend*`/`trade*`/`transfer*`/`set_policy*` -> spend, `power*`/`miracle*` -> powers). Unknown types need no permission (SIM still validates them; in rivals SIM also restricts each god to their own town).
+- **Colours:** the local player's colour wish is `ShellPrefs.get_value("player", "color")` (an index into `Session.COLORS`; read only if the class exists). Clients send theirs after the welcome (`_rpc_set_color`); the host grants it when no other player has that colour (`Session.set_color`), else the player keeps an automatic free colour.
 - Faith pools and congregations are simulation state and belong in the World (SIM, synced by the codec). `players[id].data` is for small, slow mode data (chosen colour, starting town, etc.).
 - Persistence: `Session.export_state()` / `import_state(dict)` (mode, next id, players by key, bans). SIM's Save stores it with the world, so returning keys keep their god.
 - Clients receive the player list without keys (`Session.public_state()`), on every change. Signals `players_changed`, `mode_changed`.

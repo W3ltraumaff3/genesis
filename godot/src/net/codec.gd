@@ -7,8 +7,8 @@ extends RefCounted
 ## so host and client produce byte-identical encodings and the same hash.
 
 const SNAPSHOT_MAGIC := "GNS"
-const SNAPSHOT_VERSION := 2
-const DELTA_VERSION := 2
+const SNAPSHOT_VERSION := 3
+const DELTA_VERSION := 3
 const DELTA_FLAG_ZSTD := 1
 const DELTA_COMPRESS_MIN := 512
 ## Decompression guard: never allocate more than this for one snapshot/delta.
@@ -18,16 +18,20 @@ const KINDS: Array[String] = ["towns", "households", "people", "structures"]
 
 ## World fields with their own encoding (terrain, nature, entity maps, tick).
 const WORLD_SPECIAL: Array[String] = ["height", "ground", "fertility", "water_surface", "tree_tiles", "tree_kinds",
-		"rock_tiles", "towns", "households", "people", "structures", "tick"]
+		"rock_tiles", "towns", "households", "people", "structures", "tick", "events"]
+## World.events is an append-only log with growing ids, synced by id (§5.2).
+const EVENTS_MAX := 200
 ## Person fields that travel on the positions channel instead (§5.4).
 const PERSON_VOLATILE: Array[String] = ["pos", "prev_pos", "facing", "anim"]
 
 ## Float grid per field (kind -> field -> step). Everything else: DEFAULT_STEP.
 const DEFAULT_STEP := 1.0 / 64.0
 const QUANT := {
-	"people": {"needs": 1.0, "happiness": 0.5},
+	"people": {"needs": 2.0, "happiness": 1.0, "relations": 1.0, "skills": 1.0, "temperament": 1.0,
+			"happiness_reasons": 1.0},
 	"households": {"mood": 1.0},
-	"towns": {"attractiveness": 0.5},
+	"towns": {"attractiveness": 0.5, "attractiveness_terms": 0.5, "food_days": 0.25, "faith": 0.25,
+			"immigration_progress": 1.0 / 16.0},
 	"structures": {"progress": 1.0 / 256.0, "condition": 1.0},
 	"world": {},
 }
@@ -39,8 +43,29 @@ const TERRAIN_ARRAYS: Array[String] = ["height", "ground", "fertility", "water_s
 ## Sanity cap for one terrain array (1024 x 1024 tiles).
 const MAX_TERRAIN_LEN := 1024 * 1024
 
+## How often a part is diffed, in delta rounds (4 per second): 1 = every
+## round. Big, slowly changing inspector data every 2 s, needs every 0.5 s.
+## A class may list more names in `NET_SLOW` (cadence SLOW_CADENCE).
+const SLOW_CADENCE := 8
+const CADENCE := {
+	"people": {"needs": 2, "relations": 8, "happiness_reasons": 8, "memories": 8, "skills": 8, "stats": 8,
+			"temperament": 8, "traits": 8},
+	"towns": {"stats": 8, "attractiveness_terms": 8},
+	"households": {"leave_reasons": 8},
+}
+## Plain fields that change all the time: their own part, so the identity part
+## (names, birth, appearance ...) is not resent with every step.
+const LIVE := {
+	"people": ["happiness", "activity", "action", "inside", "target_id", "carry_good", "carry_amount",
+			"status_note", "leaving", "alive", "stage"],
+	"structures": ["state", "progress", "stage", "condition", "priority", "finished_tick"],
+	"towns": ["treasury", "attractiveness", "faith", "food_days", "population", "homeless",
+			"immigration_progress", "festival_until", "last_festival_tick", "tier"],
+	"households": ["purse", "mood", "home_id", "leaving_tick", "tent"],
+}
+
 static var _schemas: Dictionary = {}   # kind -> Array[String]
-static var _plans: Dictionary = {}     # kind -> [names, steps]
+static var _plans: Dictionary = {}     # kind -> [names, steps, parts, cadence]
 
 
 # --- Schemas ---------------------------------------------------------------------
@@ -163,19 +188,43 @@ static func set_prop(obj: Object, name: String, value: Variant) -> void:
 
 # --- Entities ----------------------------------------------------------------------
 
-static func encode_entity(kind: String, obj: Object) -> PackedByteArray:
+## An entity is encoded as parts (networking.md §5.2): part 0 holds the plain
+## fields that rarely change (identity), part 1 the plain fields in LIVE that
+## change all the time, and every Array/Dictionary field is a part of its own.
+## A delta then resends only the parts that changed (a person's needs, not
+## their 3 KB of relationships). Parts with a CADENCE > 1 (or listed in a
+## class's NET_SLOW, cadence 8) are diffed only every that many rounds.
+## `round_no` < 0 diffs every part.
+static func encode_parts(kind: String, obj: Object, prev: Array = [], round_no: int = -1) -> Array:
 	var plan: Array = _plan(kind)
 	var names: Array[String] = plan[0]
 	var steps: PackedFloat32Array = plan[1]
-	var values: Array = []
-	values.resize(names.size())
-	for i in names.size():
-		var step := steps[i]
-		values[i] = obj.get(names[i]) if step == 0.0 else quant(obj.get(names[i]), step)
-	return var_to_bytes(values)
+	var parts: Array = plan[2]
+	var cadence: PackedByteArray = plan[3]
+	var out: Array = []
+	out.resize(parts.size())
+	for pi in parts.size():
+		var c := cadence[pi]
+		if round_no >= 0 and c > 1 and round_no % c != 0 and pi < prev.size():
+			out[pi] = prev[pi]
+			continue
+		var idx: PackedInt32Array = parts[pi]
+		var values: Array = []
+		values.resize(idx.size())
+		for k in idx.size():
+			var i := idx[k]
+			var step := steps[i]
+			values[k] = obj.get(names[i]) if step == 0.0 else quant(obj.get(names[i]), step)
+		out[pi] = var_to_bytes(values)
+	return out
 
 
-## [names, steps]: per field the float grid, 0 for types that never hold floats.
+## Number of parts per entity of a kind.
+static func part_count(kind: String) -> int:
+	return (_plan(kind)[2] as Array).size()
+
+
+## [names, steps, parts (field indices per part), cadence per part].
 static func _plan(kind: String) -> Array:
 	if _plans.has(kind):
 		return _plans[kind]
@@ -184,33 +233,67 @@ static func _plan(kind: String) -> Array:
 	var steps := PackedFloat32Array()
 	var obj: Object = new_entity(kind)
 	var types := {}
+	var cad: Dictionary = (CADENCE.get(kind, {}) as Dictionary).duplicate()
+	var live: Array = LIVE.get(kind, [])
 	if obj != null:
 		for p in obj.get_property_list():
 			types[p["name"]] = int(p["type"])
-	for n in names:
+		var script: Script = obj.get_script()
+		if script != null and script.get_script_constant_map().get("NET_SLOW") is Array:
+			for n in script.get_script_constant_map()["NET_SLOW"]:
+				cad[str(n)] = SLOW_CADENCE
+	var core := PackedInt32Array()
+	var live_part := PackedInt32Array()
+	var containers: Array = []
+	var container_cad := PackedByteArray()
+	for i in names.size():
+		var n := names[i]
 		var t: int = types.get(n, TYPE_NIL)
 		var needs := t in [TYPE_NIL, TYPE_FLOAT, TYPE_VECTOR2, TYPE_VECTOR3, TYPE_ARRAY, TYPE_DICTIONARY]
 		steps.append(float(q.get(n, DEFAULT_STEP)) if needs else 0.0)
-	_plans[kind] = [names, steps]
+		var v: Variant = obj.get(n) if obj != null else null
+		if i > 0 and (v is Array or v is Dictionary):
+			containers.append(PackedInt32Array([i]))
+			container_cad.append(clampi(int(cad.get(n, 1)), 1, 64))
+		elif i > 0 and live.has(n):
+			live_part.append(i)
+		else:
+			core.append(i)
+	var parts: Array = [core, live_part]
+	var cadence := PackedByteArray([1, clampi(int(cad.get("_live", 1)), 1, 64)])
+	parts.append_array(containers)
+	cadence.append_array(container_cad)
+	_plans[kind] = [names, steps, parts, cadence]
 	return _plans[kind]
 
 
-## Applies an encoded entity to `obj` (`names` = the sender's schema). Returns
-## false for malformed data.
-static func apply_entity(obj: Object, bytes: PackedByteArray, names: Array) -> bool:
-	var values: Variant = bytes_to_var(bytes)
-	if not (values is Array) or (values as Array).size() != names.size():
+## Applies encoded parts to `obj`. `idxs`: which parts `parts` holds (empty =
+## all, in order). Returns false for malformed data.
+static func apply_parts(kind: String, obj: Object, idxs: PackedInt32Array, parts: Array) -> bool:
+	var plan: Array = _plan(kind)
+	var names: Array[String] = plan[0]
+	var plan_parts: Array = plan[2]
+	var count := idxs.size() if not idxs.is_empty() else parts.size()
+	if count != parts.size():
 		return false
-	var arr: Array = values
-	for i in names.size():
-		var n: String = names[i]
-		if n in obj:
-			set_prop(obj, n, arr[i])
+	for k in count:
+		var pi := idxs[k] if not idxs.is_empty() else k
+		if pi < 0 or pi >= plan_parts.size() or not (parts[k] is PackedByteArray):
+			return false
+		var fields: PackedInt32Array = plan_parts[pi]
+		var values: Variant = bytes_to_var(parts[k])
+		if not (values is Array) or (values as Array).size() != fields.size():
+			return false
+		for j in fields.size():
+			set_prop(obj, names[fields[j]], values[j])
 	return true
 
 
-static func entity_id(bytes: PackedByteArray) -> int:
-	var values: Variant = bytes_to_var(bytes)
+## The id inside an encoded entity (part 0, first field), 0 when malformed.
+static func parts_id(parts: Array) -> int:
+	if parts.is_empty() or not (parts[0] is PackedByteArray):
+		return 0
+	var values: Variant = bytes_to_var(parts[0])
 	if values is Array and not (values as Array).is_empty() and typeof(values[0]) == TYPE_INT:
 		return int(values[0])
 	return 0
@@ -278,7 +361,7 @@ static func sorted_keys(multiset: Dictionary) -> Array:
 
 ## MD5 over the canonical net state. `entities` = {kind: {id: bytes}}.
 static func hash_parts(tick: int, meta: Dictionary, size: int, terrain: Array, trees: Dictionary,
-		rocks: Dictionary, entities: Dictionary) -> String:
+		rocks: Dictionary, entities: Dictionary, events: Array = []) -> String:
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_MD5)
 	ctx.update(var_to_bytes([tick, size]))
@@ -297,7 +380,11 @@ static func hash_parts(tick: int, meta: Dictionary, size: int, terrain: Array, t
 		ids.sort()
 		ctx.update(var_to_bytes(ids.size()))
 		for id in ids:
-			ctx.update(m[id])
+			for part in m[id]:
+				_update(ctx, part)
+	ctx.update(var_to_bytes(events.size()))
+	for e in events:
+		_update(ctx, e)
 	return ctx.finish().hex_encode()
 
 
@@ -313,7 +400,7 @@ static func encode_entities(world: World) -> Dictionary:
 		var src: Dictionary = world.get(kind)
 		var m := {}
 		for id in src:
-			m[int(id)] = encode_entity(kind, src[id])
+			m[int(id)] = encode_parts(kind, src[id])
 		out[kind] = m
 	return out
 
@@ -321,7 +408,21 @@ static func encode_entities(world: World) -> Dictionary:
 ## Hash of a world as the net sees it (what a replica must match).
 static func world_hash(world: World) -> String:
 	return hash_parts(world.tick, encode_meta(world), world.size, terrain_of(world),
-			tree_set(world.tree_tiles, world.tree_kinds), rock_set(world.rock_tiles), encode_entities(world))
+			tree_set(world.tree_tiles, world.tree_kinds), rock_set(world.rock_tiles), encode_entities(world),
+			encode_events(world.events))
+
+
+## The last EVENTS_MAX log entries, one encoding each.
+static func encode_events(events: Array) -> Array:
+	var out: Array = []
+	var start := maxi(0, events.size() - EVENTS_MAX)
+	for i in range(start, events.size()):
+		out.append(var_to_bytes(quant(events[i], DEFAULT_STEP)))
+	return out
+
+
+static func event_id(e: Variant) -> int:
+	return int((e as Dictionary).get("id", 0)) if e is Dictionary else 0
 
 
 ## The terrain arrays of a world in TERRAIN_ARRAYS order (shared, not copied).
@@ -361,7 +462,7 @@ static func unpack(bytes: PackedByteArray, offset: int = 0) -> Variant:
 ## Full snapshot from baseline parts (see NetDeltaTracker.snapshot()).
 static func encode_snapshot(seq: int, tick: int, meta: Dictionary, size: int, terrain: Array,
 		tree_tiles: PackedVector2Array, tree_kinds: PackedByteArray, rock_tiles: PackedVector2Array,
-		entities: Dictionary, positions: PackedByteArray) -> PackedByteArray:
+		entities: Dictionary, positions: PackedByteArray, events: Array = []) -> PackedByteArray:
 	var ents := {}
 	for kind in KINDS:
 		var m: Dictionary = entities.get(kind, {})
@@ -372,7 +473,7 @@ static func encode_snapshot(seq: int, tick: int, meta: Dictionary, size: int, te
 			list.append(m[id])
 		ents[kind] = list
 	var payload: Array = [seq, tick, schemas(), meta, [size] + terrain,
-			[tree_tiles, tree_kinds, rock_tiles], ents, positions]
+			[tree_tiles, tree_kinds, rock_tiles], ents, positions, events]
 	var out := SNAPSHOT_MAGIC.to_ascii_buffer()
 	out.append(SNAPSHOT_VERSION)
 	out.append_array(pack(payload))
@@ -383,7 +484,7 @@ static func encode_snapshot(seq: int, tick: int, meta: Dictionary, size: int, te
 static func snapshot_of(world: World, seq: int = 0) -> PackedByteArray:
 	return encode_snapshot(seq, world.tick, encode_meta(world), world.size, terrain_of(world),
 			world.tree_tiles, world.tree_kinds, world.rock_tiles, encode_entities(world),
-			NetPositions.encode_all(world))
+			NetPositions.encode_all(world), encode_events(world.events))
 
 
 ## Decodes a snapshot into {world, seq, schemas} or {error}.
@@ -393,7 +494,7 @@ static func decode_snapshot(bytes: PackedByteArray) -> Dictionary:
 	if bytes[3] != SNAPSHOT_VERSION:
 		return {"error": "snapshot version %d, expected %d" % [bytes[3], SNAPSHOT_VERSION]}
 	var payload: Variant = unpack(bytes, 4)
-	if not (payload is Array) or (payload as Array).size() != 8:
+	if not (payload is Array) or (payload as Array).size() != 9:
 		return {"error": "corrupt snapshot"}
 	var p: Array = payload
 	if typeof(p[0]) != TYPE_INT or typeof(p[1]) != TYPE_INT or not (p[2] is Dictionary) \
@@ -423,15 +524,22 @@ static func decode_snapshot(bytes: PackedByteArray) -> Dictionary:
 	world.tick = int(p[1])
 	var ents: Dictionary = p[6]
 	for kind in KINDS:
-		var names: Array = their.get(kind, [])
 		var target: Dictionary = world.get(kind)
-		for b in ents.get(kind, []):
+		for parts in ents.get(kind, []):
 			var obj: Object = new_entity(kind)
-			if not apply_entity(obj, b, names):
+			var ok: bool = parts is Array and (parts as Array).size() == part_count(kind)
+			if not ok or not apply_parts(kind, obj, PackedInt32Array(), parts):
 				return {"error": "corrupt %s entity" % kind}
 			target[int(obj.get("id"))] = obj
 	if p[7] is PackedByteArray:
 		NetPositions.apply(world, p[7], false)
+	if not (p[8] is Array):
+		return {"error": "corrupt events"}
+	for e in p[8]:
+		var ev: Variant = bytes_to_var(e) if e is PackedByteArray else null
+		if not (ev is Dictionary):
+			return {"error": "corrupt event"}
+		world.events.append(ev)
 	return {"world": world, "seq": int(p[0]), "schemas": their}
 
 
