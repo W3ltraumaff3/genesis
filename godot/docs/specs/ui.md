@@ -108,6 +108,7 @@ UI scale: the root window uses `canvas_items` stretch with a 1920x1080 reference
 | `ui_cancel` | Esc, pad B | back / close top screen; in game with nothing open: pause menu |
 | `shell_menu` (runtime) | pad Start | same as Esc |
 | `shell_quicksave` (runtime) | F5 | save (host/solo, in game, no menu open) |
+| `shell_fullscreen` (runtime) | F11 | toggle fullscreen (saved in `display/window_mode`) |
 | `ui_accept`, `ui_up/down/left/right`, `ui_focus_next/prev` | Enter/Space, arrows, Tab, pad A/D-pad | Godot defaults for menu navigation |
 | `cam_*` | WASD/arrows, Q/E, +/-, middle mouse | camera (VIEW); disabled while a shell screen is open |
 

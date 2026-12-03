@@ -104,6 +104,7 @@ static func register_actions() -> void:
 	var defs := {
 		"shell_menu": [JOY_BUTTON_START],
 		"shell_quicksave": [KEY_F5],
+		"shell_fullscreen": [KEY_F11],
 	}
 	for a in defs:
 		if InputMap.has_action(a):
@@ -400,6 +401,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("shell_quicksave") and state == State.GAME and top_screen() == null:
 		save_game()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("shell_fullscreen"):
+		toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+
+
+func toggle_fullscreen() -> void:
+	var full := str(ShellPrefs.get_value("display", "window_mode")) != "windowed"
+	ShellPrefs.set_value("display", "window_mode", "windowed" if full else "fullscreen")
+	ShellPrefs.apply_display()
 
 
 ## Esc / B / Start: the top screen goes back; in game with nothing open, HUD
@@ -662,6 +672,7 @@ func enter_game() -> void:
 	autosave_left = float(ShellPrefs.get_value("gameplay", "autosave_minutes")) * 60.0
 	apply_prefs()
 	sync_auto_accept()
+	_update_title()
 	if ls != null:
 		ls.set_progress(1.0, tr("Welcome home."))
 	await _frames(1)
@@ -719,6 +730,13 @@ func leave_to_menu(save: bool = true) -> void:
 	_end_world(save)
 	close_all_screens()
 	show_menu()
+	_update_title()
+
+
+func _update_title() -> void:
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	get_window().title = "GENESIS - %s" % _world_title() if state == State.GAME else "GENESIS"
 
 
 func _fail_to_menu(title: String, text: String) -> void:
