@@ -1,10 +1,16 @@
 {
-  "version": 1,
+  "version": 2,
   "tiers": [
     "camp",
     "hamlet",
     "village",
-    "town"
+    "market_town",
+    "town",
+    "city",
+    "industrial_city",
+    "electric_city",
+    "metropolis",
+    "megacity"
   ],
   "buildings": [
     {
@@ -52,12 +58,13 @@
       ],
       "cost": {
         "wood": 20,
-        "stone": 8,
+        "stone": 4,
         "tools": 0
       },
       "work_hours": 12,
       "beds": 4,
-      "households": 1
+      "households": 1,
+      "home_level": 1
     },
     {
       "id": "farm_field",
@@ -123,7 +130,7 @@
       "id": "storehouse",
       "name": "Storehouse",
       "category": "industry",
-      "tier": "hamlet",
+      "tier": "village",
       "size": [
         3,
         2
@@ -162,7 +169,7 @@
       "id": "quarry",
       "name": "Quarry",
       "category": "industry",
-      "tier": "hamlet",
+      "tier": "village",
       "size": [
         3,
         3
@@ -183,7 +190,7 @@
       "id": "workshop",
       "name": "Workshop",
       "category": "industry",
-      "tier": "hamlet",
+      "tier": "village",
       "size": [
         2,
         2
@@ -203,7 +210,7 @@
       "id": "mill_bakery",
       "name": "Mill and bakery",
       "category": "food",
-      "tier": "village",
+      "tier": "market_town",
       "size": [
         3,
         2
@@ -226,7 +233,7 @@
       "id": "market",
       "name": "Market",
       "category": "services",
-      "tier": "village",
+      "tier": "market_town",
       "size": [
         3,
         3
@@ -242,13 +249,14 @@
       },
       "coverage": {
         "market": 16
-      }
+      },
+      "upkeep": 1
     },
     {
       "id": "tavern",
       "name": "Tavern",
       "category": "services",
-      "tier": "village",
+      "tier": "market_town",
       "size": [
         3,
         2
@@ -264,7 +272,8 @@
       },
       "coverage": {
         "fun": 12
-      }
+      },
+      "upkeep": 1
     },
     {
       "id": "healer",
@@ -286,13 +295,14 @@
       },
       "coverage": {
         "health": 14
-      }
+      },
+      "upkeep": 1
     },
     {
       "id": "house",
       "name": "House",
       "category": "homes",
-      "tier": "village",
+      "tier": "market_town",
       "size": [
         2,
         3
@@ -305,7 +315,8 @@
       "work_hours": 20,
       "beds": 6,
       "households": 1,
-      "upgrade_of": "cottage"
+      "home_level": 2,
+      "tech": "timber_framing"
     },
     {
       "id": "townhouse",
@@ -317,19 +328,22 @@
         3
       ],
       "cost": {
-        "wood": 30,
-        "stone": 30,
-        "tools": 4
+        "wood": 24,
+        "stone": 20,
+        "tools": 4,
+        "bricks": 16
       },
       "work_hours": 24,
       "beds": 8,
-      "households": 2
+      "households": 2,
+      "home_level": 3,
+      "tech": "brick_kilns"
     },
     {
       "id": "school",
       "name": "School",
       "category": "services",
-      "tier": "village",
+      "tier": "market_town",
       "size": [
         3,
         3
@@ -345,13 +359,15 @@
       },
       "coverage": {
         "school": 16
-      }
+      },
+      "knowledge": 6.0,
+      "upkeep": 2
     },
     {
       "id": "chapel",
       "name": "Chapel",
       "category": "faith",
-      "tier": "village",
+      "tier": "town",
       "size": [
         3,
         4
@@ -368,7 +384,8 @@
       "coverage": {
         "faith": 20
       },
-      "faith_bonus": 2
+      "faith_bonus": 2,
+      "upkeep": 2
     },
     {
       "id": "town_hall",
@@ -385,7 +402,8 @@
         "tools": 6
       },
       "work_hours": 40,
-      "policies": true
+      "policies": true,
+      "upkeep": 2
     },
     {
       "id": "road_paved",
@@ -403,7 +421,8 @@
       },
       "work_hours": 0.3,
       "speed": 1.6,
-      "beauty": 1
+      "beauty": 1,
+      "tech": "stone_paving"
     },
     {
       "id": "bridge",
@@ -444,7 +463,7 @@
       "id": "fountain",
       "name": "Fountain",
       "category": "decoration",
-      "tier": "village",
+      "tier": "market_town",
       "size": [
         2,
         2
@@ -528,6 +547,1222 @@
       },
       "work_hours": 1,
       "graves": 9
+    },
+    {
+      "id": "rowhouse",
+      "name": "Rowhouse",
+      "category": "homes",
+      "tier": "city",
+      "size": [
+        2,
+        3
+      ],
+      "cost": {
+        "wood": 20,
+        "stone": 16,
+        "tools": 4,
+        "bricks": 30
+      },
+      "work_hours": 28,
+      "beds": 10,
+      "households": 2,
+      "home_level": 4,
+      "tech": "glassblowing"
+    },
+    {
+      "id": "clay_pit",
+      "name": "Clay pit",
+      "category": "industry",
+      "tier": "town",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 16,
+        "tools": 2
+      },
+      "work_hours": 10,
+      "jobs": {
+        "miner": 2
+      },
+      "produces": "clay",
+      "needs_nearby": "clay",
+      "tech": "brick_kilns",
+      "upkeep": 1
+    },
+    {
+      "id": "brickworks",
+      "name": "Brickworks",
+      "category": "industry",
+      "tier": "town",
+      "size": [
+        3,
+        2
+      ],
+      "cost": {
+        "wood": 24,
+        "stone": 20,
+        "tools": 2
+      },
+      "work_hours": 18,
+      "jobs": {
+        "craftsman": 2
+      },
+      "produces": "bricks",
+      "tech": "brick_kilns",
+      "upkeep": 2
+    },
+    {
+      "id": "iron_mine",
+      "name": "Iron mine",
+      "category": "industry",
+      "tier": "town",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 24,
+        "stone": 10,
+        "tools": 4
+      },
+      "work_hours": 16,
+      "jobs": {
+        "miner": 3
+      },
+      "produces": "ore",
+      "needs_nearby": "ore",
+      "tech": "smelting",
+      "upkeep": 1
+    },
+    {
+      "id": "smithy",
+      "name": "Smithy",
+      "category": "industry",
+      "tier": "town",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "wood": 16,
+        "stone": 24,
+        "tools": 2
+      },
+      "work_hours": 16,
+      "jobs": {
+        "craftsman": 2
+      },
+      "produces": "tools",
+      "recipe": "smithy_tools",
+      "tech": "smelting",
+      "upkeep": 2
+    },
+    {
+      "id": "sand_pit",
+      "name": "Sand pit",
+      "category": "industry",
+      "tier": "city",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 16,
+        "tools": 2
+      },
+      "work_hours": 10,
+      "jobs": {
+        "miner": 2
+      },
+      "produces": "sand",
+      "needs_nearby": "sand",
+      "tech": "glassblowing",
+      "upkeep": 1
+    },
+    {
+      "id": "glassworks",
+      "name": "Glassworks",
+      "category": "industry",
+      "tier": "city",
+      "size": [
+        3,
+        2
+      ],
+      "cost": {
+        "wood": 10,
+        "stone": 16,
+        "tools": 2,
+        "bricks": 24
+      },
+      "work_hours": 20,
+      "jobs": {
+        "craftsman": 2
+      },
+      "produces": "goods",
+      "recipe": "glassware",
+      "tech": "glassblowing",
+      "upkeep": 2
+    },
+    {
+      "id": "sheep_farm",
+      "name": "Sheep farm",
+      "category": "food",
+      "tier": "city",
+      "size": [
+        4,
+        4
+      ],
+      "cost": {
+        "wood": 20,
+        "tools": 1
+      },
+      "work_hours": 10,
+      "jobs": {
+        "farmer": 2
+      },
+      "produces": "wool",
+      "tech": "weaving",
+      "upkeep": 1
+    },
+    {
+      "id": "weaver",
+      "name": "Weaver",
+      "category": "industry",
+      "tier": "city",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "wood": 20,
+        "tools": 1,
+        "bricks": 10
+      },
+      "work_hours": 14,
+      "jobs": {
+        "craftsman": 2
+      },
+      "produces": "goods",
+      "recipe": "cloth",
+      "tech": "weaving",
+      "upkeep": 2
+    },
+    {
+      "id": "aqueduct",
+      "name": "Aqueduct",
+      "category": "services",
+      "tier": "city",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "stone": 40,
+        "tools": 6,
+        "bricks": 30
+      },
+      "work_hours": 30,
+      "coverage": {
+        "water": 20,
+        "running_water": 20
+      },
+      "tech": "aqueducts",
+      "upkeep": 3
+    },
+    {
+      "id": "guild_hall",
+      "name": "Guild hall",
+      "category": "services",
+      "tier": "city",
+      "size": [
+        4,
+        3
+      ],
+      "cost": {
+        "wood": 30,
+        "stone": 30,
+        "tools": 8,
+        "bricks": 40
+      },
+      "work_hours": 36,
+      "jobs": {
+        "merchant": 2
+      },
+      "effects": {
+        "market_income": 0.2,
+        "prod.all": 0.05
+      },
+      "upkeep": 3
+    },
+    {
+      "id": "library",
+      "name": "Library",
+      "category": "services",
+      "tier": "city",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 20,
+        "stone": 30,
+        "tools": 4,
+        "bricks": 30
+      },
+      "work_hours": 30,
+      "jobs": {
+        "teacher": 2
+      },
+      "knowledge": 10.0,
+      "coverage": {
+        "school": 20
+      },
+      "upkeep": 3
+    },
+    {
+      "id": "founders_totem",
+      "name": "Founders' Totem",
+      "category": "landmarks",
+      "tier": "camp",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 18,
+        "stone": 6
+      },
+      "work_hours": 12,
+      "landmark": true,
+      "beauty": 6,
+      "phases": [
+        {
+          "name": "Carve the pole",
+          "cost": {
+            "wood": 12
+          },
+          "work_hours": 6
+        },
+        {
+          "name": "Lay the fire ring",
+          "cost": {
+            "wood": 6,
+            "stone": 6
+          },
+          "work_hours": 6
+        }
+      ]
+    },
+    {
+      "id": "stone_circle",
+      "name": "Stone Circle",
+      "category": "landmarks",
+      "tier": "hamlet",
+      "size": [
+        5,
+        5
+      ],
+      "cost": {
+        "wood": 10,
+        "stone": 36
+      },
+      "work_hours": 30,
+      "landmark": true,
+      "beauty": 8,
+      "coverage": {
+        "faith": 10
+      },
+      "phases": [
+        {
+          "name": "Clear the ground",
+          "cost": {
+            "wood": 10
+          },
+          "work_hours": 6
+        },
+        {
+          "name": "Raise the stones",
+          "cost": {
+            "stone": 24
+          },
+          "work_hours": 14
+        },
+        {
+          "name": "Set the lintels",
+          "cost": {
+            "stone": 12
+          },
+          "work_hours": 10
+        }
+      ]
+    },
+    {
+      "id": "bell_tower",
+      "name": "Timber Bell Tower",
+      "category": "landmarks",
+      "tier": "village",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 50,
+        "stone": 30,
+        "tools": 8
+      },
+      "work_hours": 38,
+      "landmark": true,
+      "beauty": 8,
+      "phases": [
+        {
+          "name": "Stone base",
+          "cost": {
+            "stone": 30
+          },
+          "work_hours": 12
+        },
+        {
+          "name": "Timber frame",
+          "cost": {
+            "wood": 40
+          },
+          "work_hours": 16
+        },
+        {
+          "name": "Hang the bell",
+          "cost": {
+            "wood": 10,
+            "tools": 8
+          },
+          "work_hours": 10
+        }
+      ]
+    },
+    {
+      "id": "clock_tower",
+      "name": "Market Clock Tower",
+      "category": "landmarks",
+      "tier": "market_town",
+      "size": [
+        4,
+        4
+      ],
+      "cost": {
+        "wood": 30,
+        "stone": 90,
+        "tools": 16
+      },
+      "work_hours": 58,
+      "landmark": true,
+      "beauty": 10,
+      "phases": [
+        {
+          "name": "Foundation",
+          "cost": {
+            "stone": 50
+          },
+          "work_hours": 18
+        },
+        {
+          "name": "Tower",
+          "cost": {
+            "stone": 40,
+            "wood": 30
+          },
+          "work_hours": 24
+        },
+        {
+          "name": "Clockwork",
+          "cost": {
+            "tools": 16
+          },
+          "work_hours": 16
+        }
+      ]
+    },
+    {
+      "id": "cathedral",
+      "name": "Cathedral",
+      "category": "landmarks",
+      "tier": "town",
+      "size": [
+        6,
+        8
+      ],
+      "cost": {
+        "wood": 90,
+        "stone": 140,
+        "tools": 40,
+        "bricks": 80
+      },
+      "work_hours": 140,
+      "landmark": true,
+      "beauty": 14,
+      "jobs": {
+        "priest": 2
+      },
+      "coverage": {
+        "faith": 28
+      },
+      "faith_bonus": 3,
+      "upkeep": 3,
+      "phases": [
+        {
+          "name": "Foundation",
+          "cost": {
+            "stone": 80,
+            "wood": 30
+          },
+          "work_hours": 30
+        },
+        {
+          "name": "Walls",
+          "cost": {
+            "bricks": 80,
+            "stone": 60
+          },
+          "work_hours": 40
+        },
+        {
+          "name": "Roof",
+          "cost": {
+            "wood": 60,
+            "tools": 20
+          },
+          "work_hours": 40
+        },
+        {
+          "name": "Spire and bells",
+          "cost": {
+            "tools": 20
+          },
+          "work_hours": 30
+        }
+      ]
+    },
+    {
+      "id": "observatory",
+      "name": "Observatory",
+      "category": "landmarks",
+      "tier": "city",
+      "size": [
+        5,
+        5
+      ],
+      "cost": {
+        "wood": 30,
+        "stone": 40,
+        "tools": 30,
+        "bricks": 60,
+        "goods": 20
+      },
+      "work_hours": 90,
+      "landmark": true,
+      "beauty": 10,
+      "jobs": {
+        "teacher": 1
+      },
+      "knowledge": 8.0,
+      "upkeep": 3,
+      "phases": [
+        {
+          "name": "Base",
+          "cost": {
+            "bricks": 60,
+            "stone": 40
+          },
+          "work_hours": 30
+        },
+        {
+          "name": "Dome",
+          "cost": {
+            "wood": 30,
+            "tools": 10
+          },
+          "work_hours": 30
+        },
+        {
+          "name": "Telescope",
+          "cost": {
+            "tools": 20,
+            "goods": 20
+          },
+          "work_hours": 30
+        }
+      ]
+    },
+    {
+      "id": "crystal_palace",
+      "name": "Crystal Palace",
+      "category": "landmarks",
+      "tier": "industrial_city",
+      "size": [
+        8,
+        5
+      ],
+      "cost": {
+        "bricks": 80,
+        "steel": 120,
+        "goods": 60
+      },
+      "work_hours": 180,
+      "landmark": true,
+      "beauty": 16,
+      "phases": [
+        {
+          "name": "Cast-iron frame",
+          "cost": {
+            "steel": 80,
+            "bricks": 80
+          },
+          "work_hours": 60
+        },
+        {
+          "name": "Glass halls",
+          "cost": {
+            "steel": 40,
+            "goods": 60
+          },
+          "work_hours": 60
+        },
+        {
+          "name": "Exhibition",
+          "cost": {
+            "goods": 20
+          },
+          "work_hours": 60
+        }
+      ],
+      "coming_later": true
+    },
+    {
+      "id": "radio_tower",
+      "name": "Radio Tower",
+      "category": "landmarks",
+      "tier": "electric_city",
+      "size": [
+        4,
+        4
+      ],
+      "cost": {
+        "steel": 160,
+        "concrete": 40,
+        "tools": 40
+      },
+      "work_hours": 160,
+      "landmark": true,
+      "beauty": 6,
+      "phases": [
+        {
+          "name": "Footings",
+          "cost": {
+            "concrete": 40
+          },
+          "work_hours": 40
+        },
+        {
+          "name": "Lattice mast",
+          "cost": {
+            "steel": 160
+          },
+          "work_hours": 80
+        },
+        {
+          "name": "Transmitter",
+          "cost": {
+            "tools": 40
+          },
+          "work_hours": 40
+        }
+      ],
+      "coming_later": true
+    },
+    {
+      "id": "grand_opera",
+      "name": "Grand Opera",
+      "category": "landmarks",
+      "tier": "metropolis",
+      "size": [
+        7,
+        6
+      ],
+      "cost": {
+        "concrete": 200,
+        "steel": 80,
+        "goods": 120,
+        "stone": 120
+      },
+      "work_hours": 240,
+      "landmark": true,
+      "beauty": 20,
+      "phases": [
+        {
+          "name": "Foundation",
+          "cost": {
+            "concrete": 200
+          },
+          "work_hours": 80
+        },
+        {
+          "name": "Halls",
+          "cost": {
+            "steel": 80,
+            "stone": 120
+          },
+          "work_hours": 80
+        },
+        {
+          "name": "Stage and boxes",
+          "cost": {
+            "goods": 120
+          },
+          "work_hours": 80
+        }
+      ],
+      "coming_later": true
+    },
+    {
+      "id": "sky_spire",
+      "name": "Sky Spire",
+      "category": "landmarks",
+      "tier": "megacity",
+      "size": [
+        8,
+        8
+      ],
+      "cost": {
+        "concrete": 600,
+        "steel": 600,
+        "goods": 300,
+        "bricks": 200,
+        "food": 400,
+        "tools": 200
+      },
+      "work_hours": 600,
+      "landmark": true,
+      "great_work": true,
+      "beauty": 24,
+      "phases": [
+        {
+          "name": "Deep foundation",
+          "cost": {
+            "concrete": 400,
+            "food": 200
+          },
+          "faith": 200,
+          "work_hours": 150
+        },
+        {
+          "name": "Steel core",
+          "cost": {
+            "steel": 400,
+            "bricks": 200,
+            "tools": 100
+          },
+          "faith": 300,
+          "work_hours": 150
+        },
+        {
+          "name": "Glass skin",
+          "cost": {
+            "steel": 200,
+            "goods": 300,
+            "concrete": 200
+          },
+          "faith": 400,
+          "work_hours": 150
+        },
+        {
+          "name": "Crown of light",
+          "cost": {
+            "tools": 100,
+            "food": 200
+          },
+          "faith": 600,
+          "work_hours": 150
+        }
+      ],
+      "coming_later": true
+    },
+    {
+      "id": "tenement",
+      "name": "Tenement",
+      "category": "homes",
+      "tier": "industrial_city",
+      "size": [
+        2,
+        3
+      ],
+      "cost": {
+        "bricks": 40,
+        "steel": 10,
+        "tools": 6
+      },
+      "work_hours": 40,
+      "home_level": 5,
+      "beds": 12,
+      "households": 3,
+      "tenants": 12,
+      "coming_later": true
+    },
+    {
+      "id": "factory",
+      "name": "Factory",
+      "category": "industry",
+      "tier": "industrial_city",
+      "size": [
+        4,
+        3
+      ],
+      "cost": {
+        "bricks": 60,
+        "steel": 30,
+        "tools": 10
+      },
+      "work_hours": 40,
+      "jobs": {
+        "craftsman": 6
+      },
+      "produces": "goods",
+      "upkeep": 4,
+      "coming_later": true
+    },
+    {
+      "id": "coal_mine",
+      "name": "Coal mine",
+      "category": "industry",
+      "tier": "industrial_city",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 30,
+        "steel": 10,
+        "tools": 6
+      },
+      "work_hours": 40,
+      "jobs": {
+        "miner": 4
+      },
+      "produces": "coal",
+      "needs_nearby": "ore",
+      "upkeep": 2,
+      "coming_later": true
+    },
+    {
+      "id": "steel_mill",
+      "name": "Steel mill",
+      "category": "industry",
+      "tier": "industrial_city",
+      "size": [
+        4,
+        4
+      ],
+      "cost": {
+        "bricks": 80,
+        "stone": 40,
+        "tools": 10
+      },
+      "work_hours": 40,
+      "jobs": {
+        "craftsman": 6
+      },
+      "produces": "steel",
+      "upkeep": 5,
+      "coming_later": true
+    },
+    {
+      "id": "rail_station",
+      "name": "Rail station",
+      "category": "services",
+      "tier": "industrial_city",
+      "size": [
+        4,
+        2
+      ],
+      "cost": {
+        "bricks": 50,
+        "steel": 30
+      },
+      "work_hours": 40,
+      "jobs": {
+        "merchant": 3
+      },
+      "upkeep": 5,
+      "coming_later": true
+    },
+    {
+      "id": "rail",
+      "name": "Railway",
+      "category": "roads",
+      "tier": "industrial_city",
+      "size": [
+        1,
+        1
+      ],
+      "cost": {
+        "steel": 2,
+        "wood": 1
+      },
+      "work_hours": 40,
+      "speed": 3.0,
+      "coming_later": true
+    },
+    {
+      "id": "hospital",
+      "name": "Hospital",
+      "category": "services",
+      "tier": "industrial_city",
+      "size": [
+        4,
+        4
+      ],
+      "cost": {
+        "bricks": 80,
+        "steel": 20,
+        "goods": 20
+      },
+      "work_hours": 40,
+      "jobs": {
+        "healer": 4
+      },
+      "coverage": {
+        "health": 28
+      },
+      "upkeep": 6,
+      "coming_later": true
+    },
+    {
+      "id": "apartment",
+      "name": "Apartment block",
+      "category": "homes",
+      "tier": "electric_city",
+      "size": [
+        2,
+        3
+      ],
+      "cost": {
+        "bricks": 40,
+        "steel": 30,
+        "concrete": 10
+      },
+      "work_hours": 40,
+      "home_level": 6,
+      "beds": 16,
+      "households": 4,
+      "tenants": 24,
+      "coming_later": true
+    },
+    {
+      "id": "power_plant",
+      "name": "Power plant",
+      "category": "industry",
+      "tier": "electric_city",
+      "size": [
+        4,
+        4
+      ],
+      "cost": {
+        "bricks": 60,
+        "steel": 60,
+        "concrete": 20
+      },
+      "work_hours": 40,
+      "jobs": {
+        "craftsman": 4
+      },
+      "coverage": {
+        "power": 40
+      },
+      "upkeep": 8,
+      "coming_later": true
+    },
+    {
+      "id": "power_line",
+      "name": "Power line",
+      "category": "roads",
+      "tier": "electric_city",
+      "size": [
+        1,
+        1
+      ],
+      "cost": {
+        "steel": 1
+      },
+      "work_hours": 40,
+      "coming_later": true
+    },
+    {
+      "id": "tram_stop",
+      "name": "Tram stop",
+      "category": "services",
+      "tier": "electric_city",
+      "size": [
+        1,
+        2
+      ],
+      "cost": {
+        "steel": 10,
+        "concrete": 4
+      },
+      "work_hours": 40,
+      "coverage": {
+        "transport": 14
+      },
+      "upkeep": 2,
+      "coming_later": true
+    },
+    {
+      "id": "department_store",
+      "name": "Department store",
+      "category": "services",
+      "tier": "electric_city",
+      "size": [
+        4,
+        3
+      ],
+      "cost": {
+        "bricks": 60,
+        "steel": 30,
+        "goods": 40
+      },
+      "work_hours": 40,
+      "jobs": {
+        "merchant": 4
+      },
+      "coverage": {
+        "market": 24
+      },
+      "upkeep": 3,
+      "coming_later": true
+    },
+    {
+      "id": "fire_station",
+      "name": "Fire station",
+      "category": "services",
+      "tier": "electric_city",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "bricks": 40,
+        "steel": 20
+      },
+      "work_hours": 40,
+      "jobs": {
+        "guard": 3
+      },
+      "coverage": {
+        "safety": 22
+      },
+      "upkeep": 4,
+      "coming_later": true
+    },
+    {
+      "id": "police_station",
+      "name": "Police station",
+      "category": "services",
+      "tier": "electric_city",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "bricks": 40,
+        "steel": 20
+      },
+      "work_hours": 40,
+      "jobs": {
+        "guard": 3
+      },
+      "coverage": {
+        "safety": 22
+      },
+      "upkeep": 4,
+      "coming_later": true
+    },
+    {
+      "id": "highrise",
+      "name": "Highrise",
+      "category": "homes",
+      "tier": "metropolis",
+      "size": [
+        2,
+        3
+      ],
+      "cost": {
+        "concrete": 60,
+        "steel": 40,
+        "goods": 10
+      },
+      "work_hours": 40,
+      "home_level": 7,
+      "beds": 24,
+      "households": 6,
+      "tenants": 48,
+      "coming_later": true
+    },
+    {
+      "id": "office",
+      "name": "Office tower",
+      "category": "services",
+      "tier": "metropolis",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "concrete": 80,
+        "steel": 40
+      },
+      "work_hours": 40,
+      "jobs": {
+        "merchant": 8
+      },
+      "upkeep": 4,
+      "coming_later": true
+    },
+    {
+      "id": "cement_works",
+      "name": "Cement works",
+      "category": "industry",
+      "tier": "metropolis",
+      "size": [
+        4,
+        3
+      ],
+      "cost": {
+        "bricks": 60,
+        "steel": 40
+      },
+      "work_hours": 40,
+      "jobs": {
+        "craftsman": 4
+      },
+      "produces": "concrete",
+      "upkeep": 5,
+      "coming_later": true
+    },
+    {
+      "id": "university",
+      "name": "University",
+      "category": "services",
+      "tier": "metropolis",
+      "size": [
+        5,
+        4
+      ],
+      "cost": {
+        "concrete": 80,
+        "bricks": 60,
+        "goods": 40
+      },
+      "work_hours": 40,
+      "jobs": {
+        "teacher": 6
+      },
+      "knowledge": 20.0,
+      "coverage": {
+        "school": 30
+      },
+      "upkeep": 8,
+      "coming_later": true
+    },
+    {
+      "id": "stadium",
+      "name": "Stadium",
+      "category": "services",
+      "tier": "metropolis",
+      "size": [
+        6,
+        5
+      ],
+      "cost": {
+        "concrete": 200,
+        "steel": 80
+      },
+      "work_hours": 40,
+      "coverage": {
+        "fun": 40
+      },
+      "upkeep": 6,
+      "coming_later": true
+    },
+    {
+      "id": "road_avenue",
+      "name": "Avenue",
+      "category": "roads",
+      "tier": "metropolis",
+      "size": [
+        1,
+        1
+      ],
+      "cost": {
+        "concrete": 2
+      },
+      "work_hours": 40,
+      "speed": 2.0,
+      "beauty": 2,
+      "coming_later": true
+    },
+    {
+      "id": "skyscraper",
+      "name": "Skyscraper",
+      "category": "homes",
+      "tier": "megacity",
+      "size": [
+        2,
+        3
+      ],
+      "cost": {
+        "concrete": 120,
+        "steel": 120,
+        "goods": 30
+      },
+      "work_hours": 40,
+      "home_level": 8,
+      "beds": 40,
+      "households": 10,
+      "tenants": 120,
+      "coming_later": true
+    },
+    {
+      "id": "monorail",
+      "name": "Monorail",
+      "category": "roads",
+      "tier": "megacity",
+      "size": [
+        1,
+        1
+      ],
+      "cost": {
+        "steel": 4,
+        "concrete": 2
+      },
+      "work_hours": 40,
+      "speed": 4.0,
+      "coming_later": true
+    },
+    {
+      "id": "park_plaza",
+      "name": "Park plaza",
+      "category": "decoration",
+      "tier": "megacity",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "concrete": 20,
+        "stone": 20
+      },
+      "work_hours": 40,
+      "beauty": 16,
+      "coming_later": true
     }
   ]
 }

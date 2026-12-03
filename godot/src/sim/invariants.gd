@@ -82,7 +82,8 @@ static func check(w: World) -> Array[String]:
 				out.append("grave %d holds no dead person" % [g])
 		if SimCatalog.is_home(b):
 			var load: Vector2i = loads.get(sid, Vector2i.ZERO)
-			if load.y > int(b.get("households", 0)) or load.x > int(b.get("beds", 0)):
+			var cap := SimHomes.capacity(s)
+			if load.y > cap.y or load.x > cap.x:
 				out.append("home %d over capacity %s" % [sid, load])
 		var workers := int(workers_at.get(sid, 0))
 		if workers > SimCatalog.job_slots(b):

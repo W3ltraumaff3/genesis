@@ -78,7 +78,7 @@ func test_shortage_stops_progress_at_material_share() -> void:
 	town.stock["stone"] = 10
 	_run_until(s, 2 * World.TICKS_PER_DAY)
 	assert_eq(s.state, Structure.State.DONE, "finished after the delivery")
-	assert_eq(SimTowns.stock(town, "stone"), 5, "used exactly the rest")
+	assert_eq(SimTowns.stock(town, "stone"), 10 - (int(SimConstruction.cost_of(s)["stone"]) - 3), "used exactly the rest")
 
 
 func test_cancel_refunds_delivered_materials() -> void:
@@ -195,39 +195,43 @@ func test_upgrade_cottage_to_house_in_place() -> void:
 		if (w.households[hid] as Household).home_id == s.id:
 			hh_id = hid
 	assert_true(hh_id != 0, "a family lives there")
-	var cmd := {"type": "upgrade", "structure": s.id, "building": "house"}
-	assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "locked", "houses come with the Village tier")
-	town.tier = Town.Tier.VILLAGE
-	assert_eq(str(SimCommands.execute(w, 1, {"type": "upgrade", "structure": s.id, "building": "townhouse"})["code"]), "cannot_upgrade")
+	var cmd := {"type": "upgrade", "structure": s.id}
+	assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "locked", "houses come with the market town")
+	town.tier = Town.Tier.MARKET_TOWN
+	assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "needs_tech", "and timber framing")
+	SimProgress.research_rw(town)["done"].append("timber_framing")
+	if not bool(SimCoverage.home(w, s.id).get("water", false)):
+		assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "needs_services", "a house needs water nearby")
+		SimSetup.place_done(w, town, "well", s.entrance, 8)
 	town.stock["wood"] = 200
 	town.stock["stone"] = 200
 	town.stock["tools"] = 20
 	town.policies["auto_trade"] = false   # no trader selling the surplus meanwhile
 	var before := town.stock.duplicate()
+	var fp := s.footprint
+	var tile := s.tile
+	var beds := SimHomes.beds(s)
 	var res := SimCommands.execute(w, 1, cmd)
-	if not bool(res["ok"]):
-		# The bigger footprint may not fit here; that must be a placement reason.
-		assert_true(str(res["code"]) in ["occupied", "blocks_door", "door_blocked", "slope", "water", "rock", "on_road", "no_road"], "reason: %s" % res)
-		return
-	assert_eq(s.type, "house", "rebuilding as a house")
+	assert_true(bool(res["ok"]), "upgrade accepted: %s" % res)
+	assert_eq(s.type, "cottage", "the lot keeps its type")
+	assert_eq(s.level, 2, "level 2 is being built")
 	assert_eq(s.state, Structure.State.BUILDING, "under construction")
-	assert_true(s.stage >= 1 and s.stage < 3, "construction stage shows")
 	assert_eq((w.households[hh_id] as Household).home_id, s.id, "the family stays")
 	assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "busy_upgrading", "one upgrade at a time")
+	var cost := SimHomes.upgrade_cost(s, 2)
 	_run_until(s, 4 * World.TICKS_PER_DAY)
 	assert_eq(s.state, Structure.State.DONE, "upgrade finished")
 	assert_eq(s.upgrade_from, "", "no longer upgrading")
-	var house := SimCatalog.building("house")
-	var cottage := SimCatalog.building("cottage")
-	for g in ["wood", "stone", "tools"]:
-		var diff := int((house["cost_int"] as Dictionary).get(g, 0)) - int((cottage["cost_int"] as Dictionary).get(g, 0))
-		assert_eq(int(before[g]) - SimTowns.stock(town, g), maxi(0, diff), "paid the difference in %s" % g)
-	assert_eq(s.footprint, SimCatalog.footprint(house, s.rotation), "bigger footprint")
-	assert_eq(w.structure_at(s.tile.x + s.footprint.x - 1, s.tile.y + s.footprint.y - 1), s, "occupancy updated")
+	for g in cost:
+		assert_eq(int(before[g]) - SimTowns.stock(town, g), int(cost[g]), "paid the upgrade's %s" % g)
+	assert_eq(s.footprint, fp, "the footprint never changes")
+	assert_eq(s.tile, tile, "nor the lot")
+	assert_true(SimHomes.beds(s) > beds, "more beds (%d -> %d)" % [beds, SimHomes.beds(s)])
 
 
 func test_cancel_upgrade_restores_and_paved_road() -> void:
 	town.tier = Town.Tier.TOWN   # paved roads are a Town building
+	SimProgress.research_rw(town)["done"].append("stone_paving")
 	var road := _place("road_dirt")
 	_run_until(road, World.TICKS_PER_DAY)
 	town.stock["stone"] = 50

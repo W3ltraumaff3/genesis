@@ -1,7 +1,7 @@
 {
   "version": 1,
   "start": { "treasury": 50, "purse": 15 },
-  "prices": { "food": 1.0, "wood": 2.0, "stone": 3.0, "tools": 8.0 },
+  "prices": { "food": 1.0, "wood": 2.0, "stone": 3.0, "tools": 8.0, "goods": 4.0, "bricks": 5.0, "steel": 12.0, "concrete": 6.0 },
   "wage_per_hour": 0.8,
   "tax_rate": { "low": 0.1, "normal": 0.2, "high": 0.3 },
   "rent": { "low": 1, "normal": 2, "high": 3 },
@@ -11,7 +11,8 @@
     "goods_price": 6,
     "goods_mood": 4.0,
     "goods_days": 2,
-    "min_merchants": 1
+    "min_merchants": 1,
+    "goods_keep": 8
   },
   "trader": {
     "interval_days": 2,
@@ -20,9 +21,9 @@
     "sell_premium": 1.6,
     "buy_discount": 0.6,
     "budget_share": 0.5,
-    "stock": { "food": 60, "wood": 60, "stone": 50, "tools": 12 },
-    "demand": { "food": 80, "wood": 60, "stone": 60, "tools": 20 },
-    "surplus": { "wood": 140, "stone": 140, "tools": 30 },
+    "stock": { "food": 60, "wood": 60, "stone": 50, "tools": 12, "goods": 16, "bricks": 20 },
+    "demand": { "food": 80, "wood": 60, "stone": 60, "tools": 20, "goods": 30, "bricks": 40 },
+    "surplus": { "wood": 140, "stone": 140, "tools": 30, "goods": 40, "bricks": 120 },
     "food_surplus_days": 8.0,
     "food_buy_days": 2.0
   },
@@ -38,6 +39,13 @@
     "caravan_size": 30,
     "tiles_per_hour": 60.0,
     "migration_margin": 10.0
+  },
+  "coins": {
+    "build_fee_per_hour": 0.5,
+    "fee_stage_factor": [1.0, 1.0, 1.0, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 3.5],
+    "fee_free_categories": ["homes", "roads", "decoration"],
+    "upkeep_hour": 6,
+    "upkeep_alert_days": 0
   },
   "found": {
     "min_tier": 1,

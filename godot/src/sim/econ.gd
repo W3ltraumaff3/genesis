@@ -35,6 +35,7 @@ static func step(w: World) -> void:
 static func town_hourly(w: World, town: Town, hour: int) -> void:
 	SimEconomy.hourly(w, town, hour)
 	SimFaith.hourly(w, town, hour)
+	SimProgress.research_hourly(w, town)
 	SimGoals.hourly(w, town)
 
 
@@ -51,6 +52,8 @@ static func daily_late(w: World) -> void:
 	for tid in World.sorted_ids(w.towns):
 		var town: Town = w.towns[tid]
 		SimEconomy.daily(w, town)
+		SimCoins.daily(w, town)
+		SimHomes.daily(w, town)
 		SimGoals.daily(w, town)
 	SimRivals.daily(w)
 	SimScenarios.check(w, true)

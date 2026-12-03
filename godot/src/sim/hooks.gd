@@ -60,6 +60,11 @@ static func happiness_modifiers(world: World, person: Person) -> Array[Dictionar
 				out.append({"label": "Heavy taxes", "value": -3.0})
 			"low":
 				out.append({"label": "Low taxes", "value": 2.0})
+	var pride := SimProgress.effect(world, town, "happiness")
+	if pride != 0.0:
+		out.append({"label": "Pride in the town", "value": pride})
+	if SimCoins.paused(world, town):
+		out.append({"label": "Services closed (no upkeep)", "value": -4.0})
 	return out
 
 
@@ -94,6 +99,9 @@ static func attractiveness_terms(world: World, town: Town) -> Array[Dictionary]:
 		if tid != town.id and SimTrade.connected(world, town, world.towns[tid]):
 			out.append({"label": "On a trade road", "value": 3.0})
 			break
+	var fame := SimProgress.effect(world, town, "attract")
+	if fame != 0.0:
+		out.append({"label": "Famous landmark", "value": fame})
 	var imm := SimDifficulty.mult(world, "immigration")
 	if absf(imm) > 0.0:
 		out.append({"label": "Gentle valley" if imm > 0.0 else "Harsh land", "value": imm})
@@ -136,6 +144,7 @@ static func town_desirability(world: World, town: Town) -> float:
 	return SimTrade.desirability(world, town)
 
 
-## Extra tier rules (Town tier: 3 families with 3 generations).
-static func tier_extra_ok(world: World, town: Town, tier: int) -> bool:
-	return SimGoals.tier_extra_ok(world, town, tier)
+## Extra stage rules beyond balance.json stages (none since the ten-stage
+## progression; the generations rule became a milestone goal).
+static func tier_extra_ok(_world: World, _town: Town, _tier: int) -> bool:
+	return true

@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "_doc": "One landmark per stage (plans/PROGRESSION_PLAN.md §5). The building data (size, phases, cost) is in buildings.json; this file holds the coin price of each landmark (paid at placement once the market economy runs), and the three permanent bonuses the town chooses from when it is finished. Effects use the keys of SimProgress.effect (docs/specs/simulation.md §14). Changing a chosen bonus later costs `change_cost` faith from the god who changes it.",
+  "change_cost": 300,
+  "landmarks": {
+    "founders_totem": {"stage": "camp", "coins": 0, "bonuses": [
+      {"id": "shared_hearth", "kind": "economy", "name": "Shared hearth", "text": "Everyone lends a hand: +15% wood and stone.",
+        "effects": {"prod.wood": 0.15, "prod.stone": 0.15}},
+      {"id": "founders_oath", "kind": "people", "name": "Founders' oath", "text": "The founding families swore to look after each other: +4 happiness for everyone.",
+        "effects": {"happiness": 4.0}},
+      {"id": "gods_sign", "kind": "faith", "name": "The god's sign", "text": "The carved sign reminds them who watches: +15% faith from prayers.",
+        "effects": {"faith_income": 0.15}}
+    ]},
+    "stone_circle": {"stage": "hamlet", "coins": 0, "bonuses": [
+      {"id": "harvest_stones", "kind": "economy", "name": "Harvest stones", "text": "Sowing by the stones' shadows: +15% food from fields.",
+        "effects": {"prod.food": 0.15}},
+      {"id": "midsummer_rites", "kind": "people", "name": "Midsummer rites", "text": "Festivals cost half as much food and coins and bring 50% more joy.",
+        "effects": {"festival_cost": -0.5, "festival_joy": 0.5}},
+      {"id": "ley_lines", "kind": "faith", "name": "Ley lines", "text": "Shrines, chapels and holy places reach 30% further.",
+        "effects": {"coverage.faith": 0.3}}
+    ]},
+    "bell_tower": {"stage": "village", "coins": 0, "bonuses": [
+      {"id": "work_bell", "kind": "economy", "name": "The work bell", "text": "The day starts together: +8% output in every workplace.",
+        "effects": {"prod.all": 0.08}},
+      {"id": "wedding_bells", "kind": "people", "name": "Wedding bells", "text": "Weddings ring out: families have children 30% more often.",
+        "effects": {"birth": 0.3}},
+      {"id": "call_to_prayer", "kind": "faith", "name": "Call to prayer", "text": "The bell calls the faithful: +20% faith from prayers.",
+        "effects": {"faith_income": 0.2}}
+    ]},
+    "clock_tower": {"stage": "market_town", "coins": 120, "bonuses": [
+      {"id": "market_hours", "kind": "economy", "name": "Market hours", "text": "Fixed market hours and fair weights: +25% rent and tax income.",
+        "effects": {"market_income": 0.25}},
+      {"id": "punctual_town", "kind": "people", "name": "Nobody is late", "text": "Work by the clock: workers tire 20% slower.",
+        "effects": {"work_energy": 0.2}},
+      {"id": "hours_of_devotion", "kind": "faith", "name": "Hours of devotion", "text": "The clock strikes the hours of prayer: miracles cost 10% less.",
+        "effects": {"power_cost": -0.1}}
+    ]},
+    "cathedral": {"stage": "town", "coins": 300, "bonuses": [
+      {"id": "pilgrim_trade", "kind": "economy", "name": "Pilgrim trade", "text": "Pilgrims come to see it: +10 attractiveness and traders pay 10% more.",
+        "effects": {"attract": 10.0, "trade_prices": 0.1}},
+      {"id": "hospice", "kind": "people", "name": "The hospice", "text": "Monks care for the sick: 30% less sickness and early death.",
+        "effects": {"health": 0.3}},
+      {"id": "choir", "kind": "faith", "name": "Choir of the faithful", "text": "Sung prayers rise higher: +30% faith from prayers.",
+        "effects": {"faith_income": 0.3}}
+    ]},
+    "observatory": {"stage": "city", "coins": 500, "bonuses": [
+      {"id": "star_charts", "kind": "economy", "name": "Star charts", "text": "Scholars come to study: +30% knowledge.",
+        "effects": {"research": 0.3}},
+      {"id": "almanac", "kind": "people", "name": "The almanac", "text": "Children learn faster and skills grow 50% quicker.",
+        "effects": {"learn": 0.5}},
+      {"id": "heavenly_signs", "kind": "faith", "name": "Heavenly signs", "text": "Read the heavens: miracles cost 15% less.",
+        "effects": {"power_cost": -0.15}}
+    ]},
+    "crystal_palace": {"stage": "industrial_city", "coins": 900, "bonuses": [
+      {"id": "world_exhibition", "kind": "economy", "name": "World exhibition", "text": "Traders pay 25% more for what the town sells.",
+        "effects": {"trade_prices": 0.25}},
+      {"id": "winter_garden", "kind": "people", "name": "Winter garden", "text": "Palms under glass: +5 happiness for everyone.",
+        "effects": {"happiness": 5.0}},
+      {"id": "light_of_glass", "kind": "faith", "name": "Light through glass", "text": "+25% faith from prayers.",
+        "effects": {"faith_income": 0.25}}
+    ]},
+    "radio_tower": {"stage": "electric_city", "coins": 1400, "bonuses": [
+      {"id": "broadcast_services", "kind": "economy", "name": "Broadcast schedules", "text": "Services reach 20% further.",
+        "effects": {"coverage.all": 0.2}},
+      {"id": "evening_shows", "kind": "people", "name": "Evening shows", "text": "Radio plays every night: +4 happiness.",
+        "effects": {"happiness": 4.0}},
+      {"id": "radio_sermons", "kind": "faith", "name": "Radio sermons", "text": "Sermons reach every town in the valley.",
+        "effects": {"sermon_global": 1.0}}
+    ]},
+    "grand_opera": {"stage": "metropolis", "coins": 2000, "bonuses": [
+      {"id": "season_tickets", "kind": "economy", "name": "Season tickets", "text": "+20% rent and tax income.",
+        "effects": {"market_income": 0.2}},
+      {"id": "culture_capital", "kind": "people", "name": "Capital of culture", "text": "+15 attractiveness.",
+        "effects": {"attract": 15.0}},
+      {"id": "requiem", "kind": "faith", "name": "Requiem", "text": "Grief turns to devotion: +20% faith and cheaper miracles.",
+        "effects": {"faith_income": 0.2, "power_cost": -0.1}}
+    ]},
+    "sky_spire": {"stage": "megacity", "coins": 5000, "bonuses": [
+      {"id": "capital_of_the_valley", "kind": "economy", "name": "Capital of the valley", "text": "+20% output everywhere.",
+        "effects": {"prod.all": 0.2}},
+      {"id": "golden_age", "kind": "people", "name": "Golden age", "text": "+8 happiness for everyone.",
+        "effects": {"happiness": 8.0}},
+      {"id": "beacon", "kind": "faith", "name": "Beacon of the valley", "text": "+50% faith from prayers.",
+        "effects": {"faith_income": 0.5}}
+    ]}
+  }
+}
