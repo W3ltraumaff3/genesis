@@ -241,3 +241,36 @@ func test_road_over_water_uses_the_same_bridge() -> void:
 	b.sync()
 	assert_false(b.bridge_decks.has(k.tile), "deck gone with the bridge")
 	_free(pair)
+
+
+func test_player_shapes_stay_bridges() -> void:
+	# Two rows side by side: one wider deck, no parapet between the rows, end
+	# pieces only at the banks.
+	var w := _river_world(true)
+	var rows: Array[Structure] = []
+	for y in [8, 9]:
+		for x in range(6, 10):
+			rows.append(_bridge(w, Vector2i(x, y), 1))
+	var pair := _layer(w)
+	var b: ValleyBuildings = pair[0]
+	for s in rows:
+		var ctx: Dictionary = b._bridge_ctx[s.id]
+		assert_true(bool(ctx["along_x"]), "both rows cross the river (%s)" % s.tile)
+		var sides: Array = ctx["sides"]
+		var inner := 2 if s.tile.y == 8 else 3
+		assert_eq(int(sides[inner]), BuildingKit.SIDE_BRIDGE, "rows join into one deck (%s)" % s.tile)
+		assert_near(float(b.bridge_decks[s.tile]), float(b.bridge_decks[rows[0].tile]), 0.001, "one deck height")
+		if s.tile.x == 7 or s.tile.x == 8:
+			var bb := _mesh_aabb(b, s.id)
+			assert_true(bb.position.x > -0.3 and bb.end.x < T + 0.3, "no end pieces mid-river (%s)" % s.tile)
+	_free(pair)
+	# An L: still bridge tiles, one deck, every tile drawn.
+	var w2 := _river_world(true)
+	var l: Array[Structure] = [_bridge(w2, Vector2i(6, 8), 0), _bridge(w2, Vector2i(7, 8), 0), _bridge(w2, Vector2i(7, 9), 0), _bridge(w2, Vector2i(7, 10), 0)]
+	var p2 := _layer(w2)
+	var b2: ValleyBuildings = p2[0]
+	for s in l:
+		assert_true(b2._parts.has(s.id), "L tile %s drawn and merged" % s.tile)
+		assert_near(float(b2.bridge_decks[s.tile]), float(b2.bridge_decks[l[0].tile]), 0.001, "one deck along the L")
+	assert_false(bool(b2._bridge_ctx[l[3].id]["along_x"]), "the leg runs along its own neighbours")
+	_free(p2)
