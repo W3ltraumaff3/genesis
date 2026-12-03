@@ -1,13 +1,14 @@
 {
   "version": 1,
   "faith": {
-    "prayer_yield": 3.0,
+    "prayer_yield": 2.0,
     "fear_yield": 0.4,
     "start_devotion": 35.0,
     "rival_start": 8.0,
     "min_congregation": 20.0,
-    "drift_served": 1.0,
-    "drift_neglect": 1.0,
+    "drift_served": 1.5,
+    "drift_need": 25.0,
+    "drift_neglect": 0.5,
     "fear_decay": 3.0,
     "resentment_decay": 1.5,
     "witness_radius": 12,
@@ -22,7 +23,8 @@
     "petition_ignored": 5.0,
     "mediate_trust": 45.0,
     "miracle_days": 2,
-    "gossip": 0.05
+    "gossip": 0.05,
+    "pray_devotion": 0.15
   },
   "powers": {
     "power_hasten": { "name": "Hasten construction", "per_hour": 1.0, "min": 1 },

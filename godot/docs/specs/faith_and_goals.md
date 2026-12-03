@@ -5,10 +5,11 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §4.5, §4.6, §6.5. Economy part: [`economy.
 
 ## 1. Devotion and faith pools
 
-- `Person.devotion: Dictionary` player id -> 0..100 (how much the person believes in that god), `Person.fear` player id -> 0..100, `Person.god_resentment` player id -> 0..100. Initialised on first sight: solo/co-op every known god `faith.start_devotion + pious/4` (co-op: split evenly), rival gods: the town founder `faith.start_devotion + pious/4`, other gods `faith.rival_start`.
+- `Person.devotion: Dictionary` player id -> 0..100 (how much the person believes in that god), `Person.fear` player id -> 0..100, `Person.god_resentment` player id -> 0..100. Initialised on first sight: solo/co-op every known god `faith.start_devotion + pious/4` (`temperament.pious`; co-op: split evenly), rival gods: the town founder `faith.start_devotion + pious/4`, other gods `faith.rival_start`.
 - **Pools:** `World.faith_pools` player id -> float, the spendable faith of each god (solo: one pool). `SimFaith.pool(w, player)`, `SimFaith.income_per_day(w, player)` (`World.econ.faith_income`, rolling day).
 - **Income:** SIM's prayer effect adds raw faith to `Town.faith` (a buffer). Every fine pass ECON drains the buffer: the raw amount is split over the gods by the devotion of the people praying right now (`yield = devotion/100 + fear/100 * faith.fear_yield`, x `faith_bonus` of a chapel they pray at), times `faith.prayer_yield` and the difficulty faith multiplier. `Town.faith_per_day` is the rolling income of the town for UI.
-- **Drift (daily):** devotion +`faith.drift_served` to the person's congregation god when their faith need is above 60 and their home has faith coverage; -`faith.drift_neglect` with no faith coverage. Fear decays `faith.fear_decay`/day, resentment `faith.resentment_decay`/day.
+- **Drift (daily):** devotion +`faith.drift_served` (1.5) x (1 - devotion/100) to the person's congregation god when their faith need is above `faith.drift_need` (25) and their home (or camp) has faith coverage; -`faith.drift_neglect` with no faith coverage. Every prayer also deepens devotion (`faith.pray_devotion` per 10 praying ticks). Fear decays `faith.fear_decay`/day, resentment `faith.resentment_decay`/day.
+- **Gossip (daily):** opinions about the gods spread among friends (SIM-LIFE relations with affection >= `social.friend_affection`): each god's devotion moves toward the friends' mean by `faith.gossip` (5 %) per day.
 - **Congregation:** `SimFaith.congregation(w, person) -> player id` = highest devotion (ties: lower id) if >= `faith.min_congregation`, else 0.
 
 ## 2. Witnesses
@@ -27,8 +28,8 @@ All powers: `town` is derived from the target; the acting god pays from its pool
 | `power_heal` | `person` | 10 | Health 100; target devotion +15 (benevolent) |
 | `power_provide` | `household`, `amount` 1..50 | 2 per food | Food in the household pantry (benevolent, weak) |
 | `power_inspire` | `person` | 15 | Mood +25 for a day (`mood_effects` "Inspired by the god", or an immediate happiness bump without SIM-LIFE) (benevolent, weak) |
-| `power_nudge_hearts` | `person`, `other` | 20 | Suggestion: accepted with chance `0.35 + devotion/200 + kind/400` (stream `faith`); then +15 affection both ways (`Person.relations`). Faith is spent either way; result `accepted` |
-| `power_mediate` | `feud` or (`person`, `other`) | 25 | Ends the feud between their households if both sides' devotion to the god >= `faith.mediate_trust`; else `low_trust` (no cost) |
+| `power_nudge_hearts` | `person`, `other` | 20 | Suggestion: accepted with chance `0.35 + (devotion a + b)/400 + (kind a + b)/800` (stream `faith`); then +15 affection both ways (`Person.relations`). Faith is spent either way; result `accepted` |
+| `power_mediate` | `feud` (id in `World.feuds`) or (`person`, `other`) | 25 | Ends the feud between their households if both households' adults trust the god (mean devotion >= `faith.mediate_trust`); else `low_trust` (no cost). Event `feud_ended`, `Town.stats.feuds_resolved` |
 | `power_move_structure` | `structure`, `tile`, `rotation`? | 5 | Moves a finished building (not roads or fields) to a valid spot (placement rules; codes as `place_blueprint`) |
 | `power_move_person` | `person`, `tile` | 0 | Lifts a person to a walkable tile in their town (fearful, weak) |
 | `power_command` | `person`, `workplace` | 10 | Turns a job suggestion into a command: takes the job even when the slot is taken (the previous worker is released); target fear +10, god_resentment +(10 - devotion/10) |
@@ -65,9 +66,9 @@ Codes: `not_enough_faith, no_materials, not_field, not_site, bad_amount, same_pe
 
 | id | start | win | fail |
 |---|---|---|---|
-| `refugees` | wagon + 20 hungry refugees in 5 households camping, food halved | everyone housed and 3 days of food | day 12 passes |
-| `old_grudge` | wagon start; the two founding households feud (`World.feuds` when SIM-LIFE is present, else `World.econ.feuds`) and resent each other | the feud ends and Hamlet tier is reached | day 15 passes or a founding family leaves |
-| `faithless` | no shrine, faith 0, devotion 10 | 150 faith in the pool and a shrine | day 15 passes |
+| `refugees` | wagon + 20 hungry refugees in 5 households camping, with their cart (60 food, 45 wood, 25 stone, 3 tools) | everyone housed and 3 days of food | day 14 passes |
+| `old_grudge` | wagon start; the two founding households feud (`World.feuds`, heat 95, cools 4/day) and their members resent each other (`relations`) | the feud ends (mediation or cooling) and Hamlet tier is reached | day 24 passes or a founding family leaves |
+| `faithless` | no shrine, faith 0, devotion 10 | a shrine and average devotion 30 | day 25 passes |
 
 ## 7. Rival gods (`World.mode == "rivals"`)
 

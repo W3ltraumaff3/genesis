@@ -122,6 +122,11 @@ static func fine(w: World) -> void:
 			sum_w += wi
 			for g in all_gods:
 				per_god[g] = float(per_god.get(g, 0.0)) + wi * bonus * yield_of(p, g)
+			# Worship deepens belief a little.
+			var mine := congregation(w, p)
+			if mine == 0:
+				mine = town.founder_player if all_gods.size() != 1 else all_gods[0]
+			change(p, "devotion", mine, fv("pray_devotion", 0.15))
 		if sum_w <= 0.0:
 			# Nobody is praying this moment: the town's mean devotion.
 			for pid in res:
@@ -193,9 +198,13 @@ static func daily(w: World) -> void:
 			g = all_gods[0]
 		if g != 0 or all_gods.has(0):
 			var hh: Household = w.households.get(p.household_id)
-			var covered := hh != null and hh.home_id != 0 and bool(SimCoverage.home(w, hh.home_id).get("faith", false))
-			if covered and float(p.needs.get("faith", 0.0)) > 60.0:
-				change(p, "devotion", g, served)
+			var covered := false
+			if hh != null and hh.home_id != 0:
+				covered = bool(SimCoverage.home(w, hh.home_id).get("faith", false))
+			else:
+				covered = SimCoverage.covered(w, p.town_id, "faith", p.camp_tile)
+			if covered and float(p.needs.get("faith", 0.0)) > fv("drift_need", 25.0):
+				change(p, "devotion", g, served * (1.0 - devotion(p, g) / 100.0))
 			elif not covered:
 				change(p, "devotion", g, -neglect)
 		_gossip(w, p, all_gods)

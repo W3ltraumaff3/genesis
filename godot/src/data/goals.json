@@ -23,7 +23,7 @@
     { "id": "big_family", "text": "A household with 6 members", "metric": "household_size", "target": 6, "reward": 20, "min_tier": 1 },
     { "id": "market", "text": "Open a market", "metric": "market_open", "target": 1, "reward": 20, "min_tier": 2 },
     { "id": "pop30", "text": "Grow to 30 people", "metric": "population", "target": 30, "reward": 25, "min_tier": 1 },
-    { "id": "treasury", "text": "Save 200 coins in the treasury", "metric": "treasury", "target": 200, "reward": 25, "min_tier": 2 },
+    { "id": "treasury", "text": "Save 500 coins in the treasury", "metric": "treasury", "target": 500, "reward": 25, "min_tier": 2 },
     { "id": "feuds", "text": "Resolve two feuds", "metric": "feuds_resolved", "target": 2, "reward": 30, "min_tier": 1 },
     { "id": "street", "text": "A beautiful street (beauty 70 on 10 tiles)", "metric": "beautiful_tiles", "target": 10, "reward": 30, "min_tier": 1 },
     { "id": "pop70", "text": "Grow to 70 people", "metric": "population", "target": 70, "reward": 40, "min_tier": 2 },

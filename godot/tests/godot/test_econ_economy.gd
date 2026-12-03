@@ -109,6 +109,18 @@ func test_wages_tax_and_rent() -> void:
 	for m in SimHooks.happiness_modifiers(w, worker):
 		labels.append(m["label"])
 	assert_has(labels, "Wages unpaid", "unpaid wages hurt")
+	# Owed wages are paid later without being taxed twice.
+	var owed := worker.wages_owed
+	var tax_before := int(town.ledger.get("tax", 0))
+	var wages_before := int(town.ledger.get("wages", 0))
+	town.treasury = 100
+	SimEconomy.payday(w, town)
+	assert_eq(worker.wages_owed, 0, "owed wages paid")
+	assert_eq(int(town.ledger.get("tax", 0)), tax_before, "no second tax")
+	assert_eq(int(town.ledger.get("wages", 0)) - wages_before, owed, "exactly the owed wage was paid")
+	town.treasury = 0
+	worker.stats["work_minutes"] = int(worker.stats["work_minutes"]) + 600
+	SimEconomy.payday(w, town)
 	SimEconomy.update_alerts(w, town)
 	var ids: Array = []
 	for a in town.alerts:

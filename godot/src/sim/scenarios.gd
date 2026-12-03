@@ -35,7 +35,9 @@ static func setup(w: World, id: String) -> bool:
 				for p in SimTowns.members(w, hh):
 					p.needs["hunger"] = float(d.get("refugee_hunger", 25.0))
 					p.happiness = 45.0
-			town.stock["food"] = roundi(float(SimTowns.stock(town, "food")) * float(d.get("food_mult", 0.5)))
+			var cart: Dictionary = d.get("cart", {})
+			for g in cart:
+				SimTowns.add_stock(town, str(g), int(cart[g]))
 			SimTowns.hourly(w, town)
 		"old_grudge":
 			var hhs := SimEconomy.households_of(w, town.id)
@@ -113,7 +115,7 @@ static func check(w: World, daily: bool) -> void:
 				var s: Structure = w.structures[sid]
 				if s.type == str(win.get("building", "shrine")) and s.state == Structure.State.DONE:
 					has_shrine = true
-			if has_shrine and SimFaith.pool(w, god) >= float(win.get("faith", 150.0)):
+			if has_shrine and mean_devotion(w, town, god) >= float(win.get("devotion", 30.0)):
 				_end(w, "won", "Faith returned to the valley")
 				return
 	if daily:
@@ -152,6 +154,19 @@ static func objectives(w: World) -> Array[Dictionary]:
 			out.append({"text": "Reach Hamlet tier", "ok": town.tier >= int(win.get("tier", 1))})
 		"faithless":
 			var god := town.founder_player
-			out.append({"text": "Gather %d faith (%d)" % [int(win.get("faith", 150.0)), int(SimFaith.pool(w, god))], "ok": SimFaith.pool(w, god) >= float(win.get("faith", 150.0))})
+			var shrine := not (SimTowns.index(w, town.id)["shrines"] as Array).is_empty()
+			out.append({"text": "Build a shrine", "ok": shrine})
+			var dev := mean_devotion(w, town, god)
+			out.append({"text": "Average devotion %d (%d)" % [int(win.get("devotion", 30.0)), roundi(dev)], "ok": dev >= float(win.get("devotion", 30.0))})
 	out.append({"text": "%d days left" % maxi(0, days_left), "ok": true})
 	return out
+
+
+## Mean devotion of the town's living people to a god.
+static func mean_devotion(w: World, town: Town, god: int) -> float:
+	var sum := 0.0
+	var n := 0
+	for pid in SimTowns.residents(w, town.id):
+		sum += SimFaith.devotion(w.people[pid], god)
+		n += 1
+	return sum / float(n) if n > 0 else 0.0

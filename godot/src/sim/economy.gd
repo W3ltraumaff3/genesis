@@ -153,12 +153,13 @@ static func payday(w: World, town: Town) -> void:
 		if not on:
 			continue
 		p.wage_acc += float(delta) / 60.0 * wage
-		var gross := int(floor(p.wage_acc)) + p.wages_owed
+		var gross := int(floor(p.wage_acc))
 		p.wage_acc -= floor(p.wage_acc)
-		if gross <= 0:
+		if gross <= 0 and p.wages_owed <= 0:
 			continue
+		# Tax on today's wage only; owed wages are already net.
 		var tax := roundi(float(gross) * rate)
-		var net := gross - tax
+		var net := gross - tax + p.wages_owed
 		var paid := mini(net, town.treasury)
 		town.treasury -= paid
 		p.wages_owed = net - paid

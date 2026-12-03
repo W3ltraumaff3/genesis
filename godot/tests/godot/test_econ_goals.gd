@@ -128,9 +128,10 @@ func test_refugees_win_and_fail() -> void:
 	var town := _town(w)
 	var pop0 := w.people.size()
 	var food0 := SimTowns.stock(town, "food")
+	var cart: Dictionary = SimScenarios.def("refugees")["cart"]
 	assert_true(bool(SimCommands.execute(w, 1, {"type": "configure_world", "scenario": "refugees"})["ok"]), "refugees")
 	assert_eq(w.people.size(), pop0 + 20, "twenty refugees arrived")
-	assert_eq(SimTowns.stock(town, "food"), roundi(food0 * 0.5), "food halved")
+	assert_eq(SimTowns.stock(town, "food"), food0 + int(cart["food"]), "they brought a cart")
 	var hungry := 0
 	for pid in w.people:
 		if float((w.people[pid] as Person).needs["hunger"]) <= 25.0:
@@ -150,9 +151,9 @@ func test_refugees_win_and_fail() -> void:
 	SimScenarios.check(w, false)
 	assert_eq(str(w.scenario["state"]), "won", "won: %s homeless" % town.homeless)
 	# The copy runs out of time.
-	copy.tick = 12 * World.TICKS_PER_DAY + 5
+	copy.tick = 14 * World.TICKS_PER_DAY + 5
 	SimScenarios.check(copy, true)
-	assert_eq(str(copy.scenario["state"]), "lost", "lost after 12 days")
+	assert_eq(str(copy.scenario["state"]), "lost", "lost after 14 days")
 	assert_true(str(copy.scenario["result"]).contains("Time ran out"), "readable result")
 
 
@@ -188,7 +189,10 @@ func test_old_grudge_and_faithless() -> void:
 	assert_eq(SimFaith.devotion(w3.people[w3.person_ids()[0]], 1), 10.0, "devotion 10")
 	assert_true(SimFaith.pool(w3, 1) < 1.0, "no faith")
 	SimSetup.place_done(w3, t3, "shrine", t3.center, 12)
-	w3.faith_pools[1] = 160.0
+	SimScenarios.check(w3, false)
+	assert_eq(str(w3.scenario["state"]), "running", "a shrine alone is not enough")
+	for pid in SimTowns.residents(w3, t3.id):
+		(w3.people[pid] as Person).devotion[1] = 40.0
 	SimScenarios.check(w3, false)
 	assert_eq(str(w3.scenario["state"]), "won", "faith returned")
 

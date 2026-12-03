@@ -2,7 +2,7 @@
   "version": 1,
   "start": { "treasury": 50, "purse": 15 },
   "prices": { "food": 1.0, "wood": 2.0, "stone": 3.0, "tools": 8.0 },
-  "wage_per_hour": 0.6,
+  "wage_per_hour": 0.8,
   "tax_rate": { "low": 0.1, "normal": 0.2, "high": 0.3 },
   "rent": { "low": 1, "normal": 2, "high": 3 },
   "market": {

@@ -7,7 +7,7 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §4.1, §4.3, §4.6 (difficulty), §4.8. Fait
 
 | File | Class | Role |
 |---|---|---|
-| `econ.gd` | `SimEcon` | Orchestrator: `SimEcon.step(w)` once per tick (called by `Sim.step` after the hourly town bookkeeping); event/mood/memory helpers that use SIM-LIFE's `SimEvents` when present |
+| `econ.gd` | `SimEcon` | Orchestrator: `SimEcon.step(w)` once per tick (called by `Sim.step` after the hourly town bookkeeping); thin helpers over `SimEvents`/`SimSocial` (events, mood effects, memories, affection, feuds) |
 | `econ_data.gd` | `SimEconData` | Loads `economy.json`, `difficulty.json`, `powers.json`, `goals.json`, `scenarios.json` (cached, dotted-path access) |
 | `econ_commands.gd` | `SimEconCommands` | Validation and execution of every command in §7 and in faith_and_goals.md; dispatched from the ECON section at the end of `commands.gd` |
 | `coverage.gd` | `SimCoverage` | Coverage and beauty grids per town, per-home lookups (§2) |
@@ -20,9 +20,9 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §4.1, §4.3, §4.6 (difficulty), §4.8. Fait
 
 - every tick: nothing unless a pass is due (cost ~0).
 - every 10 ticks (`fine pass`): faith drain from prayers into god pools, production bonuses (tools, bakery, blessing) and builder tool bonus, caravan arrivals.
-- hourly (`tick % 60 == 0`, after `SimTowns.hourly`): tools hand-out and wear, market purchases, coverage-based food security, alerts, ledger reconciliation, petitions expiry, trader arrival/departure, food-day correction for the difficulty.
+- hourly (`tick % 60 == 0`, after `SimTowns.hourly`): tool hand-out, market purchases, deadlock gathering, alerts, ledger reconciliation, petitions, goals, trader arrival/departure, food-day correction for the difficulty, scenario win checks.
 - daily at 18:00: wages (market economy only), rent, taxes, household goods purchases.
-- daily at 06:00: difficulty food adjustment, devotion drift, petitions, goals, scenario and rival checks, caravans dispatch.
+- daily at 06:00: difficulty food adjustment, devotion drift and gossip, scenario fail checks, rival standings and wins. Caravans leave at 09:00, petitions appear at 07:00.
 
 ## 2. Coverage and beauty
 
@@ -38,8 +38,8 @@ Money lives in `Town.treasury` and `Household.purse` (ints) plus coins carried b
 
 | Flow | From -> to | When |
 |---|---|---|
-| Start endowment (source) | outside -> treasury, purses | First econ pass of a town: `economy.json start.treasury` (if the town has 0) and `start.purse` per household; scaled by difficulty starting materials |
-| Wages | treasury -> purse | Daily 18:00, market economy only: `wage_per_hour * hours worked` (work + build minutes since the last payday), minus wage tax |
+| Start endowment (source) | outside -> treasury, purses | First econ pass of a town: coins SIM already gave it (`wagon.treasury`, `big_valley.treasury`) count as start, else `economy.json start.treasury`; `start.purse` per household with an empty purse, scaled by the difficulty's starting factor |
+| Wages | treasury -> purse | Daily 18:00, market economy only: `wage_per_hour` (0.8) x hours worked (work + build minutes since the last payday), minus wage tax; unpaid net wages are owed (`Person.wages_owed`), paid first later and never taxed twice |
 | Wage tax | (kept by the treasury) | Same moment: `tax_rate[policy]` of the gross wage |
 | Rent | purse -> treasury | Daily 18:00, housed households, `rent[policy]` coins |
 | Market food | purse -> treasury | Hourly, households in market coverage whose pantry is below `market.pantry_target`: food moves stock -> pantry at `prices.food` |
@@ -56,9 +56,11 @@ Money lives in `Town.treasury` and `Household.purse` (ints) plus coins carried b
 
 ## 4. Traveling traders and tools
 
-**Traders** visit each town every `trader.interval_days` days (staggered by town id) from 10:00 to 16:00 (`Town.trader = {until, sells: {good: price}, buys: {good: price}, stock: {good: n}}`). Prices: `prices[good] * trader.sell_premium * difficulty.trader_premium` when the town buys, `prices[good] * trader.buy_discount` when it sells. Buying always costs more than selling earns, so a round trip is a loss (no free money). With `auto_trade` the town buys what open sites need beyond the stock (at most `trader.budget_share` of the treasury) and food below 2 days, and sells surplus above `trader.surplus` thresholds (food above 8 days of need). Command `trade` buys or sells explicit amounts while a trader is present.
+**Traders** visit each town every `trader.interval_days` days (staggered by town id) from 10:00 to 16:00 (`Town.trader = {until, sells: {good: price}, buys: {good: price}, stock: {good: n}}`). Prices: `prices[good] * trader.sell_premium * difficulty.trader_premium` when the town buys, `prices[good] * trader.buy_discount` when it sells. Buying always costs more than selling earns, so a round trip is a loss (no free money). With `auto_trade` the town sells surplus above `trader.surplus` thresholds (food above 8 days of need) and buys what open sites need beyond the stock (at most `trader.budget_share` of the treasury). Food is never bought automatically (a neglected town must still feel hunger): the player buys it, or anything else, with `trade` while a trader is present.
 
-**Tools.** Every worker (job or builder) takes one tool from the stock (hourly, only stock beyond what open sites still need). A tool has `Person.tool` durability 100 and wears `tools.wear_per_hour` per hour of work or building; at 0 it is gone. Working with a tool is `tools.bonus` (+25 %) more productive.
+**Tools.** Hourly, workers (job or builder, ascending id) are equipped (`Person.has_tool`) with the stock's spare tools (beyond what open sites still need). Tools in use stay in the stock; each hour of work or building with a tool wears `tools.wear_per_hour` (1 %) of a tool, and every whole worn tool leaves the stock (`stats.tools_worn`). Working with a tool is `tools.bonus` (+25 %) more productive.
+
+**Deadlock gathering.** When a site has waited a whole day for wood (stone) the town has none of and there is no finished woodcutter (quarry), idle adults and builders gather `scavenge.wood` 0.5 (`scavenge.stone` 0.25) units each per work hour until the stock is no longer empty: a way out of a dead start, too slow to replace production.
 
 **Production bonuses** (fine pass; the base output is SIM's `_work_tick`): for each person in a `work` act step the extra output `base_rate * (tool 0.25 + blessing 0.5 + bakery 0.5) * hours` is added to the workplace's `work_accum` (SIM turns it into goods, inputs included). `base_rate` follows SIM's formula (fertility for fields, half for teens/elders). Bakery: a farm field inside the `bakery` coverage of a mill with at least one baker. Builders with a tool add `0.25 * rate * hours` of construction work.
 
@@ -82,14 +84,15 @@ Money lives in `Town.treasury` and `Household.purse` (ints) plus coins carried b
 - **Routes:** two towns are connected when road ground (dirt or paved, including the old trails) links tiles next to both centres. `SimTrade.route(w, a, b) -> {ok, length, path}` (BFS over road tiles, cached per `terrain_revision`).
 - **Prices by scarcity:** `SimTrade.price(w, town, good) = prices[good] * clamp(target / max(1, stock), 0.5, 2.5)`; target = 5 days of food or `trade.target[good]`.
 - **Caravans** (daily 09:00, for each connected ordered pair with open trade): the good with the best price gap above `trade.min_gap` moves (up to `trade.caravan_size`, never below the source's own target) at the mean price. The buyer's treasury pays when the caravan leaves (coins travel with it), the seller gets the coins and the buyer the goods on arrival (`length / trade.tiles_per_hour` hours). `World.caravans: [{id, from, to, good, amount, coins, depart, arrive}]`; `SimTrade.caravan_pos(w, c)` interpolates along the route for VIEW.
-- **Migration hook:** `SimHooks.town_desirability(w, town)` (0..100: attractiveness, free beds, jobs, food, coverage, beauty) and `SimTrade.migration_target(w, from_town, household) -> town id` (a connected town at least `trade.migration_margin` more desirable, 0 = none). SIM-LIFE performs the move.
+- **Migration between towns:** `SimHooks.town_desirability(w, town)` (0..100: attractiveness, free beds, jobs, food, coverage, beauty) and `SimTrade.migration_target(w, from_town, household) -> town id` (a road-connected town at least `trade.migration_margin` more desirable with enough free beds; 0 = none). When SIM-LIFE's emigration makes a household depart, `SimTrade.try_move_instead_of_leaving` moves it there instead (`SimTrade.relocate`: jobs and home left behind, builders stay builders, people camp at the new town; event `moved_town`, stats `moved_out`/`moved_in`).
+- **Note on trails:** WorldGen's old trails often leave site pairs unconnected (A* finds no path across some rivers), so many towns need player-built roads first. The route search links road tiles up to 3 tiles apart (diagonal trail steps, fords).
 - **Founding (`send_founders`)**: from a Hamlet+ town, one or more households and a cart (at least `found.min_cart`) set out to a free site; the new town is founded at once by the acting player with a stockpile, the cart in its stock and the households as its first residents (jobs and homes cleared, people placed at the camp). Rival gods may found more towns this way.
 
 ## 7. Commands (economy part)
 
 | type | fields | effect |
 |---|---|---|
-| `configure_world` | `difficulty`? (`gentle`/`normal`/`hard`), `scenario`? | Difficulty any time (host); scenario and starting-material scaling only at tick 0. Logged, so replays reproduce it |
+| `configure_world` | `difficulty`? (`gentle`/`normal`/`hard`), `scenario`?, `rivals_win`?, `rivals_years`? | Host only (player 0 or the first player; NET permission `admin`). Difficulty any time; scenario only at tick 0; starting materials scale at the first tick. `SimSetup/Game.start_new_world(..., difficulty)` and a `World.difficulty` set before the first tick are logged as this command at tick 0, so replays reproduce them |
 | `set_policy` | `town`, `policy` (`tax`/`auto_trade`/`trade_open`), `value` | Town policy |
 | `trade` | `town`, `good`, `amount` (> 0 buy, < 0 sell) | With the trader present; prices as in §4 |
 | `send_founders` | `town`, `site`, `households` [ids], `cart` {good: n}, `name`? | §6 |
@@ -108,16 +111,24 @@ Codes: `bad_difficulty, too_late, unknown_scenario, bad_policy, bad_value, no_tr
 | Starting materials and coins | x1.5 | x1 | x0.75 |
 | Trader premium | x0.85 | x1 | x1.2 |
 
-`World.difficulty` holds the preset id; `SimDifficulty.mult(w, key)`.
+`World.difficulty` holds the preset id; `SimDifficulty.mult(w, key)`. Normal's emigration threshold follows `balance.json migration.emigration_mood`.
 
 ## 9. Hooks (`hooks.gd`, called by SIM-LIFE)
 
-- `happiness_modifiers(w, person) -> [{label, value}]`: water (-8 without, once the town has 8 people), faith coverage (+3/-3), market (+3), healer (+2), school for families with children (+3), fun (+3), beauty of the home (-4..+8), food security (-8 below 1 day), unpaid wages (-6), resentment of a god (-resentment/5), recent goods (+4).
+- `happiness_modifiers(w, person) -> [{label, value}]`: water (-8 without, once the town has 8 people), faith coverage (+3/-3), market (+3), healer (+2), school for families with children (+3), tavern (+3), beauty of the home (-4..+8), food security (-8 below 1 day), unpaid wages (-6), resentment of a god (-resentment/5), strong faith (+3), taxes (high -3, low +2). Temporary ECON moods (inspired, prayer answered, new things at home, struck by the god) go through `SimEvents.mood`.
 - `attractiveness_terms(w, town) -> [{label, value}]`: services coverage share, beauty, recent miracles (+6) or smiting (-10), trade road (+3), difficulty (+12/0/-12).
 - `has_coverage(w, town_id, tile, kind) -> bool`: grid lookup.
-- `may_work_on(w, person, structure) -> bool`: rival gods only (faith_and_goals.md §6); also used in `SimConstruction.plan_task`.
-- `emigration_mood(w) -> float`, `immigration_factor(w, town) -> float`, `town_desirability(w, town) -> float`, `tier_extra_ok(w, town, tier) -> bool` (3 generations for Town tier).
+- `may_work_on(w, person, structure) -> bool`: rival gods only (faith_and_goals.md §7); used in `SimConstruction.plan_task`.
+- `emigration_mood(w) -> float` (used by `SimMigration`), `immigration_factor(w, town) -> float` (1.0; difficulty enters as an attractiveness term), `town_desirability(w, town) -> float`, `tier_extra_ok(w, town, tier) -> bool` (3 generations for Town tier; used by `SimTowns.update_tier`).
+
+## 9b. Saves, NET and other contract notes
+
+- World fields `difficulty, scenario, faith_pools, faith_income, caravans, rivals, econ` are saved and hashed (`SimCodec.ECON_WORLD_FIELDS`); SIM-LIFE's `events, next_event_id, pending_settlers, feuds, auto_accept` are saved too (`LIFE_WORLD_FIELDS`; they were missing from saves).
+- Host-only (NET_SKIP): `World.econ`, `Town.econ`, `Person.wage_acc`, `Person.paid_minutes`. Clients read `World.faith_pools`, `World.faith_income`, `Town.alerts/petitions/goals/policies/ledger/trader/faith_per_day`, `Person.devotion/fear/god_resentment/has_tool/wages_owed`, `Structure.cost/blessed_until`.
+- Coverage grids are transient (`World.cache`); clients compute them from the synced structures.
+- `Save` version 2 writes a header for `Save.world_info(name) -> {title, modified, mode, size, towns, people, tick, difficulty, bytes}` (reads only the header; version 1 saves are decoded once and still load).
+- NET permissions (`Session.COMMAND_PERMS`): `configure_world` admin, `trade`/`set_policy` spend, `send_founders` found + spend, `power_*` and `answer_petition` powers.
 
 ## 10. Balance results
 
-See §11 (filled by `tools/balance_econ.gd`).
+See §11.

@@ -3,28 +3,41 @@
   "scenarios": {
     "refugees": {
       "name": "Refugees",
-      "text": "Twenty hungry refugees arrive at once. Shelter and feed everyone within 12 days.",
-      "day_limit": 12,
+      "text": "Twenty hungry refugees arrive at once with what they could carry. Shelter and feed everyone within 14 days.",
+      "day_limit": 14,
       "refugee_households": 5,
       "refugees": 20,
       "refugee_hunger": 25.0,
-      "food_mult": 0.5,
-      "win": { "homeless": 0, "food_days": 3.0 }
+      "cart": {
+        "food": 60,
+        "wood": 45,
+        "stone": 25,
+        "tools": 3
+      },
+      "win": {
+        "homeless": 0,
+        "food_days": 3.0
+      }
     },
     "old_grudge": {
       "name": "The Old Grudge",
-      "text": "The two founding families have hated each other for years. End the feud and reach Hamlet tier within 15 days.",
-      "day_limit": 15,
-      "feud_heat": 80.0,
+      "text": "The two founding families have hated each other for years. End the feud and grow into a hamlet within 24 days.",
+      "day_limit": 24,
+      "feud_heat": 95.0,
       "resentment": 60.0,
-      "win": { "tier": 1 }
+      "win": {
+        "tier": 1
+      }
     },
     "faithless": {
       "name": "Faithless",
-      "text": "No shrine, no faith, and the settlers barely believe. Build a shrine and gather 150 faith within 15 days.",
-      "day_limit": 15,
+      "text": "No shrine, no faith, and the settlers barely believe. Build a shrine and win back their devotion (average 30) within 25 days.",
+      "day_limit": 25,
       "devotion": 10.0,
-      "win": { "faith": 150.0, "building": "shrine" }
+      "win": {
+        "devotion": 30.0,
+        "building": "shrine"
+      }
     }
   }
 }

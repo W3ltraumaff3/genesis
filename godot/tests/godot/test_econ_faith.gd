@@ -59,12 +59,12 @@ func test_difficulty_scales_faith_and_chapel_doubles() -> void:
 	w.faith_pools[1] = 0.0
 	town.faith = 10.0
 	SimFaith.fine(w)
-	assert_near(SimFaith.pool(w, 1), 10.0 * 0.5 * 3.0 * 1.5, 0.001, "gentle x1.5")
+	assert_near(SimFaith.pool(w, 1), 10.0 * 0.5 * SimEconData.f("powers.faith.prayer_yield") * 1.5, 0.001, "gentle x1.5")
 	w.difficulty = "hard"
 	w.faith_pools[1] = 0.0
 	town.faith = 10.0
 	SimFaith.fine(w)
-	assert_near(SimFaith.pool(w, 1), 10.0 * 0.5 * 3.0 * 0.75, 0.001, "hard x0.75")
+	assert_near(SimFaith.pool(w, 1), 10.0 * 0.5 * SimEconData.f("powers.faith.prayer_yield") * 0.75, 0.001, "hard x0.75")
 	w.difficulty = "normal"
 	# One person praying at a chapel (faith_bonus 2).
 	var p := _adult()
@@ -74,7 +74,7 @@ func test_difficulty_scales_faith_and_chapel_doubles() -> void:
 	w.faith_pools[1] = 0.0
 	town.faith = 10.0
 	SimFaith.fine(w)
-	assert_near(SimFaith.pool(w, 1), 10.0 * 0.5 * 2.0 * 3.0, 0.001, "prayers at a chapel count double")
+	assert_near(SimFaith.pool(w, 1), 10.0 * 0.5 * 2.0 * SimEconData.f("powers.faith.prayer_yield"), 0.001, "prayers at a chapel count double")
 
 
 func test_a_day_of_prayer_fills_the_pool() -> void:
