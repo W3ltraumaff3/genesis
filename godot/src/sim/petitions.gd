@@ -43,6 +43,17 @@ static func av(key: String, fallback: float = 0.0) -> float:
 	return SimEconData.f("ailife.petitions." + key, fallback)
 
 
+## Hours between the slots in which prayers fulfilled by life are closed.
+const THANKS_EVERY := 2
+
+
+## True in the prayer's own hour slot (by id): prayers fulfilled by the sim
+## close then; a miracle that answers one closes it at once (on_power).
+static func thanks_now(w: World, pe: Dictionary) -> bool:
+	var hour := (w.tick % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR
+	return (hour + int(pe["id"])) % THANKS_EVERY == 0
+
+
 static func urgency(kind: String) -> int:
 	return int(SimEconData.get_value("ailife.petitions.urgency." + kind, 1))
 

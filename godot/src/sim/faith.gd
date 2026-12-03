@@ -542,7 +542,10 @@ static func update_petitions(w: World, town: Town) -> void:
 		var pe: Dictionary = town.petitions[k]
 		if str(pe["state"]) == "open":
 			if _fulfilled(w, town, pe):
-				close(w, town, pe, "fulfilled", int(pe["god"]))
+				# Life answered it: the thanks come in the prayer's own hour
+				# slot, so a big moment doesn't pile its cards up (pacing).
+				if SimPetitions.thanks_now(w, pe):
+					close(w, town, pe, "fulfilled", int(pe["god"]))
 			elif w.tick >= int(pe["expires"]):
 				pe["state"] = "expired"
 				var god := int(pe["god"])

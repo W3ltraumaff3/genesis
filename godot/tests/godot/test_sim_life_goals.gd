@@ -103,7 +103,12 @@ func test_marry_fulfilled_with_event_memory_mood() -> void:
 	assert_eq(SimLifeGoals.goal_id(p), "marry", "still dreaming")
 	p.partner_id = q.id
 	q.partner_id = p.id
-	SimLifeGoals.hourly(w, town, 10)
+	var hour := 10
+	while not SimLifeGoals.resolves_at(p, hour):
+		SimLifeGoals.hourly(w, town, hour)
+		assert_eq(SimLifeGoals.goal_id(p), "marry", "announced in its own hour slot")
+		hour += 1
+	SimLifeGoals.hourly(w, town, hour)
 	assert_eq(SimLifeGoals.goal_id(p), "", "goal closed")
 	assert_eq(str(p.goal_history[-1]["state"]), "fulfilled", "history")
 	var e := _last_event("goal_fulfilled")
@@ -115,6 +120,28 @@ func test_marry_fulfilled_with_event_memory_mood() -> void:
 		moods.append(str(m["label"]))
 	assert_has(moods, "A dream come true", "mood")
 	assert_true(SimLifeGoals.last_outcome(w, p).contains("came true"), "register outcome")
+
+
+func test_a_couple_shares_one_dream_event() -> void:
+	var p := _person(_hh("Free"), Person.Sex.FEMALE, 25.0)
+	var q := _person(_hh("Other"), Person.Sex.MALE, 26.0)
+	for x in [p, q]:
+		SimLifeGoals.offer(w, x)
+		SimLifeGoals.choose(w, x, "marry", "sim")
+	p.partner_id = q.id
+	q.partner_id = p.id
+	var before := w.events.size()
+	for hour in range(10, 10 + SimLifeGoals.RESOLVE_EVERY):
+		SimLifeGoals.hourly(w, town, hour)
+	assert_eq(SimLifeGoals.goal_id(p), "", "her dream closed")
+	assert_eq(SimLifeGoals.goal_id(q), "", "his dream closed")
+	var n := 0
+	for e in w.events.slice(before):
+		if str(e["kind"]) == "goal_fulfilled":
+			n += 1
+			assert_eq((e["people"] as Array).size(), 2, "both named")
+	assert_eq(n, 1, "one event for the couple")
+	assert_true(q.memories[-1].contains("My dream came true"), "he remembers too")
 
 
 func test_goal_given_up_after_its_time() -> void:
@@ -156,7 +183,8 @@ func test_trade_goal_takes_a_free_job() -> void:
 		if p.workplace_id == wc.id:
 			break
 	assert_eq(p.workplace_id, wc.id, "they took the job within days")
-	SimLifeGoals.hourly(w, town, 9)
+	for hour in range(9, 9 + SimLifeGoals.RESOLVE_EVERY):
+		SimLifeGoals.hourly(w, town, hour)
 	assert_eq(str(p.goal_history[-1]["id"]), "trade", "trade goal fulfilled")
 
 
@@ -174,7 +202,8 @@ func test_make_peace_cools_and_resolves() -> void:
 	SimLifeGoals.hourly(w, town, 8)
 	assert_true(float(f["heat"]) < heat, "the feud cools faster")
 	SimEcon.end_feud(w, int(f["id"]), "test")
-	SimLifeGoals.hourly(w, town, 9)
+	for hour in range(9, 9 + SimLifeGoals.RESOLVE_EVERY):
+		SimLifeGoals.hourly(w, town, hour)
 	assert_eq(str(a.goal_history[-1]["state"]), "fulfilled", "peace")
 
 

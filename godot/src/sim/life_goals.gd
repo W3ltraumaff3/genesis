@@ -219,7 +219,7 @@ static func hourly(w: World, town: Town, hour: int) -> void:
 			else:
 				choose(w, p, pick, "sim")
 		if has_goal(p):
-			_resolve(w, p)
+			_resolve(w, p, hour)
 	if hour == int(gv("offer_hour", 8.0)):
 		_nudges(w, town)
 		_offers(w, town)
@@ -346,10 +346,21 @@ static func state(w: World, p: Person) -> String:
 	return "impossible"
 
 
-static func _resolve(w: World, p: Person) -> void:
+## A fulfilled dream is announced in the person's own hour slot (every
+## RESOLVE_EVERY hours, offset by id), so a wedding or birth that fulfils
+## several dreams doesn't pile its cards into one moment (pacing).
+const RESOLVE_EVERY := 3
+
+
+static func resolves_at(p: Person, hour: int) -> bool:
+	return (hour + p.id) % RESOLVE_EVERY == 0
+
+
+static func _resolve(w: World, p: Person, hour: int) -> void:
 	var st := state(w, p)
 	if st == "fulfilled":
-		fulfil(w, p)
+		if resolves_at(p, hour):
+			fulfil(w, p)
 	elif st == "impossible" or w.tick >= int(p.life_goal.get("until", 0)) or p.leaving:
 		give_up(w, p)
 
@@ -362,16 +373,31 @@ static func _close(w: World, p: Person, how: String) -> void:
 	p.life_goal = {}
 
 
+## Fulfils p's dream. A partner who dreamed the same (marry, child) and is
+## fulfilled by the same happening shares the one event.
 static func fulfil(w: World, p: Person) -> void:
 	var what := done_text(w, p)
-	SimEcon.remember(w, p, "My dream came true: %s" % what)
-	SimEcon.add_mood(w, p, "A dream come true", gv("fulfilled_mood", 12.0), int(gv("fulfilled_hours", 48.0)))
-	var god := SimFaith.congregation(w, p)
-	if god != 0:
-		SimFaith.change(p, "devotion", god, gv("fulfilled_devotion", 3.0))
-	SimEcon.event(w, "goal_fulfilled", p.town_id, "%s's dream came true: %s" % [SimEvents.full_name(p), what], [p.id],
-		[p.household_id], {"goal": goal_id(p)})
+	var id := goal_id(p)
+	var q: Person = w.people.get(p.partner_id)
+	var shared := q != null and q.alive and id in ["marry", "child"] and goal_id(q) == id and state(w, q) == "fulfilled"
+	var people: Array[int] = [p.id]
+	var households: Array[int] = [p.household_id]
+	var text := "%s's dream came true: %s" % [SimEvents.full_name(p), what]
+	if shared:
+		people.append(q.id)
+		if not households.has(q.household_id):
+			households.append(q.household_id)
+		text += ". %s dreamed it too." % q.first_name
+	for x: Person in ([p, q] if shared else [p]):
+		SimEcon.remember(w, x, "My dream came true: %s" % done_text(w, x))
+		SimEcon.add_mood(w, x, "A dream come true", gv("fulfilled_mood", 12.0), int(gv("fulfilled_hours", 48.0)))
+		var god := SimFaith.congregation(w, x)
+		if god != 0:
+			SimFaith.change(x, "devotion", god, gv("fulfilled_devotion", 3.0))
+	SimEcon.event(w, "goal_fulfilled", p.town_id, text, people, households, {"goal": id})
 	_close(w, p, "fulfilled")
+	if shared:
+		_close(w, q, "fulfilled")
 
 
 static func give_up(w: World, p: Person) -> void:
