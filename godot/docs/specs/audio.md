@@ -56,7 +56,8 @@ Files are mastered so the relative levels are right at equal bus gains. Measured
 | Stingers | 5 cues | -17 LUFS (a little above the music they duck), true peak ≤ -1 dBFS |
 | Ambience | 6 loops | -23 (rain) to -27 LUFS (village), limited at -3 dBFS, seamless |
 | SFX: events | bells, horn, fanfare, cheer, miracles | peak -4 to -9 dBFS (≈ -18 to -22 LUFS) |
-| SFX: work and feedback | tools, coins, harvest, doors, blueprint | peak -6 to -10 dBFS |
+| SFX: work hits and the site loop | hammer, saw, axe, pickaxe, hoe, `construction_loop` | peak -13 to -17 dBFS (≈ -32 to -40 LUFS): a background patter |
+| SFX: feedback | coins, harvest, doors, blueprint, construction finished | peak -9 to -14 dBFS |
 | SFX: footsteps | grass, path | peak -15 / -16 dBFS |
 | UI | click, hover, open, close, confirm, error | peak -11 to -22 dBFS (hover is the quietest) |
 
@@ -77,26 +78,26 @@ restarts the oldest); `gap` = minimum ms between two starts (a start inside is d
 | `ui_open` / `ui_close` | 1 | 1 | 60 | – | UI | rising / falling harp pair + air |
 | `ui_confirm` | 1 | 1 | 80 | – | UI | celesta D-F#-A |
 | `ui_error` | 1 | 1 | 120 | – | UI | soft falling marimba third |
-| `notification` | 1 | 1 | 400 | – | UI | celesta A-E ping |
+| `notification` | 1 | 1 | 4000 | – | UI | soft plucked A4-D5 harp call, low-passed (peak -16) |
 | `error_buzz` | 1 | 1 | 200 | – | UI | low double buzz (invalid placement) |
 | `place_blueprint` | 1 | 2 | 50 | 4 % | 2D | stake thud + two tines |
 | `cancel` | 1 | 2 | 60 | – | 2D | falling air + soft tock |
-| `construction_loop` | 1 | loop | – | – | 8 / 90 | 8 s seamless hammering and sawing (via `start_loop`) |
+| `construction_loop` | 1 | loop | – | – | 5 / 60 ² | 8 s seamless, sparse wooden knocks and low saw strokes (via `start_loop`, at most 4 sites) |
 | `construction_finish` | 1 | 2 | 300 | – | 25 / 250 | harp arpeggio + small bell |
-| `hammer` | 3 | 4 | 40 | 6 % | 8 / 90 | hammer on wood with nail ping |
-| `saw` | 2 | 3 | 200 | 5 % | 8 / 90 | two saw strokes |
+| `hammer` | 4 | 3 | 60 | 7 % | 4 / 60 ² W | wooden mallet knock on timber (150-760 Hz, no metal ring) |
+| `saw` | 2 | 2 | 300 | 5 % | 4 / 60 ² W | two low saw strokes (rasp around 650-1500 Hz) |
 | `demolish` | 1 | 2 | 200 | – | 15 / 160 | creak and falling planks |
-| `axe_chop` | 3 | 4 | 60 | 6 % | 8 / 100 | thock and chips |
-| `pickaxe` | 3 | 4 | 60 | 5 % | 8 / 100 | metal on stone, crumble |
-| `hoe` | 3 | 4 | 60 | 6 % | 6 / 70 | soil thud and scrape |
+| `axe_chop` | 3 | 3 | 60 | 6 % | 5 / 70 ² W | thock and chips |
+| `pickaxe` | 3 | 3 | 60 | 6 % | 4 / 60 ² W | stone tock and crumble (no metal ring) |
+| `hoe` | 3 | 3 | 60 | 6 % | 3 / 45 ² W | soil thud and scrape |
 | `footstep_grass` / `footstep_path` | 4 | 6 | 30 | 8 % | 3 / 35 | swish / gravel crunch |
 | `door_open` / `door_close` | 1 | 2 | 150 | 5 % | 5 / 50 | latch + creak / thud + latch |
 | `coins` | 2 | 2 | 120 | 3 % | 2D | a few coins |
-| `harvest` | 2 | 3 | 120 | 3 % | 8 / 90 | rustle + reward tine |
+| `harvest` | 2 | 3 | 120 | 3 % | 8 / 90 | rustle + reward tines D5-A5 |
 | `tree_fall` | 1 | 2 | 400 | – | 20 / 220 | creak, swish, thud |
 | `bell_chapel` | 1 | 1 | 1500 | – | 40 / 600 | one church bell strike (A) |
-| `shrine_chime` | 1 | 2 | 400 | – | 15 / 160 | four tines over a soft "ooh" |
-| `faith_gain` | 1 | 2 | 250 | 2 % | 2D | rising pentatonic sparkle |
+| `shrine_chime` | 1 | 1 | 2000 | – | 15 / 160 | four low tines A4-F#5 over a soft "ooh" |
+| `faith_gain` | 1 | 1 | 800 | 2 % | 2D | five rising tines D5-B5, low-passed, no air shimmer |
 | `miracle_bless` | 1 | 1 | 500 | – | 40 / 500 | choir "aah", harp gliss, sparkle |
 | `miracle_heal` | 1 | 1 | 500 | – | 40 / 500 | warm pad, rising tines |
 | `miracle_rain` | 1 | 1 | 800 | – | 60 / 700 | whoosh, soft rumble, first drops |
@@ -109,7 +110,26 @@ restarts the oldest); `gap` = minimum ms between two starts (a start inside is d
 | `festival_cheer` | 1 | 1 | 2000 | – | 40 / 500 | applause, "hey!" voices, a whistle |
 | `tier_up` | 1 | 1 | 1000 | – | 2D | short horn fanfare (building upgrade) |
 
-"2D" rows are non-positional by intent, but every name accepts a position.
+"2D" rows are non-positional by intent, but every name accepts a position. ² = inverse-square
+distance falloff (the default is inverse distance), so work sounds fade fast with distance;
+bells, horns and miracles still carry. W = a work hit, thinned out as follows.
+
+**Work hits** (`WORK_*` in `audio.gd`): a busy site should be a gentle patter, not a stream of
+clicks. Per 6 m cell at most one hit every 0.6-1.2 s (random), a random 30 % of hits are
+skipped (three builders do not make three times the clicks), and at most 3 work hits sound
+at once anywhere.
+
+**Playtest fix (the "blink, blink").** The owner heard a repeating, high, ringing "blink" in a
+village with construction. A probe of the real main scene (wagon start, four cottage
+blueprints, camera on the site, 150 s at speed 3) logged every started sound: footsteps, the
+`construction_loop` of each site (whose hammers carried a metallic nail ping at 2.6-6.9 kHz)
+and the event-card `notification` (two pure celesta tones, A5 and E6, about every 25 s). Both
+were rebuilt: the hammer is now a wooden knock with its energy below 800 Hz (spectral centroid
+~250 Hz instead of ~700 Hz, 0 % above 1.5 kHz instead of 8-14 %), the pickaxe a stone tock
+(centroid ~220 Hz instead of ~2.1 kHz), the saw an octave lower, the notification a soft
+plucked A4-D5 call; and the work hits, the site loop, notification, shrine and faith cues are
+6-9 dB quieter. Footsteps are merged when they come within 90 ms of each other (a running
+crowd stays a patter).
 
 ### 4.1 Footsteps
 
@@ -137,7 +157,8 @@ floors; `gait` = "walk", "run", "sprint" or "sneak").
   wood).
 - **Variation:** a random variant that is never the previous one of that material and gait,
   pitch ±5 %, volume ±1.5 dB.
-- **Budget:** at most 6 steps sound at once (`FOOTSTEP_CAP`), and a step only takes a free
+- **Budget:** at most 6 steps sound at once (`FOOTSTEP_CAP`), steps closer than 90 ms to the
+  previous one are dropped (`FOOTSTEP_GAP_MS`), and a step only takes a free
   3D voice, never steals one from a bell or a hammer. Steps more than 45 m from the listener
   are skipped before any work is done; within that they attenuate in 3D with a 3 m unit size.
 - **Licensed footstep pack:** "Footsteps Sound FX – Essential Collection Bundle" by
