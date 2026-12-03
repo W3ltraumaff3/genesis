@@ -208,6 +208,7 @@ static func make(stage: int, sex: int, profession: String, appearance_seed: int)
 	var scale := 1.0
 	if stage == Person.Stage.TEEN:
 		scale = 0.9
+	var build := _build(stage, sex, profession, rng)
 	return {
 		"variant": variant, "outfit": outfit, "portrait": "%s_%d" % [group, n], "stage": stage, "sex": sex,
 		"profession": profession,
@@ -220,7 +221,28 @@ static func make(stage: int, sex: int, profession: String, appearance_seed: int)
 		"scale": scale * rng.randf_range(0.95, 1.05),
 		"width": rng.randf_range(0.94, 1.08),
 		"blink": rng.randf(),
+		"build": build,
 	}
+
+
+## Body-type blend weights (build_slim/heavy/strong/old/curvy shape keys).
+static func _build(stage: int, sex: int, profession: String, rng: RandomNumberGenerator) -> Dictionary:
+	var b := {}
+	if stage < Person.Stage.TEEN:
+		return b
+	var female := sex == Person.Sex.FEMALE
+	var r := rng.randf()
+	if r < 0.28:
+		b["build_slim"] = rng.randf_range(0.4, 1.0) * (0.7 if stage == Person.Stage.TEEN else 1.0)
+	elif r < 0.55 and stage != Person.Stage.TEEN:
+		b["build_heavy"] = rng.randf_range(0.3, 0.9)
+	if not female and profession in ["woodcutter", "miner", "builder", "craftsman", "farmer"]:
+		b["build_strong"] = rng.randf_range(0.35, 0.9)
+	if female and rng.randf() < 0.35:
+		b["build_curvy"] = rng.randf_range(0.3, 0.8)
+	if stage == Person.Stage.ELDER and not female:
+		b["build_old"] = rng.randf_range(0.6, 1.0)
+	return b
 
 
 static func _jitter(c: Color, rng: RandomNumberGenerator) -> Color:

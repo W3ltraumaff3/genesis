@@ -183,6 +183,7 @@ func create(look: Dictionary) -> CharacterRig:
 	rig.data["body_meshes"] = meshes[outfit]
 	var body := _mesh_instance(rig, "Body", meshes[outfit][0], vd["skin"], true)
 	rig.slots["body"] = body
+	_apply_build(body, look)
 	# Hair, hat, beard/glasses from the shared parts.
 	var hair: String = look.get("hair", "")
 	var hat: String = look.get("hat", "")
@@ -205,6 +206,15 @@ func create(look: Dictionary) -> CharacterRig:
 	_apply_palette(rig)
 	rig.set_lod(0)
 	return rig
+
+
+## Body-type shape keys (build_*, generated with Body Type Generator Pro when available).
+static func _apply_build(body: MeshInstance3D, look: Dictionary) -> void:
+	var build: Dictionary = look.get("build", {})
+	for k in build:
+		var i := body.find_blend_shape_by_name(StringName(k))
+		if i >= 0:
+			body.set_blend_shape_value(i, float(build[k]))
 
 
 func _mesh_instance(rig: CharacterRig, nm: String, mesh: Mesh, skin: Skin, shadow: bool) -> MeshInstance3D:
@@ -262,6 +272,7 @@ func apply_lod(rig: CharacterRig, level: int) -> void:
 	var body: MeshInstance3D = rig.slots.get("body")
 	if body != null:
 		body.mesh = rig.data["body_meshes"][clampi(level, 0, 2)]
+		_apply_build(body, rig.look)
 	for slot in ["hair", "hat", "beard"]:
 		var mi: MeshInstance3D = rig.slots.get(slot)
 		if mi == null:

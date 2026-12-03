@@ -28,6 +28,7 @@ import villager_bodies as B  # noqa: E402
 import villager_parts as PT  # noqa: E402
 import villager_anims as A  # noqa: E402
 import villager_faces as F  # noqa: E402
+import villager_btg as BTG  # noqa: E402
 
 
 def tris(obj):
@@ -53,6 +54,9 @@ def main():
             for lod in range(3):
                 name = "%s_%s_lod%d" % (var, outfit, lod)
                 ob = L.build_mesh_object(name, B.body_parts(var, outfit, lod), segs, col, scratch, lod=lod, armature=arm)
+                if not var.startswith(("child", "baby")):
+                    keys = BTG.add_build_keys(ob, P, "FEMALE" if var.endswith("_f") else "MALE", scratch)
+                    report.setdefault("shape_keys", {})[name] = keys
                 objs.append(ob)
                 report["variants"].setdefault(var, {})[name] = tris(ob)
         L.export_glb(os.path.join(out, "villager_%s.glb" % var), objs)

@@ -99,6 +99,152 @@
   "prop_sack_shoulder": 440,
   "prop_stone": 48
  },
+ "shape_keys": {
+  "adult_f_dress_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_f_dress_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_f_dress_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_f_robe_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_f_robe_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_f_robe_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_m_robe_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "adult_m_robe_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "adult_m_robe_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "adult_m_tunic_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "adult_m_tunic_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "adult_m_tunic_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_f_dress_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_f_dress_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_f_dress_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_f_robe_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_f_robe_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_f_robe_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_m_robe_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_m_robe_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_m_robe_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_m_tunic_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_m_tunic_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_m_tunic_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ]
+ },
  "variants": {
   "adult_f": {
    "adult_f_dress_lod0": 4120,

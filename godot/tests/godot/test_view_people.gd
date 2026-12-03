@@ -119,6 +119,8 @@ func test_lods_get_lighter() -> void:
 		counts.append(body.mesh.surface_get_array_index_len(0))
 	assert_true(counts[0] > counts[1] and counts[1] > counts[2], "lod triangle counts fall %s" % [counts])
 	assert_true(counts[0] / 3 <= 4500, "lod0 within budget (%d tris)" % (counts[0] / 3))
+	for key in ["build_slim", "build_heavy", "build_strong", "build_curvy"]:
+		assert_true(body.find_blend_shape_by_name(key) >= 0, "body-type shape key %s" % key)
 	rig.free()
 
 
