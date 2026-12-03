@@ -19,7 +19,7 @@ extends RefCounted
 ## for the UI (wrap in tr()). Successful results may carry "id" (new entity).
 
 const TYPES: Array[String] = ["found_town", "place_blueprint", "cancel_blueprint", "demolish", "prioritize_blueprint", "assign_job",
-	"accept_settlers", "decline_settlers", "set_auto_accept", "hold_festival"]
+	"accept_settlers", "decline_settlers", "set_auto_accept", "hold_festival", "upgrade", "move_household"]
 const MAX_SITES_PER_TOWN := 250
 const MAX_NAME := 32
 
@@ -63,6 +63,13 @@ const REASONS := {
 	"no_free_slot": "No free job there",
 	"bad_profession": "Unknown profession",
 	"no_group": "Those settlers are no longer waiting",
+	"cannot_upgrade": "This can't be upgraded to that",
+	"busy_upgrading": "This building is already being rebuilt",
+	"no_household": "There is no such household",
+	"not_a_home": "That building is not a finished home",
+	"same_home": "They already live there",
+	"no_room": "Not enough room there",
+	"leaving": "This family is leaving the valley",
 	"festival_running": "A festival is already under way",
 	"festival_too_soon": "The last festival was too recent",
 	"not_enough_food": "Not enough food in store",
@@ -113,7 +120,7 @@ static func to_tile(v: Variant) -> Vector2i:
 ## replay log and network peers see one canonical form.
 static func normalize(cmd: Dictionary) -> Dictionary:
 	var c := cmd.duplicate(true)
-	for k in ["site", "town", "structure", "person", "workplace", "rotation", "priority", "group"]:
+	for k in ["site", "town", "structure", "person", "workplace", "rotation", "priority", "group", "household", "home"]:
 		if c.has(k):
 			c[k] = as_int(c[k])
 	if c.has("tile"):
@@ -169,6 +176,10 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			return result(true)
 		"assign_job":
 			return _check_job(w, player, c)
+		"upgrade":
+			return _check_upgrade(w, player, c)
+		"move_household":
+			return _check_move(w, player, c)
 		"accept_settlers", "decline_settlers":
 			var town: Town = w.towns.get(int(c.get("town", -1)))
 			if town == null:
@@ -238,6 +249,13 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			else:
 				SimTowns.take_job(w, p, wp)
 			out["profession"] = p.profession
+		"upgrade":
+			var s: Structure = w.structures[int(c["structure"])]
+			SimConstruction.start_upgrade(w, s, str(c["building"]))
+			out["id"] = s.id
+		"move_household":
+			var hh: Household = w.households[int(c["household"])]
+			SimTowns.move_household(w, hh, int(c["home"]))
 		"accept_settlers":
 			var hh := SimMigration.accept(w, w.towns[int(c["town"])], int(c["group"]))
 			out["household"] = hh.id if hh != null else 0
@@ -315,7 +333,54 @@ static func _check_job(w: World, _player: int, c: Dictionary) -> Dictionary:
 
 ## Full placement check for a building at `tile` (top-left of the rotated
 ## footprint). Usable by UI ghosts, AI players and presets.
-static func check_placement(w: World, town: Town, building_id: String, tile: Vector2i, rotation: int) -> Dictionary:
+## The catalog building `type` can be upgraded to ("" = none): the entry
+## whose `upgrade_of` is it, or a paved road for a dirt road.
+static func upgrade_target(type: String) -> String:
+	for id in SimCatalog.building_ids():
+		if str(SimCatalog.building(id).get("upgrade_of", "")) == type:
+			return id
+	return "road_paved" if type == "road_dirt" else ""
+
+
+static func _check_upgrade(w: World, player: int, c: Dictionary) -> Dictionary:
+	var s: Structure = w.structures.get(int(c.get("structure", 0)))
+	if s == null:
+		return fail("no_structure")
+	var town: Town = w.towns.get(s.town_id)
+	if not _may_act(w, player, town):
+		return fail("not_your_town")
+	if s.state != Structure.State.DONE:
+		return fail("busy_upgrading" if not s.upgrade_from.is_empty() else "not_finished")
+	var to := str(c.get("building", upgrade_target(s.type)))
+	if to.is_empty() or to != upgrade_target(s.type):
+		return fail("cannot_upgrade")
+	return check_placement(w, town, to, s.tile, s.rotation, s.id)
+
+
+static func _check_move(w: World, player: int, c: Dictionary) -> Dictionary:
+	var hh: Household = w.households.get(int(c.get("household", 0)))
+	if hh == null or SimTowns.members(w, hh).is_empty():
+		return fail("no_household")
+	if not _may_act(w, player, w.towns.get(hh.town_id)):
+		return fail("not_your_town")
+	if SimMigration.departed(w, hh) or hh.leaving_tick >= 0:
+		return fail("leaving")
+	var home: Structure = w.structures.get(int(c.get("home", 0)))
+	if home == null or home.state != Structure.State.DONE or not SimCatalog.is_home(SimCatalog.building(home.type)):
+		return fail("not_a_home")
+	if home.town_id != hh.town_id:
+		return fail("other_town")
+	if home.id == hh.home_id:
+		return fail("same_home")
+	var b := SimCatalog.building(home.type)
+	var load := SimTowns.home_load(w, home.id)
+	if load.y >= int(b.get("households", 0)) or load.x + SimTowns.members(w, hh).size() > int(b.get("beds", 0)):
+		return fail("no_room")
+	return result(true)
+
+
+## `ignore_id`: a structure whose own tiles and door don't count (upgrades in place).
+static func check_placement(w: World, town: Town, building_id: String, tile: Vector2i, rotation: int, ignore_id: int = 0) -> Dictionary:
 	var b := SimCatalog.building(building_id)
 	if b.is_empty():
 		return fail("unknown_building")
@@ -355,7 +420,7 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 				return fail("water")
 			if g == World.Ground.ROCK or rocks[i] != 0:
 				return fail("rock")
-			if w.occupancy.size() == w.size * w.size and w.occupancy[i] != 0:
+			if w.occupancy.size() == w.size * w.size and w.occupancy[i] != 0 and w.occupancy[i] != ignore_id:
 				return fail("occupied")
 			if not is_road and (g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED):
 				return fail("on_road")
@@ -376,13 +441,15 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 		var rect := Rect2i(tile, fp)
 		for sid in SimTowns.index(w, town.id)["all"]:
 			var other: Structure = w.structures[sid]
-			if rect.has_point(other.entrance) and not SimCatalog.is_walkable(SimCatalog.building(other.type)):
+			if sid != ignore_id and rect.has_point(other.entrance) and not SimCatalog.is_walkable(SimCatalog.building(other.type)):
 				return fail("blocks_door")
 		var door := SimConstruction.entrance_for(tile, fp, rotation)
 		if not w.in_bounds(door.x, door.y):
 			return fail("door_blocked")
 		var di := w.index(door.x, door.y)
 		var blocker := w.structure_at(door.x, door.y)
+		if blocker != null and blocker.id == ignore_id:
+			blocker = null
 		if w.ground[di] == World.Ground.WATER or w.ground[di] == World.Ground.ROCK or rocks[di] != 0 \
 				or (blocker != null and not SimCatalog.is_walkable(SimCatalog.building(blocker.type))):
 			return fail("door_blocked")

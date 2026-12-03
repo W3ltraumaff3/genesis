@@ -58,6 +58,11 @@ Dictionaries with `type`; the acting player (Session id, 0 = world) is passed se
 | `prioritize_blueprint` | `structure`, `priority`? | Builds this site first |
 | `assign_job` | `person`, `workplace` (0 = none), `profession`? (`"builder"`) | Job or builder duty |
 
+| `upgrade` | `structure`, `building` (the catalog entry whose `upgrade_of` is the structure's type: cottage -> house; or road_dirt -> road_paved) | Rebuilds in place as a construction: the old materials count as delivered (only the difference is hauled), the old work share counts as progress (stage 1-2), residents and workers stay; `cancel_blueprint` on it restores the old building and refunds the extra materials. `Structure.upgrade_from` holds the old type meanwhile. Events `upgrade_started`, `upgraded`. Codes `cannot_upgrade`, `busy_upgrading`, `not_finished` plus placement codes for the new footprint |
+| `move_household` | `household`, `home` | The family moves into another finished home of its town with a free household slot and enough beds. Codes `no_household`, `not_a_home`, `other_town`, `same_home`, `no_room`, `leaving`. Event `moved_home` |
+
+NET permissions (`session.gd`): `upgrade` and `move_household` need `build`.
+
 Placement codes: `unknown_building, bad_rotation, locked, out_of_bounds, outside_territory, other_territory, water, rock, occupied, on_road, slope, blocks_door, door_blocked, no_road, needs_forest, needs_rock, too_many_sites`. Others: `bad_command, unknown_type, unknown_player, no_world, no_site, site_taken, already_founded, bad_name, no_town, not_your_town, no_structure, not_blueprint, not_finished, no_person, too_young, not_workplace, other_town, no_free_slot, bad_profession`. Texts in `SimCommands.REASONS` (wrap in `tr()`).
 Permissions: solo/co-op any player in any town; `rivals` only in the player's own town. NET checks Session roles before.
 
