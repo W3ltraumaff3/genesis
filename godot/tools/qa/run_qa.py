@@ -154,6 +154,7 @@ class Instance:
         env = dict(os.environ)
         env["APPDATA"] = str(self.data)
         env["XDG_DATA_HOME"] = str(self.data)
+        env["GENESIS_QA"] = "1"   # no background frame-rate throttle (graphics.md §1)
         cmd = [godot_exe(), "--path", str(ROOT)] + ENGINE_ARGS
         if self.headless:
             cmd.insert(1, "--headless")

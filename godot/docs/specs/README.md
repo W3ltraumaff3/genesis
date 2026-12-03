@@ -14,6 +14,7 @@ Specs in this folder are the source of truth for the Godot build: **change the s
 | [ai.md](ai.md) | Host-only local AI, scheduler (player-first, fair share), prompts, fallbacks |
 | [audio.md](audio.md) | Buses, music, ambience, SFX, footsteps, licensed packs |
 | [ui.md](ui.md) | App shell, screens, theme, input conventions, HUD hooks |
+| [graphics.md](graphics.md) | Quality presets, frame cap and background frame rate, GPU budget for a local AI on the same GPU, frame-time budgets |
 | [release.md](release.md) | Export presets, local public releases with licensed assets, CI artifacts |
 
 ## 1. Conventions
