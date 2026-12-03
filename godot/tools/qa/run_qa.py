@@ -154,7 +154,7 @@ class Instance:
         env = dict(os.environ)
         env["APPDATA"] = str(self.data)
         env["XDG_DATA_HOME"] = str(self.data)
-        cmd = [godot_exe(), "--path", str(ROOT)]
+        cmd = [godot_exe(), "--path", str(ROOT)] + ENGINE_ARGS
         if self.headless:
             cmd.insert(1, "--headless")
         cmd += self.args
@@ -220,6 +220,7 @@ def report(instances: list[Instance], codes: list[int]) -> int:
 
 QA_PREFS = {"gameplay": {"edge_pan": "false"}}
 FRONT = False
+ENGINE_ARGS: list[str] = []
 
 
 def main() -> int:
@@ -232,11 +233,15 @@ def main() -> int:
     ap.add_argument("--fresh", action="store_true", help="no pre-seeded preferences (edge pan stays on)")
     ap.add_argument("--timeout", type=float, default=3600.0)
     ap.add_argument("--front", action="store_true", help="leave the game window in front")
+    ap.add_argument("--only-main", action="store_true", help="robust: skip the quit-from-every-screen runs")
+    ap.add_argument("--verbose", action="store_true", help="Godot --verbose (names leaked objects at exit)")
     ap.add_argument("--ai", choices=["off", "on"], default="off",
                     help="villager AI through a local Ollama (on) or the offline fallback (off, default)")
     a = ap.parse_args()
     global FRONT
     FRONT = a.front
+    if a.verbose:
+        ENGINE_ARGS.append("--verbose")
     out = Path(a.out) if a.out else Path(tempfile.mkdtemp(prefix="genesis-qa-shots-"))
     out.mkdir(parents=True, exist_ok=True)
     prefs: dict[str, dict[str, str]] | None = None if a.fresh else dict(QA_PREFS)
@@ -304,7 +309,8 @@ def main() -> int:
                 instances = [inst]
                 inst.start()
                 codes = [inst.wait(a.timeout)]
-                screens = ["menu", "new_world", "settings", "join", "load", "loading", "game", "pause", "register", "dialog"]
+                screens = [] if a.only_main else ["menu", "new_world", "settings", "join", "load", "loading", "game", "pause",
+                                                  "register", "dialog"]
                 for where in screens:
                     q = Instance(f"quit_{where}", driver_args("robust_quit", out, a.res, list(a.extra) + [f"quit_from={where}"]),
                                  out, prefs=prefs, keep=a.keep)

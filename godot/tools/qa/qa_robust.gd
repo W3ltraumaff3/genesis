@@ -63,6 +63,9 @@ func _focus_mute() -> void:
 func _window_sizes() -> void:
 	for sz: Vector2i in [Vector2i(1280, 720), Vector2i(2560, 1440), Vector2i(1600, 900)]:
 		d.set_stage("window %dx%d" % [sz.x, sz.y])
+		# The game starts maximized (project setting): a size needs windowed mode.
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		await d.frames(2)
 		DisplayServer.window_set_size(sz)
 		await d.seconds(1.5)
 		var real := DisplayServer.window_get_size()
