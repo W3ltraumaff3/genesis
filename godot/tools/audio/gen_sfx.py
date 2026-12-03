@@ -124,9 +124,10 @@ def ui_error(seed=0):
 
 def notification(seed=0):
     b = _buf(1.4)
-    _add(b, ins.celesta(dsp.hz("A5"), 0.55, seed=5, t60=1.4), 0)
-    _add(b, ins.celesta(dsp.hz("E6"), 0.45, seed=6, t60=1.4), 0.12)
-    return b
+    # a soft wooden two-note call (was celesta A5/E6: too bright)
+    _add(b, ins.harp(dsp.hz("A4"), 0.5, seed=5, ring=1.2, damp=0.9), 0)
+    _add(b, ins.harp(dsp.hz("D5"), 0.45, seed=6, ring=1.2, damp=0.9), 0.13)
+    return dsp.lp(b, 3000)
 
 
 def error_buzz(seed=0):
@@ -147,7 +148,7 @@ def place_blueprint(seed=0):
     b = _buf(1.0)
     _add(b, thud(170, 85, 0.07), 0)
     _add(b, noise_burst(r, n_of(0.05), 700, 1.0, 0.008), 0, 0.4)
-    for i, n in enumerate(("D6", "A6")):
+    for i, n in enumerate(("D5", "A5")):
         _add(b, ins.celesta(dsp.hz(n), 0.25, seed=i, t60=0.8), 0.03 + i * 0.05)
     return _room(b, 0.15)
 
@@ -163,22 +164,26 @@ def cancel(seed=0):
 
 
 def hammer(seed=0):
-    r = dsp.rng(f"hammer{seed}")
-    b = _buf(0.5)
-    body = modal(r.uniform(0.9, 1.1) * np.array([420, 830, 1270]), [1.0, 0.5, 0.3], [0.05, 0.03, 0.02], 0.4, r)
-    nail = modal(r.uniform(0.95, 1.05) * np.array([2650, 4100, 6900]), [0.5, 0.3, 0.15], [0.06, 0.04, 0.02], 0.3, r)
-    _add(b, noise_burst(r, n_of(0.02), 2000, 0.8, 0.002), 0, 0.8)
-    _add(b, body, 0, 0.9)
-    _add(b, nail, 0, 0.5 + 0.2 * r.uniform())
-    return _room(_trim(b), 0.12, seed="hroom")
+    """A wooden mallet on a timber beam: a warm knock (modes 150-700 Hz), a soft
+    felt-like transient and no metallic ring (the owner's playtest heard the old
+    nail ping at 2.6-6.9 kHz as a shrill, endless "blink")."""
+    r = dsp.rng(f"knock{seed}")
+    b = _buf(0.45)
+    f = r.uniform(0.88, 1.12)
+    _add(b, thud(190 * f, 120 * f, 0.035, 0.3), 0, 0.9)
+    body = modal(f * np.array([310, 540, 760]), [1.0, 0.45, 0.2], [0.045, 0.03, 0.018], 0.35, r)
+    _add(b, body, 0, 0.8)
+    _add(b, dsp.lp(noise_burst(r, n_of(0.02), 900, 0.7, 0.003), 1800), 0, 0.5)
+    return dsp.lp(_room(_trim(b), 0.1, seed="hroom"), 2200)
 
 
 def saw_stroke(r, sec, forward=True):
     n = n_of(sec)
     t = t_axis(n)
     teeth = np.abs(np.sin(np.pi * t * (r.uniform(38, 46))))  # tooth rate rasp
-    rasp = dsp.bp(r.standard_normal(n), 2600 if forward else 2100, 1.2) * (0.4 + teeth ** 6)
-    rasp += dsp.bp(r.standard_normal(n), 900, 2.0) * 0.4
+    rasp = dsp.bp(r.standard_normal(n), 1500 if forward else 1250, 1.0) * (0.4 + teeth ** 6)
+    rasp += dsp.bp(r.standard_normal(n), 650, 1.6) * 0.5
+    rasp = dsp.lp(rasp, 3000)
     env = np.sin(np.pi * t / sec) ** 0.8
     return rasp * env
 
@@ -198,10 +203,10 @@ def construction_loop(seed=0):
     b = _buf(L)
     t = 0.2
     while t < L:
-        for k in range(int(r.integers(2, 5))):
-            h = hammer(int(r.integers(0, 3)))
-            dsp.mix_wrap(b, h, n_of(t + k * r.uniform(0.32, 0.42)), r.uniform(0.6, 1.0))
-        t += r.uniform(1.6, 2.4)
+        for k in range(int(r.integers(2, 4))):
+            h = hammer(int(r.integers(0, 4)))
+            dsp.mix_wrap(b, h, n_of(t + k * r.uniform(0.45, 0.6)), r.uniform(0.5, 0.9))
+        t += r.uniform(2.4, 3.6)
     t = 1.0
     while t < L:
         for k in range(int(r.integers(2, 4))):
@@ -217,7 +222,7 @@ def construction_finish(seed=0):
     b = _buf(2.4)
     for i, m in enumerate((62, 66, 69, 74, 78)):
         _add(b, ins.harp(dsp.midi_hz(m), 0.45, seed=i), i * 0.06)
-    _add(b, ins.bell(dsp.hz("D6"), 0.3, seed=2, length=2.0, t60_scale=0.25), 0.3)
+    _add(b, ins.bell(dsp.hz("D5"), 0.25, seed=2, length=2.0, t60_scale=0.25), 0.3)
     return _room(b, 0.2, 0.9)
 
 
@@ -254,12 +259,12 @@ def pickaxe(seed=0):
     r = dsp.rng(f"pick{seed}")
     b = _buf(0.7)
     f = r.uniform(0.92, 1.08)
-    _add(b, noise_burst(r, n_of(0.02), 3500, 0.8, 0.0015), 0)
-    _add(b, modal(f * np.array([2230, 3710, 5120, 7300]), [0.6, 0.5, 0.35, 0.15], [0.09, 0.06, 0.04, 0.02], 0.4, r), 0, 0.7)
-    _add(b, thud(190, 110, 0.03, 0.2), 0, 0.5)
+    _add(b, dsp.lp(noise_burst(r, n_of(0.02), 1800, 0.8, 0.0015), 3000), 0, 0.6)
+    _add(b, modal(f * np.array([820, 1310, 1960]), [0.6, 0.35, 0.15], [0.03, 0.02, 0.012], 0.3, r), 0, 0.6)
+    _add(b, thud(200, 110, 0.035, 0.2), 0, 0.8)
     for _ in range(int(r.integers(6, 12))):  # crumble
-        _add(b, noise_burst(r, n_of(0.015), r.uniform(1500, 4500), 2, 0.002), r.uniform(0.03, 0.3), r.uniform(0.05, 0.2))
-    return _room(_trim(b), 0.15, seed="quarry")
+        _add(b, noise_burst(r, n_of(0.015), r.uniform(900, 2400), 2, 0.002), r.uniform(0.03, 0.3), r.uniform(0.05, 0.15))
+    return dsp.lp(_room(_trim(b), 0.15, seed="quarry"), 3500)
 
 
 def hoe(seed=0):
@@ -344,8 +349,8 @@ def harvest(seed=0):
         n = n_of(0.22)
         sw = dsp.bp(r.standard_normal(n), 3200, 0.7) * np.sin(np.pi * np.linspace(0, 1, n)) ** 2
         _add(b, sw, k * 0.18, 0.5)
-    _add(b, ins.celesta(dsp.hz("D6"), 0.35, seed=1, t60=0.8), 0.35)
-    _add(b, ins.celesta(dsp.hz("A6"), 0.3, seed=2, t60=0.8), 0.43)
+    _add(b, ins.celesta(dsp.hz("D5"), 0.35, seed=1, t60=0.8), 0.35)
+    _add(b, ins.celesta(dsp.hz("A5"), 0.3, seed=2, t60=0.8), 0.43)
     return b
 
 
@@ -371,8 +376,8 @@ def bell_chapel(seed=0):
 
 def shrine_chime(seed=0):
     b = _buf(3.0)
-    for i, (n, t) in enumerate((("A5", 0), ("D6", 0.18), ("E6", 0.33), ("F#6", 0.52))):
-        _add(b, ins.celesta(dsp.hz(n), 0.5, seed=i, t60=2.0), t)
+    for i, (n, t) in enumerate((("A4", 0), ("D5", 0.2), ("E5", 0.38), ("F#5", 0.6))):
+        _add(b, ins.celesta(dsp.hz(n), 0.45, seed=i, t60=1.8), t)
     ch = ins.choir([dsp.hz("D4"), dsp.hz("A4")], 1.4, 0.35, seed=1, vowel="o", attack=0.4).mean(axis=1)
     _add(b, ch, 0.0)
     return _room(b, 0.3, 1.5, "shrine")
@@ -384,14 +389,11 @@ def sparkle(r, n_notes, span, start_m=86, vel=0.35, pent=(0, 2, 4, 7, 9)):
         oct_, deg = divmod(k, len(pent))
         m = start_m + 12 * oct_ + pent[deg] - 12
         _add(b, ins.celesta(dsp.midi_hz(m), vel * r.uniform(0.8, 1.0), seed=k, t60=0.9), k * span / n_notes)
-    n = n_of(span + 0.3)
-    shimmer = dsp.hp(r.standard_normal(n), 8000) * np.sin(np.pi * np.linspace(0, 1, n)) ** 2 * 0.04
-    _add(b, shimmer, 0)
-    return b
+    return dsp.lp(b, 4000)
 
 
 def faith_gain(seed=0):
-    return sparkle(dsp.rng("faith"), 6, 0.35, 86, 0.4)
+    return sparkle(dsp.rng("faith"), 5, 0.4, 86, 0.4)
 
 
 def whoosh(r, sec, f0, f1, q=1.2):
@@ -550,15 +552,15 @@ def tier_up(seed=0):
 SFX = {
     "ui_click": (ui_click, -14, 1), "ui_hover": (ui_hover, -22, 1), "ui_open": (ui_open, -13, 1),
     "ui_close": (ui_close, -14, 1), "ui_confirm": (ui_confirm, -11, 1), "ui_error": (ui_error, -12, 1),
-    "notification": (notification, -10, 1), "error_buzz": (error_buzz, -13, 1),
-    "place_blueprint": (place_blueprint, -8, 1), "cancel": (cancel, -10, 1),
-    "construction_loop": (construction_loop, -9, 1), "construction_finish": (construction_finish, -6, 1),
-    "hammer": (hammer, -8, 3), "saw": (saw, -10, 2), "demolish": (demolish, -6, 1),
-    "axe_chop": (axe_chop, -6, 3), "pickaxe": (pickaxe, -8, 3), "hoe": (hoe, -10, 3),
+    "notification": (notification, -16, 1), "error_buzz": (error_buzz, -13, 1),
+    "place_blueprint": (place_blueprint, -12, 1), "cancel": (cancel, -10, 1),
+    "construction_loop": (construction_loop, -17, 1), "construction_finish": (construction_finish, -10, 1),
+    "hammer": (hammer, -16, 4), "saw": (saw, -17, 2), "demolish": (demolish, -6, 1),
+    "axe_chop": (axe_chop, -13, 3), "pickaxe": (pickaxe, -16, 3), "hoe": (hoe, -17, 3),
     "footstep_grass": (footstep_grass, -16, 4), "footstep_path": (footstep_path, -15, 4),
     "door_open": (door_open, -10, 1), "door_close": (door_close, -9, 1),
-    "coins": (coins, -8, 2), "harvest": (harvest, -9, 2), "tree_fall": (tree_fall, -5, 1),
-    "bell_chapel": (bell_chapel, -4, 1), "shrine_chime": (shrine_chime, -8, 1), "faith_gain": (faith_gain, -9, 1),
+    "coins": (coins, -8, 2), "harvest": (harvest, -14, 2), "tree_fall": (tree_fall, -5, 1),
+    "bell_chapel": (bell_chapel, -4, 1), "shrine_chime": (shrine_chime, -14, 1), "faith_gain": (faith_gain, -15, 1),
     "miracle_bless": (miracle_bless, -5, 1), "miracle_heal": (miracle_heal, -6, 1),
     "miracle_rain": (miracle_rain, -5, 1), "miracle_hasten": (miracle_hasten, -6, 1),
     "settler_horn": (settler_horn, -9, 1), "birth": (birth, -8, 1), "wedding_bells": (wedding_bells, -6, 1),

@@ -10,6 +10,9 @@ then tells the host to stop; the host checks it saw every player and that the
 reconnect kept the player id.
   5. a dedicated server started from the real server flags takes a client that
      joins, matches checksums, drops and reconnects as the same player.
+  6. (--real) a host whose new co-op world waits for players: the client gets
+     its own town while nothing ticks, the host presses Start, then pauses; the
+     client sees "paused by" the host and its speed request is refused.
 
 Usage:
   python godot/tools/net_smoke.py [--godot PATH] [--port N] [--real]
@@ -126,6 +129,22 @@ def main() -> int:
         results["server"] = server.wait(30)
         errors["server"] = server.engine_errors()
         stop.unlink(missing_ok=True)
+
+    if args.real:
+        # Waiting for players, Start and host pause (own town per player).
+        wport = [f"--port={args.port + 4}"] + real
+        whost = Proc(godot, "host-wait", wport + [f"--stop-file={stop}", "--expect=2", "--returning=0",
+                                                  "--player-key=" + "7" * 32])
+        try:
+            time.sleep(2.0)
+            wc = Proc(godot, "join-wait", wport + ["--player-key=" + "8" * 32])
+            results["join-wait"] = wc.wait(120)
+            errors["join-wait"] = wc.engine_errors()
+        finally:
+            stop.write_text("stop")
+            results["host-wait"] = whost.wait(30)
+            errors["host-wait"] = whost.engine_errors()
+            stop.unlink(missing_ok=True)
 
     ok = True
     print("\nnet_smoke results:")

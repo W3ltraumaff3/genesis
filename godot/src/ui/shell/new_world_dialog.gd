@@ -4,6 +4,7 @@ extends ShellDialog
 ## (for Co-op valley / Rival gods) host settings. `start_requested(options)`
 ## carries the dictionary the app starts the world with (docs/specs/ui.md §2.3):
 ##   {name, size, seed, seed_text, preset, mode, difficulty, player_name,
+##    towns: "own" | "shared" (co-op; rival gods always "own"),
 ##    host: {port, password, max_players, upnp, lan}}   (host only when mode != solo)
 
 signal start_requested(options: Dictionary)
@@ -15,12 +16,16 @@ const SIZES := [
 ]
 const MODES := [
 	{"id": "solo", "title": "Solo", "text": "The whole valley is yours. Plays offline, pause any time."},
-	{"id": "coop", "title": "Co-op valley", "text": "Friends build one village together. Shared stock, a faith pool each."},
+	{"id": "coop", "title": "Co-op valley", "text": "Friends build the valley together: a town each, or one shared village."},
 	{"id": "rivals", "title": "Rival gods", "text": "Up to 4 gods compete for the hearts of one valley."},
 ]
 const PRESETS := [
 	["wagon", "Wagon start", "Two families arrive with a cart of wood, stone, tools and food."],
 	["big_valley", "Big valley", "Start with an established hamlet of about 30 people."],
+]
+const TOWNS := [
+	["own", "Own town per player", "Everyone who joins gets their own start at a fair site of their own."],
+	["shared", "One shared town", "Everyone builds the host's town together. Shared stock, a faith pool each."],
 ]
 const DIFFICULTIES := [
 	["gentle", "Gentle", "Hearty harvests, cheap buildings, generous faith. For relaxed building."],
@@ -41,6 +46,9 @@ var preset_seg: UiSegmented
 var difficulty_seg: UiSegmented
 var difficulty_caption: Label
 var preset_caption: Label
+var towns_seg: UiSegmented
+var towns_caption: Label
+var towns_box: VBoxContainer
 var seed_edit: LineEdit
 var host_box: PanelContainer
 var player_edit: LineEdit
@@ -109,6 +117,15 @@ func build() -> void:
 	preset_caption = UiKit.label("", "Caption", true)
 	preset_caption.custom_minimum_size = Vector2(380, 0)
 	start_col.add_child(preset_caption)
+	towns_box = UiKit.vbox(UiTokens.SPACE_S)
+	towns_box.add_child(UiKit.label(tr("Towns"), "HeaderSmall"))
+	towns_seg = UiSegmented.new().setup(_tr_pairs(TOWNS), "own")
+	towns_seg.changed.connect(func(_id: String) -> void: _update_hints())
+	towns_box.add_child(towns_seg)
+	towns_caption = UiKit.label("", "Caption", true)
+	towns_caption.custom_minimum_size = Vector2(380, 0)
+	towns_box.add_child(towns_caption)
+	start_col.add_child(towns_box)
 	var diff_col := UiKit.vbox(UiTokens.SPACE_S)
 	diff_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	diff_col.add_child(UiKit.label(tr("Difficulty"), "HeaderSmall"))
@@ -206,6 +223,10 @@ func options() -> Dictionary:
 		"difficulty": difficulty_seg.value,
 		"player_name": player_edit.text.strip_edges() if mode != "solo" else ShellApi.player_name(),
 	}
+	if mode == "coop":
+		opts["towns"] = towns_seg.value
+	elif mode == "rivals":
+		opts["towns"] = "own"
 	if mode != "solo":
 		opts["host"] = {
 			"port": parse_port(port_edit.text),
@@ -237,6 +258,7 @@ static func validate(opts: Dictionary) -> String:
 
 func _on_mode(mode: String) -> void:
 	host_box.visible = mode != "solo"
+	towns_box.visible = mode == "coop"
 	max_players.set_range(2, MAX_PLAYERS_RIVALS if mode == "rivals" else MAX_PLAYERS_COOP)
 	if mode == "rivals" and max_players.value > MAX_PLAYERS_RIVALS:
 		max_players.set_value(MAX_PLAYERS_RIVALS)
@@ -253,6 +275,9 @@ func _update_hints() -> void:
 	for p in PRESETS:
 		if p[0] == preset_seg.value:
 			preset_caption.text = tr(p[2])
+	for p in TOWNS:
+		if p[0] == towns_seg.value:
+			towns_caption.text = tr(p[2])
 	var size := int(size_cards.value)
 	var mode := mode_cards.value
 	var hint := ""

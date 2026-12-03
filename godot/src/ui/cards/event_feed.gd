@@ -20,6 +20,7 @@ const ART := {
 	"settlers_declined": "arrival", "settlers_moved_on": "arrival", "emigration_warning": "petition",
 	"emigration_cancelled": "harvest", "left_town": "petition", "feud_started": "feud", "feud_ended": "festival",
 	"insult": "feud", "crime": "feud", "cemetery": "funeral",
+	"player_arrived": "arrival", "player_joined_town": "arrival",
 }
 const GLYPH := {
 	"birth": "baby", "wedding": "ring2", "death": "grave", "funeral": "grave", "feud": "swords", "festival": "sun",
@@ -28,7 +29,10 @@ const GLYPH := {
 	"wedding_delayed": "homeless", "coming_of_age": "person", "left_home": "house", "settlers_arrived": "wagon",
 	"settlers_declined": "wagon", "settlers_moved_on": "wagon", "emigration_warning": "exit", "emigration_cancelled": "smile",
 	"left_town": "exit", "feud_started": "swords", "feud_ended": "heart", "insult": "frown", "crime": "crate", "cemetery": "grave",
+	"player_arrived": "wagon", "player_joined_town": "people",
 }
+## Multiplayer news every player sees as a card, whichever town they look at.
+const NEWS: Array[String] = ["player_arrived", "player_joined_town"]
 ## SIM-LIFE kinds that go straight to the chronicle (no card).
 const QUIET: Array[String] = ["insult", "coming_of_age", "left_home", "settlers_declined", "settlers_moved_on",
 	"emigration_cancelled", "cemetery", "settlers_waiting"]
@@ -45,6 +49,8 @@ const FLAVOR := {
 	"feud_ended": "Peace returns to the lane.",
 	"crime": "Hunger drives people to theft. Fill the stores and it stops.",
 	"festival": "Music, food and dancing: spirits rise and old grudges cool.",
+	"player_arrived": "A new god joins the valley with a town of their own.",
+	"player_joined_town": "Every town site is taken, so they help build an existing town.",
 }
 const KIND_ALIASES := {
 	"born": "birth", "marriage": "wedding", "married": "wedding", "died": "death", "tier": "tierup", "tier_up": "tierup",
@@ -289,6 +295,7 @@ static func from_event(w: World, e: Dictionary) -> Dictionary:
 	if e.has("id"):
 		card["key"] = "ev:%s" % str(e["id"])
 	card["quiet"] = kind in QUIET
+	card["news"] = kind in NEWS
 	var data: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}
 	if kind == "feud" or kind == "feud_started":
 		card["actionable"] = true

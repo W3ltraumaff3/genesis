@@ -13,14 +13,14 @@ const ROOT := "res://assets/audio/"
 const BUSES := ["Music", "Ambience", "SFX", "UI"]
 ## Slider defaults (0..1, the same as ShellPrefs "audio"). Gain in dB = 20*log10(slider)
 ## (amplitude = slider, as ShellPrefs.linear_to_bus_db), see slider_to_db().
-const DEFAULT_VOLUME := {"master": 0.5, "music": 0.65, "ambience": 0.8, "sfx": 0.8, "ui": 0.8}
+const DEFAULT_VOLUME := {"master": 0.5, "music": 0.5, "ambience": 0.8, "sfx": 0.8, "ui": 0.8}
 const BUS_OF := {"master": "Master", "music": "Music", "ambience": "Ambience", "sfx": "SFX", "ui": "UI"}
 const SILENT_DB := -80.0
 
 const POOL_2D := 12
 const POOL_UI := 6
 const POOL_3D := 20
-const MAX_LOOPS := 8
+const MAX_LOOPS := 4              # construction sites heard at once (the nearest win)
 const EAR_LERP := 0.65            # listener sits 65 % of the way from the camera to its focus point
 
 const MUSIC_FADE := 4.0           # s, crossfade between tracks / moods
@@ -82,7 +82,17 @@ const FOOTSTEP_RANGE := 45.0      # m from the listener beyond which a step is s
 const FOOTSTEP_UNIT := 3.0        # m, 3D unit size of a step
 const FOOTSTEP_PITCH := 0.05      # ± fraction
 const FOOTSTEP_VOL := 1.5         # ± dB
+const FOOTSTEP_GAP_MS := 90       # at most ~11 steps a second in total (a running crowd stays a patter)
 const FOOTSTEP_GAIT_DB := {"walk": 0.0, "run": 0.0, "sprint": 1.5, "sneak": -7.0}
+
+## Work hits ("work": true rows: hammer, saw, axe, pickaxe, hoe) are thinned out
+## so a busy site is a gentle patter, not a stream of clicks (playtest feedback):
+## per 6 m cell at most one hit every 0.6-1.2 s, a random 30 % are skipped, and
+## no more than WORK_CAP sound at once anywhere.
+const WORK_CELL := 6.0
+const WORK_INTERVAL := Vector2(0.6, 1.2)
+const WORK_SKIP := 0.3
+const WORK_CAP := 3
 ## Ambience layers (assets/audio/ambience/<layer>.ogg, seamless loops).
 const AMBIENCE := ["day", "night", "river", "village", "rain", "wind"]
 
@@ -96,18 +106,18 @@ const SFX := {
 	"ui_close": {"bus": "UI", "cap": 1, "gap": 60},
 	"ui_confirm": {"bus": "UI", "cap": 1, "gap": 80},
 	"ui_error": {"bus": "UI", "cap": 1, "gap": 120},
-	"notification": {"bus": "UI", "cap": 1, "gap": 400},
+	"notification": {"bus": "UI", "cap": 1, "gap": 4000},
 	"error_buzz": {"bus": "UI", "cap": 1, "gap": 200},
 	"place_blueprint": {"cap": 2, "gap": 50, "pitch": 0.04},
 	"cancel": {"cap": 2, "gap": 60},
-	"construction_loop": {"unit": 8.0, "range": 90.0},
+	"construction_loop": {"unit": 5.0, "range": 60.0, "sq": true},
 	"construction_finish": {"cap": 2, "gap": 300, "unit": 25.0, "range": 250.0},
-	"hammer": {"var": 3, "cap": 4, "gap": 40, "pitch": 0.06, "vol": 1.5, "unit": 8.0, "range": 90.0},
-	"saw": {"var": 2, "cap": 3, "gap": 200, "pitch": 0.05, "unit": 8.0, "range": 90.0},
+	"hammer": {"var": 4, "cap": 3, "gap": 60, "pitch": 0.07, "vol": 1.5, "unit": 4.0, "range": 60.0, "sq": true, "work": true},
+	"saw": {"var": 2, "cap": 2, "gap": 300, "pitch": 0.05, "unit": 4.0, "range": 60.0, "sq": true, "work": true},
 	"demolish": {"cap": 2, "gap": 200, "unit": 15.0, "range": 160.0},
-	"axe_chop": {"var": 3, "cap": 4, "gap": 60, "pitch": 0.06, "unit": 8.0, "range": 100.0},
-	"pickaxe": {"var": 3, "cap": 4, "gap": 60, "pitch": 0.05, "unit": 8.0, "range": 100.0},
-	"hoe": {"var": 3, "cap": 4, "gap": 60, "pitch": 0.06, "unit": 6.0, "range": 70.0},
+	"axe_chop": {"var": 3, "cap": 3, "gap": 60, "pitch": 0.06, "unit": 5.0, "range": 70.0, "sq": true, "work": true},
+	"pickaxe": {"var": 3, "cap": 3, "gap": 60, "pitch": 0.06, "unit": 4.0, "range": 60.0, "sq": true, "work": true},
+	"hoe": {"var": 3, "cap": 3, "gap": 60, "pitch": 0.06, "unit": 3.0, "range": 45.0, "sq": true, "work": true},
 	"footstep_grass": {"var": 4, "cap": 6, "gap": 30, "pitch": 0.08, "vol": 1.0, "unit": 3.0, "range": 35.0},
 	"footstep_path": {"var": 4, "cap": 6, "gap": 30, "pitch": 0.08, "vol": 1.0, "unit": 3.0, "range": 35.0},
 	"door_open": {"cap": 2, "gap": 150, "pitch": 0.05, "unit": 5.0, "range": 50.0},
@@ -116,8 +126,8 @@ const SFX := {
 	"harvest": {"var": 2, "cap": 3, "gap": 120, "pitch": 0.03, "unit": 8.0, "range": 90.0},
 	"tree_fall": {"cap": 2, "gap": 400, "unit": 20.0, "range": 220.0},
 	"bell_chapel": {"cap": 1, "gap": 1500, "unit": 40.0, "range": 600.0},
-	"shrine_chime": {"cap": 2, "gap": 400, "unit": 15.0, "range": 160.0},
-	"faith_gain": {"cap": 2, "gap": 250, "pitch": 0.02},
+	"shrine_chime": {"cap": 1, "gap": 2000, "unit": 15.0, "range": 160.0},
+	"faith_gain": {"cap": 1, "gap": 800, "pitch": 0.02},
 	"miracle_bless": {"cap": 1, "gap": 500, "unit": 40.0, "range": 500.0},
 	"miracle_heal": {"cap": 1, "gap": 500, "unit": 40.0, "range": 500.0},
 	"miracle_rain": {"cap": 1, "gap": 800, "unit": 60.0, "range": 700.0},
@@ -189,6 +199,9 @@ var _first_in_world := false      # the next pick is MAIN_TRACK when available
 var _prefs: Script                # ShellPrefs (if the project has it), looked up by name
 var _fs_count := {}               # "<material>_<gait>" -> imported variants (0 = use the synthesised steps)
 var _fs_last := {}                # "<material>_<gait>" -> last variant
+var _fs_last_ms := -1000000       # ms of the last step (global step rate)
+var work_skip := WORK_SKIP        # chance a work hit is skipped (tests set 0)
+var _work_next := {}              # work cell -> ms when its next hit may sound
 var _duck_t := -1.0               # s since the duck started (-1 = no duck)
 var _duck_hold := 0.0
 var _stinger: AudioStreamPlayer
@@ -502,6 +515,9 @@ func play_sfx(sfx_name: String, pos: Variant = null, volume_db: float = 0.0) -> 
 	var gap: int = int(def.get("gap", 0))
 	if _last_start.has(sfx_name) and now - int(_last_start[sfx_name]) < gap:
 		return null
+	var world_pos: Variant = _to_world(pos)
+	if bool(def.get("work", false)) and not _work_ok(world_pos, now):
+		return null
 	var paths := sfx_paths(sfx_name)
 	var vi := 0
 	if paths.size() > 1:
@@ -511,7 +527,6 @@ func play_sfx(sfx_name: String, pos: Variant = null, volume_db: float = 0.0) -> 
 	var stream := _stream(paths[vi])
 	if stream == null:
 		return null
-	var world_pos: Variant = _to_world(pos)
 	var bus: String = def.get("bus", "SFX")
 	var player: Node
 	if world_pos == null or bus == "UI":
@@ -522,6 +537,8 @@ func play_sfx(sfx_name: String, pos: Variant = null, volume_db: float = 0.0) -> 
 		p3.global_position = world_pos
 		p3.unit_size = float(def.get("unit", 10.0))
 		p3.max_distance = float(def.get("range", 120.0))
+		p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE if bool(def.get("sq", false)) \
+			else AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 	var pitch := float(def.get("pitch", 0.0))
 	player.set("stream", stream)
 	player.set("volume_db", float(def.get("vol", 0.0)) + volume_db)
@@ -599,6 +616,10 @@ func footstep(pos: Vector3, ground: int, gait: String = "walk") -> Node:
 			free = p
 	if playing >= FOOTSTEP_CAP or free == null:
 		return null
+	var now := _now()
+	if now - _fs_last_ms < FOOTSTEP_GAP_MS:
+		return null
+	_fs_last_ms = now
 	var material := footstep_material(ground, float(_amb_ctx.get("rain", 0.0)) > 0.4)
 	var g := "run" if gait == "run" or gait == "sprint" else "walk"
 	var key := "%s_%s" % [material, g]
@@ -626,8 +647,36 @@ func footstep(pos: Vector3, ground: int, gait: String = "walk") -> Node:
 	free.volume_db = float(FOOTSTEP_GAIT_DB.get(gait, 0.0)) + rng.randf_range(-FOOTSTEP_VOL, FOOTSTEP_VOL)
 	free.pitch_scale = 1.0 + rng.randf_range(-FOOTSTEP_PITCH, FOOTSTEP_PITCH)
 	free.play()
-	_voice[free.get_instance_id()] = {"name": "step:" + key, "start": _now()}
+	_voice[free.get_instance_id()] = {"name": "step:" + key, "start": now}
 	return free
+
+
+## Work-hit thinning (WORK_* constants): random skip, one hit per cell per
+## 0.6-1.2 s, at most WORK_CAP at once.
+func _work_ok(world_pos: Variant, now: int) -> bool:
+	if work_skip > 0.0 and rng.randf() < work_skip:
+		return false
+	var key := "-"
+	if world_pos is Vector3:
+		var v: Vector3 = world_pos
+		key = "%d,%d" % [floori(v.x / WORK_CELL), floori(v.z / WORK_CELL)]
+	if now < int(_work_next.get(key, 0)):
+		return false
+	var playing := 0
+	for p in _pool3d:
+		if p.playing and SFX.get(str(_voice.get(p.get_instance_id(), {}).get("name", "")), {}).get("work", false):
+			playing += 1
+	for p in _pool2d:
+		if p.playing and SFX.get(str(_voice.get(p.get_instance_id(), {}).get("name", "")), {}).get("work", false):
+			playing += 1
+	if playing >= WORK_CAP:
+		return false
+	if _work_next.size() > 256:
+		for k in _work_next.keys():
+			if int(_work_next[k]) < now:
+				_work_next.erase(k)
+	_work_next[key] = now + int(rng.randf_range(WORK_INTERVAL.x, WORK_INTERVAL.y) * 1000.0)
+	return true
 
 
 ## UI sound (never positional).
@@ -711,7 +760,9 @@ func start_loop(key: String, sfx_name: String, pos: Variant = null) -> void:
 		p3.bus = "SFX"
 		p3.unit_size = float(def.get("unit", 10.0))
 		p3.max_distance = float(def.get("range", 120.0))
-		p3.attenuation_filter_cutoff_hz = 9000.0
+		p3.attenuation_filter_cutoff_hz = 6000.0
+		if bool(def.get("sq", false)):
+			p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
 		player = p3
 	add_child(player)
 	if world_pos != null:

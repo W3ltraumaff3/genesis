@@ -60,6 +60,14 @@ const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "g
 var mode: String = "solo"
 ## Players known to this world: [{ "id": int, "name": String }].
 var players: Array[Dictionary] = []
+## Start preset of this world ("wagon", "big_valley"); late joiners get the same.
+var start_preset: String = "wagon"
+## Every player gets their own start town (co-op "own town per player";
+## always on for rival gods). False: one shared town (co-op "one shared town").
+var own_towns: bool = false
+## Player id -> the town they play from: their own start, or the town they
+## joined as a builder when no free site was left (SimSetup.join_player).
+var player_homes: Dictionary = {}
 
 ## --- ECON additions (docs/specs/economy.md, faith_and_goals.md) -----------
 ## Difficulty preset id ("gentle", "normal", "hard"); see SimDifficulty.

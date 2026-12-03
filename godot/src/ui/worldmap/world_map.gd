@@ -339,9 +339,9 @@ func _site_at(w: World, pos: Vector2) -> int:
 	return -1
 
 
-## A free site was clicked: a god without a town of their own (a rival god
-## who just joined, any god on an empty dedicated rivals server) founds their
-## first town there (found_town); a god with a town sends founders from it.
+## A free site was clicked: a god without a home town (one whose start did
+## not come, e.g. an old save) founds their first town there (found_town);
+## a god with a town sends founders from it.
 ## Returns true when a dialog opened.
 func site_clicked(w: World, site: int) -> bool:
 	if own_town(w) == 0 and GameUi.has_command("found_town"):
@@ -353,12 +353,10 @@ func site_clicked(w: World, site: int) -> bool:
 	return false
 
 
-## The local god's first town (0 = none yet).
+## The local god's home town (0 = none yet; joiners usually get theirs from
+## the host, see SimSetup.join_player).
 func own_town(w: World) -> int:
-	for tid in GameUiData.town_ids(w):
-		if (w.towns[tid] as Town).founder_player == ui.player_id():
-			return int(tid)
-	return 0
+	return GameUiData.home_town(w, ui.player_id())
 
 
 ## QA: rival gods who joined had no way to found their town (found_town had

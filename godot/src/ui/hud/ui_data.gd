@@ -108,10 +108,22 @@ static func town_ids(w: World) -> Array:
 static func default_town(w: World, player: int) -> int:
 	if w == null or w.towns.is_empty():
 		return 0
+	var home := home_town(w, player)
+	return home if home != 0 else int(town_ids(w)[0])
+
+
+## The town a player plays from (`World.player_homes`: own start, or the town
+## they joined when the world was full), else the first they founded; 0 = none.
+static func home_town(w: World, player: int) -> int:
+	if w == null or player == 0:
+		return 0
+	var homes: Variant = field(w, "player_homes")
+	if homes is Dictionary and w.towns.has(int((homes as Dictionary).get(player, 0))):
+		return int(homes[player])
 	for tid in town_ids(w):
-		if (w.towns[tid] as Town).founder_player == player and player != 0:
+		if (w.towns[tid] as Town).founder_player == player:
 			return tid
-	return int(town_ids(w)[0])
+	return 0
 
 
 static func tier_name(tier: int) -> String:

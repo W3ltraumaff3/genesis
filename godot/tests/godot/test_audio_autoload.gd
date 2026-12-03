@@ -25,6 +25,7 @@ func before_each() -> void:
 	audio.clock = clock.now
 	audio.rng.seed = 7
 	audio.persist = false
+	audio.work_skip = 0.0   # deterministic: work-hit thinning has its own test
 	# The licensed pack is absent in CI and present on the owner's PC: the shared
 	# tests run on the original score; pack behaviour has its own tests below.
 	audio.music_style = "original"
@@ -40,6 +41,14 @@ func _expected_volume(key: String) -> float:
 	if v is float or v is int:
 		return float(v)
 	return AudioScript.DEFAULT_VOLUME[key]
+
+
+## Stops every pooled voice (work hits are capped by what is still sounding).
+func _silence() -> void:
+	for p in audio._pool3d:
+		p.stop()
+	for p in audio._pool2d:
+		p.stop()
 
 
 func after_each() -> void:
@@ -136,10 +145,13 @@ func test_every_sound_plays_2d_3d_and_tile() -> void:
 	for n in AudioScript.SFX:
 		if str(n).ends_with("_loop"):
 			continue
+		_silence()
 		clock.ms += 10_000
 		assert_true(audio.play_sfx(n) != null, "%s plays" % n)
+		_silence()
 		clock.ms += 10_000
 		assert_true(audio.play_sfx(n, Vector3(10, 2, 30)) != null, "%s plays at a position" % n)
+		_silence()
 		clock.ms += 10_000
 		assert_true(audio.play_sfx(n, Vector2(5, 7)) != null, "%s plays at a tile" % n)
 	for kind in AudioScript.EVENTS:
@@ -159,8 +171,9 @@ func test_voice_cap_and_gap() -> void:
 	var players := {}
 	for i in 10:
 		clock.ms += 100
-		var p: Node = audio.play_sfx("hammer", Vector3(i, 0, 0))
-		players[p.get_instance_id()] = true
+		var p: Node = audio.play_sfx("hammer", Vector3(i * 20, 0, 0))
+		if p != null:
+			players[p.get_instance_id()] = true
 	assert_true(players.size() <= int(AudioScript.SFX["hammer"]["cap"]), "hammer never uses more than its cap")
 
 
@@ -448,6 +461,7 @@ func test_footsteps_play_capped_and_culled() -> void:
 	audio.set_camera(Vector3(0, 10, 0))
 	var players := {}
 	for i in 12:
+		clock.ms += AudioScript.FOOTSTEP_GAP_MS
 		var p: Node = audio.footstep(Vector3(i, 0, 0), World.Ground.GRASS if i % 2 == 0 else World.Ground.ROAD_PAVED, "walk")
 		if p != null:
 			players[p.get_instance_id()] = true
@@ -455,6 +469,10 @@ func test_footsteps_play_capped_and_culled() -> void:
 	assert_eq(audio.footstep(Vector3(500, 0, 0), World.Ground.GRASS), null, "far steps are skipped")
 	for p in audio._pool3d:
 		p.stop()
+	clock.ms += AudioScript.FOOTSTEP_GAP_MS
+	assert_true(audio.footstep(Vector3(1, 0, 1), World.Ground.GRASS) != null, "a step")
+	assert_eq(audio.footstep(Vector3(2, 0, 1), World.Ground.GRASS), null, "a second step in the same instant is merged")
+	clock.ms += AudioScript.FOOTSTEP_GAP_MS
 	var s: Node = audio.footstep(Vector3(1, 0, 1), AudioScript.GROUND_WOOD, "run")
 	assert_true(s != null, "a step plays (licensed or synthesised)")
 	var path: String = (s as AudioStreamPlayer3D).stream.resource_path
@@ -476,7 +494,49 @@ func test_licensed_footsteps_when_present() -> void:
 	for i in 20:
 		for p in audio._pool3d:
 			p.stop()
+		clock.ms += AudioScript.FOOTSTEP_GAP_MS
 		audio.footstep(Vector3.ZERO, World.Ground.GRASS)
 		var v: int = audio._fs_last["grass_walk"]
 		assert_true(v != last, "variant rotates")
 		last = v
+
+
+func test_work_hits_are_thinned() -> void:
+	# one site: at most one hit per WORK_INTERVAL.x
+	var site := Vector3(10, 0, 10)
+	assert_true(audio.play_sfx("hammer", site) != null, "first hit sounds")
+	clock.ms += 200
+	assert_eq(audio.play_sfx("hammer", site + Vector3(1, 0, 1)), null, "same site within the interval: dropped")
+	clock.ms += int(AudioScript.WORK_INTERVAL.y * 1000.0) + 10
+	assert_true(audio.play_sfx("hammer", site) != null, "after the interval it sounds again")
+	# many sites at once: global cap
+	for p in audio._pool3d:
+		p.stop()
+	var n := 0
+	for i in 10:
+		clock.ms += 70
+		if audio.play_sfx("pickaxe" if i % 2 else "hammer", Vector3(100 + i * 20, 0, 0)) != null:
+			n += 1
+	assert_eq(n, AudioScript.WORK_CAP, "at most WORK_CAP work hits at once")
+	# random skip
+	for p in audio._pool3d:
+		p.stop()
+	audio.work_skip = AudioScript.WORK_SKIP
+	var played := 0
+	for i in 200:
+		clock.ms += 2000
+		for p in audio._pool3d:
+			p.stop()
+		if audio.play_sfx("hoe", Vector3(i * 20, 0, 500)) != null:
+			played += 1
+	assert_true(played > 110 and played < 170, "about 70 %% of hits sound (%d/200)" % played)
+	# softer falloff for work sounds
+	for p in audio._pool3d:
+		p.stop()
+	audio.work_skip = 0.0
+	clock.ms += 5000
+	var h: AudioStreamPlayer3D = audio.play_sfx("hammer", Vector3(-300, 0, -300))
+	assert_eq(h.attenuation_model, AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE, "work hits fall off fast")
+	clock.ms += 5000
+	var b: AudioStreamPlayer3D = audio.play_sfx("bell_chapel", Vector3(-300, 0, -300))
+	assert_eq(b.attenuation_model, AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE, "bells carry")

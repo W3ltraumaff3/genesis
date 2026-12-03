@@ -79,7 +79,8 @@ func push(card: Dictionary) -> void:
 	var t := ui.town() if ui != null else null
 	# Other towns' small news go straight to the chronicle.
 	var quiet := bool(card.get("quiet", false))
-	if quiet or (t != null and int(card.get("town", 0)) != 0 and int(card.get("town", 0)) != t.id and not bool(card.get("actionable", false))):
+	if quiet or (t != null and int(card.get("town", 0)) != 0 and int(card.get("town", 0)) != t.id and not bool(card.get("actionable", false))
+			and not bool(card.get("news", false))):
 		_keys[key] = true
 		_archive(card)
 		return
