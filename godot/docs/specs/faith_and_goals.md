@@ -109,3 +109,7 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 - **Builders:** `SimHooks.may_work_on(w, person, structure)` is false in rival gods when the structure belongs to a god (`owner_player != 0`) other than the person's congregation; roads, markets and the town's own starting buildings (owner 0) are shared. `SimConstruction.plan_task` skips such sites.
 - **Win conditions:** `World.rivals = {win: "tier"|"devotees"|"open", years, winner, reason}` (set with `configure_world {rivals_win, rivals_years}`): first god whose town reaches Town tier, or the most devotees after `years` years. `winner` stays 0 in open play.
 - Powers on people work in any town (poaching believers); building commands stay limited to the god's own towns (SIM).
+
+## 8. The end goal: the valley complete
+
+Finishing the stage-10 Great Work (`sky_spire`, plan PROGRESSION_PLAN §5) completes the valley through `SimHistory.valley_complete(w, town)` (simulation.md §14): once per world, an event `valley_complete`, the final statistics snapshot (years, peak population, generations, landmarks, miracles, faith, per player) in `World.history.done`. In solo the player has won; in co-op the whole valley has (one shared ending, every town's chapter in one book); in rival gods the ending is shared too and the statistics name each god's devotees, faith and miracles (the rival win conditions of §7 are unchanged). Play continues afterwards; nothing is locked.
