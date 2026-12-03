@@ -23,6 +23,10 @@ var texture: Texture2D = null
 var _t := 0.0
 var _mouse := Vector2.ZERO
 var _particles: CPUParticles2D
+var _left_tex: GradientTexture2D
+var _bottom_tex: GradientTexture2D
+var _vignette_tex: GradientTexture2D
+var _sky_tex: GradientTexture2D
 
 
 func _init() -> void:
@@ -101,12 +105,16 @@ func _draw_painted(r: Rect2) -> void:
 	var w := r.size.x
 	var h := r.size.y
 	var sky := [Color("#3d4f86"), Color("#8a6aa0"), Color("#e79a6f"), Color("#f7c97f")]
-	var bands := 48
-	for i in bands:
-		var u0 := float(i) / bands
-		var u1 := float(i + 1) / bands
-		var c: Color = _gradient(sky, u0 / 0.72) if u0 < 0.72 else sky[3]
-		draw_rect(Rect2(0, h * u0, w, h * (u1 - u0) + 1), c)
+	if _sky_tex == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.24, 0.48, 0.72, 1.0])
+		g.colors = PackedColorArray([sky[0], sky[1], sky[2], sky[3], sky[3]])
+		_sky_tex = GradientTexture2D.new()
+		_sky_tex.gradient = g
+		_sky_tex.fill_to = Vector2(0, 1)
+		_sky_tex.width = 4
+		_sky_tex.height = 256
+	draw_texture_rect(_sky_tex, r, false)
 	var ph := _phase()
 	var sun := Vector2(w * lerpf(0.64, 0.6, ph), h * lerpf(0.47, 0.45, ph)) - _mouse * 4.0
 	for k in 10:
@@ -180,30 +188,55 @@ func _gradient(stops: Array, u: float) -> Color:
 
 
 func _draw_shades(r: Rect2) -> void:
-	var w := r.size.x
-	var h := r.size.y
+	_ensure_shade_textures()
 	if left_shade > 0.0:
-		var n := 40
-		for i in n:
-			var u := float(i) / n
-			var a := left_shade * pow(1.0 - u, 1.6)
-			draw_rect(Rect2(w * 0.62 * u, 0, w * 0.62 / n + 1, h), Color(0.1, 0.05, 0.02, a))
+		draw_texture_rect(_left_tex, Rect2(0, 0, r.size.x * 0.62, r.size.y), false)
 	if bottom_shade > 0.0:
-		var n2 := 30
-		for i in n2:
-			var u2 := float(i) / n2
-			var a2 := bottom_shade * pow(u2, 1.8)
-			draw_rect(Rect2(0, h * (0.55 + 0.45 * u2), w, h * 0.45 / n2 + 1), Color(0.08, 0.04, 0.01, a2))
-	# Vignette.
-	var steps := 12
-	for i in steps:
-		var t := float(i) / steps
-		var inset := Vector2(w, h) * 0.5 * (1.0 - t) * 0.18
-		var a3 := 0.035 * (1.0 - t)
-		draw_rect(Rect2(Vector2.ZERO, Vector2(w, inset.y)), Color(0.05, 0.02, 0.0, a3))
-		draw_rect(Rect2(Vector2(0, h - inset.y), Vector2(w, inset.y)), Color(0.05, 0.02, 0.0, a3))
-		draw_rect(Rect2(Vector2.ZERO, Vector2(inset.x, h)), Color(0.05, 0.02, 0.0, a3))
-		draw_rect(Rect2(Vector2(w - inset.x, 0), Vector2(inset.x, h)), Color(0.05, 0.02, 0.0, a3))
+		draw_texture_rect(_bottom_tex, Rect2(0, r.size.y * 0.45, r.size.x, r.size.y * 0.55 + 1), false)
+	draw_texture_rect(_vignette_tex, r, false)
+
+
+## Smooth gradient overlays (drawn as textures: stacked rectangles band).
+func _ensure_shade_textures() -> void:
+	if _vignette_tex != null:
+		return
+	var shade := Color(0.1, 0.05, 0.02)
+	_left_tex = _ramp(shade, left_shade, 1.6, true, false)
+	_bottom_tex = _ramp(Color(0.08, 0.04, 0.01), bottom_shade, 1.5, false, true)
+	var g := Gradient.new()
+	g.set_color(0, Color(0.05, 0.02, 0.0, 0.0))
+	g.set_color(1, Color(0.05, 0.02, 0.0, 0.42))
+	g.add_point(0.62, Color(0.05, 0.02, 0.0, 0.0))
+	var v := GradientTexture2D.new()
+	v.gradient = g
+	v.fill = GradientTexture2D.FILL_RADIAL
+	v.fill_from = Vector2(0.5, 0.5)
+	v.fill_to = Vector2(1.08, 1.08)
+	v.width = 512
+	v.height = 288
+	_vignette_tex = v
+
+
+## A 1D ramp: alpha `strength` at the start fading to 0 (or 0 -> strength when
+## `rising`), shaped by `power`.
+static func _ramp(c: Color, strength: float, power: float, horizontal: bool, rising: bool) -> GradientTexture2D:
+	var g := Gradient.new()
+	var offsets := PackedFloat32Array()
+	var colors := PackedColorArray()
+	for i in 17:
+		var u := float(i) / 16.0
+		var a := strength * pow(u if rising else 1.0 - u, power)
+		offsets.append(u)
+		colors.append(Color(c.r, c.g, c.b, a))
+	g.offsets = offsets
+	g.colors = colors
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill_from = Vector2.ZERO
+	t.fill_to = Vector2(1, 0) if horizontal else Vector2(0, 1)
+	t.width = 256 if horizontal else 4
+	t.height = 4 if horizontal else 256
+	return t
 
 
 func _add_motes() -> void:

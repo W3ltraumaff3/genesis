@@ -98,8 +98,10 @@ static func tex(name: String) -> Texture2D:
 
 # --- style boxes ----------------------------------------------------------------
 
+## Nine-patch from a baked texture. Parchment tiles (its noise is periodic);
+## wood grain is not periodic, so planks and wood panels stretch (`stretch_h`).
 static func nine(name: String, margin: int, content: Vector4 = Vector4(-1, -1, -1, -1), stretch_v: bool = false,
-		fallback: StyleBox = null) -> StyleBox:
+		fallback: StyleBox = null, stretch_h: bool = false) -> StyleBox:
 	var t := tex(name)
 	if t == null:
 		return fallback if fallback != null else flat(T.PARCHMENT, T.WOOD_DARK, 2, T.RADIUS_M)
@@ -109,7 +111,7 @@ static func nine(name: String, margin: int, content: Vector4 = Vector4(-1, -1, -
 	sb.texture_margin_right = margin
 	sb.texture_margin_top = margin
 	sb.texture_margin_bottom = margin
-	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH if stretch_h else StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH if stretch_v else StyleBoxTexture.AXIS_STRETCH_MODE_TILE_FIT
 	if content.x >= 0:
 		sb.content_margin_left = content.x
@@ -182,7 +184,7 @@ static func _panels(th: Theme) -> void:
 	th.set_stylebox("panel", "AcceptDialog", nine("panel_parchment", 44, Vector4(24, 20, 24, 20)))
 	_var(th, "WoodPanel", "PanelContainer")
 	th.set_stylebox("panel", "WoodPanel", nine("panel_wood", 36, Vector4(30, 26, 30, 28),
-			false, flat(T.WOOD_DARK, T.WOOD_DEEP, 2, T.RADIUS_L)))
+			true, flat(T.WOOD_DARK, T.WOOD_DEEP, 2, T.RADIUS_L), true))
 	_var(th, "CardPanel", "PanelContainer")
 	th.set_stylebox("panel", "CardPanel", nine("card_normal", 24, Vector4(18, 14, 18, 16)))
 	_var(th, "InsetPanel", "PanelContainer")
@@ -208,10 +210,10 @@ static func _panels(th: Theme) -> void:
 static func _button_states(th: Theme, type: String, kind: String, text: Color, text_hover: Color, pad_x: int = 22,
 		font_name: String = "sans_bold", size: int = T.FONT_BUTTON) -> void:
 	var pad := Vector4(pad_x, 8, pad_x, 12)
-	var normal := nine("btn_%s_normal" % kind, 14, pad, true)
-	var hover := nine("btn_%s_hover" % kind, 14, pad, true)
-	var pressed := nine("btn_%s_pressed" % kind, 14, Vector4(pad.x, pad.y + 2, pad.z, pad.w - 2), true)
-	var disabled := nine("btn_%s_disabled" % kind, 14, pad, true)
+	var normal := nine("btn_%s_normal" % kind, 14, pad, true, null, true)
+	var hover := nine("btn_%s_hover" % kind, 14, pad, true, null, true)
+	var pressed := nine("btn_%s_pressed" % kind, 14, Vector4(pad.x, pad.y + 2, pad.z, pad.w - 2), true, null, true)
+	var disabled := nine("btn_%s_disabled" % kind, 14, pad, true, null, true)
 	th.set_stylebox("normal", type, normal)
 	th.set_stylebox("hover", type, hover)
 	th.set_stylebox("pressed", type, pressed)

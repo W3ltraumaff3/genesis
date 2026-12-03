@@ -9,10 +9,14 @@ var dialog_width := UiTokens.DIALOG_WIDTH_M
 var scrollable := true
 var show_close := true
 var scrim_color := UiTokens.SCRIM
+## > 0: the scrolling body keeps this height (tabbed dialogs don't jump).
+var body_height := 0.0
 
 var panel: PanelContainer
 var body: VBoxContainer
 var footer: HBoxContainer
+## Fixed content between the header and the scrolling body (tabs, filters).
+var subheader: VBoxContainer
 var title_label: Label
 var subtitle_label: Label
 var close_button: Button
@@ -54,6 +58,9 @@ func _frame() -> void:
 		head.add_child(close_button)
 	outer.add_child(head)
 	outer.add_child(UiKit.separator(true))
+	subheader = UiKit.vbox(UiTokens.SPACE_M)
+	subheader.visible = false
+	outer.add_child(subheader)
 	body = UiKit.vbox(UiTokens.SPACE_L)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if scrollable:
@@ -79,8 +86,8 @@ func _fit() -> void:
 	if scroll == null or not is_inside_tree():
 		return
 	var max_h := size.y * 0.9 if size.y > 0 else 900.0
-	var chrome := 230.0
-	var want := body.get_combined_minimum_size().y + 8
+	var chrome := 230.0 + (subheader.get_combined_minimum_size().y + 16.0 if subheader.visible else 0.0)
+	var want := body_height if body_height > 0.0 else body.get_combined_minimum_size().y + 8
 	scroll.custom_minimum_size = Vector2(0, clampf(want, 60.0, maxf(max_h - chrome, 120.0)))
 
 

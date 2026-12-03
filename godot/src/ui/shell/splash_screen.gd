@@ -21,7 +21,7 @@ func build() -> void:
 	_backdrop.zoom_to = 1.22
 	_backdrop.parallax_px = 0.0
 	add_child(_backdrop)
-	add_child(UiKit.scrim(Color(0.06, 0.03, 0.01, 0.55)))
+	add_child(UiKit.scrim(Color(0.06, 0.03, 0.01, 0.42)))
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE

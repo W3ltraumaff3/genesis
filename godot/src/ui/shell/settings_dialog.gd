@@ -86,6 +86,7 @@ func _init() -> void:
 	super._init()
 	dialog_width = UiTokens.DIALOG_WIDTH_L
 	title_text = TranslationServer.translate("Settings")
+	body_height = 720.0
 
 
 func build() -> void:
@@ -94,7 +95,8 @@ func build() -> void:
 		tab_items.append([t[0], tr(t[1])])
 	tabs = UiSegmented.new().setup(tab_items, current_tab)
 	tabs.changed.connect(show_tab)
-	body.add_child(tabs)
+	subheader.add_child(tabs)
+	subheader.visible = true
 	pages["graphics"] = _graphics_page()
 	pages["audio"] = _audio_page()
 	pages["gameplay"] = _gameplay_page()
@@ -332,9 +334,13 @@ func _set_pref(section: String, key: String, value: Variant) -> void:
 
 # --- AI --------------------------------------------------------------------------------
 
+## The AI settings in use: Settings.ai, else what the Ai autoload runs with.
 func ai_settings() -> Dictionary:
-	var a: Variant = ShellApi.prop("Settings", "ai", {})
-	return (a as Dictionary).duplicate() if a is Dictionary else {}
+	var a: Variant = ShellApi.prop("Settings", "ai", null)
+	if a is Dictionary and not (a as Dictionary).is_empty():
+		return (a as Dictionary).duplicate()
+	var live: Variant = ShellApi.prop("Ai", "settings", {})
+	return (live as Dictionary).duplicate() if live is Dictionary else {}
 
 
 func _profile_list() -> Array[String]:
@@ -428,7 +434,10 @@ func set_ai(key: String, value: Variant) -> void:
 
 
 func _set_models(list: Array[String], selected: String) -> void:
-	models = list.duplicate()
+	models = []
+	for m in list:
+		if m != "":
+			models.append(m)
 	if selected != "" and not models.has(selected):
 		models.push_front(selected)
 	model_option.clear()

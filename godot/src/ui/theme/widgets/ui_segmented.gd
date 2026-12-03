@@ -35,7 +35,9 @@ func select(id: String, emit: bool = false) -> void:
 	if not _buttons.has(id):
 		return
 	value = id
-	(_buttons[id] as Button).set_pressed_no_signal(true)
+	# set_pressed_no_signal bypasses the ButtonGroup: release the others ourselves.
+	for k in _buttons:
+		(_buttons[k] as Button).set_pressed_no_signal(k == id)
 	if emit:
 		changed.emit(id)
 

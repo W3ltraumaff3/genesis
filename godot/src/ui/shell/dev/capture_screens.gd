@@ -36,8 +36,10 @@ func _wait(seconds: float) -> void:
 func _shot(n: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
-	var path := ProjectSettings.globalize_path(out_dir.path_join(n + ".png"))
-	img.save_png(path)
+	if img.get_width() > 1920:
+		img.resize(1920, int(round(img.get_height() * 1920.0 / img.get_width())), Image.INTERPOLATE_LANCZOS)
+	var path := ProjectSettings.globalize_path(out_dir.path_join(n + ".jpg"))
+	img.save_jpg(path, 0.86)
 	print("saved ", path)
 
 

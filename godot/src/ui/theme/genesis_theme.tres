@@ -89,7 +89,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_40hf7"]
 content_margin_left = 12.0
@@ -123,7 +122,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_aax6s"]
 content_margin_left = 22.0
@@ -135,7 +133,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_ufhwu"]
 content_margin_left = 22.0
@@ -147,7 +144,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_fx51l"]
 content_margin_left = 18.0
@@ -391,7 +387,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_a2kp1"]
 content_margin_left = 12.0
@@ -425,7 +420,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_e2org"]
 content_margin_left = 22.0
@@ -437,7 +431,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_orqvv"]
 content_margin_left = 22.0
@@ -449,7 +442,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_47ij7"]
 content_margin_left = 12.0
@@ -1068,7 +1060,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_6o7o4"]
 content_margin_left = 12.0
@@ -1102,7 +1093,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_p0en2"]
 content_margin_left = 22.0
@@ -1114,7 +1104,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_e5u6r"]
 content_margin_left = 22.0
@@ -1126,7 +1115,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ri245"]
 content_margin_left = 0.0
@@ -1197,7 +1185,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_sf10c"]
 content_margin_left = 12.0
@@ -1231,7 +1218,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_n6nu3"]
 content_margin_left = 18.0
@@ -1243,7 +1229,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxTexture" id="StyleBoxTexture_l8m6g"]
 content_margin_left = 18.0
@@ -1255,7 +1240,6 @@ texture_margin_left = 14.0
 texture_margin_top = 14.0
 texture_margin_right = 14.0
 texture_margin_bottom = 14.0
-axis_stretch_horizontal = 2
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_srycq"]
 content_margin_left = 12.0
@@ -1681,8 +1665,6 @@ texture_margin_left = 36.0
 texture_margin_top = 36.0
 texture_margin_right = 36.0
 texture_margin_bottom = 36.0
-axis_stretch_horizontal = 2
-axis_stretch_vertical = 2
 
 [resource]
 default_font = ExtResource("7_1ux6k")
