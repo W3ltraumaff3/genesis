@@ -153,11 +153,16 @@ func _make_fireflies(amount: int) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
+	# Compatibility (OpenGL) needs instance colours next to custom data
+	# (see ValleyNature.compat_renderer).
+	mm.use_colors = ValleyNature.compat_renderer
 	mm.mesh = QuadMesh.new()
 	mm.instance_count = amount
 	mm.custom_aabb = AABB(Vector3(-200, -200, -200), Vector3(world_extent + 400, 800, world_extent + 400))
 	for i in amount:
 		mm.set_instance_custom_data(i, Color(_firefly_rng.randf(), 0, 0, 0))
+		if ValleyNature.compat_renderer:
+			mm.set_instance_color(i, Color.WHITE)
 	_firefly_mat = ShaderMaterial.new()
 	_firefly_mat.shader = FIREFLY_SHADER
 	var mi := MultiMeshInstance3D.new()

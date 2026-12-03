@@ -83,8 +83,14 @@ func _build_instances() -> void:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_custom_data = true
+			# Compatibility (OpenGL) needs instance colours next to custom data
+			# (see ValleyNature.compat_renderer).
+			mm.use_colors = ValleyNature.compat_renderer
 			mm.mesh = m
 			mm.instance_count = n
+			if ValleyNature.compat_renderer:
+				for k in n:
+					mm.set_instance_color(k, Color.WHITE)
 			mm.custom_aabb = aabb
 			var mi := MultiMeshInstance3D.new()
 			mi.name = "%s_lod%d" % [sp, lod]
