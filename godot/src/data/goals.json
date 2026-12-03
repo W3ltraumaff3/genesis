@@ -2,7 +2,7 @@
   "version": 1,
   "active": 3,
   "tier_reward": [0, 20, 40, 80],
-  "town_generations": { "families": 3, "generations": 3 },
+  "town_generations": { "families": 2, "generations": 3 },
   "features": {
     "camp": [],
     "hamlet": ["Village buildings preview"],

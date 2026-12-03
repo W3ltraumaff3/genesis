@@ -54,7 +54,7 @@ var next_id: int = 1
 ## --- SIM additions (not renamed contract fields) ---------------------------
 
 ## Host-only fields NET must not sync (replay log, caches, transient grids).
-const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "gen_ms", "people_rev", "econ"]
+const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "gen_ms", "people_rev", "econ", "road_revision"]
 
 ## Game mode: "solo", "coop" or "rivals" (plan §6.5).
 var mode: String = "solo"
@@ -94,6 +94,8 @@ var next_event_id: int = 1
 var pending_settlers: Dictionary = {}
 ## Feuds between households: [{ id, a, b, cause, started, heat }].
 var feuds: Array[Dictionary] = []
+## The sky (SimWeather): { kind, intensity, wind, wet, until, local: [...] }.
+var weather: Dictionary = {}
 ## Per-player auto-accept of settlers: player id -> bool.
 var auto_accept: Dictionary = {}
 ## Generation time in milliseconds (informational, not hashed).
@@ -109,6 +111,10 @@ var _order_dirty := true
 var _tree_mask := PackedByteArray()
 var _rock_mask := PackedByteArray()
 var _mask_rev: int = -1
+var _terrain_log: Array = []
+## Bumped with every logged ground change (roads, fields); trade routes key
+## their cache on it. Transient.
+var road_revision: int = 0
 
 
 ## Per-tile masks of trees (kind + 1, 0 = none) and rocks (1 = rock).
@@ -140,6 +146,17 @@ func _ensure_masks() -> void:
 ## Removes trees (and rocks when `rocks` is true) inside a tile rectangle.
 ## Returns the number of trees removed.
 func clear_nature(rect: Rect2i, rocks: bool = false) -> int:
+	# Fast path: nothing there (the masks are cheap to look up).
+	var tm := tree_mask()
+	var rm := rock_mask()
+	var any := false
+	for y in range(maxi(0, rect.position.y), mini(size, rect.end.y)):
+		for x in range(maxi(0, rect.position.x), mini(size, rect.end.x)):
+			var i := index(x, y)
+			if tm[i] != 0 or (rocks and rm[i] != 0):
+				any = true
+	if not any:
+		return 0
 	var removed := 0
 	var keep_t := PackedVector2Array()
 	var keep_k := PackedByteArray()
@@ -164,8 +181,49 @@ func clear_nature(rect: Rect2i, rocks: bool = false) -> int:
 		tree_tiles = keep_t
 		tree_kinds = keep_k
 	if removed > 0 or rocks_removed > 0:
+		# Keep the masks in step instead of rebuilding them from the lists.
+		var masks_fresh := _mask_rev == nature_revision
 		nature_revision += 1
+		if masks_fresh:
+			for y in range(maxi(0, rect.position.y), mini(size, rect.end.y)):
+				for x in range(maxi(0, rect.position.x), mini(size, rect.end.x)):
+					_tree_mask[index(x, y)] = 0
+					if rocks:
+						_rock_mask[index(x, y)] = 0
+			_mask_rev = nature_revision
+		note_terrain_change(rect, "n")
 	return removed
+
+
+## Terrain and nature changes with their area, so caches (pathfinding) can
+## refresh just those cells. Code that changes terrain without a call here
+## makes caches rebuild completely (always correct, only slower).
+func note_terrain_change(rect: Rect2i, kind: String) -> void:
+	_terrain_log.append({"k": kind, "rev": terrain_revision if kind == "t" else nature_revision, "r": rect})
+	if _terrain_log.size() > 256:
+		_terrain_log = _terrain_log.slice(_terrain_log.size() - 256)
+	if kind == "t":
+		road_revision += 1
+
+
+## Whether every terrain/nature bump since (t_from, n_from) is in the log.
+func terrain_changes_known(t_from: int, n_from: int) -> bool:
+	var t := 0
+	var n := 0
+	for e in _terrain_log:
+		if str(e["k"]) == "t" and int(e["rev"]) > t_from:
+			t += 1
+		elif str(e["k"]) == "n" and int(e["rev"]) > n_from:
+			n += 1
+	return t == terrain_revision - t_from and n == nature_revision - n_from
+
+
+func terrain_changes_since(t_from: int, n_from: int) -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	for e in _terrain_log:
+		if (str(e["k"]) == "t" and int(e["rev"]) > t_from) or (str(e["k"]) == "n" and int(e["rev"]) > n_from):
+			out.append(e["r"])
+	return out
 
 
 ## 64-bit hash of the canonical simulation state (see SimCodec.state_hash).

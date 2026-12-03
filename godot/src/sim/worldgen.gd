@@ -52,7 +52,8 @@ static func generate(size: int, seed_value: int) -> World:
 	rocks.resize(n)
 	_surface(w, r, slope, moist, trees, rocks)
 	_sites(w, r, slope, trees, rocks)
-	_trails(w, r, nav, slope, trees, rocks)
+	_clear_sites(w, trees, rocks)
+	var bridges := _trails(w, r, nav, slope, trees, rocks)
 	# Nature arrays in row-major order.
 	for i in n:
 		if trees[i] != 0:
@@ -62,8 +63,178 @@ static func generate(size: int, seed_value: int) -> World:
 			w.rock_tiles.append(Vector2(i % size, i / size))
 	w.terrain_revision = 1
 	w.nature_revision = 1
+	for b: Array in bridges:
+		_bridge(w, b[0], b[1])
 	w.rebuild_occupancy()
 	return w
+
+
+## Town sites sit in open land: no trees in the heart of a site, a thinned
+## fringe around it, forest floor turned to grass; loose rocks cleared from
+## the centre. The woods the site was chosen for stay in reach.
+static func _clear_sites(w: World, trees: PackedByteArray, rocks: PackedByteArray) -> void:
+	var size := w.size
+	for site in w.town_sites:
+		var c: Vector2i = site["tile"]
+		var inner := float(int(site["radius"])) * 0.55
+		var outer := inner + 5.0
+		var reach := int(ceil(outer))
+		for dy in range(-reach, reach + 1):
+			for dx in range(-reach, reach + 1):
+				var x := c.x + dx
+				var y := c.y + dy
+				if x < 0 or y < 0 or x >= size or y >= size:
+					continue
+				var d := sqrt(float(dx * dx + dy * dy))
+				if d > outer:
+					continue
+				var i := y * size + x
+				if d <= inner:
+					trees[i] = 0
+					if w.ground[i] == World.Ground.FOREST_FLOOR:
+						w.ground[i] = World.Ground.MEADOW if SimRng.hash01(x, y, w.seed + 7) < 0.25 else World.Ground.GRASS
+					if d <= inner * 0.6:
+						rocks[i] = 0
+				elif trees[i] != 0 and SimRng.hash01(x, y, w.seed) < 0.5:
+					trees[i] = 0
+		_ensure_resources(w, c, int(site["radius"]), trees, rocks)
+
+
+## Every site gets stone and timber within its land: a rock outcrop and a
+## grove at the edge of the clearing when nature didn't provide them.
+static func _ensure_resources(w: World, c: Vector2i, radius: int, trees: PackedByteArray, rocks: PackedByteArray) -> void:
+	var size := w.size
+	var n_rock := 0
+	var n_tree := 0
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var x := c.x + dx
+			var y := c.y + dy
+			if x < 0 or y < 0 or x >= size or y >= size or dx * dx + dy * dy > radius * radius:
+				continue
+			var i := y * size + x
+			if rocks[i] != 0 or w.ground[i] == World.Ground.ROCK:
+				n_rock += 1
+			if trees[i] != 0:
+				n_tree += 1
+	if n_rock < 8:
+		var spot := _ring_spot(w, c, int(radius * 0.7), 2, trees, rocks, 0)
+		if spot.x >= 0:
+			for dy in range(-2, 3):
+				for dx in range(-2, 3):
+					if absi(dx) + absi(dy) <= 2 + int(SimRng.hash01(spot.x + dx, spot.y + dy, w.seed) * 1.5):
+						var i := (spot.y + dy) * size + spot.x + dx
+						if w.ground[i] != World.Ground.WATER and w.ground[i] != World.Ground.ROAD_DIRT:
+							rocks[i] = 1
+							trees[i] = 0
+	if n_tree < 40:
+		var spot := _ring_spot(w, c, int(radius * 0.8), 4, trees, rocks, 3)
+		if spot.x >= 0:
+			for dy in range(-4, 5):
+				for dx in range(-4, 5):
+					var i := (spot.y + dy) * size + spot.x + dx
+					if dx * dx + dy * dy <= 16 and w.ground[i] != World.Ground.WATER and w.ground[i] != World.Ground.ROAD_DIRT 							and rocks[i] == 0 and SimRng.hash01(spot.x + dx, spot.y + dy, w.seed + 3) < 0.6:
+						trees[i] = 1 + (SimRng.hash_ints(spot.x + dx, spot.y + dy, w.seed) % 3)
+						if w.ground[i] == World.Ground.GRASS or w.ground[i] == World.Ground.MEADOW:
+							w.ground[i] = World.Ground.FOREST_FLOOR
+
+
+## The first tile on a ring around `c` (by angle, starting at `turn` eighths)
+## whose square of `half` tiles is dry open land off the trails.
+static func _ring_spot(w: World, c: Vector2i, ring: int, half: int, _trees: PackedByteArray, _rocks: PackedByteArray, turn: int) -> Vector2i:
+	for k in 32:
+		var ang := TAU * float((k + turn * 4) % 32) / 32.0
+		var p := c + Vector2i(roundi(cos(ang) * ring), roundi(sin(ang) * ring))
+		var ok := true
+		for dy in range(-half, half + 1):
+			for dx in range(-half, half + 1):
+				var x := p.x + dx
+				var y := p.y + dy
+				if not w.in_bounds(x, y):
+					ok = false
+					continue
+				var g := w.ground[w.index(x, y)]
+				if g == World.Ground.WATER or g == World.Ground.ROAD_DIRT or g == World.Ground.ROCK:
+					ok = false
+		if ok:
+			return p
+	return Vector2i(-1, -1)
+
+
+static func _open_land(w: World, i: int, rocks: PackedByteArray, slope: PackedFloat32Array) -> bool:
+	var g := w.ground[i]
+	if g == World.Ground.WATER or g == World.Ground.ROCK or rocks[i] != 0:
+		return false
+	return g == World.Ground.ROAD_DIRT or slope[i] <= SimCatalog.balf("nav.slope_solid_m", 1.6)
+
+
+## A finished bridge of the world (no town, no owner) where a trail crosses
+## water. Rotation 0 = deck runs east-west, 1 = north-south.
+static func _bridge(w: World, tile: Vector2i, rotation: int) -> void:
+	var s := Structure.new()
+	s.id = w.new_id()
+	s.type = "bridge"
+	s.town_id = 0
+	s.owner_player = 0
+	s.tile = tile
+	s.rotation = rotation
+	s.footprint = Vector2i.ONE
+	s.entrance = tile
+	s.state = Structure.State.DONE
+	s.stage = 3
+	s.progress = 1.0
+	s.finished_tick = 0
+	s.delivered = (SimCatalog.building("bridge").get("cost_int", {}) as Dictionary).duplicate()
+	s.variant_seed = SimRng.hash_ints(w.seed, s.id, tile.x * 4096 + tile.y)
+	w.structures[s.id] = s
+	w.structures_revision += 1
+
+
+## Every site reachable from site 0 on foot (water only over bridges, no
+## rock, steep ground only on trails): the pathfinding rules of SimNav.
+static func sites_connected(w: World) -> bool:
+	if w.town_sites.size() < 2:
+		return true
+	var size := w.size
+	var walk := PackedByteArray()
+	walk.resize(size * size)
+	var rocks := w.rock_mask()
+	var slope_solid := SimCatalog.balf("nav.slope_solid_m", 1.6)
+	for y in size:
+		for x in size:
+			var i := y * size + x
+			var g := w.ground[i]
+			var road := g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED
+			var ok := g != World.Ground.WATER and g != World.Ground.ROCK and rocks[i] == 0 and (road or w.slope_at(x, y) <= slope_solid)
+			if g == World.Ground.WATER:
+				var s := w.structure_at(x, y)
+				ok = s != null and s.type == "bridge"
+			walk[i] = 1 if ok else 0
+	var start: Vector2i = w.town_sites[0]["tile"]
+	var seen := PackedByteArray()
+	seen.resize(size * size)
+	var q := PackedInt32Array([start.y * size + start.x])
+	seen[q[0]] = 1
+	var head := 0
+	while head < q.size():
+		var i := q[head]
+		head += 1
+		var x := i % size
+		var y := i / size
+		for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nx := x + o.x
+			var ny := y + o.y
+			if nx < 0 or ny < 0 or nx >= size or ny >= size:
+				continue
+			var j := ny * size + nx
+			if seen[j] == 0 and walk[j] != 0:
+				seen[j] = 1
+				q.append(j)
+	for s in w.town_sites:
+		var t: Vector2i = s["tile"]
+		if seen[t.y * size + t.x] == 0:
+			return false
+	return true
 
 
 static func _noise(seed_value: int, freq: float, octaves: int, kind: int = FastNoiseLite.TYPE_SIMPLEX_SMOOTH) -> FastNoiseLite:
@@ -321,6 +492,8 @@ static func _surface(w: World, r: RandomNumberGenerator, slope: PackedFloat32Arr
 	var rockn := _noise(r.randi(), 1.0 / 16.0, 2)
 	var detail := _noise(r.randi(), 1.0 / 9.0, 1)
 	var fert := _noise(r.randi(), 1.0 / 30.0, 2)
+	# Glades: small clearings inside the woods (meadows with a lone tree).
+	var glade := _noise(r.randi(), 1.0 / 13.0, 2)
 	for y in size:
 		for x in size:
 			var i := y * size + x
@@ -346,10 +519,16 @@ static func _surface(w: World, r: RandomNumberGenerator, slope: PackedFloat32Arr
 			else:
 				var fv := forest.get_noise_2d(x, y) + (0.08 if md < 8 else 0.0) - maxf(0.0, alt - 0.55) * 0.7
 				var tree_p := 0.0
-				if fv > 0.12 and alt < 0.85:
+				var gl := glade.get_noise_2d(x, y)
+				if fv > 0.2 and alt < 0.85 and gl < 0.36:
 					g = World.Ground.FOREST_FLOOR
-					tree_p = minf(0.78, 0.42 + (fv - 0.12) * 1.2)
+					# Denser at the heart of a wood, thinning toward its edge.
+					tree_p = minf(0.62, 0.28 + (fv - 0.2) * 1.5)
 					f = 0.55
+				elif fv > 0.2 and alt < 0.85:
+					g = World.Ground.MEADOW
+					tree_p = 0.02
+					f = 0.9
 				elif meadow.get_noise_2d(x, y) > 0.18 and s < 0.6:
 					g = World.Ground.MEADOW
 					tree_p = 0.006
@@ -358,7 +537,7 @@ static func _surface(w: World, r: RandomNumberGenerator, slope: PackedFloat32Arr
 					g = World.Ground.DIRT
 					f = 0.45
 				else:
-					tree_p = 0.03 if fv > -0.06 else 0.004
+					tree_p = 0.014 if fv > 0.05 else 0.003
 					f = 0.8
 				# Isolated rocks on rough hillsides.
 				if rk > 0.72 and s > 0.4 and r.randf() < 0.25:
@@ -584,10 +763,11 @@ static func _boxf_count(nb: int, x0: int, y0: int, x1: int, y1: int) -> float:
 ## Old dirt trails: a minimum spanning tree over the sites plus one road
 ## leaving the valley from the best site (where settlers will arrive).
 static func _trails(w: World, _r: RandomNumberGenerator, nav: AStarGrid2D, slope: PackedFloat32Array,
-		trees: PackedByteArray, rocks: PackedByteArray) -> void:
+		trees: PackedByteArray, rocks: PackedByteArray) -> Array:
 	var size := w.size
+	var bridges: Array = []
 	if w.town_sites.is_empty():
-		return
+		return bridges
 	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	nav.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	nav.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
@@ -645,11 +825,38 @@ static func _trails(w: World, _r: RandomNumberGenerator, nav: AStarGrid2D, slope
 				best_cost = cost
 				exit_tile = c
 	routes.append(nav.get_id_path(start, exit_tile))
+	var bridged := {}
 	for route: Array[Vector2i] in routes:
-		for p in route:
+		for k in route.size():
+			var p := route[k]
 			var i := w.index(p.x, p.y)
+			var prev := route[maxi(0, k - 1)]
+			var nxt := route[mini(route.size() - 1, k + 1)]
+			var along := nxt - prev
 			if w.ground[i] == World.Ground.WATER:
-				continue   # a ford
-			w.ground[i] = World.Ground.ROAD_DIRT
-			trees[i] = 0
-			rocks[i] = 0
+				if not bridged.has(i):
+					bridged[i] = true
+					bridges.append([p, 0 if absi(along.x) >= absi(along.y) else 1])
+			else:
+				w.ground[i] = World.Ground.ROAD_DIRT
+				trees[i] = 0
+				rocks[i] = 0
+			# A diagonal step past water: bridge the corner tiles so the
+			# crossing is connected edge to edge.
+			if k > 0 and absi(p.x - prev.x) == 1 and absi(p.y - prev.y) == 1:
+				var corners: Array[Vector2i] = [Vector2i(prev.x, p.y), Vector2i(p.x, prev.y)]
+				var open_corner := false
+				for c in corners:
+					var ci := w.index(c.x, c.y)
+					if w.ground[ci] == World.Ground.WATER and not bridged.has(ci):
+						bridged[ci] = true
+						bridges.append([c, 0 if absi(along.x) >= absi(along.y) else 1])
+					if bridged.has(ci) or _open_land(w, ci, rocks, slope):
+						open_corner = true
+				if not open_corner:
+					# Rock or a cliff on both corners: cut the trail through one.
+					var ci := w.index(corners[0].x, corners[0].y)
+					w.ground[ci] = World.Ground.ROAD_DIRT
+					trees[ci] = 0
+					rocks[ci] = 0
+	return bridges

@@ -242,6 +242,8 @@ static func _start(w: World, s: Structure) -> void:
 
 
 static func _complete(w: World, s: Structure) -> void:
+	var upgraded := s.upgrade_from
+	s.upgrade_from = ""
 	s.state = Structure.State.DONE
 	s.stage = 3
 	s.progress = 1.0
@@ -250,7 +252,9 @@ static func _complete(w: World, s: Structure) -> void:
 	w.clear_nature(Rect2i(s.tile, s.footprint))
 	var b := SimCatalog.building(s.type)
 	var g := -1
-	if SimCatalog.is_field(b):
+	if bool(b.get("on_water", false)):
+		w.road_revision += 1   # bridges keep the water below; trade routes change
+	elif SimCatalog.is_field(b):
 		g = World.Ground.FIELD
 	elif s.type == "road_paved":
 		g = World.Ground.ROAD_PAVED
@@ -263,22 +267,95 @@ static func _complete(w: World, s: Structure) -> void:
 				if w.in_bounds(t.x, t.y):
 					w.ground[w.index(t.x, t.y)] = g
 		w.terrain_revision += 1
+		w.note_terrain_change(Rect2i(s.tile, s.footprint), "t")
 	var town: Town = w.towns.get(s.town_id)
 	if town != null:
 		town.stats["built"] = int(town.stats.get("built", 0)) + 1
+		if not upgraded.is_empty():
+			SimEvents.add(w, "upgraded", town.id, "The new %s is finished" % str(b.get("name", s.type)).to_lower(), [], [],
+				{"structure": s.id, "from": upgraded, "to": s.type})
 	w.structures_revision += 1
 
 
-## Cancels a blueprint: delivered materials go back to the stock.
+## Rebuilds a finished building as its upgrade (cottage -> house, dirt ->
+## paved road) in place: the old building's materials and work count, the
+## difference has to be hauled and built. Residents and workers stay.
+static func start_upgrade(w: World, s: Structure, to: String) -> void:
+	var from := s.type
+	var old_b := SimCatalog.building(from)
+	var new_b := SimCatalog.building(to)
+	w.set_occupancy(s, 0)
+	s.upgrade_from = from
+	s.type = to
+	s.footprint = SimCatalog.footprint(new_b, s.rotation)
+	if SimCatalog.is_road(new_b) or SimCatalog.is_field(new_b):
+		s.entrance = s.tile + s.footprint / 2
+	else:
+		s.entrance = entrance_for(s.tile, s.footprint, s.rotation)
+	var old_cost: Dictionary = old_b.get("cost_int", {})
+	var new_cost: Dictionary = new_b.get("cost_int", {})
+	var delivered := {}
+	for g in new_cost:
+		delivered[g] = mini(int(new_cost[g]), int(old_cost.get(g, 0)))
+	s.delivered = delivered
+	s.incoming.clear()
+	s.state = Structure.State.BUILDING
+	s.finished_tick = -1
+	s.level += 1
+	var share := float(old_b.get("work_hours", 0.0)) / maxf(0.05, float(new_b.get("work_hours", 1.0)))
+	s.progress = minf(share, material_fraction(s))
+	s.stage = 2 if s.progress >= SimCatalog.balf("construction.stage_frame_at", 0.45) else 1
+	w.set_occupancy(s, s.id)
+	w.clear_nature(Rect2i(s.tile, s.footprint))
+	w.structures_revision += 1
+	var town: Town = w.towns.get(s.town_id)
+	if town != null:
+		SimEvents.add(w, "upgrade_started", town.id, "The %s is being rebuilt as a %s" % [str(old_b.get("name", from)).to_lower(),
+			str(new_b.get("name", to)).to_lower()], [], [], {"structure": s.id, "from": from, "to": to})
+
+
+## Cancels a blueprint: delivered materials go back to the stock. An
+## upgrade in progress returns to the building it was.
 static func cancel(w: World, s: Structure) -> Dictionary:
 	var town: Town = w.towns.get(s.town_id)
 	var refund: Dictionary = {}
+	if not s.upgrade_from.is_empty():
+		return _revert_upgrade(w, s, town)
 	for g in s.delivered:
 		var n := int(round(float(s.delivered[g]) * SimCatalog.balf("construction.refund_cancel", 1.0)))
 		if n > 0 and town != null:
 			SimTowns.add_stock(town, g, n)
 			refund[g] = n
 	_remove(w, s)
+	return refund
+
+
+static func _revert_upgrade(w: World, s: Structure, town: Town) -> Dictionary:
+	var refund: Dictionary = {}
+	var old_b := SimCatalog.building(s.upgrade_from)
+	var old_cost: Dictionary = old_b.get("cost_int", {})
+	for g in s.delivered:
+		var extra := int(s.delivered[g]) - int(old_cost.get(g, 0))
+		if extra > 0 and town != null:
+			SimTowns.add_stock(town, str(g), extra)
+			refund[g] = extra
+	w.set_occupancy(s, 0)
+	s.type = s.upgrade_from
+	s.upgrade_from = ""
+	s.footprint = SimCatalog.footprint(old_b, s.rotation)
+	if SimCatalog.is_road(old_b) or SimCatalog.is_field(old_b):
+		s.entrance = s.tile + s.footprint / 2
+	else:
+		s.entrance = entrance_for(s.tile, s.footprint, s.rotation)
+	s.delivered = old_cost.duplicate()
+	s.incoming.clear()
+	s.state = Structure.State.DONE
+	s.stage = 3
+	s.progress = 1.0
+	s.level = maxi(1, s.level - 1)
+	s.finished_tick = w.tick
+	w.set_occupancy(s, s.id)
+	w.structures_revision += 1
 	return refund
 
 
@@ -304,13 +381,16 @@ static func demolish(w: World, s: Structure) -> Dictionary:
 		if p.inside == s.id:
 			p.inside = 0
 	var b := SimCatalog.building(s.type)
-	if SimCatalog.is_road(b) or SimCatalog.is_field(b):
+	if bool(b.get("on_water", false)):
+		w.road_revision += 1
+	if (SimCatalog.is_road(b) or SimCatalog.is_field(b)) and not bool(b.get("on_water", false)):
 		for dy in s.footprint.y:
 			for dx in s.footprint.x:
 				var t := s.tile + Vector2i(dx, dy)
 				if w.in_bounds(t.x, t.y):
 					w.ground[w.index(t.x, t.y)] = World.Ground.DIRT
 		w.terrain_revision += 1
+		w.note_terrain_change(Rect2i(s.tile, s.footprint), "t")
 	_remove(w, s)
 	return refund
 

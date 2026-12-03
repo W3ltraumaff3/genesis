@@ -183,13 +183,15 @@ static func world_hourly(w: World) -> void:
 
 
 ## 06:00: devotion drift with faith coverage, fear and resentment fade.
-static func daily(w: World) -> void:
+static func daily(w: World, slice: int = 0, slices: int = 1) -> void:
 	var all_gods := gods(w)
 	var served := fv("drift_served", 1.0)
 	var neglect := fv("drift_neglect", 1.0)
 	var fear_decay := fv("fear_decay", 3.0)
 	var res_decay := fv("resentment_decay", 1.5)
 	for pid in w.person_ids():
+		if pid % slices != slice:
+			continue   # the tick loop spreads the day's drift over slices
 		var p: Person = w.people[pid]
 		if not p.alive:
 			continue

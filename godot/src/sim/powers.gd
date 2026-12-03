@@ -302,13 +302,15 @@ static func hasten(w: World, player: int, s: Structure) -> void:
 			s.delivered[g] = int(s.delivered.get(g, 0)) + SimTowns.take_stock(town, str(g), need)
 	SimConstruction.add_work(w, s, float(SimCatalog.building(s.type).get("work_hours", 1.0)) + 1.0)
 	SimFaith.witness(w, s.entrance, player, "benevolent", 1.0, "Saw a building rise in a golden flash")
-	SimEcon.event(w, "miracle", s.town_id, "The %s rose in a golden flash" % str(SimCatalog.building(s.type).get("name", s.type)).to_lower())
+	SimEcon.event(w, "miracle", s.town_id, "The %s rose in a golden flash" % str(SimCatalog.building(s.type).get("name", s.type)).to_lower(),
+		[], [], {"power": "power_hasten", "structure": s.id, "tile": s.tile + s.footprint / 2})
 
 
 static func bless(w: World, player: int, s: Structure) -> void:
 	s.blessed_until = w.tick + int(pv("power_bless_field", "days", 2.0)) * World.TICKS_PER_DAY
 	SimFaith.witness(w, s.tile + s.footprint / 2, player, "benevolent", 1.0, "Saw a field blessed")
-	SimEcon.event(w, "miracle", s.town_id, "A field was blessed")
+	SimEcon.event(w, "miracle", s.town_id, "A field was blessed", [], [], {"power": "power_bless_field", "structure": s.id,
+		"tile": s.tile + s.footprint / 2})
 
 
 ## Fertility up on dry land around `tile`; returns the tiles changed.
@@ -326,11 +328,14 @@ static func rain(w: World, player: int, tile: Vector2i) -> int:
 			w.fertility[i] = mini(255, int(w.fertility[i]) + add)
 			n += 1
 	w.terrain_revision += 1
+	w.note_terrain_change(Rect2i(tile - Vector2i(r, r), Vector2i(2 * r + 1, 2 * r + 1)), "t")
 	for key in w.cache.keys():
 		if str(key).begins_with("fert_"):
 			w.cache.erase(key)
 	SimFaith.witness(w, tile, player, "benevolent", 1.0, "Felt a gentle rain from a clear sky")
-	SimEcon.event(w, "miracle", _town_at(w, tile), "A gentle rain fell on the fields")
+	SimWeather.local_rain(w, tile, r, int(pv("power_rain", "hours", 2.0)))
+	SimEcon.event(w, "miracle", _town_at(w, tile), "A gentle rain fell on the fields", [], [], {"power": "power_rain", "tile": tile,
+		"radius": r})
 	return n
 
 
@@ -339,7 +344,8 @@ static func heal(w: World, player: int, p: Person) -> void:
 	SimFaith.change(p, "devotion", player, pv("power_heal", "devotion", 15.0))
 	SimEcon.remember(w, p, "The god healed me")
 	SimFaith.witness(w, Vector2i(roundi(p.pos.x), roundi(p.pos.y)), player, "benevolent", 1.0, "Saw %s healed by the god" % p.first_name)
-	SimEcon.event(w, "miracle", p.town_id, "%s %s was healed" % [p.first_name, p.family_name], [p.id])
+	SimEcon.event(w, "miracle", p.town_id, "%s %s was healed" % [p.first_name, p.family_name], [p.id], [],
+		{"power": "power_heal", "person": p.id, "tile": Vector2i(roundi(p.pos.x), roundi(p.pos.y))})
 
 
 static func provide(w: World, player: int, hh: Household, amount: int) -> void:
@@ -351,13 +357,16 @@ static func provide(w: World, player: int, hh: Household, amount: int) -> void:
 	for p in SimTowns.members(w, hh):
 		SimFaith.change(p, "devotion", player, 4.0)
 	SimFaith.witness(w, _tile_of_household(w, hh), player, "benevolent", 0.5)
-	SimEcon.event(w, "miracle", hh.town_id, "Food appeared in the %s pantry" % hh.name, [], [hh.id])
+	SimEcon.event(w, "miracle", hh.town_id, "Food appeared in the %s pantry" % hh.name, [], [hh.id],
+		{"power": "power_provide", "household": hh.id, "structure": hh.home_id, "tile": _tile_of_household(w, hh)})
 
 
 static func inspire(w: World, player: int, p: Person) -> void:
 	SimEcon.add_mood(w, p, "Inspired by the god", pv("power_inspire", "mood", 25.0), int(pv("power_inspire", "hours", 24.0)))
 	SimFaith.change(p, "devotion", player, 5.0)
 	SimFaith.witness(w, Vector2i(roundi(p.pos.x), roundi(p.pos.y)), player, "benevolent", 0.5)
+	SimEcon.event(w, "miracle", p.town_id, "%s %s feels inspired" % [p.first_name, p.family_name], [p.id], [],
+		{"power": "power_inspire", "person": p.id, "tile": Vector2i(roundi(p.pos.x), roundi(p.pos.y))})
 
 
 ## Lifts a finished building to a new spot (placement already checked).
@@ -377,7 +386,8 @@ static func move_structure(w: World, s: Structure, tile: Vector2i, rotation: int
 			p.inside = 0
 			p.steps.clear()
 			p.action = "idle"
-	SimEcon.event(w, "miracle", s.town_id, "The god lifted the %s to a new place" % str(SimCatalog.building(s.type).get("name", s.type)).to_lower())
+	SimEcon.event(w, "miracle", s.town_id, "The god lifted the %s to a new place" % str(SimCatalog.building(s.type).get("name", s.type)).to_lower(),
+		[], [], {"power": "power_move_structure", "structure": s.id, "tile": s.tile + s.footprint / 2})
 
 
 static func _grant(w: World, player: int, town: Town, pe: Dictionary) -> void:

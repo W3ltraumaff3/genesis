@@ -70,13 +70,16 @@ func test_caravans_deterministic_across_save() -> void:
 	var ids := World.sorted_ids(a.towns)
 	(a.towns[ids[0]] as Town).stock["wood"] = 300
 	(a.towns[ids[1]] as Town).treasury = 200
+	(a.towns[ids[1]] as Town).stock["wood"] = 10   # scarce at the destination (wagons carry more wood now)
 	Sim.run(a, 9 * World.TICKS_PER_HOUR + 1)
 	assert_eq(a.caravans.size(), 1, "a caravan is on the road")
 	var save: GDScript = load(SAVE)
 	var b: World = save.from_bytes(save.to_bytes(a))
 	assert_eq(b.caravans.size(), 1, "the caravan was saved")
-	Sim.run(a, 240)
-	Sim.run(b, 240)
+	# Routes count every road tile since rivers have bridges (SIM wave 3),
+	# so the caravan needs a little longer than before.
+	Sim.run(a, 420)
+	Sim.run(b, 420)
 	assert_eq(SimCodec.state_hash(a), SimCodec.state_hash(b), "same arrival after load")
 	assert_true(a.caravans.is_empty(), "arrived")
 

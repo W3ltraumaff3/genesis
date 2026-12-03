@@ -58,6 +58,7 @@ func test_cottage_consumes_exact_cost_and_finishes() -> void:
 
 func test_shortage_stops_progress_at_material_share() -> void:
 	town.stock["stone"] = 3
+	town.policies["auto_trade"] = false   # no traveling trader buying the stone
 	var s := _place("cottage")
 	Sim.run(w, World.TICKS_PER_DAY)
 	assert_true(s.state != Structure.State.DONE, "can't finish without stone")
@@ -140,3 +141,137 @@ func test_construction_clears_trees() -> void:
 	for dy in s.footprint.y:
 		for dx in s.footprint.x:
 			assert_eq(w.tree_mask()[w.index(spot.x + dx, spot.y + dy)], 0, "no tree under the garden")
+
+
+func test_bridge_placement_rules() -> void:
+	town.tier = Town.Tier.VILLAGE
+	town.radius = w.size
+	var water := Vector2i(-1, -1)
+	var inland := Vector2i(-1, -1)
+	for y in range(2, w.size - 2):
+		for x in range(2, w.size - 2):
+			if w.ground[w.index(x, y)] != World.Ground.WATER or w.structure_at(x, y) != null:
+				continue
+			var bank := false
+			var all_water := true
+			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var t := Vector2i(x, y) + o
+				if w.ground[w.index(t.x, t.y)] != World.Ground.WATER or w.structure_at(t.x, t.y) != null:
+					bank = true
+					all_water = false
+			if bank and water.x < 0:
+				water = Vector2i(x, y)
+			if all_water and inland.x < 0:
+				inland = Vector2i(x, y)
+	assert_true(water.x >= 0, "a bank tile")
+	assert_eq(str(SimCommands.check_placement(w, town, "bridge", town.center + Vector2i(3, 3), 0)["code"]) in ["needs_water", "occupied", "outside_territory", "other_territory"], true, "not on land")
+	if inland.x >= 0:
+		assert_eq(str(SimCommands.check_placement(w, town, "bridge", inland, 0)["code"]), "bridge_unanchored", "must start at a bank")
+	var res := SimCommands.check_placement(w, town, "bridge", water, 0)
+	assert_true(bool(res["ok"]), "bridge from the bank: %s" % res)
+	var s := SimConstruction.create_done(w, town, "bridge", water, 0, 1)
+	assert_eq(w.ground[w.index(water.x, water.y)], World.Ground.WATER, "the water stays")
+	var nav := SimNav.for_town(w, town.id)
+	if nav.contains(water):
+		assert_true(nav.is_walkable(w, water), "walkable")
+	SimCommands.execute(w, 1, {"type": "demolish", "structure": s.id})
+	assert_eq(w.ground[w.index(water.x, water.y)], World.Ground.WATER, "demolishing leaves water")
+
+
+func test_upgrade_cottage_to_house_in_place() -> void:
+	var s := _place("cottage")
+	_run_until(s, 3 * World.TICKS_PER_DAY)
+	Sim.run(w, 61)
+	var hh_id := 0
+	for hid in w.households:
+		if (w.households[hid] as Household).home_id == s.id:
+			hh_id = hid
+	assert_true(hh_id != 0, "a family lives there")
+	var cmd := {"type": "upgrade", "structure": s.id, "building": "house"}
+	assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "locked", "houses come with the Village tier")
+	town.tier = Town.Tier.VILLAGE
+	assert_eq(str(SimCommands.execute(w, 1, {"type": "upgrade", "structure": s.id, "building": "townhouse"})["code"]), "cannot_upgrade")
+	town.stock["wood"] = 200
+	town.stock["stone"] = 200
+	town.stock["tools"] = 20
+	town.policies["auto_trade"] = false   # no trader selling the surplus meanwhile
+	var before := town.stock.duplicate()
+	var res := SimCommands.execute(w, 1, cmd)
+	if not bool(res["ok"]):
+		# The bigger footprint may not fit here; that must be a placement reason.
+		assert_true(str(res["code"]) in ["occupied", "blocks_door", "door_blocked", "slope", "water", "rock", "on_road", "no_road"], "reason: %s" % res)
+		return
+	assert_eq(s.type, "house", "rebuilding as a house")
+	assert_eq(s.state, Structure.State.BUILDING, "under construction")
+	assert_true(s.stage >= 1 and s.stage < 3, "construction stage shows")
+	assert_eq((w.households[hh_id] as Household).home_id, s.id, "the family stays")
+	assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "busy_upgrading", "one upgrade at a time")
+	_run_until(s, 4 * World.TICKS_PER_DAY)
+	assert_eq(s.state, Structure.State.DONE, "upgrade finished")
+	assert_eq(s.upgrade_from, "", "no longer upgrading")
+	var house := SimCatalog.building("house")
+	var cottage := SimCatalog.building("cottage")
+	for g in ["wood", "stone", "tools"]:
+		var diff := int((house["cost_int"] as Dictionary).get(g, 0)) - int((cottage["cost_int"] as Dictionary).get(g, 0))
+		assert_eq(int(before[g]) - SimTowns.stock(town, g), maxi(0, diff), "paid the difference in %s" % g)
+	assert_eq(s.footprint, SimCatalog.footprint(house, s.rotation), "bigger footprint")
+	assert_eq(w.structure_at(s.tile.x + s.footprint.x - 1, s.tile.y + s.footprint.y - 1), s, "occupancy updated")
+
+
+func test_cancel_upgrade_restores_and_paved_road() -> void:
+	town.tier = Town.Tier.TOWN   # paved roads are a Town building
+	var road := _place("road_dirt")
+	_run_until(road, World.TICKS_PER_DAY)
+	town.stock["stone"] = 50
+	var res := SimCommands.execute(w, 1, {"type": "upgrade", "structure": road.id, "building": "road_paved"})
+	assert_true(bool(res["ok"]), "pave a dirt road: %s" % res)
+	assert_eq(road.type, "road_paved", "paving")
+	assert_true(bool(SimCommands.execute(w, 1, {"type": "cancel_blueprint", "structure": road.id})["ok"]), "cancel the upgrade")
+	assert_true(w.structures.has(road.id), "the road is still there")
+	assert_eq(road.type, "road_dirt", "back to dirt")
+	assert_eq(road.state, Structure.State.DONE, "finished again")
+	SimCommands.execute(w, 1, {"type": "upgrade", "structure": road.id, "building": "road_paved"})
+	_run_until(road, World.TICKS_PER_DAY)
+	assert_eq(road.state, Structure.State.DONE, "paved")
+	assert_eq(w.ground[w.index(road.tile.x, road.tile.y)], World.Ground.ROAD_PAVED, "paved ground")
+	assert_eq(str(SimCommands.execute(w, 1, {"type": "upgrade", "structure": road.id, "building": "house"})["code"]), "cannot_upgrade")
+
+
+func test_move_household_rules() -> void:
+	var a := _place("cottage")
+	var b := _place("cottage")
+	_run_until(a, 3 * World.TICKS_PER_DAY)
+	_run_until(b, 3 * World.TICKS_PER_DAY)
+	Sim.run(w, 61)
+	var hh: Household = null
+	for hid in World.sorted_ids(w.households):
+		if (w.households[hid] as Household).home_id != 0:
+			hh = w.households[hid]
+			break
+	var other := b if hh.home_id == a.id else a
+	var occupied_by_other := false
+	for hid in w.households:
+		if (w.households[hid] as Household).home_id == other.id and hid != hh.id:
+			occupied_by_other = true
+	var cmd := {"type": "move_household", "household": hh.id, "home": hh.home_id}
+	assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "same_home")
+	cmd["home"] = 99999
+	assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "not_a_home")
+	cmd["household"] = 99999
+	assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "no_household")
+	cmd = {"type": "move_household", "household": hh.id, "home": other.id}
+	if occupied_by_other:
+		assert_eq(str(SimCommands.execute(w, 1, cmd)["code"]), "no_room", "a cottage holds one household")
+		var spot := SimSetup.find_spot(w, town, "cottage", town.center, town.radius)
+		other = SimConstruction.create_done(w, town, "cottage", spot["tile"], spot["rotation"], 1)
+		cmd["home"] = other.id
+	var res := SimCommands.execute(w, 1, cmd)
+	assert_true(bool(res["ok"]), "moved: %s" % res)
+	assert_eq(hh.home_id, other.id, "new home")
+	assert_eq(SimEvents.count(w, "moved_home"), 1, "event")
+	assert_eq(Session_perm("move_household"), "build", "NET permission")
+
+
+func Session_perm(t: String) -> String:
+	var s: GDScript = load("res://src/autoload/session.gd")
+	return str(s.permission_for({"type": t}))

@@ -24,7 +24,13 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §3, §4, §6.3.
 ## 2. Time and the tick
 
 1 tick = 1 game minute, 1440 per day, 6 days per year. `Game` runs 5 ticks per real second at 1x (speeds 0, 1, 2, 5, 20; at most 40 steps per frame).
-Order inside `Sim.step`: hourly town bookkeeping (homes, jobs, stats) at `tick % 60 == 0`, daily rules at 06:00 (life stages, tiers), then every person by ascending id, then `tick += 1`. Commands are applied by `Game` before the step.
+Order inside `Sim.step`: per-town hourly bookkeeping, the daily schedule, ECON's tick (`SimEcon.step`), then every person by ascending id, then `tick += 1`. Commands are applied by `Game` before the step.
+
+**No spikes (wave 3).** Work that used to land on one tick is spread, always on the same minutes (deterministic):
+- Towns do their hourly work (homes, jobs, stats, social contacts, settler expiry, ECON's `town_hourly`) at minute `3 * i` of every hour (town `i` in id order; `Sim.TOWN_STAGGER`).
+- The day's rules start at 06:00: minutes 06:01-06:20 run 20 slices (`Sim.DAILY_SLICES`) of the per-person rules (people/households with `id % 20 == slice`: aging, deaths, births, leaving home, weddings, faith drift); from 06:21 one town per minute runs migration (attractiveness, settlers, emigration); 06:50 runs feuds, tiers and ECON's `daily_late` (economy, goals, rival standings, scenarios). `Sim.daily(w)` runs all of it at once for tests and tools.
+- Pathfinding grids refresh only the cells a construction or cleared trees touched (`World.note_terrain_change`); unknown changes rebuild the grid. Trade routes are cached per `World.road_revision` (roads and bridges only).
+- Measured with `tools/balance_perf.gd` (worst ticks of a replayed day, minimum of 3 runs, warm caches): 609 people in 4 towns, mean 3.3-4.3 ms per tick, worst 9.6-13.7 ms (target < 16 ms; the higher numbers with weather, upgrades and the final auto player, measured while a soak ran alongside). One-off rebuilds: a town's pathfinding grid about 18 ms (after load or a tier change), coverage about 8 ms per town (ECON, when buildings finish), a trade route 2-5 ms.
 
 **Coarse stepping (plan §4.8):** `Town.lod = N > 1` updates that town's people every N ticks with N-tick steps. The host sets it for towns no player watches. Deterministic for a given setting history (the setting is part of the state).
 
@@ -35,7 +41,9 @@ Order inside `Sim.step`: hourly town bookkeeping (homes, jobs, stats) at `tick %
 - Trees: `tree_tiles`/`tree_kinds` (0 oak, 1 birch, 2 pine, 3 fruit); rocks: `rock_tiles`. Construction removes nature under a footprint and bumps `nature_revision`.
 - Finished roads and fields change `ground` (ROAD_DIRT/ROAD_PAVED/FIELD) and bump `terrain_revision`.
 - `town_sites`: `{id, tile, radius, score (0..1, sites sorted by score), parts {flat, water, forest, rock, fertility, shelter}}`. Counts 3-4 / 6-8 / 10-12 for 192/384/512.
-- Old trails (`ROAD_DIRT` ground) link all sites and leave the map from site 0.
+- **Forests** are clumpy woods (forest noise above 0.2) with glades (a second, finer noise opens meadows inside them) and few loose trees in open land, so the valley reads as meadows with woods (about 2 500-4 000 trees on a 192 map). Town sites sit in open land: no trees within 55 % of the site radius, the next 5 tiles thinned by half, forest floor turned to grass and meadow, loose rocks cleared from the centre; the woods that made the site attractive stay in reach. Every site is guaranteed stone and timber in its land: a rock outcrop (at 70 % of the radius) when fewer than 8 rock tiles lie within it, a grove (at 80 %) when fewer than 40 trees do.
+- Old trails (`ROAD_DIRT` ground) link all sites and leave the map from site 0. Where a trail crosses water, worldgen builds finished `bridge` structures (town 0, owner 0; rotation 0 = deck east-west, 1 = north-south); diagonal trail steps past water bridge the corner tiles too, so every crossing is connected edge to edge. Trails stay walkable on any slope. `WorldGen.sites_connected(w)` checks that every site is reachable on foot with the pathfinding rules (tested over many seeds and all sizes).
+- **Bridges** (catalog `bridge`, Village tier, 4 wood + 6 stone): players build them on water next to a bank, a road or another bridge (codes `needs_water`, `bridge_unanchored`). The water stays below; pathfinding and trade routes cross them like roads.
 
 ## 4. Commands
 
@@ -49,6 +57,11 @@ Dictionaries with `type`; the acting player (Session id, 0 = world) is passed se
 | `demolish` | `structure` | Removes a finished building, refunds half the cost, evicts |
 | `prioritize_blueprint` | `structure`, `priority`? | Builds this site first |
 | `assign_job` | `person`, `workplace` (0 = none), `profession`? (`"builder"`) | Job or builder duty |
+
+| `upgrade` | `structure`, `building` (the catalog entry whose `upgrade_of` is the structure's type: cottage -> house; or road_dirt -> road_paved) | Rebuilds in place as a construction: the old materials count as delivered (only the difference is hauled), the old work share counts as progress (stage 1-2), residents and workers stay; `cancel_blueprint` on it restores the old building and refunds the extra materials. `Structure.upgrade_from` holds the old type meanwhile. Events `upgrade_started`, `upgraded`. Codes `cannot_upgrade`, `busy_upgrading`, `not_finished` plus placement codes for the new footprint |
+| `move_household` | `household`, `home` | The family moves into another finished home of its town with a free household slot and enough beds. Codes `no_household`, `not_a_home`, `other_town`, `same_home`, `no_room`, `leaving`. Event `moved_home` |
+
+NET permissions (`session.gd`): `upgrade` and `move_household` need `build`.
 
 Placement codes: `unknown_building, bad_rotation, locked, out_of_bounds, outside_territory, other_territory, water, rock, occupied, on_road, slope, blocks_door, door_blocked, no_road, needs_forest, needs_rock, too_many_sites`. Others: `bad_command, unknown_type, unknown_player, no_world, no_site, site_taken, already_founded, bad_name, no_town, not_your_town, no_structure, not_blueprint, not_finished, no_person, too_young, not_workplace, other_town, no_free_slot, bad_profession`. Texts in `SimCommands.REASONS` (wrap in `tr()`).
 Permissions: solo/co-op any player in any town; `rivals` only in the player's own town. NET checks Session roles before.
@@ -119,3 +132,29 @@ Settler group (UI card): `{id, town, kind, family_name, arrived_tick, expires_ti
 **Balance notes.** Quarry and workshop are available at Hamlet tier (stone and tools otherwise run out before Village). Skills scale output by `0.8 + skill/200`. Balance bot (greedy, 60 days): wagon start grows from 5 to about 34 people and reaches Village around day 50; big_valley grows from 30 to about 100.
 
 **Commands (new).** `accept_settlers {town, group}`, `decline_settlers {town, group}`, `set_auto_accept {enabled}` (per player), `hold_festival {town}`. Codes: `no_group, festival_running, festival_too_soon, not_enough_food, not_enough_coins`.
+
+## 11. Presets, auto player, pacing (wave 3)
+
+**Wagon start** (plan §3 "first 20 minutes" = 6000 ticks at 1x): 2 households (5-6 people), 80 wood, 30 stone, 10 tools, 80 food, 50 coins, a shrine and a stockpile. With an ordinary player (the greedy auto player) everyone has a roof within two days, the first harvest lands on day 2-3, and the **first settler family** asks to join as soon as the founders are housed and the first harvest is in (`SimMigration._first_settlers`, once per town, `Town.stats.first_settlers`). The first prayer (ECON petition) arrives at 07:00 within the first days.
+
+**big_valley**: 30 people in households built first (including one clan of three generations: grandparents, their grown child's family), then streets (main, cross and two side streets), a cottage per household (everyone housed on day one), one farm field per 6 people, two woodcutters, quarry, workshop, well, storehouse, shrine, stockpile.
+
+**SimAutoPlayer** (greedy): founders' roof (at most two cottages) → farm field → woodcutter → homes for anyone still homeless → quarry, more fields while food is short, workshop, more woodcutters while wood is short, room for newcomers, well, storehouse, then at Village the Town tier's needs (market, school, chapel) and services (tavern, healer, mill and bakery), the town hall at Town tier, gardens. It buys stone, wood or tools from a visiting trader when it has no way to make them (keeping half the treasury), skips a woodcutter or quarry when no forest or rock is in reach, lays new roads only within a bound (12 + 2 per building), rebuilds full cottages as houses at Village tier, and answers settlers (accept when a home fits, or into tents while food and wood are plenty), holds festivals when feuds simmer or spirits sag, and uses powers through `use_powers`: answers affordable petitions (keeping 20 faith), blesses a field when food is short, mediates feuds, hastens a home for the homeless when rich in faith. All commands are validated first; it never issues a rejected command (tested).
+
+**Catalog changes for pacing:** school and chapel are Village-tier buildings (they are requirements of the Town tier, which made Town unreachable when they unlocked only at Town). Wood output 1.0 per worker-hour; wagon wood 80; tents for 3 days; immigration `tier_caps` 1.5/1.5/2/3 with exponent `migration.rate_exponent` 1.25.
+
+**Settler clans.** Besides singles, couples, families and elder pairs (`migration.group_kinds`), a few groups are **clans**: grandparents in one household and their grown child's family in another, linked by `parent_ids`, so a town can gain a three-generation family by immigration.
+
+**Tier pacing (Normal, greedy bot, wagon start, 1x = 5 ticks/s, 1 hour = 12.5 game days; `tools/balance_pacing.gd`).** Targets: Hamlet within about 1 hour, Village in 3-4 hours, Town by 8-10 hours. Rules: Hamlet 12 people, everyone housed, 3 days of food; Village 30 people, happiness 55, shrine, well and storehouse, 5 days of food; Town **80** people (plan: 70), happiness 60, chapel, market and school, and **2** families with three living generations (`goals.json town_generations.families`, was 3).
+
+Measured (greedy bot, wagon, Normal; days, and hours at 1x): first settlers day 2 (0.2 h); Hamlet day 11-16 (0.9-1.3 h); Village day 33-39 (2.6-3.1 h); Town with 2 families and 70 people day 55-82 (4.4-6.6 h). With 3 families Town came on day 76 in one seed and never within 170 days in another (grandparents die before enough grandchildren are born), so 2 families it is; the 80-person rule adds roughly another week of growth toward the 8-10 hour target. Population levels off at the 150-person town cap around day 90-100.
+
+## 12. Weather and miracle data (wave 3)
+
+`World.weather` (synced; `SimWeather`, stream `weather`): `{kind: clear|cloudy|overcast|drizzle|rain|storm, intensity 0..1, wind 0..1, wet 0..1, until, local: [{tile, radius, until}]}`. Updated at the start of every hour; a Markov chain picks the next spell when `until` passes (clear 6-24 h, cloudy 3-12, overcast 3-10, drizzle 2-6, rain 2-8, storm 1-3; storms follow only overcast or rain and are rare, about 2 % of hours). `wet` is soil moisture: rain raises it, dry spells lower it. Effects: farm output x (1 + 0.1 wet); outdoor work (farmers, woodcutters, miners, builders) x0.95 in drizzle, x0.9 in rain, x0.75 in storms. ECON's `power_rain` adds a local shower for `powers.power_rain.hours` (2) around the tile (`local`) and wets the soil.
+
+**Miracle events** (`kind == "miracle"`) carry `data: {power, tile, structure? | person? | household?, radius?}` so clients can play the effect (inspire, which only changes NET_SKIP mood effects, now raises a miracle event too).
+
+## 13. Long soak (wave 3, `tools/balance_soak.gd`)
+
+200 game days, 4 rival towns played by the greedy auto player on a 384 map (seed 2), every system on, invariants (`SimInvariants.check`) every day: **no violations**. Town tier first reached on day 73 (God 1; the "first to Town tier" win was detected, the result kept); all four towns at Town tier by day 180; 564 living people (64 graves) at the 150-per-town cap. Memory: 45 MB (day 20) -> 68 MB (day 100, population growth) -> +35 MB for the save/load copy the tool keeps from day 101 -> flat 103-107 MB to day 200. Logs stay bounded (200 events; relations about 20 per person; caches about 160 entries); only the replay log grows (about 7 commands per day). Save/load on day 101 gave an identical state hash, and the loaded copy replayed from the command log reaches the identical hash on day 200.

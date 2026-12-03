@@ -274,10 +274,15 @@ static func _crime(w: World, town: Town, r: RandomNumberGenerator) -> void:
 
 # --- Daily ------------------------------------------------------------------
 
+## All daily social rules at once (tests, tools); the tick loop slices them.
 static func daily(w: World) -> void:
-	var r := w.rng.stream("social")
-	_weddings(w, r)
-	_feuds_daily(w)
+	for k in Sim.DAILY_SLICES:
+		weddings_slice(w, k, Sim.DAILY_SLICES)
+	feuds_daily(w)
+
+
+static func weddings_slice(w: World, slice: int, slices: int) -> void:
+	_weddings(w, w.rng.stream("social"), slice, slices)
 
 
 ## Relationship decay and pruning, spread over the day: each hour handles the
@@ -334,10 +339,12 @@ static func r_chance(w: World, a: int, b: int) -> float:
 	return SimRng.hash01(a, b, w.day())
 
 
-static func _weddings(w: World, r: RandomNumberGenerator) -> void:
+static func _weddings(w: World, _r: RandomNumberGenerator, slice: int = 0, slices: int = 1) -> void:
 	var hours := SimCatalog.bali("social.marry_courtship_hours", 16)
 	var need := SimCatalog.balf("social.marry_affection", 70.0)
 	for pid in w.person_ids():
+		if pid % slices != slice:
+			continue
 		var p: Person = w.people.get(pid)
 		if p == null or not can_court(w, p):
 			continue
@@ -486,7 +493,7 @@ static func end_feuds_of(w: World, hh_id: int) -> void:
 	w.feuds = keep
 
 
-static func _feuds_daily(w: World) -> void:
+static func feuds_daily(w: World) -> void:
 	var keep: Array[Dictionary] = []
 	var decay := SimCatalog.balf("social.feud_decay_per_day", 4.0)
 	for f in w.feuds:

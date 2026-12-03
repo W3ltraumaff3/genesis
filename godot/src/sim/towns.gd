@@ -262,6 +262,20 @@ static func assign_homes(w: World, town: Town) -> int:
 	return moved
 
 
+## A player's suggestion: the household moves into another home of its town
+## (validated by SimCommands: finished home with room).
+static func move_household(w: World, hh: Household, home_id: int) -> void:
+	var home: Structure = w.structures[home_id]
+	hh.home_id = home_id
+	hh.tent = false
+	for m in members(w, hh):
+		m.camp_tile = home.entrance
+		SimEvents.remember(w, m, "We moved into a new home")
+		if m.inside != 0 and m.inside != home_id and m.action == "sleep":
+			SimPeople.abort_action(w, m)   # wake up and walk over
+	SimEvents.add(w, "moved_home", hh.town_id, "The %s family moved house" % hh.name, [], [hh.id], {"home": home_id})
+
+
 ## Gives unemployed working-age people a free job slot (nearest to home).
 ## Builders and haulers chosen by the player keep their profession.
 static func assign_jobs(w: World, town: Town) -> int:

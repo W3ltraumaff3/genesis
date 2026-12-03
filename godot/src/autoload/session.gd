@@ -39,6 +39,8 @@ const COMMAND_PERMS := {
 	"set_auto_accept": "player",
 	# Festivals spend the town's food and coins.
 	"hold_festival": "spend",
+	# Suggesting a new home to a family.
+	"move_household": "build",
 	"place": "build", "place_structure": "build", "build": "build", "plan": "build",
 	"build_road": "build", "road": "build", "upgrade": "build", "move_structure": "build",
 	"cancel": "build", "cancel_structure": "build", "set_priority": "build",

@@ -65,30 +65,64 @@ static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
 			_stamp_add(beauty, o, sz, c, bv * 0.6 + 2.0, bv * 2.5)
 		if NOISE.has(s.type):
 			_stamp_add(beauty, o, sz, c, 4.0 + float(maxi(s.footprint.x, s.footprint.y)) * 0.5, -float(NOISE[s.type]))
-	# Nature: trees within 3 tiles (+2 each, max +12), water within 4 (+8).
-	var trees := w.tree_mask()
-	var tree_sat := _sat(w, o, sz, func(i: int) -> int: return 1 if trees[i] != 0 else 0)
-	var water_sat := _sat(w, o, sz, func(i: int) -> int: return 1 if w.ground[i] == World.Ground.WATER else 0)
+	# Nature: trees within 3 tiles (+2 each, max +12), water within 4 (+8);
+	# cached per window and terrain/nature revision (SIM wave 3 perf).
+	var nature := _nature(w, town.id, o, sz)
+	var base: PackedFloat32Array = nature["base"]
+	var kind: PackedByteArray = nature["kind"]   # 0 land, 1 water, 2 road
 	var g_beauty := PackedByteArray()
 	g_beauty.resize(n)
 	var beautiful := 0
+	for i in n:
+		var k := kind[i]
+		var bv := 0 if k == 1 else clampi(roundi(base[i] + beauty[i]), 0, 100)
+		g_beauty[i] = bv
+		if bv >= BEAUTIFUL and k == 2:
+			beautiful += 1
+	grids["beauty"] = g_beauty
+	return {"origin": o, "size": sz, "grids": grids, "homes": {}, "beautiful": beautiful}
+
+
+## The structure-independent part of beauty for a window: 30 + trees +
+## water per cell, and the cell kind (land / water / road).
+static func _nature(w: World, town_id: int, o: Vector2i, sz: Vector2i) -> Dictionary:
+	var key := "cov_nature_%d" % town_id
+	var sig := "%s|%s|%d|%d" % [o, sz, w.terrain_revision, w.nature_revision]
+	var cached: Dictionary = w.cache.get(key, {})
+	if not cached.is_empty() and str(cached["sig"]) == sig:
+		return cached
+	var trees := w.tree_mask()
+	var sw := sz.x + 1
+	var tree_sat := PackedInt32Array()
+	tree_sat.resize(sw * (sz.y + 1))
+	var water_sat := PackedInt32Array()
+	water_sat.resize(sw * (sz.y + 1))
+	for y in sz.y:
+		var row_t := 0
+		var row_w := 0
+		for x in sz.x:
+			var gi := w.index(o.x + x, o.y + y)
+			row_t += 1 if trees[gi] != 0 else 0
+			row_w += 1 if w.ground[gi] == World.Ground.WATER else 0
+			tree_sat[(y + 1) * sw + x + 1] = tree_sat[y * sw + x + 1] + row_t
+			water_sat[(y + 1) * sw + x + 1] = water_sat[y * sw + x + 1] + row_w
+	var n := sz.x * sz.y
+	var base := PackedFloat32Array()
+	base.resize(n)
+	var kind := PackedByteArray()
+	kind.resize(n)
 	for y in sz.y:
 		for x in sz.x:
 			var i := y * sz.x + x
-			var v := 30.0 + beauty[i]
-			v += minf(12.0, 2.0 * float(_box(tree_sat, sz, x, y, 3)))
+			var v := 30.0 + minf(12.0, 2.0 * float(_box(tree_sat, sz, x, y, 3)))
 			if _box(water_sat, sz, x, y, 4) > 0:
 				v += 8.0
-			var gi := w.index(o.x + x, o.y + y)
-			var gr := w.ground[gi]
-			if gr == World.Ground.WATER:
-				v = 0.0
-			var bv := clampi(roundi(v), 0, 100)
-			g_beauty[i] = bv
-			if bv >= BEAUTIFUL and (gr == World.Ground.ROAD_DIRT or gr == World.Ground.ROAD_PAVED):
-				beautiful += 1
-	grids["beauty"] = g_beauty
-	return {"origin": o, "size": sz, "grids": grids, "homes": {}, "beautiful": beautiful}
+			base[i] = v
+			var gr := w.ground[w.index(o.x + x, o.y + y)]
+			kind[i] = 1 if gr == World.Ground.WATER else (2 if gr == World.Ground.ROAD_DIRT or gr == World.Ground.ROAD_PAVED else 0)
+	var out := {"sig": sig, "base": base, "kind": kind}
+	w.cache[key] = out
+	return out
 
 
 ## Strongest provider wins: 255 * (1 - d / r), at least 1 inside the radius.

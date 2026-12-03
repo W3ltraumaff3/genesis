@@ -5,14 +5,20 @@ extends RefCounted
 
 const NEAR := 8
 const PATH_STEP := 4
-const JUMP := 3
+const JUMP := 1   ## 8-neighbourhood: rivers are crossed on bridges
 
 
 # --- Routes -----------------------------------------------------------------------
 
 static func _is_road(w: World, i: int) -> bool:
 	var g := w.ground[i]
-	return g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED
+	if g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED:
+		return true
+	# Bridges carry roads over water.
+	if g == World.Ground.WATER and w.occupancy.size() == w.ground.size() and w.occupancy[i] != 0:
+		var s: Structure = w.structures.get(w.occupancy[i])
+		return s != null and s.type == "bridge" and s.state == Structure.State.DONE
+	return false
 
 
 ## Road route between two towns: { ok, length, path: PackedVector2Array }
@@ -21,10 +27,10 @@ static func _is_road(w: World, i: int) -> bool:
 static func route(w: World, a: Town, b: Town) -> Dictionary:
 	var key := "route_%d_%d" % [mini(a.id, b.id), maxi(a.id, b.id)]
 	var cached: Dictionary = w.cache.get(key, {})
-	if not cached.is_empty() and int(cached["rev"]) == w.terrain_revision:
+	if not cached.is_empty() and int(cached["rev"]) == w.road_revision:
 		return cached
 	var out := _bfs(w, a.center, b.center)
-	out["rev"] = w.terrain_revision
+	out["rev"] = w.road_revision
 	w.cache[key] = out
 	return out
 

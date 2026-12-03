@@ -18,6 +18,7 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 		mode = "solo"
 		preset = "big_valley"
 	var w := WorldGen.generate(size, seed_value)
+	SimWeather.ensure(w)
 	w.mode = mode if MODES.has(mode) else "solo"
 	for pl in players:
 		if pl is Dictionary:
@@ -102,27 +103,23 @@ static func found_wagon_town(w: World, site_id: int, name: String, player: int) 
 	return town
 
 
-## Big valley: a working village of 30 people with roads, a few cottages,
-## fields, a woodcutter, well and storehouse; some families still camp.
+## Big valley: a working village of 30 people, everyone housed: streets,
+## a cottage per household, fields for the food the village eats, wood and
+## stone production, tools, a well, a storehouse and a shrine. One clan of
+## three generations (grandparents, their grown child's family) lives here.
 static func populate_big_valley(w: World, site_id: int, player: int) -> Town:
 	var town := _new_town(w, site_id, "", player)
 	var stock: Dictionary = SimCatalog.bal("big_valley.stock", {})
 	for g in stock:
 		town.stock[g] = int(stock[g])
 	town.treasury = SimCatalog.bali("big_valley.treasury", 150)
-	_lay_streets(w, town)
-	place_done(w, town, "stockpile", town.center, 10)
-	place_done(w, town, "shrine", town.center, 12)
-	place_done(w, town, "storehouse", town.center, 14)
-	place_done(w, town, "well", town.center, 12)
-	for k in SimCatalog.bali("big_valley.cottages", 5):
-		place_done(w, town, "cottage", town.center, 18)
-	place_done(w, town, "farm_field", town.center + Vector2i(8, 6), 18)
-	place_done(w, town, "farm_field", town.center + Vector2i(-8, 6), 18)
-	place_done(w, town, "woodcutter", town.center, 20)
+	# People first: the buildings follow from who lives here.
 	var r := w.rng.stream("people")
 	var target := SimCatalog.bali("big_valley.people", 30)
+	var households: Array[Household] = _add_clan(w, town)
 	var count := 0
+	for hh in households:
+		count += hh.member_ids.size()
 	while count < target:
 		var left := target - count
 		var kind := r.randi_range(0, 9)
@@ -132,18 +129,57 @@ static func populate_big_valley(w: World, site_id: int, player: int) -> Town:
 			kids = r.randi_range(1, 2)
 		elif kind < 7:
 			adults = 1
-		elif kind < 9:
-			kids = 0
-		else:
-			kids = 0
 		if adults + kids > left:
 			kids = maxi(0, left - adults)
 			adults = mini(adults, left)
 		var hh := _add_family(w, town, adults, kids, kind == 9)
+		households.append(hh)
 		count += hh.member_ids.size()
+	_lay_streets(w, town)
+	place_done(w, town, "stockpile", town.center, 10)
+	place_done(w, town, "shrine", town.center, 12)
+	place_done(w, town, "storehouse", town.center, 14)
+	place_done(w, town, "well", town.center, 12)
+	var homes := 0
+	for hh in households:
+		if place_done(w, town, "cottage", town.center, town.radius) != null:
+			homes += 1
+	var fields := maxi(2, int(ceil(float(count) / float(SimCatalog.bali("big_valley.people_per_field", 6)))))
+	for k in fields:
+		var dir := Vector2i(8, 6) if k % 2 == 0 else Vector2i(-8, 6)
+		place_done(w, town, "farm_field", town.center + dir * (1 + k / 2), town.radius)
+	for k in 2:
+		place_done(w, town, "woodcutter", town.center, town.radius)
+	place_done(w, town, "quarry", town.center, town.radius)
+	place_done(w, town, "workshop", town.center, town.radius)
 	_assign_builders(w, town, 2)
 	SimTowns.hourly(w, town)
+	# Anyone left without a home lives in a tent... but should not: report it.
+	town.stats["start_homes"] = homes
 	return town
+
+
+## Grandparents, their grown child with a partner and grandchildren in a
+## home of their own: the valley's first three-generation family.
+static func _add_clan(w: World, town: Town) -> Array[Household]:
+	var r := w.rng.stream("people")
+	var elders := _add_family(w, town, 2, 0, true)
+	var grand: Array[int] = []
+	for pid in elders.member_ids:
+		grand.append(pid)
+	var young := SimPeople.create_household(w, town, elders.name)
+	var child := SimPeople.create(w, town, young, Person.Sex.FEMALE if r.randf() < 0.5 else Person.Sex.MALE,
+		r.randf_range(30.0, 38.0), camp_tile(w, town))
+	child.parent_ids = PackedInt32Array(grand)
+	var spouse := SimPeople.create(w, town, young, Person.Sex.MALE if child.sex == Person.Sex.FEMALE else Person.Sex.FEMALE,
+		SimPeople.age_years(w, child) + r.randf_range(-3.0, 3.0), camp_tile(w, town))
+	child.partner_id = spouse.id
+	spouse.partner_id = child.id
+	for k in 2:
+		var kid := SimPeople.create(w, town, young, Person.Sex.FEMALE if r.randf() < 0.5 else Person.Sex.MALE,
+			r.randf_range(2.0, 11.0), camp_tile(w, town))
+		kid.parent_ids = PackedInt32Array([child.id, spouse.id])
+	return [elders, young]
 
 
 ## Creates a household: `adults` (a couple when 2) and `kids` children.
@@ -200,18 +236,23 @@ static func _assign_builders(w: World, town: Town, count: int) -> void:
 			made += 1
 
 
-## Main street east-west and a cross street, as finished dirt roads.
+## A main street east-west, a cross street and two side streets, as finished
+## dirt roads (stopping at water, rock or steep ground).
 static func _lay_streets(w: World, town: Town) -> void:
 	var c := town.center
-	for dir: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		var reach := 16 if dir.y == 0 else 10
-		for k in range(0 if dir == Vector2i(1, 0) else 1, reach):
-			var t := c + dir * k
-			if w.ground[w.index(t.x, t.y)] == World.Ground.ROAD_DIRT:
+	var lines: Array = [[c, Vector2i(1, 0), 18], [c, Vector2i(-1, 0), 18], [c, Vector2i(0, 1), 14], [c, Vector2i(0, -1), 14],
+		[c + Vector2i(0, 7), Vector2i(1, 0), 12], [c + Vector2i(0, 7), Vector2i(-1, 0), 12],
+		[c + Vector2i(0, -7), Vector2i(1, 0), 12], [c + Vector2i(0, -7), Vector2i(-1, 0), 12]]
+	for line: Array in lines:
+		var start: Vector2i = line[0]
+		var dir: Vector2i = line[1]
+		for k in int(line[2]):
+			var t := start + dir * k
+			if not w.in_bounds(t.x, t.y) or w.ground[w.index(t.x, t.y)] == World.Ground.ROAD_DIRT or w.structure_at(t.x, t.y) != null:
 				continue
 			if bool(SimCommands.check_placement(w, town, "road_dirt", t, 0)["ok"]):
 				SimConstruction.create_done(w, town, "road_dirt", t, 0, town.founder_player)
-			else:
+			elif k > 2:
 				break
 
 

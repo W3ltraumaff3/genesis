@@ -185,10 +185,12 @@ func test_build_bar_locks() -> void:
 	t.tier = Town.Tier.CAMP
 	assert_false(BuildBar.is_locked("cottage", t), "hamlet buildings are open at camp")
 	assert_true(BuildBar.is_locked("market", t), "village buildings locked at camp")
-	assert_true(BuildBar.is_locked("chapel", t), "town buildings locked")
+	assert_true(BuildBar.is_locked("chapel", t), "village buildings locked at camp")
 	t.tier = Town.Tier.VILLAGE
 	assert_false(BuildBar.is_locked("market", t), "unlocked at village")
-	assert_true(BuildBar.is_locked("school", t), "school waits for town")
+	# School and chapel are Village buildings (the Town tier asks for them; SIM wave 3).
+	assert_false(BuildBar.is_locked("school", t), "school opens at village")
+	assert_true(BuildBar.is_locked("town_hall", t), "the town hall waits for town")
 	t.tier = Town.Tier.CAMP
 	ui.build_bar.set_category("services")
 	ui.build_bar.refresh()
