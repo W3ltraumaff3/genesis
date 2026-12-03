@@ -71,3 +71,38 @@ jobs:
         run: ~/godot/godot --headless --path godot --import
       - name: Run tests
         run: ~/godot/godot --headless --path godot -s res://tests/godot/run_tests.gd
+
+  godot-export:
+    name: Godot export smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: "4.7.2"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+      - uses: ./.github/actions/setup-godot-templates
+        with:
+          version: ${{ env.GODOT_VERSION }}
+      - name: Import assets
+        run: ~/godot/godot --headless --path godot --import
+      - name: Export Linux game and server
+        run: |
+          set -euo pipefail
+          mkdir -p build/linux build/server-linux
+          ~/godot/godot --headless --path godot --export-release "Linux" "$GITHUB_WORKSPACE/build/linux/GENESIS.x86_64"
+          ~/godot/godot --headless --path godot --export-release "Linux Server" "$GITHUB_WORKSPACE/build/server-linux/GENESISServer.x86_64"
+          test -s build/linux/GENESIS.x86_64 && test -s build/server-linux/GENESISServer.x86_64
+          ls -la build/*
+      - name: Package
+        run: python3 godot/tools/release/package.py --version ci --allow-missing
+      - name: Boot and LAN smoke
+        run: |
+          python3 godot/tools/release/smoke_export.py \
+            --game dist/stage/GENESIS-ci-linux/GENESIS.x86_64 \
+            --server-bin dist/stage/GENESIS-Server-ci-linux/GENESISServer.x86_64 \
+            --godot ~/godot/godot

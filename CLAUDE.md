@@ -1,34 +1,34 @@
 # GENESIS - mandatory agent instructions
 
-Read the README, design docs, roadmap and your assigned task before coding. The latest approved design in this package supersedes the earlier 2D Canvas proposal. Maintain these requirements unless the product owner explicitly approves a change.
+GENESIS 2 is a Godot 4.7 settlement builder with a life-sim heart under `godot/` ([ADR 0007](docs/decisions/0007-godot-city-builder.md), [plan](plans/CITY_BUILDER_PLAN.md)). All new work goes there. The TypeScript game at the repository root is **GENESIS classic**: keep it building and green, fix only what breaks, add no features.
+
+Before coding, read [`godot/docs/specs/README.md`](godot/docs/specs/README.md) (conventions, stream ownership, data contract, GPU lock) and the spec for your area. **Specs are the source of truth: change the spec first, then the code.** Maintain these requirements unless the product owner explicitly approves a change.
 
 ## Product priorities
 
-1. A beautiful living 3D miniature civilization with an immediately enjoyable god-mode interaction loop.
-2. Deep, understandable emergent behavior and consequential interventions; not scripted character stories.
-3. Offline playability and local Ollama support on the same machine or remote host, with strict workload protection.
-4. A stable playable vertical slice in seven days. Cut P1/P2 scope before compromising P0 quality.
+1. **You build, they live:** a beautiful, readable settlement where every building visibly changes someone's life; something to decide every minute and something to watch between decisions.
+2. **Easy to play together:** one download for Windows and Linux that non-developers can play solo, host (UPnP, LAN, password) and join; a dedicated server for always-on worlds.
+3. **Deep but understandable systems:** needs, economy, social life, faith and goals with a readable cause and a fix for every problem; emergent, not scripted stories.
+4. **Offline first, local AI optional:** the full game works without a model; with Ollama only the host needs it, under strict workload protection.
+5. **Stable before big:** cut scope before compromising stability, performance or visual quality.
 
 ## Engineering rules
 
-- TypeScript monorepo; React/Vite, Babylon.js, Node/Fastify, WebSocket; Zod runtime validation; Vitest and Playwright. Use current compatible pinned versions, verify documentation, commit lockfile. Prefer standard tools over bespoke infrastructure.
-- No engine dependency on UI, network, filesystem, wall clock or AI. Seeded PRNG, stable ordering, fixed ticks; record all accepted commands and AI proposals for replay.
-- Commands are validated, atomic at simulation boundaries, auditable, and have explicit sources/sinks. Never let an LLM directly mutate state, run tools, or interpret arbitrary code.
-- All inference passes one central scheduler per configured Ollama endpoint, including player dialogue, natural language commands and diagnostics. Enforce wall-clock caps, concurrency, queue size, expiration, token bounds, backpressure and duty cycle. Player-first admission (ADR 0006): player requests go to the head of the queue and skip the background pacing gates (minimum start interval, duty rest, duty window), but never interrupt an in-flight request and never bypass hard limits (single in-flight call, circuit breaker, pause, timeouts, token bounds, hourly start and token caps). Background work leaves `playerReserveFraction` of the hourly caps for the player. No cloud fallback. Offline procedural fallback is mandatory.
-- Same-machine deployment is first-class, including when rendering and inference share a GPU or unified memory. Conservative defaults, adjustable quality, user-controlled AI pause and explicit diagnostics. Do not claim a hardware power cap from scheduler settings.
-- All god powers must work through conventional UI without AI. Separate suggestions, coercive commands and direct overrides. Explicit interventions are recorded in causal history.
-- Use original/procedural or appropriately licensed assets with attribution records. Do not ship placeholder cubes as final art. Review real browser screenshots at day/night, wide and close views. Visual fidelity is not optional.
-- No secrets in code, prompts, fixtures, logs or frontend. Default to loopback services; remote access requires explicit opt-in and safe network configuration. Never touch unrelated repos, company data or production services.
-- Do not silently spend API credits. Verify provider rates and account balance; limit task sessions and retries; stop before budget exhaustion. Do not use blanket approval bypasses or uncontrolled autonomous loops.
-- Write tests with every feature. Use worktrees and file ownership; shared contract changes require coordinator approval. Keep main build green; commit coherent increments.
-- Report assumptions, blockers, deferred features, test evidence, screenshots and costs; never claim an unrun test passed.
-
-## Workflow
-
-T00 creates and freezes interfaces, scaffolds repo, validates tooling, builds a minimal scene, defines task ownership. Then parallelize up to three implementation streams. Each task: read spec -> implement -> test -> independent review -> repair (max 3 attempts) -> integrate. If blocked, record exact issue and stop the failing loop. Update task status and ADRs. Use `plans/ROADMAP.md` for go/no-go milestones.
+- **Godot 4.7.2, GDScript, static typing everywhere**; Forward+ with quality presets. Follow the conventions in `godot/docs/specs/README.md` §1.
+- **Pure, deterministic simulation** (`godot/src/sim/`): no nodes, rendering, clock, network, file IO or AI; seeded RNG per system, stable ordering, fixed ticks. Every state change is a validated **command** applied at a tick boundary; the same path serves solo, host and clients. The host is authoritative; clients render a replica.
+- **Data-driven content** in `godot/src/data/*.json`; no balance magic numbers in code. Player-facing text in English through `tr()`.
+- **Never let an LLM directly mutate state, run tools, or interpret arbitrary code.** AI output is untrusted text: it is sanitised, and becomes a change only through the normal command path (preview, validation, confirmation).
+- **One central AI scheduler per configured endpoint** handles all inference (dialogue, backstories, petitions, chronicle, commands). Enforce wall-clock caps, concurrency, queue size, expiration, token bounds, backpressure and duty cycle. **Player-first admission (ADR 0006):** player requests go to the head of the queue and skip the background pacing gates (minimum start interval, duty rest, duty window), but never interrupt an in-flight request and never bypass hard limits (single in-flight call, circuit breaker, pause, timeouts, token bounds, hourly start and token caps). Background work leaves `player_reserve_fraction` of the hourly caps for players; P0 requests are served round-robin between players. **No cloud fallback. Offline procedural fallback is mandatory.** Prompts carry in-game facts only; never log prompts, answers or keys.
+- **Same-machine play is first-class**, including game and model sharing one GPU: conservative defaults, adjustable quality, user-controlled AI pause, explicit diagnostics in Settings only. Do not claim a hardware power cap from scheduler settings.
+- **God powers work through the normal UI without AI.** Suggestions, coercive commands and direct overrides stay separate; explicit interventions are recorded.
+- **Assets:** original, procedural or appropriately licensed, with an attribution record per asset (`godot/assets/**/CREDITS.md`). No placeholder cubes as final art. Review real screenshots (day, golden hour, night; wide and close) for visual changes; take the GPU lock for GPU-heavy jobs.
+- **Networking:** self-hosted only (ENet UDP 24713, LAN 24714, UPnP); validate every client message on the host; passwords never cross the wire. Bump `Net.PROTOCOL_VERSION` with every wire-format change.
+- **Security and privacy:** no secrets in code, prompts, fixtures, logs or saves; local-first, remote access only by explicit opt-in. Never touch unrelated repos, company data or production services. Do not silently spend API credits or run uncontrolled autonomous loops.
+- **Tests with every change:** headless tests in `godot/tests/godot/` must stay green (`run_tests.gd`), plus `tools/net_smoke.py` for networking and `tools/release/smoke_export.py` for export changes. Keep CI green; never claim an unrun test passed.
+- **Worktrees and file ownership** per `godot/docs/specs/README.md` §2; shared contract changes need the coordinator. Small, coherent commits in English ending with the `Co-Authored-By` trailer.
 
 ## Release
 
-Run offline and local Ollama smoke tests, deterministic replay, high-speed load tests, UI E2E, performance and visual review. Package local startup instructions and offline demo presets. The implementation agent must verify actual behavior; this handoff is not evidence that any feature has been built.
+Releases come from `v*` tags through `.github/workflows/release.yml` (tests, exports for Windows, Linux and both dedicated servers, packaged smoke test, **draft** GitHub Release). Keep `godot/README.md` (player guide) and `docs/RELEASE_NOTES.md` current; the notes record what was actually run and verified, and name what was not. Before a release: full Godot test suite, net smoke, export smoke, a same-machine Ollama smoke (`tools/ai_live_smoke.gd`) and a visual review on real hardware.
 
-Inspect `references/README.md` and the original concept images before graphics work. Use the settlement image as the primary aesthetic target; verify actual browser rendering and same-machine Ollama performance.
+Report assumptions, blockers, deferred features, test evidence, screenshots and costs. A handoff or spec is not evidence that a feature has been built: verify actual behaviour.
