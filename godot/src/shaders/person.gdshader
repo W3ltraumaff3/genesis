@@ -7,7 +7,7 @@ instance uniform vec4 tint : source_color = vec4(1.0);
 uniform float rim = 0.25;
 
 void fragment() {
-	vec3 c = COLOR.rgb * tint.rgb;
+	vec3 c = pow(COLOR.rgb, vec3(2.2)) * tint.rgb;
 	ALBEDO = c;
 	ROUGHNESS = 0.78;
 	SPECULAR = 0.3;

@@ -127,7 +127,9 @@ func _process(delta: float) -> bool:
 			var img := root.get_texture().get_image()
 			var path := "%s/%s%s.png" % [_out, _prefix, name]
 			img.save_png(ProjectSettings.globalize_path(path))
-			print("saved ", path, " ", img.get_size())
+			var atm: ValleyAtmosphere = _valley.get("atmosphere")
+			print("saved %s %s hour=%.2f night=%.2f sun_e=%.3f amb_e=%.2f exp=%.2f fps=%.0f" % [path, img.get_size(), atm.hour, atm.night,
+					atm.sun.light_energy, atm.env.ambient_light_energy, atm.env.tonemap_exposure, Engine.get_frames_per_second()])
 			if not _queue.is_empty():
 				_setup_shot(_queue[0])
 			else:

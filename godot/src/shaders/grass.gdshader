@@ -64,7 +64,7 @@ void vertex() {
 	VERTEX = vec3(origin.x, hgt - 0.03, origin.z) + local;
 	v_wpos = VERTEX;
 	v_h = hf;
-	vec3 base = use_vertex_color ? COLOR.rgb : mix(color_root, color_tip, hf);
+	vec3 base = use_vertex_color ? pow(COLOR.rgb, vec3(2.2)) : mix(color_root, color_tip, hf);
 	v_col = base;
 	// Normals mostly up so grass is lit like the ground it covers.
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), use_vertex_color ? 0.35 : 0.8));

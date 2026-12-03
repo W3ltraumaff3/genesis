@@ -120,13 +120,9 @@ func _build_grass() -> void:
 					mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 					if lod == 0:
 						mi.visibility_range_end = GRASS_NEAR
-						mi.visibility_range_end_margin = 8.0
-						mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 					else:
 						mi.visibility_range_begin = GRASS_NEAR
-						mi.visibility_range_begin_margin = 8.0
 						mi.visibility_range_end = grass_distance + 30.0
-						mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 					root.add_child(mi)
 			if g.y > 0.01:
 				for k in flower_patterns.size():
@@ -239,10 +235,8 @@ func _add_tree_cell(xforms: Array, kind: int, variant: int, near: bool, far_only
 		if not far_only:
 			if lod == 0:
 				mi.visibility_range_end = TREE_NEAR
-				mi.visibility_range_end_margin = 12.0
 			else:
 				mi.visibility_range_begin = TREE_NEAR
-				mi.visibility_range_begin_margin = 12.0
 		_tree_root.add_child(mi)
 
 

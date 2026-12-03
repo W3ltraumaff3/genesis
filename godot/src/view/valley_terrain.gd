@@ -262,10 +262,8 @@ func _build_chunks() -> void:
 				mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 				if lod == 0:
 					mi.visibility_range_end = lod0_end
-					mi.visibility_range_end_margin = 10.0
 				else:
 					mi.visibility_range_begin = lod0_end
-					mi.visibility_range_begin_margin = 10.0
 				add_child(mi)
 				_chunks.append(mi)
 

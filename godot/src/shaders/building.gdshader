@@ -49,7 +49,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 base = COLOR.rgb;
+	// Vertex colours are authored in sRGB.
+	vec3 base = pow(COLOR.rgb, vec3(2.2));
 	vec2 uv = UV;
 	float bh = hash12(floor(o_pos.xz * 0.37) + 0.5);
 	vec3 col = base;

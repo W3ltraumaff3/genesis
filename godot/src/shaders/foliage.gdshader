@@ -40,7 +40,7 @@ void fragment() {
 	if (use_leaf_tex) {
 		t = texture(leaf_tex, UV);
 	}
-	vec3 c = COLOR.rgb * t.rgb * v_tint;
+	vec3 c = pow(COLOR.rgb, vec3(2.2)) * t.rgb * v_tint;
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
 	c = mix(vec3(l), c, saturation);
 	ALBEDO = c;

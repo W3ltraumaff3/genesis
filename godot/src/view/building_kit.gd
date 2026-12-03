@@ -1088,11 +1088,14 @@ static func _fountain(c: Ctx, w: float, d: float, stage: int) -> void:
 	b.cylinder("stone", Vector3(cx, -0.4, cz), 1.75, 1.75, 0.95, 8, sc, true, false)
 	if stage < 3:
 		return
-	b.cylinder("stone", Vector3(cx, 0.55, cz), 1.85, 1.85, 0.12, 8, sc.lightened(0.1), true, false)
-	b.cylinder("pool", Vector3(cx, 0.4, cz), 1.5, 1.5, 0.08, 16, Color(0.16, 0.34, 0.38), true, true)
+	b.cylinder("pool", Vector3(cx, 0.55, cz), 1.62, 1.62, 0.05, 16, Color(0.2, 0.42, 0.46), true, true)
+	for i in 16:
+		var a0 := TAU * float(i) / 16.0
+		var a1 := TAU * float(i + 1) / 16.0
+		b.beam("stone", Vector3(cx + cos(a0) * 1.7, 0.66, cz + sin(a0) * 1.7), Vector3(cx + cos(a1) * 1.7, 0.66, cz + sin(a1) * 1.7), 0.2, sc.lightened(0.1))
 	b.cylinder("stone", Vector3(cx, 0.4, cz), 0.32, 0.25, 1.1, 8, sc, true, true)
 	b.cylinder("stone", Vector3(cx, 1.45, cz), 0.25, 0.8, 0.22, 10, sc, true, true)
-	b.cylinder("pool", Vector3(cx, 1.62, cz), 0.68, 0.68, 0.03, 12, Color(0.16, 0.34, 0.38), true, true)
+	b.cylinder("pool", Vector3(cx, 1.67, cz), 0.7, 0.7, 0.02, 12, Color(0.2, 0.42, 0.46), true, true)
 	b.cylinder("stone", Vector3(cx, 1.6, cz), 0.12, 0.08, 0.5, 6, sc, true, true)
 	b.blob("stone", Vector3(cx, 2.15, cz), Vector3(0.14, 0.14, 0.14), sc)
 	for i in 4:
