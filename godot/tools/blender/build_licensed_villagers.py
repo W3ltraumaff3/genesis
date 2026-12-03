@@ -274,9 +274,9 @@ def process(variant, blend, outfits, out_dir, scratch_name="Scratch"):
                 if geye[idx]:
                     e = min(eyes, key=lambda e: (e[1] - cen).length)
                     dirv = (cen - e[1]).normalized()
-                    if dirv.y < -0.88:
+                    if dirv.y < -0.84:
                         return PUPIL
-                    if dirv.y < -0.66:
+                    if dirv.y < -0.5:
                         return IRIS
                     return EYE_WHITE
                 return _face_zone(cen, nrm, P, outfit, weights=gw[idx])
@@ -287,7 +287,7 @@ def process(variant, blend, outfits, out_dir, scratch_name="Scratch"):
                     return None
                 return (0.5 + (v.x - fc["cx"]) / fc["span"], 0.5 + (v.z - fc["cz"]) / fc["span"])
 
-            parts = [L.Part("body", geo, zone, None, subdiv=0, uv=uv, recalc=False, vertex_weights=gw, shape_keys=gkeys or None)]
+            parts = _split_eyes(geo, gw, gkeys, geye, zone, uv)
             q = min(lod, 2)
             parts.append(_center(B.skirt_part(P, outfit, (16, 12, 10)[q], q), P))
             parts += [_center(p, P) for p in B.belt_parts(P, outfit, (10, 10, 8)[q], q)]
@@ -306,6 +306,24 @@ def process(variant, blend, outfits, out_dir, scratch_name="Scratch"):
         "outfits": outfits, "expressions": sorted(keyco.keys()), "eyes": len(eyes),
     }
     return info, report
+
+
+def _split_eyes(geo, gw, gkeys, geye, zone, uv):
+    """Body and eyeballs as separate parts, so body faces never pick eye zones."""
+    out = []
+    for want in (False, True):
+        fl = [f for f in geo.f if all(geye[i] == want for i in f)]
+        if not fl:
+            continue
+        used = sorted({i for f in fl for i in f})
+        rm = {o: k for k, o in enumerate(used)}
+        g = L.Geo()
+        g.v = [geo.v[i] for i in used]
+        g.f = [tuple(rm[i] for i in f) for f in fl]
+        keys = {k: [kp[i] for i in used] for k, kp in gkeys.items()} if gkeys else None
+        out.append(L.Part("eyes" if want else "body", g, zone, None, subdiv=0, uv=None if want else uv, recalc=False,
+                          vertex_weights=[gw[i] for i in used], shape_keys=keys))
+    return out
 
 
 def _center(part, P):
@@ -414,29 +432,21 @@ def _face_zone(c, n, P, outfit, weights=None):
         return SHIN if z < P["shin"] else BOTTOM
     if z < P["hip"] - 0.04:
         return BOTTOM
+    # Large, horizontal zone boundaries only: decimated bodies make fine patterns ragged.
     if outfit == "dress":
-        if front and z > P["shoulder"] - 0.07 and side < 0.09:
-            return SKIN
-        if abs(z - P["belt"]) < 0.014:
+        if abs(z - P["belt"]) < 0.016:
             return BELT
         if z < P["belt"]:
             return BOTTOM
-        return ACCENT if z < P["chest"] + 0.04 else TOP
+        return ACCENT if z < P["chest"] + 0.02 else TOP
     if outfit == "robe":
-        if front and z > P["shoulder"] - 0.06 and side < 0.05:
-            return SKIN
-        if abs(z - P["belt"]) < 0.016:
+        if abs(z - P["belt"]) < 0.018:
             return BELT
-        return ACCENT if (front and side < 0.045) else TOP
-    vz = P["shoulder"] - 0.08
-    if front and z > vz and side < 0.006 + 0.045 * (z - vz) / 0.08:
-        return SKIN
+        return TOP
     if abs(z - P["belt"]) < 0.022:
         return BELT
-    if z > P["belt"]:
-        opening = front and side < 0.045 + 0.05 * max(0.0, (z - P["belt"]) / max(P["shoulder"] - P["belt"], 0.1))
-        return TOP if opening else ACCENT
-    return TOP
+    # Tunic: a sleeveless jerkin (accent) over the shirt (top, the sleeves).
+    return ACCENT if z > P["belt"] else TOP
 
 
 def _smooth_feet(co, faces, weights, keyco, rounds=8):

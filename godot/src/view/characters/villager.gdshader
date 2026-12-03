@@ -43,7 +43,7 @@ const vec3 FIXED[16] = vec3[](
 	vec3(0.18, 0.13, 0.1),   // 22 sole
 	vec3(1.0),               // 23 baby face (skin)
 	vec3(1.0),               // 24 apron bib
-	vec3(0.96, 0.95, 0.92),  // 25 eye white
+	vec3(0.86, 0.83, 0.79),  // 25 eye white
 	vec3(0.36, 0.24, 0.14),  // 26 iris
 	vec3(0.04, 0.03, 0.03)   // 27 pupil
 );

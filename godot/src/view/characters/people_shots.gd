@@ -14,7 +14,7 @@ const SHOTS := {
 	"lineup": {"off": Vector2(-2.9, 4.0), "yaw": 180.0, "dist": 9.5, "tilt": 8.0, "hour": 10.5},
 	"market": {"off": Vector2(3.0, 2.5), "yaw": 200.0, "dist": 11.0, "tilt": 4.0, "hour": 11.0},
 	"farmers": {"off": Vector2(0.0, 0.0), "yaw": 30.0, "dist": 13.0, "tilt": 2.0, "hour": 9.5, "at": "field"},
-	"family": {"off": Vector2(-5.0, -2.0), "yaw": 160.0, "dist": 7.5, "tilt": 6.0, "hour": 16.5},
+	"family": {"off": Vector2(-2.8, 2.9), "yaw": 180.0, "dist": 6.5, "tilt": 10.0, "hour": 16.5},
 	"wide": {"off": Vector2(0.0, 0.0), "yaw": 25.0, "dist": 62.0, "tilt": -12.0, "hour": 15.0},
 	"street": {"off": Vector2(1.0, 1.0), "yaw": 15.0, "dist": 26.0, "tilt": 3.0, "hour": 16.3},
 }
@@ -72,6 +72,8 @@ func _initialize() -> void:
 
 func _setup() -> void:
 	_world = _valley.get("world")
+	# The added villagers have no homes: keep the homeless icons out of the pictures.
+	_valley.set("show_alerts", false)
 	var t: Town = _world.towns[_world.towns.keys()[0]]
 	_center = Vector2(t.center)
 	_add_lineup()
@@ -139,17 +141,17 @@ func _add_market() -> void:
 
 
 func _add_family() -> void:
-	var f := _center + Vector2(-5.0, -2.0)
-	var mum := _person(Person.Stage.ADULT, Person.Sex.FEMALE, "", f, "idle", 4001, PI * 0.5)
-	var dad := _person(Person.Stage.ADULT, Person.Sex.MALE, "farmer", f + Vector2(0.9, 0.1), "talk", 4002, PI * 0.5 + 0.6)
+	var f := _center + Vector2(-3.2, 1.9)
+	var mum := _person(Person.Stage.ADULT, Person.Sex.FEMALE, "", f, "idle", 4001, -PI * 0.5)
+	var dad := _person(Person.Stage.ADULT, Person.Sex.MALE, "farmer", f + Vector2(0.9, 0.1), "talk", 4002, -PI * 0.5 - 0.5)
 	var baby := _person(Person.Stage.BABY, Person.Sex.MALE, "", f, "idle", 4003)
 	baby.parent_ids = PackedInt32Array([mum.id, dad.id])
-	var k1 := _person(Person.Stage.CHILD, Person.Sex.FEMALE, "", f + Vector2(-0.9, 0.6), "play", 4004)
+	var k1 := _person(Person.Stage.CHILD, Person.Sex.FEMALE, "", f + Vector2(-0.9, -0.5), "play", 4004, -PI * 0.5)
 	k1.parent_ids = PackedInt32Array([mum.id, dad.id])
-	_person(Person.Stage.ELDER, Person.Sex.FEMALE, "", f + Vector2(-0.6, -0.8), "idle", 4005, PI * 0.3)
-	var grandpa := _person(Person.Stage.ELDER, Person.Sex.MALE, "", f + Vector2(1.6, -1.0), "walk", 4006, PI)
-	_walker(grandpa, f + Vector2(-2.0, -1.2), 0.03)
-	_person(Person.Stage.TEEN, Person.Sex.MALE, "", f + Vector2(1.8, 0.9), "idle", 4007, PI * 0.8)
+	_person(Person.Stage.ELDER, Person.Sex.FEMALE, "", f + Vector2(-1.7, 0.3), "idle", 4005, -PI * 0.3)
+	var grandpa := _person(Person.Stage.ELDER, Person.Sex.MALE, "", f + Vector2(2.4, 1.1), "walk", 4006, PI)
+	_walker(grandpa, f + Vector2(-2.6, 1.0), 0.025)
+	_person(Person.Stage.TEEN, Person.Sex.MALE, "", f + Vector2(1.9, 0.4), "idle", 4007, -PI * 0.7)
 
 
 ## Extra villagers spread over the village (benchmark and wide shot).
