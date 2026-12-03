@@ -35,7 +35,7 @@
       {"id": "hours_of_devotion", "kind": "faith", "name": "Hours of devotion", "text": "The clock strikes the hours of prayer: miracles cost 10% less.",
         "effects": {"power_cost": -0.1}}
     ]},
-    "cathedral": {"stage": "town", "coins": 300, "bonuses": [
+    "cathedral": {"stage": "town", "coins": 160, "bonuses": [
       {"id": "pilgrim_trade", "kind": "economy", "name": "Pilgrim trade", "text": "Pilgrims come to see it: +10 attractiveness and traders pay 10% more.",
         "effects": {"attract": 10.0, "trade_prices": 0.1}},
       {"id": "hospice", "kind": "people", "name": "The hospice", "text": "Monks care for the sick: 30% less sickness and early death.",
@@ -43,7 +43,7 @@
       {"id": "choir", "kind": "faith", "name": "Choir of the faithful", "text": "Sung prayers rise higher: +30% faith from prayers.",
         "effects": {"faith_income": 0.3}}
     ]},
-    "observatory": {"stage": "city", "coins": 500, "bonuses": [
+    "observatory": {"stage": "city", "coins": 260, "bonuses": [
       {"id": "star_charts", "kind": "economy", "name": "Star charts", "text": "Scholars come to study: +30% knowledge.",
         "effects": {"research": 0.3}},
       {"id": "almanac", "kind": "people", "name": "The almanac", "text": "Children learn faster and skills grow 50% quicker.",

@@ -216,7 +216,7 @@
     "town": {"people": 90, "happiness": 57.0, "food_days": 4.0, "buildings": ["market", "school", "tavern", "mill_bakery"],
       "coverage": {"water": 0.85, "faith": 0.65, "health": 0.6, "school": 0.5}, "home_levels": {"2": 6}},
     "city": {"people": 150, "happiness": 58.0, "food_days": 4.0, "buildings": ["town_hall", "chapel", "brickworks", "smithy"],
-      "coverage": {"water": 0.9, "faith": 0.7, "health": 0.7, "school": 0.6}, "home_levels": {"3": 8}},
+      "coverage": {"water": 0.9, "faith": 0.7, "health": 0.6, "school": 0.5}, "home_levels": {"3": 8}},
     "industrial_city": {"people": 300, "happiness": 60.0, "buildings": ["library", "aqueduct", "weaver", "glassworks"],
       "coverage": {"water": 0.9, "faith": 0.7, "health": 0.75, "school": 0.7, "running_water": 0.5}, "home_levels": {"4": 10}},
     "electric_city": {"people": 500, "happiness": 60.0, "buildings": ["factory", "hospital", "rail_station"],
