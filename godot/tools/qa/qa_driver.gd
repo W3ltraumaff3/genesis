@@ -59,6 +59,7 @@ var _bot_hour := -1
 var _bot_style := ""
 var _bot_on := false
 var _toasts_seen: Dictionary = {}   ## HUD toast panel id -> true
+var audio_peak := {"work": 0, "loops": 0, "voices": 0}   ## most sounds at once
 
 
 func _init() -> void:
@@ -90,6 +91,9 @@ func opt(key: String, fallback: String) -> String:
 func set_stage(s: String) -> void:
 	_drain()
 	stage = s
+	# Owner rule: never render above 60 fps (menus, game, tools).
+	if Engine.max_fps <= 0 or Engine.max_fps > 60:
+		issue("frame cap is %d (must stay at or below 60 fps)" % Engine.max_fps)
 	print("[QA] === %s ===" % s)
 
 
@@ -122,6 +126,7 @@ func _process(delta: float) -> void:
 			p["slow"] = int(p["slow"]) + 1
 		_perf[stage] = p
 	_log_toasts()
+	_sample_audio()
 	var g := game()
 	if g == null or g.get("world") == null:
 		return
@@ -132,6 +137,28 @@ func _process(delta: float) -> void:
 			_bot_think()
 	elif _bot_on:
 		_bot_think()
+
+
+## Peak number of work hits, construction loops and voices playing at once
+## (the Audio autoload's limits: WORK_CAP, MAX_LOOPS).
+func _sample_audio() -> void:
+	var a := get_node_or_null("/root/Audio")
+	if a == null or not ("_pool3d" in a):
+		return
+	var work := 0
+	var voices := 0
+	var sfx: Dictionary = (a.get_script() as Script).get_script_constant_map().get("SFX", {})
+	var voice: Dictionary = a.get("_voice")
+	for pool: Array in [a.get("_pool3d"), a.get("_pool2d")]:
+		for p: Node in pool:
+			if p.get("playing"):
+				voices += 1
+				var nm := str((voice.get(p.get_instance_id(), {}) as Dictionary).get("name", ""))
+				if bool((sfx.get(nm, {}) as Dictionary).get("work", false)):
+					work += 1
+	audio_peak["work"] = maxi(int(audio_peak["work"]), work)
+	audio_peak["voices"] = maxi(int(audio_peak["voices"]), voices)
+	audio_peak["loops"] = maxi(int(audio_peak["loops"]), (a.get("_loops") as Dictionary).size())
 
 
 ## Every HUD toast goes into the log (errors such as "not your town" explain
@@ -211,6 +238,14 @@ func finish_report() -> int:
 		print("[QA] NOTE ", n)
 	for i in issues:
 		print("[QA] ISSUE ", i)
+	var a := get_node_or_null("/root/Audio")
+	if a != null and "_pool3d" in a:
+		var consts: Dictionary = (a.get_script() as Script).get_script_constant_map()
+		note("audio peaks: %s (limits: work %s, loops %s)" % [audio_peak, consts.get("WORK_CAP"), consts.get("MAX_LOOPS")])
+		if consts.has("WORK_CAP") and int(audio_peak["work"]) > int(consts["WORK_CAP"]):
+			issue("more work hits at once than WORK_CAP: %s" % audio_peak)
+		if consts.has("MAX_LOOPS") and int(audio_peak["loops"]) > int(consts["MAX_LOOPS"]):
+			issue("more construction loops than MAX_LOOPS: %s" % audio_peak)
 	print("[QA] perf\n" + perf_report())
 	print("[QA] RESULT %s" % ("PASS" if issues.is_empty() else "ISSUES"))
 	return 0 if issues.is_empty() else 3
@@ -493,7 +528,7 @@ func look_at_tile(tile: Vector2, dist: float = 60.0) -> void:
 ## Places a building through the build bar and the 3D ghost (category tab,
 ## item button, R to rotate, mouse over the spot, left click). Returns the
 ## structure id or 0.
-func place(id: String, near: Vector2i, radius: int = 18) -> int:
+func place(id: String, near: Vector2i, radius: int = 18, expect_refusal: bool = false) -> int:
 	var u := ui()
 	var w := world()
 	var t := my_town()
@@ -535,7 +570,7 @@ func place(id: String, near: Vector2i, radius: int = 18) -> int:
 	await shot("ghost_" + id)
 	await mouse_click(sp)
 	await frames(4)
-	var ok := await until(func() -> bool: return world().structures_revision != before, 5.0, "%s blueprint" % id)
+	var ok := await until(func() -> bool: return world().structures_revision != before, 5.0, "%s blueprint" % id, expect_refusal)
 	if not ok:
 		return 0
 	for sid in world().structures:
@@ -595,6 +630,8 @@ func new_world(mode: String, size: int, preset: String, difficulty: String, shot
 	if mode != "solo":
 		d.upnp_check.button_pressed = false
 		d.player_edit.text = str(get_node("/root/Settings").get("player_name"))
+		if mode == "coop" and opt("towns", "") != "" and d.towns_seg != null:
+			await click(d.towns_seg.button(opt("towns", "own")), "towns " + opt("towns", "own"))
 		if opt("port", "") != "":
 			d.port_edit.text = opt("port", "")
 	var o := d.options()

@@ -21,6 +21,9 @@ func run(which: String = "") -> void:
 		return
 	d.set_stage("fresh profile")
 	_check_bus("master", FRESH_MASTER, "fresh profile master volume")
+	# Owner-approved defaults: music 0.5, ambience / effects / interface 0.8.
+	for pair: Array in [["music", 0.5], ["ambience", 0.8], ["sfx", 0.8], ["ui", 0.8]]:
+		_check_bus(str(pair[0]), float(pair[1]), "fresh profile %s volume" % pair[0])
 	if absf(float(ShellPrefs.get_value("audio", "master")) - FRESH_MASTER) > 0.001:
 		d.issue("fresh profile master is %s, not 50 %%" % ShellPrefs.get_value("audio", "master"))
 	if not await d.to_menu():
@@ -96,6 +99,8 @@ func _graphics(dlg: SettingsDialog) -> void:
 		dlg.fps_option.select(i)
 		dlg.fps_option.item_selected.emit(i)
 		await d.frames(1)
+		if Engine.max_fps <= 0 or Engine.max_fps > 60:
+			d.issue("frame cap above 60 fps (Engine.max_fps %d)" % Engine.max_fps)
 		if Engine.max_fps != ShellPrefs.FPS_CAPS[i]:
 			d.issue("fps cap %d not applied (Engine.max_fps %d)" % [ShellPrefs.FPS_CAPS[i], Engine.max_fps])
 	var vs := dlg.vsync_check.button_pressed
@@ -133,8 +138,8 @@ func _graphics(dlg: SettingsDialog) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 		DisplayServer.window_set_size(Vector2i(1920, 1080))
 		await d.seconds(0.5)
-	dlg.fps_option.select(ShellPrefs.FPS_CAPS.find(144))
-	dlg.fps_option.item_selected.emit(ShellPrefs.FPS_CAPS.find(144))
+	dlg.fps_option.select(ShellPrefs.FPS_CAPS.find(60))
+	dlg.fps_option.item_selected.emit(ShellPrefs.FPS_CAPS.find(60))
 
 
 func _audio(dlg: SettingsDialog) -> void:
@@ -246,7 +251,7 @@ func _check_saved() -> void:
 		d.issue("no settings.cfg written")
 		return
 	var want := {"audio/master": 0.4, "audio/music": 0.3, "audio/ui": 0.2, "player/color": 3, "player/name": "QA Tester",
-			"display/fps_cap": 144, "gameplay/autosave_minutes": SettingsDialog.AUTOSAVE[1], "graphics/preset": "high"}
+			"display/fps_cap": 60, "gameplay/autosave_minutes": SettingsDialog.AUTOSAVE[1], "graphics/preset": "high"}
 	for k: String in want:
 		var parts := k.split("/")
 		var v: Variant = c.get_value(parts[0], parts[1], null)
@@ -261,7 +266,7 @@ func verify() -> void:
 	_check_bus("master", 0.4, "saved master")
 	_check_bus("music", 0.3, "saved music")
 	_check_bus("ui", 0.2, "saved interface sounds")
-	if Engine.max_fps != 144:
+	if Engine.max_fps != 60:
 		d.issue("saved fps cap not applied at boot (%d)" % Engine.max_fps)
 	var s := d.get_node("/root/Settings")
 	if str(s.get("player_name")) != "QA Tester":

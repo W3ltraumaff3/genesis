@@ -266,7 +266,7 @@ def main() -> int:
             elif a.scenario == "mp_dedicated":
                 port = "24791"
                 server = Instance("server", ["--", "--server", f"--port={port}", "--name=QA server", "--world=qa_server",
-                                             "--no-upnp", "--max-players=4"], out, headless=True, keep=a.keep)
+                                             "--no-upnp", "--max-players=4", "--towns=own", "--start-when=1"], out, headless=True, keep=a.keep)
                 client = Instance("client", driver_args("mp_dedicated_client", out / "client", a.res,
                                                         list(a.extra) + [f"port={port}"]), out, prefs=prefs, keep=a.keep)
                 instances = [server, client]

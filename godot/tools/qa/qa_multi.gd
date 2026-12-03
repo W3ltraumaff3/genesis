@@ -97,11 +97,37 @@ func host() -> void:
 	var sid := await d.place("cottage", t.center + Vector2i(6, -4))
 	if sid == 0:
 		d.issue("host could not place a cottage")
-	await d.key(KEY_2)
+	var g := d.game()
+	if bool(g.get("waiting")):
+		d.note("the world waits for players (tick %d)" % d.world().tick)
+		await d.shot("host_waiting_banner")
 	if not await d.until(func() -> bool: return player_count() >= 2, 120.0, "client joined"):
 		return
 	await d.seconds(2.0)
 	await d.shot("host_client_joined")
+	# Start from the banner (MP-START), then a synced pause.
+	d.set_stage("host starts")
+	if bool(g.get("waiting")):
+		var tick0 := d.world().tick
+		await d.click_text("Start", u.session_banner)
+		await d.seconds(3.0)
+		if bool(g.get("waiting")) or d.world().tick == tick0:
+			d.issue("Start did not set the world running (waiting %s, tick %d)" % [g.get("waiting"), d.world().tick])
+	else:
+		d.issue("a new multiplayer world did not wait for players")
+	await d.key(KEY_2)
+	mark("started")
+	await wait_mark("client_saw_running", 60.0)
+	await d.key(KEY_SPACE)
+	await d.seconds(1.0)
+	mark("host_paused")
+	await d.shot("host_paused_banner")
+	await wait_mark("client_saw_pause", 60.0)
+	await d.click_text("Continue", u.session_banner)
+	await d.seconds(1.0)
+	if int(g.get("speed")) == 0:
+		d.issue("Continue on the banner did not resume")
+	mark("host_resumed")
 	await wait_mark("client_built", 180.0)
 	await d.seconds(2.0)
 	_note_structures("host after the client built")
@@ -248,8 +274,8 @@ func client(how: String, name: String) -> void:
 	d.set_stage("client in game")
 	await d.seconds(3.0)
 	var u := d.ui()
-	if mode == "rivals" or d.world().mode == "rivals":
-		await _found_rival_town()
+	await _await_home()
+	await _clock_sync()
 	if u.tutorial.active:
 		d.note("tutorial cards shown to the joining player (fresh co-op world)")
 		await d.click_text("Skip tutorial", u.tutorial)
@@ -275,8 +301,8 @@ func client(how: String, name: String) -> void:
 	if t == null:
 		d.issue("client has no town to build in")
 	else:
-		if mode == "rivals" and t.founder_player != d.local_player():
-			d.issue("rival client's selected town is not their own (%s)" % t.name)
+		if SimSetup.uses_own_towns(d.world()) and t.id != GameUiData.home_town(d.world(), d.local_player()):
+			d.issue("the client's selected town is not their home (%s)" % t.name)
 		var sid := await _place_wait("cottage", t.center + Vector2i(-6, 5))
 		if sid == 0:
 			d.issue("client could not place a cottage")
@@ -317,7 +343,7 @@ func client(how: String, name: String) -> void:
 		await d.seconds(1.5)
 		var before := d.world().structures.size()
 		var t2 := d.my_town()
-		await d.place("cottage", t2.center + Vector2i(8, 8))
+		await d.place("cottage", t2.center + Vector2i(8, 8), 18, true)
 		await d.seconds(2.0)
 		if d.world().structures.size() > before:
 			d.issue("client built although the host took the Build permission")
@@ -335,6 +361,51 @@ func client(how: String, name: String) -> void:
 	await _leave()
 	mark("client_done")
 	await wait_mark("host_done", 120.0)
+
+
+## MP-START: own towns (rivals, co-op "own town per player") come with the
+## join; the HUD switches to the player's home once it arrives.
+func _await_home() -> void:
+	d.set_stage("home town")
+	var w := d.world()
+	var own := SimSetup.uses_own_towns(w)
+	var me := d.local_player()
+	if await d.until(func() -> bool: return GameUiData.home_town(d.world(), me) != 0, 60.0, "a home town"):
+		var home := GameUiData.home_town(d.world(), me)
+		var t: Town = d.world().towns[home]
+		d.note("home town %s (founder %d, own-towns world %s)" % [t.name, t.founder_player, own])
+		await d.until(func() -> bool: return d.ui().town_id == home, 10.0, "the HUD on the home town")
+		await d.seconds(2.0)
+		await d.shot("client_home_town")
+
+
+## Host-controlled clock: waiting, running, "Paused by", speed buttons disabled.
+func _clock_sync() -> void:
+	d.set_stage("clock sync")
+	var g := d.game()
+	var u := d.ui()
+	if bool(g.get("waiting")):
+		await d.shot("client_waiting_banner")
+	if d.opt("scenario", "") == "mp_dedicated_client":
+		# --start-when=1: the server starts when the first player is in.
+		await d.until(func() -> bool: return not bool(d.game().get("waiting")), 30.0, "the dedicated world running")
+		return
+	if await wait_mark("started", 120.0):
+		await d.until(func() -> bool: return not bool(d.game().get("waiting")), 20.0, "the world running on the client")
+		mark("client_saw_running")
+	for s in u.hud_top._speed_btns:
+		if not (u.hud_top._speed_btns[s] as Button).disabled:
+			d.issue("speed button %d enabled on a client" % int(s))
+			break
+	if await wait_mark("host_paused", 120.0):
+		if await d.until(func() -> bool: return int(d.game().get("speed")) == 0, 20.0, "the pause on the client"):
+			await d.seconds(1.0)
+			await d.shot("client_paused_banner")
+			if u.session_banner.state() != "paused" or not u.session_banner.visible:
+				d.issue("no 'Paused by' banner on the client")
+		mark("client_saw_pause")
+	if await wait_mark("host_resumed", 60.0):
+		await d.until(func() -> bool: return int(d.game().get("speed")) > 0, 20.0, "the resume on the client")
 
 
 ## A rival god joins without a town: the world map opens, pick a free site.
@@ -436,6 +507,7 @@ func client_direct_short() -> void:
 		return
 	d.set_stage("late in game")
 	await d.seconds(3.0)
+	await _await_home()
 	var w := d.world()
 	d.note("late replica: tick %d, %d structures, %d people" % [w.tick, w.structures.size(), w.people.size()])
 	await d.key(KEY_HOME)
