@@ -224,9 +224,14 @@ static func bury(w: World, town: Town, p: Person) -> void:
 		var away := Vector2(town.center - SimTowns.storage_point(w, town, town.center))
 		var dir := Vector2i(0, 1) if away.length() < 0.5 else Vector2i(roundi(away.normalized().x), roundi(away.normalized().y))
 		var near := town.center + dir * int(town.radius * 0.6)
-		cem = SimSetup.place_done(w, town, "cemetery", near, town.radius)
-		if cem == null:
-			cem = SimSetup.place_done(w, town, "cemetery", town.center, town.radius)
+		# A bounded search (one rotation, a few rings around a few candidate
+		# points) keeps this inside one tick; without a spot the grave waits
+		# for the next death to try again.
+		for at: Vector2i in [near, town.center + dir * int(town.radius * 0.4), town.center - dir * int(town.radius * 0.6)]:
+			var spot := SimSetup.find_spot(w, town, "cemetery", at, 6, 0)
+			if bool(spot["ok"]):
+				cem = SimConstruction.create_done(w, town, "cemetery", spot["tile"], 0, 0)
+				break
 		if cem == null:
 			return
 		cem.owner_player = 0
