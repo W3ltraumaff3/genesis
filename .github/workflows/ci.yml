@@ -53,3 +53,21 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
+
+  godot:
+    name: Godot tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GODOT_VERSION: "4.7.2"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+      - name: Import assets
+        run: ~/godot/godot --headless --path godot --import
+      - name: Run tests
+        run: ~/godot/godot --headless --path godot -s res://tests/godot/run_tests.gd
