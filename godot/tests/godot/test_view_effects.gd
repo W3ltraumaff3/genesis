@@ -187,7 +187,7 @@ func test_rendered_height_is_bilinear_world_height() -> void:
 	var w := d.world
 	var t := ValleyTerrain.new()
 	t.build(w)
-	for q in [Vector2(40.3, 77.8), Vector2(101.5, 99.25), Vector2(150.9, 20.1)]:
+	for q: Vector2 in [Vector2(40.3, 77.8), Vector2(101.5, 99.25), Vector2(150.9, 20.1)]:
 		var x0 := int(q.x)
 		var y0 := int(q.y)
 		var fx := q.x - float(x0)
