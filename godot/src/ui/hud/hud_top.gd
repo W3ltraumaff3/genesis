@@ -293,6 +293,8 @@ func _chip_clicked(key: String) -> void:
 			ui.toggle_register(0)
 		"faith":
 			ui.powers.toggle()
+		"coins":
+			ui.select("town", ui.town_id)   # treasury, ledger, trader
 		"attract":
 			ui.goals_panel.set_collapsed(false)
 

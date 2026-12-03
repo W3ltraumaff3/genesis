@@ -148,7 +148,7 @@ func _build() -> void:
 	hud_top = HudTop.new()
 	register = RegisterWindow.new()
 	world_map = WorldMapWindow.new()
-	help = HelpOverlay.new()
+	help = GuideWindow.new()   # F1: the searchable guide (tutorial.md §4)
 	toasts = UiToasts.new()
 	session_banner = SessionBanner.new()
 	for panel: Control in [overlay_bar, build_bar, inspector, alerts, goals_panel, cards, tutorial, powers, hud_top,

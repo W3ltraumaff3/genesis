@@ -60,6 +60,7 @@ var ui_scale: UiSliderRow
 var edge_pan_check: BaseButton
 var auto_accept_check: BaseButton
 var tutorial_check: BaseButton
+var tips_check: BaseButton
 var autosave_option: OptionButton
 # AI.
 var provider_seg: UiSegmented
@@ -361,6 +362,9 @@ func _gameplay_page() -> VBoxContainer:
 	tutorial_check = UiKit.check(tr("Show goal cards for new players"), bool(ShellPrefs.get_value("gameplay", "tutorial")))
 	tutorial_check.toggled.connect(func(on: bool) -> void: _set_pref("gameplay", "tutorial", on))
 	v.add_child(tutorial_check)
+	tips_check = UiKit.check(tr("Show tips the first time something happens"), bool(ShellPrefs.get_value("gameplay", "tips")))
+	tips_check.toggled.connect(func(on: bool) -> void: _set_pref("gameplay", "tips", on))
+	v.add_child(tips_check)
 	v.add_child(UiKit.section(tr("Camera")))
 	edge_pan_check = UiKit.check(tr("Move the camera at the screen edge"), bool(ShellPrefs.get_value("gameplay", "edge_pan")))
 	edge_pan_check.toggled.connect(func(on: bool) -> void: _set_pref("gameplay", "edge_pan", on))
