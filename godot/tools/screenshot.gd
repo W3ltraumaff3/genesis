@@ -103,6 +103,10 @@ func _apply_debug() -> void:
 		match flag:
 			"nofog":
 				atm.env.fog_enabled = false
+			"noshadow":
+				atm.sun.shadow_enabled = false
+			"nodof":
+				(_valley.get("camera_rig") as CameraRig).dof_enabled = false
 			"novol":
 				atm.env.volumetric_fog_enabled = false
 				atm.volumetric = false
@@ -124,6 +128,12 @@ func _apply_debug() -> void:
 			"nograss":
 				var n: Node = _valley.get("nature")
 				n.get_node("Grass").visible = false
+			_:
+				# hide_<NodeName>: hide any valley node by name, e.g. hide_HorizonForest.
+				if flag.begins_with("hide_"):
+					var h := _valley.find_child(flag.substr(5), true, false) as Node3D
+					if h != null:
+						h.visible = false
 
 
 func _setup_shot(name: String) -> void:
