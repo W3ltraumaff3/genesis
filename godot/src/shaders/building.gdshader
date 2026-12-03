@@ -250,6 +250,11 @@ void fragment() {
 		rough *= 1.0 - 0.5 * wetness;
 		spec = mix(spec, 0.55, wetness);
 	}
+	// Night: a cool moonlit rim so buildings keep their silhouette.
+	if (night > 0.0 && kind != GLASS && kind != EMBER) {
+		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+		emit += vec3(0.32, 0.42, 0.68) * col * fr * 0.9 * night;
+	}
 	if (highlight > 0.0) {
 		float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
 		emit += vec3(1.0, 0.82, 0.45) * (0.08 + f * 0.9) * highlight;
