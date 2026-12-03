@@ -375,6 +375,55 @@ func test_lobby_players_and_kick() -> void:
 	Fakes.unmount(p)
 
 
+## QA: the lobby listed a virtual adapter (172.20.x, Hyper-V/WSL) before the
+## real LAN address. Real adapters come first (192.168 > 10 > 172.16-31),
+## virtual ones (vEthernet, WSL, Docker, VirtualBox, VMware ...) last and
+## only as a quiet line; link-local, loopback, public and IPv6 are left out.
+func test_lan_addresses_rank_real_adapters_first() -> void:
+	var ifaces := [
+		{"name": "{A1}", "friendly": "vEthernet (WSL (Hyper-V firewall))", "addresses": ["172.20.16.1", "fe80::1"]},
+		{"name": "{B2}", "friendly": "Ethernet", "addresses": ["10.0.0.5"]},
+		{"name": "{C3}", "friendly": "Wi-Fi", "addresses": ["192.168.1.23", "169.254.3.4", "fe80::2"]},
+		{"name": "docker0", "friendly": "", "addresses": ["172.17.0.1"]},
+		{"name": "{D4}", "friendly": "VirtualBox Host-Only Network", "addresses": ["192.168.56.1"]},
+		{"name": "{E5}", "friendly": "Loopback Pseudo-Interface 1", "addresses": ["127.0.0.1"]},
+		{"name": "{F6}", "friendly": "Ethernet 2", "addresses": ["81.2.3.4"]},
+	]
+	var c := LobbyPanel.lan_candidates(ifaces)
+	var ips: Array[String] = []
+	var virtual: Array[bool] = []
+	for e in c:
+		ips.append(str(e["ip"]))
+		virtual.append(bool(e["virtual"]))
+	assert_eq(ips, ["192.168.1.23", "10.0.0.5", "192.168.56.1", "172.17.0.1", "172.20.16.1"] as Array[String], "ranked")
+	assert_eq(virtual, [false, false, true, true, true] as Array[bool], "virtual flags")
+	assert_eq(str(c[0]["adapter"]), "Wi-Fi", "adapter name for the row")
+	for n in ["Ethernet", "Wi-Fi", "WLAN", "Realtek PCIe GbE Family Controller", "Intel(R) Ethernet Connection I219-V", "eth0", "wlan0", "enp3s0"]:
+		assert_false(LobbyPanel.is_virtual_adapter(n), "real: %s" % n)
+	for n in ["vEthernet (Default Switch)", "VMware Network Adapter VMnet8", "virbr0", "veth12ab", "br-3f2a", "tap0",
+			"Bluetooth Network Connection", "Hyper-V Virtual Ethernet Adapter", "vboxnet0", "tun0"]:
+		assert_true(LobbyPanel.is_virtual_adapter(n), "virtual: %s" % n)
+	assert_eq(LobbyPanel.private_rank("169.254.1.1"), -1, "link-local")
+	assert_eq(LobbyPanel.private_rank("172.32.0.1"), -1, "not private")
+	# The invite list: Copy rows for real adapters, virtual ones as a quiet line.
+	var p := LobbyPanel.new()
+	p.test_interfaces = ifaces
+	Fakes.mount(p)
+	p.refresh()
+	var rows: Array[String] = []
+	for e in p.invite_box.find_children("*", "LineEdit", true, false):
+		rows.append((e as LineEdit).text)
+	assert_true(rows.size() >= 2 and rows[0].begins_with("192.168.1.23") and rows[1].begins_with("10.0.0.5"), "real addresses first: %s" % [rows])
+	for r in rows:
+		assert_false(r.begins_with("172.20.") or r.begins_with("172.17.") or r.begins_with("192.168.56."), "no Copy row for a virtual adapter: %s" % r)
+	var quiet := p.invite_box.find_child("VirtualAddresses", true, false) as Label
+	assert_true(quiet != null and quiet.text.contains("172.20.16.1"), "virtual adapters named quietly")
+	Fakes.unmount(p)
+	# Only virtual adapters: they are shown (better than nothing).
+	var only: Array[Dictionary] = LobbyPanel.lan_candidates([ifaces[0]])
+	assert_true(only.size() == 1 and str(only[0]["ip"]) == "172.20.16.1", "a virtual adapter still shows when it is all there is")
+
+
 # --- app flow ----------------------------------------------------------------------------
 
 func _main() -> Node:
