@@ -104,8 +104,12 @@ func on_world_started() -> void:
 	var skipped := bool(_cfg().get_value("tutorial", "skipped", false)) if persist else false
 	if persist and not bool(GameUi.pref("gameplay", "tutorial", true)):
 		skipped = true
-	# Only for fresh starts: the first two game days of a wagon town.
+	# Only for fresh starts: the first two game days of a wagon town. A rival
+	# god is not taught on someone else's town (QA: a joining rival saw
+	# "Give everyone a roof" for the host's camp).
 	if skipped or t.tier > Town.Tier.CAMP or w.tick - t.founded_tick > World.TICKS_PER_DAY * 2:
+		return
+	if w.mode == "rivals" and t.founder_player != ui.player_id():
 		return
 	_start_pop = t.population if t.population > 0 else SimTowns.residents(w, t.id).size()
 	_start_homes = (SimTowns.index(w, t.id)["homes"] as Array).size()

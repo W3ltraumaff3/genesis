@@ -60,7 +60,7 @@ var _pending: Dictionary = {}   ## Net request id -> Callable
 var _world_ref: World = null
 var _summary: Dictionary = {}
 var _cam_rig: Node = null
-var _pending_town := 0       ## a town to switch to once the replica has it
+var _pending_town := 0       ## a town to switch to once the replica has it (-1: our first town)
 
 
 func _ready() -> void:
@@ -280,7 +280,8 @@ func set_town(id: int) -> void:
 	town_changed.emit(id)
 
 
-## Switches to a town as soon as it exists here (clients get it a moment later).
+## Switches to a town as soon as it exists here (clients get it a moment
+## later; -1 = the local god's first town, whatever its id).
 func show_town_when_ready(id: int) -> void:
 	_pending_town = id
 
@@ -314,7 +315,9 @@ func _process(delta: float) -> void:
 		return
 	if not w.towns.has(town_id):
 		town_id = GameUiData.default_town(w, player_id())
-	if _pending_town != 0 and w.towns.has(_pending_town):
+	if _pending_town == -1 and world_map.own_town(w) != 0:
+		_pending_town = world_map.own_town(w)
+	if _pending_town > 0 and w.towns.has(_pending_town):
 		var tid := _pending_town
 		_pending_town = 0
 		set_town(tid)

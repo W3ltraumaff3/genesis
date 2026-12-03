@@ -370,7 +370,7 @@ func _found_first_dialog(site: int) -> void:
 	dlg.cancel_button_text = tr("Not now")
 	var v := GameUiStyle.vbox(8)
 	v.custom_minimum_size = Vector2(460, 0)
-	v.add_child(GameUiStyle.label(tr("A wagon with two families, a cart of materials and a small shrine sets out for this site. It becomes your town."), "Small", true))
+	v.add_child(_wrapped(tr("A wagon with two families, a cart of materials and a small shrine sets out for this site. It becomes your town.")))
 	var name_edit := LineEdit.new()
 	name_edit.placeholder_text = tr("Name of your town (optional)")
 	name_edit.max_length = 32
@@ -383,13 +383,29 @@ func _found_first_dialog(site: int) -> void:
 		ui.submit(cmd, func(r: Dictionary) -> void:
 			if bool(r.get("ok", false)):
 				ui.toast(tr("Your people arrive at their new home"), "ok")
-				if r.has("id"):
-					ui.show_town_when_ready(int(r["id"]))
+				# Hosts validate first and found at the next tick: no id yet.
+				ui.show_town_when_ready(int(r.get("id", -1)))
 				close())
 		dlg.queue_free())
 	dlg.canceled.connect(dlg.queue_free)
 	ui.add_child(dlg)
+	_popup(dlg)
+
+
+## A wrapping text line with a fixed width: measured at zero width, an
+## autowrap label made the founding dialogs one word per line, taller than
+## the screen, with their buttons out of reach (QA).
+static func _wrapped(text: String) -> Label:
+	var l := GameUiStyle.label(text, "Small", true)
+	l.custom_minimum_size = Vector2(460, 0)
+	return l
+
+
+func _popup(dlg: ConfirmationDialog) -> void:
 	dlg.content_scale_factor = ui.scale.x
+	dlg.reset_size()
+	dlg.popup_centered()
+	dlg.reset_size()
 	dlg.popup_centered()
 
 
@@ -404,7 +420,7 @@ func _found_dialog(w: World, site: int) -> void:
 	dlg.cancel_button_text = tr("Not now")
 	var v := GameUiStyle.vbox(8)
 	v.custom_minimum_size = Vector2(460, 0)
-	v.add_child(GameUiStyle.label(tr("Settlers from %s set out with a cart to found a town here. They take their household; the cart comes from the stores.") % t.name, "Small", true))
+	v.add_child(_wrapped(tr("Settlers from %s set out with a cart to found a town here. They take their household; the cart comes from the stores.") % t.name))
 	var opt := OptionButton.new()
 	for hid in World.sorted_ids(w.households):
 		var hh: Household = w.households[hid]
@@ -432,5 +448,4 @@ func _found_dialog(w: World, site: int) -> void:
 		dlg.queue_free())
 	dlg.canceled.connect(dlg.queue_free)
 	ui.add_child(dlg)
-	dlg.content_scale_factor = ui.scale.x
-	dlg.popup_centered()
+	_popup(dlg)

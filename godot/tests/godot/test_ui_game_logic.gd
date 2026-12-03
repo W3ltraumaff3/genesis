@@ -490,6 +490,10 @@ func test_powers_through_econ_commands() -> void:
 ## QA: a rival god without a town (joined a rivals game, or an empty rivals
 ## server) had no way to found one: found_town had no UI.
 func test_rival_god_founds_first_town_from_the_map() -> void:
+	var other := SimSetup.start_new_world(192, 31, "rivals", [{"id": 7, "name": "Other god"}], "wagon")
+	game.call("set_world", other, true)
+	ui._on_world_started()
+	assert_false(ui.tutorial.active, "no tutorial on another god's camp")
 	var w := SimSetup.start_new_world(192, 31, "rivals", [], "wagon")
 	game.call("set_world", w, true)
 	ui._on_world_started()
@@ -505,6 +509,8 @@ func test_rival_god_founds_first_town_from_the_map() -> void:
 		if c is ConfirmationDialog:
 			dlg = c
 	assert_true(dlg != null and ui.get_children().filter(func(n: Node) -> bool: return n is ConfirmationDialog).size() > dialogs_before, "founding dialog")
+	# QA: the dialog grew taller than the screen (autowrap text measured at zero width).
+	assert_true(dlg.size.y < 400, "founding dialog fits on screen: %s" % dlg.size)
 	dlg.confirmed.emit()
 	game.call("step_tick")
 	assert_true(ui.world_map.own_town(w) != 0, "found_town made our town")
