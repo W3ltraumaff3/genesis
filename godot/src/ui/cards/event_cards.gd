@@ -9,6 +9,9 @@ extends VBoxContainer
 const MAX_VISIBLE := 3
 const INFO_LIFETIME := 24.0
 const HISTORY_MAX := 120
+## Waiting cards beyond this go straight to the chronicle (oldest news first;
+## decisions always wait). QA: a busy town queued 238 cards ("238 more").
+const MAX_QUEUE := 6
 
 var ui: GameUi
 var queue: Array[Dictionary] = []      ## waiting to be shown
@@ -21,7 +24,8 @@ var _hist_btn: Button
 var _hist_pop: PanelContainer
 var _hist_list: VBoxContainer
 var _stories: Dictionary = {}
-var _over := 0          ## offer key -> backstory text
+var _over := 0
+var _folded_goals := false   ## goals folded to make room for a decision card
 
 
 func _ready() -> void:
@@ -91,7 +95,20 @@ func push(card: Dictionary) -> void:
 			queue.push_front(card)
 		else:
 			queue.append(card)
+		_trim_queue()
 	_update_bar()
+
+
+## Keeps the waiting line short: the oldest informational cards move to the
+## chronicle, where the player can still read them.
+func _trim_queue() -> void:
+	var i := 0
+	while queue.size() > MAX_QUEUE and i < queue.size():
+		if bool(queue[i].get("actionable", false)):
+			i += 1
+			continue
+		_archive(queue[i])
+		queue.remove_at(i)
 
 
 func _show(card: Dictionary) -> void:
@@ -152,7 +169,18 @@ func _update_bar() -> void:
 	_more.text = tr("%d more") % queue.size()
 
 
-## Pixels the cards stick out below the right column (0 = fits).
+## A card waiting for the player's answer is on screen.
+func _deciding() -> bool:
+	for c in shown:
+		if bool(c.get("actionable", false)):
+			return true
+	return false
+
+
+## Pixels the cards stick out below the right column (0 = fits). The room
+## comes from the column's anchors and offsets: a container grows to fit its
+## children, so its own size never shows the overflow (QA: a settler card
+## hung below the screen although this check existed).
 func overflow() -> float:
 	var col := get_parent() as Control
 	if col == null:
@@ -161,7 +189,11 @@ func overflow() -> float:
 	for c in col.get_children():
 		if (c as Control).visible:
 			used += (c as Control).get_combined_minimum_size().y + 10.0
-	return maxf(0.0, used - col.size.y)
+	var room := col.size.y
+	var holder := col.get_parent() as Control
+	if holder != null:
+		room = holder.size.y * (col.anchor_bottom - col.anchor_top) + col.offset_bottom - col.offset_top
+	return maxf(0.0, used - room)
 
 
 func refresh() -> void:
@@ -181,6 +213,23 @@ func refresh() -> void:
 				queue.push_front(c)
 				_update_bar()
 				break
+	if _over >= 2 and not shown.is_empty():
+		# QA: one tall card (a settler offer under the tutorial and goals) ran
+		# below the screen, its buttons out of reach. Drop the pictures first;
+		# for a decision, fold the goals panel while the card is shown.
+		_over = 0
+		for k in _widgets:
+			var art: Control = (_widgets[k] as Control).get_meta("art", null)
+			if art != null and is_instance_valid(art) and art.visible:
+				art.visible = false
+		# Still too tall without the pictures: fold the goals at once (one step,
+		# so the card settles within half a second of showing up).
+		if overflow() > 0.0 and _deciding() and ui != null and ui.goals_panel != null and not ui.goals_panel.collapsed:
+			ui.goals_panel.set_collapsed(true)
+			_folded_goals = true
+	if _folded_goals and not _deciding() and ui != null and ui.goals_panel != null:
+		_folded_goals = false
+		ui.goals_panel.set_collapsed(false)
 	# Informational cards retire on their own.
 	var now := Time.get_ticks_msec()
 	for c in shown.duplicate():
@@ -207,7 +256,9 @@ func _card_widget(card: Dictionary) -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	var v := GameUiStyle.vbox(8)
 	p.add_child(v)
-	v.add_child(_art(card))
+	var art := _art(card)
+	p.set_meta("art", art)
+	v.add_child(art)
 	var inner := GameUiStyle.vbox(6)
 	var m := MarginContainer.new()
 	m.add_theme_constant_override("margin_left", 16)

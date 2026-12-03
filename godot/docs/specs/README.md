@@ -32,6 +32,7 @@ Specs in this folder are the source of truth for the Godot build: **change the s
 
   The runner first checks that every script in `src/`, `tools/` and `tests/` compiles, then runs all tests. Engine or script errors during a test count as failures. A filter argument after `--` runs only matching test files.
 - **Never render above 60 fps** — menu, game, tools, screenshots and benchmarks (`run/max_fps=60`, settings offer 30/60 only, `test_frame_cap.gd` guards it). The GPU is shared with local AI and image generation.
+- **End-to-end playtest of the real game** (windowed, GPU lock taken by the tool, every instance in its own temporary user data dir): `python godot/tools/qa/run_qa.py journey|quick|settings|robust|mp|mp_rivals|mp_dedicated [key=value ...]` (see the docstrings in `tools/qa/`). It drives menus, HUD and the 3D ghost with real mouse and key events and fails on any engine error, warning, leak at exit or QA check.
 - **No bash heredocs in committed scripts**; keep tooling in GDScript or Python.
 - **Commits:** small and coherent, message in English, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 

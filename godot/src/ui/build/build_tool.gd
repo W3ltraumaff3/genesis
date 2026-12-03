@@ -166,9 +166,11 @@ func _click(shift: bool) -> bool:
 			if not bool(res["ok"]):
 				ui.toast(str(res["reason"]), "error")
 				return true
+			# The answer may come after cancel() cleared `building` (Net is async).
+			var placed := GameUiData.building_name(building)
 			ui.submit(_place_cmd(building, res["tile"], rotation, int(res["town"])), func(r: Dictionary) -> void:
 				if bool(r.get("ok", false)):
-					ui.toast(tr("%s planned. Villagers will haul and build it.") % GameUiData.building_name(building), "ok"))
+					ui.toast(tr("%s planned. Villagers will haul and build it.") % placed, "ok"))
 			if not shift:
 				cancel()
 			return true

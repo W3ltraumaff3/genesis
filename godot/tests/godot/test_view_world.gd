@@ -99,3 +99,46 @@ func test_terrain_grid_and_chunks() -> void:
 	assert_eq(t.foliage.get_width(), w.size, "foliage size")
 	assert_true(t.ring_points.size() > 1000, "horizon ring")
 	t.free()
+
+
+static func _instance_uniforms(m: Material) -> bool:
+	return m is ShaderMaterial and (m as ShaderMaterial).shader != null \
+			and (m as ShaderMaterial).shader.code.contains("instance uniform")
+
+
+## QA: every node whose material has `instance uniform`s takes 16 slots of the
+## global shader buffer (MAX_INSTANCE_UNIFORM_INDICES); trees use the building
+## material, so a Region valley overflowed Godot's default 65536 slots ("Too
+## many instances using shader instance variables", sites and villagers left
+## undrawn). Measured: 954 such nodes at 192, 2963 at 384, 4790 at 512.
+func test_shader_instance_buffer_fits_the_largest_valley() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var game: Node = load("res://src/autoload/game.gd").new()
+	game.name = "Game"
+	tree.root.add_child(game)
+	game.call("start_new_world", 192, 4711, "solo", [1], "wagon")
+	game.call("set_speed", 0)
+	var valley: Node = (load("res://src/view/valley.tscn") as PackedScene).instantiate()
+	tree.root.add_child(valley)
+	var nodes := 0
+	var stack: Array[Node] = [valley]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		if not (n is GeometryInstance3D):
+			continue
+		var uses := _instance_uniforms((n as GeometryInstance3D).material_override)
+		var mesh: Mesh = (n as MeshInstance3D).mesh if n is MeshInstance3D else \
+				((n as MultiMeshInstance3D).multimesh.mesh if n is MultiMeshInstance3D and (n as MultiMeshInstance3D).multimesh != null else null)
+		if mesh != null:
+			for i in mesh.get_surface_count():
+				uses = uses or _instance_uniforms(mesh.surface_get_material(i))
+		if uses:
+			nodes += 1
+	valley.free()
+	game.free()
+	assert_true(nodes > 100, "the valley uses instance uniforms (%d nodes)" % nodes)
+	# Highlands (512) has ~7.1x the area of a Valley; 30 % room for towns and people.
+	var need := int(nodes * 7.1 * 1.3) * 16
+	var have := int(ProjectSettings.get_setting("rendering/limits/global_shader_variables/buffer_size", 65536))
+	assert_true(have >= need, "global shader buffer %d slots, a Highlands valley needs about %d" % [have, need])

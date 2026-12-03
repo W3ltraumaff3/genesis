@@ -49,7 +49,7 @@ func close() -> void:
 	if _closing:
 		return
 	_closing = true
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	release_mouse()
 	closed.emit()
 	if not is_inside_tree():
 		queue_free()
@@ -57,6 +57,19 @@ func close() -> void:
 	var t := create_tween()
 	t.tween_property(self, "modulate:a", 0.0, UiTokens.FAST)
 	t.tween_callback(queue_free)
+
+
+## A closing screen fades out without catching the clicks meant for the
+## screen below it (its scrims and panels would otherwise stop them).
+func release_mouse() -> void:
+	_ignore_mouse(self)
+
+
+static func _ignore_mouse(n: Node) -> void:
+	if n is Control:
+		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in n.get_children():
+		_ignore_mouse(c)
 
 
 func is_closing() -> bool:

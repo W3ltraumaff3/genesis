@@ -61,6 +61,7 @@ var _pending: Dictionary = {}   ## Net request id -> Callable
 var _world_ref: World = null
 var _summary: Dictionary = {}
 var _cam_rig: Node = null
+var _pending_town := 0       ## a town to switch to once the replica has it (-1: our first town)
 ## Frames until we look for the player's home town (it may arrive later in
 ## multiplayer: a late joiner's wagon); -1 = done.
 var _home_wait := 0
@@ -271,6 +272,12 @@ func set_town(id: int) -> void:
 	town_changed.emit(id)
 
 
+## Switches to a town as soon as it exists here (clients get it a moment
+## later; -1 = the local god's first town, whatever its id).
+func show_town_when_ready(id: int) -> void:
+	_pending_town = id
+
+
 func cycle_town(step: int) -> void:
 	var ids := GameUiData.town_ids(world())
 	if ids.size() < 2:
@@ -289,6 +296,7 @@ func _process(delta: float) -> void:
 	# Autowrap labels can grow a panel while they are measured at zero width;
 	# re-sorting the columns shrinks it back to its real minimum.
 	if left_column != null:
+		_fit_columns()
 		left_column.queue_sort()
 		right_column.queue_sort()
 	var w := world()
@@ -299,6 +307,13 @@ func _process(delta: float) -> void:
 		return
 	if not w.towns.has(town_id):
 		town_id = GameUiData.default_town(w, player_id())
+	if _pending_town == -1 and world_map.own_town(w) != 0:
+		_pending_town = world_map.own_town(w)
+	if _pending_town > 0 and w.towns.has(_pending_town):
+		var tid := _pending_town
+		_pending_town = 0
+		set_town(tid)
+		focus_tile(Vector2((w.towns[tid] as Town).center))
 	_watch_home(w)
 	_fast += delta
 	_slow += delta
@@ -307,6 +322,18 @@ func _process(delta: float) -> void:
 		_refresh(false)
 	if follow_id != 0:
 		_update_follow()
+
+
+## The side columns end above the bottom-corner bars (overlays left, quick
+## bar right), so cards and the inspector never slide under them (QA: a
+## settler card's buttons hid behind Register / World map / Miracles).
+func _fit_columns() -> void:
+	var h := view_size().y
+	var qp := powers.quick_panel if powers != null else null
+	if qp != null and qp.is_inside_tree() and qp.visible and qp.size.y > 0.0:
+		right_column.offset_bottom = minf(-84.0, qp.position.y - h - 10.0)
+	if overlay_bar != null and overlay_bar.visible and overlay_bar.size.y > 0.0:
+		left_column.offset_bottom = minf(-84.0, overlay_bar.position.y - h - 10.0)
 
 
 ## Multiplayer: once the player's own town exists (in the first snapshot, or

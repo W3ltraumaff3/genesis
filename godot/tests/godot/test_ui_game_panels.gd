@@ -151,3 +151,64 @@ func test_200_ticks_with_ui_attached() -> void:
 	ui.refresh_all()
 	assert_eq(w.tick, 200)
 	assert_true((SimTowns.index(w, t.id)["all"] as Array).size() >= 2, "blueprints placed through the UI")
+
+
+## QA: the side columns ran under the bottom-corner bars and a settler card
+## under the tutorial and goals hung below the screen, its "Welcome them"
+## button out of reach.
+func test_cards_stay_above_the_quick_bar() -> void:
+	ui._process(0.3)
+	ui.powers._layout()
+	ui._fit_columns()
+	var qp := ui.powers.quick_panel
+	assert_true(ui.right_column.offset_bottom <= qp.position.y - ui.view_size().y - 9.0,
+			"right column ends above the quick bar: %s vs %s" % [ui.right_column.offset_bottom, qp.position.y])
+	assert_true(ui.tutorial.visible, "tutorial shown")
+	ui.cards.clear_all()
+	ui.goals_panel.set_collapsed(false)
+	var w := _world()
+	SimMigration.make_group(w, w.towns[ui.town_id], w.rng.stream("migration"))
+	ui.feed.poll(w)
+	assert_eq(ui.cards.shown.size(), 1, "the settler card is shown")
+	var card: Dictionary = ui.cards.shown[0]
+	# In the game the column grows to fit its children: overflow must come
+	# from the room the anchors give, not from the column's own size.
+	ui.size = Vector2(1920, 1080)
+	assert_true(ui.cards.overflow() > 0.0, "the settler card under tutorial and goals does not fit at 1080p")
+	for i in 8:
+		ui.cards.refresh()
+	assert_true(ui.cards.overflow() <= 0.0 or ui.goals_panel.collapsed, "room made for the decision card (overflow %s)" % ui.cards.overflow())
+	assert_eq(ui.cards.shown.size(), 1, "the decision card stays")
+	ui.cards.dismiss(str(card["key"]))
+	ui.cards.refresh()
+	assert_false(ui.goals_panel.collapsed, "goals unfold again when the card is gone")
+
+
+## QA: F1 help left out keys the player guide promises (F5, F11, Delete, Esc).
+func test_help_lists_every_game_key() -> void:
+	var keys: Array[String] = []
+	for k in HelpOverlay.KEYS:
+		keys.append(str(k[0]))
+	for want in ["Esc", "F5", "F11", "Delete", "Space", "P", "M", "G", "F", "O", "B", "X", "U", "R", "F1"]:
+		assert_true(keys.has(want), "help lists %s" % want)
+
+
+## QA: overflow() compared against the column's own size, but a container
+## grows to fit its children, so a tall card never counted as overflowing.
+func test_card_overflow_uses_the_columns_room() -> void:
+	var holder := Control.new()
+	holder.size = Vector2(400, 1000)
+	var col := VBoxContainer.new()
+	holder.add_child(col)
+	var tall := Control.new()
+	tall.custom_minimum_size = Vector2(300, 800)
+	col.add_child(tall)
+	var cards := EventCards.new()
+	col.add_child(cards)
+	# The room the layout gives (anchors top = bottom = 0): 500 px. The
+	# container still grows to its children's 800+ px, as in the game.
+	col.offset_top = 0
+	col.offset_bottom = 500
+	assert_true(col.size.y > 800.0, "the column grew to fit (%s)" % col.size.y)
+	assert_true(cards.overflow() > 300.0, "overflow against the room, not the grown size: %s" % cards.overflow())
+	holder.free()

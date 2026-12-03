@@ -109,3 +109,20 @@ func test_loading_screen_progress_and_tips() -> void:
 	assert_true(l.back(), "Esc is swallowed while loading")
 	assert_false(l.is_closing(), "loading can't be cancelled with Esc")
 	Fakes.unmount(l)
+
+
+## QA: the splash and loading screens kept their scrims clickable while they
+## faded out, so the first click on the main menu (or the HUD) was eaten.
+func test_closing_screens_let_clicks_through() -> void:
+	for s: ShellScreen in [SplashScreen.new(), LoadingScreen.new(), MessageDialog.new().as_info("Hello", "World")]:
+		_mount(s)
+		s.close()
+		assert_true(s.is_closing())
+		var stack: Array[Node] = [s]
+		while not stack.is_empty():
+			var n: Node = stack.pop_back()
+			if n is Control:
+				assert_eq((n as Control).mouse_filter, Control.MOUSE_FILTER_IGNORE,
+						"%s: %s ignores the mouse while closing" % [s.get_script().get_global_name(), n.get_path()])
+			stack.append_array(n.get_children())
+		Fakes.unmount(s)

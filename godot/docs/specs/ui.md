@@ -72,6 +72,14 @@ Flux loading art (`res://assets/art/loading.png`, falls back to the menu art), w
 
 Autosave every N minutes (Gameplay setting, default 5) on host/solo; F5 quick-saves. Closing the window saves first.
 
+### 2.9 In-game HUD layout rules (from the QA playthrough)
+
+- The side columns (alerts + inspector left; tutorial, goals and event cards right) end above the bottom-corner bars (overlays, Register / World map / Miracles); nothing may slide under them.
+- Event cards: at most 3 on screen and 6 waiting ("n more"); older news beyond that go straight to the chronicle, decisions (settlers, feuds) always wait. A card that does not fit drops its picture first; while a decision card is shown and still does not fit, the goals panel folds and unfolds when no decision is left.
+- `GameUi.has_command()` knows SIM's and ECON's command types (`SimCommands.TYPES`, `SimEconCommands.handles()`); UI features gate on it.
+- World map, click on a free site: a god without a home town (`GameUiData.home_town`) gets "Found your town" (`found_town`), else "Found a new town" (`send_founders`). Native dialogs give wrapping text a fixed width so they fit on screen.
+- The tutorial runs only on the local god's own camp (never a rival's). F1 help lists every key of the player guide (Esc, F5, F11, Delete included).
+
 ## 3. Theme tokens (`UiTokens`)
 
 | Group | Tokens |

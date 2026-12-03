@@ -167,7 +167,7 @@ func _draw_map() -> void:
 			var c := _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5))
 			var kept := w.reserved_sites.has(int(site["id"]))
 			_canvas.draw_arc(c, 7.0, 0, TAU, 20, Color(GameUiStyle.CREAM, 0.7), 1.5, true)
-			var label := tr("free site · click to found a town") if GameUi.has_command("send_founders") else tr("free site")
+			var label := tr("free site · click to found a town") if GameUi.has_command("send_founders") or GameUi.has_command("found_town") else tr("free site")
 			if kept:
 				# Kept for a player still to come (simulation.md §11a): its land is shown, nobody may build there.
 				_canvas.draw_arc(c, float(int(site["radius"])) * k, 0, TAU, 48, Color(GameUiStyle.CREAM, 0.35), 1.5, true)
@@ -254,8 +254,7 @@ func _input_map(e: InputEvent) -> void:
 			close()
 			return
 		var site := _site_at(w, pos)
-		if site >= 0 and GameUi.has_command("send_founders"):
-			_found_dialog(w, site)
+		if site >= 0 and site_clicked(w, site):
 			return
 		var tile := _to_tile(w, pos)
 		if tile.x >= 0 and tile.y >= 0 and tile.x < w.size and tile.y < w.size:
@@ -340,9 +339,77 @@ func _site_at(w: World, pos: Vector2) -> int:
 		for tid in w.towns:
 			if (w.towns[tid] as Town).site_id == int(site["id"]):
 				taken = true
-		if not taken and not w.reserved_sites.has(int(site["id"])) 				and _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5)).distance_to(pos) < 14.0:
+		if not taken and not w.reserved_sites.has(int(site["id"])) \n				and _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5)).distance_to(pos) < 14.0:
 			return int(site["id"])
 	return -1
+
+
+## A free site was clicked: a god without a home town (one whose start did
+## not come, e.g. an old save) founds their first town there (found_town);
+## a god with a town sends founders from it.
+## Returns true when a dialog opened.
+func site_clicked(w: World, site: int) -> bool:
+	if own_town(w) == 0 and GameUi.has_command("found_town"):
+		_found_first_dialog(site)
+		return true
+	if GameUi.has_command("send_founders"):
+		_found_dialog(w, site)
+		return true
+	return false
+
+
+## The local god's home town (0 = none yet; joiners usually get theirs from
+## the host, see SimSetup.join_player).
+func own_town(w: World) -> int:
+	return GameUiData.home_town(w, ui.player_id())
+
+
+## QA: rival gods who joined had no way to found their town (found_town had
+## no UI), so they could only watch.
+func _found_first_dialog(site: int) -> void:
+	var dlg := ConfirmationDialog.new()
+	dlg.title = tr("Found your town")
+	dlg.ok_button_text = tr("Found it here")
+	dlg.cancel_button_text = tr("Not now")
+	var v := GameUiStyle.vbox(8)
+	v.custom_minimum_size = Vector2(460, 0)
+	v.add_child(_wrapped(tr("A wagon with two families, a cart of materials and a small shrine sets out for this site. It becomes your town.")))
+	var name_edit := LineEdit.new()
+	name_edit.placeholder_text = tr("Name of your town (optional)")
+	name_edit.max_length = 32
+	v.add_child(name_edit)
+	dlg.add_child(v)
+	dlg.confirmed.connect(func() -> void:
+		var cmd := {"type": "found_town", "site": site}
+		if name_edit.text.strip_edges() != "":
+			cmd["name"] = name_edit.text.strip_edges()
+		ui.submit(cmd, func(r: Dictionary) -> void:
+			if bool(r.get("ok", false)):
+				ui.toast(tr("Your people arrive at their new home"), "ok")
+				# Hosts validate first and found at the next tick: no id yet.
+				ui.show_town_when_ready(int(r.get("id", -1)))
+				close())
+		dlg.queue_free())
+	dlg.canceled.connect(dlg.queue_free)
+	ui.add_child(dlg)
+	_popup(dlg)
+
+
+## A wrapping text line with a fixed width: measured at zero width, an
+## autowrap label made the founding dialogs one word per line, taller than
+## the screen, with their buttons out of reach (QA).
+static func _wrapped(text: String) -> Label:
+	var l := GameUiStyle.label(text, "Small", true)
+	l.custom_minimum_size = Vector2(460, 0)
+	return l
+
+
+func _popup(dlg: ConfirmationDialog) -> void:
+	dlg.content_scale_factor = ui.scale.x
+	dlg.reset_size()
+	dlg.popup_centered()
+	dlg.reset_size()
+	dlg.popup_centered()
 
 
 ## ECON send_founders: a household and a cart set out from the selected town.
@@ -356,7 +423,7 @@ func _found_dialog(w: World, site: int) -> void:
 	dlg.cancel_button_text = tr("Not now")
 	var v := GameUiStyle.vbox(8)
 	v.custom_minimum_size = Vector2(460, 0)
-	v.add_child(GameUiStyle.label(tr("Settlers from %s set out with a cart to found a town here. They take their household; the cart comes from the stores.") % t.name, "Small", true))
+	v.add_child(_wrapped(tr("Settlers from %s set out with a cart to found a town here. They take their household; the cart comes from the stores.") % t.name))
 	var opt := OptionButton.new()
 	for hid in World.sorted_ids(w.households):
 		var hh: Household = w.households[hid]
@@ -384,5 +451,4 @@ func _found_dialog(w: World, site: int) -> void:
 		dlg.queue_free())
 	dlg.canceled.connect(dlg.queue_free)
 	ui.add_child(dlg)
-	dlg.content_scale_factor = ui.scale.x
-	dlg.popup_centered()
+	_popup(dlg)
