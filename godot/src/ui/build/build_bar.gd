@@ -1,0 +1,369 @@
+class_name BuildBar
+extends PanelContainer
+## Build bar (bottom): categories with icons, building cards with cost
+## badges, locked items greyed with their unlock hint, the demolish and
+## upgrade tools and the construction queue (prioritize / cancel sites).
+
+const CATEGORIES: Array[String] = ["homes", "food", "industry", "services", "faith", "decoration", "roads"]
+const CATEGORY_NAMES := {
+	"homes": "Homes", "food": "Food", "industry": "Industry", "services": "Services", "faith": "Faith",
+	"decoration": "Decoration", "roads": "Roads",
+}
+
+var ui: GameUi
+var category := "homes"
+var collapsed := false
+
+var _tabs: Dictionary = {}      ## category -> Button
+var _items: HBoxContainer
+var _item_btns: Dictionary = {} ## building id -> {button, costs: {good: Label}, lock}
+var _tools: Dictionary = {}
+var _sites_btn: Button
+var _sites_pop: PanelContainer
+var _sites_list: VBoxContainer
+var _scroll: ScrollContainer
+
+
+func _ready() -> void:
+	name = "BuildBar"
+	theme_type_variation = "HudFloat"
+	anchor_left = 0.5
+	anchor_right = 0.5
+	anchor_top = 1.0
+	anchor_bottom = 1.0
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var v := GameUiStyle.vbox(8)
+	add_child(v)
+	var head := GameUiStyle.hbox(2)
+	v.add_child(head)
+	var group := ButtonGroup.new()
+	for cat in CATEGORIES:
+		var b := Button.new()
+		b.theme_type_variation = "CategoryTab"
+		b.toggle_mode = true
+		b.button_group = group
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.text = tr(CATEGORY_NAMES[cat])
+		b.icon = UiIcons.category(cat, 48)
+		b.expand_icon = false
+		b.add_theme_constant_override("icon_max_width", 24)
+		b.tooltip_text = tr("Build: %s") % tr(CATEGORY_NAMES[cat])
+		b.pressed.connect(set_category.bind(cat))
+		_tabs[cat] = b
+		head.add_child(b)
+	head.add_child(GameUiStyle.spacer())
+	_sites_btn = _tool_button("hourglass", tr("Sites"), tr("Construction queue: reorder or cancel sites"), _toggle_sites)
+	head.add_child(_sites_btn)
+	_tools["upgrade"] = _tool_button("up", tr("Upgrade"), tr("Upgrade a building (U)"), func() -> void: ui.build_tool.start_tool("upgrade"))
+	_tools["demolish"] = _tool_button("x", tr("Remove"), tr("Demolish a building or cancel a blueprint (X)"), func() -> void: ui.build_tool.start_tool("demolish"))
+	head.add_child(_tools["upgrade"])
+	head.add_child(_tools["demolish"])
+	var fold := GameUiStyle.button("▾", "HudButton", toggle_collapsed, tr("Fold the build bar (B)"))
+	head.add_child(fold)
+	_scroll = ScrollContainer.new()
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_scroll.custom_minimum_size = Vector2(0, 124)
+	v.add_child(_scroll)
+	_items = GameUiStyle.hbox(8)
+	_scroll.add_child(_items)
+	_sites_pop = PanelContainer.new()
+	_sites_pop.theme_type_variation = "GamePanel"
+	_sites_pop.visible = false
+	_sites_pop.custom_minimum_size = Vector2(460, 0)
+	var sv := GameUiStyle.vbox(6)
+	sv.add_child(GameUiStyle.label(tr("Construction queue"), "PanelTitle"))
+	sv.add_child(GameUiStyle.label(tr("Sites at the top are built first."), "Caption"))
+	var sscroll := ScrollContainer.new()
+	sscroll.custom_minimum_size = Vector2(0, 320)
+	sscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_sites_list = GameUiStyle.vbox(6)
+	_sites_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sscroll.add_child(_sites_list)
+	sv.add_child(sscroll)
+	_sites_pop.add_child(sv)
+	_sites_pop.top_level = true
+	add_child(_sites_pop)
+	set_category("homes")
+	ui.tool_changed.connect(_on_tool_changed)
+
+
+func _tool_button(glyph: String, text: String, tip: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "CategoryTab"
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.text = text
+	b.icon = UiIcons.glyph(glyph, 40)
+	b.add_theme_constant_override("icon_max_width", 20)
+	b.tooltip_text = tip
+	b.pressed.connect(cb)
+	return b
+
+
+func _on_tool_changed(t: String) -> void:
+	for k in _tools:
+		(_tools[k] as Button).set_pressed_no_signal(t == k)
+	for id in _item_btns:
+		var b: Button = _item_btns[id]["button"]
+		b.set_pressed_no_signal((t == "place" or t == "road") and ui.build_tool.building == id)
+
+
+func toggle_collapsed() -> void:
+	collapsed = not collapsed
+	_scroll.visible = not collapsed
+	_layout()
+
+
+func set_category(cat: String) -> void:
+	category = cat
+	if _tabs.has(cat):
+		(_tabs[cat] as Button).set_pressed_no_signal(true)
+	if collapsed:
+		toggle_collapsed()
+	_rebuild_items()
+
+
+func _rebuild_items() -> void:
+	GameUiStyle.clear(_items)
+	_item_btns.clear()
+	for id in SimCatalog.building_ids():
+		var b := SimCatalog.building(id)
+		if str(b.get("category", "")) != category:
+			continue
+		_items.add_child(_item(id, b))
+	refresh()
+
+
+func _item(id: String, b: Dictionary) -> Button:
+	var btn := Button.new()
+	btn.theme_type_variation = "BuildItem"
+	btn.toggle_mode = true
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.custom_minimum_size = Vector2(108, 120)
+	var v := GameUiStyle.vbox(2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	var icon := TextureRect.new()
+	icon.texture = UiIcons.building(id, 96)
+	icon.custom_minimum_size = Vector2(0, 54)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(icon)
+	var name := GameUiStyle.label(GameUiData.building_name(id), "Hint")
+	name.add_theme_color_override("font_color", GameUiStyle.INK)
+	name.add_theme_font_size_override("font_size", 14)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name.clip_text = true
+	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(name)
+	var costs := GameUiStyle.hbox(4)
+	costs.alignment = BoxContainer.ALIGNMENT_CENTER
+	costs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cost_labels: Dictionary = {}
+	var cost: Dictionary = b.get("cost_int", {})
+	for g in SimCatalog.GOODS:
+		if not cost.has(g):
+			continue
+		var gi := TextureRect.new()
+		gi.texture = UiIcons.icon(g, 32)
+		gi.custom_minimum_size = Vector2(14, 14)
+		gi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		gi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		gi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		costs.add_child(gi)
+		var cl := GameUiStyle.label(str(int(cost[g])), "Hint")
+		cl.add_theme_font_size_override("font_size", 13)
+		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		costs.add_child(cl)
+		cost_labels[g] = cl
+	if cost.is_empty():
+		var free := GameUiStyle.label(tr("Free"), "Hint")
+		free.add_theme_font_size_override("font_size", 13)
+		free.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		costs.add_child(free)
+	v.add_child(costs)
+	btn.add_child(v)
+	var lock := TextureRect.new()
+	lock.texture = UiIcons.glyph("chain", 32)
+	lock.custom_minimum_size = Vector2(22, 22)
+	lock.size = Vector2(22, 22)
+	lock.position = Vector2(80, 6)
+	lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lock.visible = false
+	btn.add_child(lock)
+	btn.pressed.connect(func() -> void: _pick(id))
+	_item_btns[id] = {"button": btn, "costs": cost_labels, "lock": lock, "icon": icon}
+	return btn
+
+
+func _pick(id: String) -> void:
+	var t := ui.town()
+	if t != null and is_locked(id, t):
+		var b := SimCatalog.building(id)
+		ui.toast(tr("%s unlocks when %s becomes a %s") % [GameUiData.building_name(id), t.name,
+			GameUiData.tier_name(int(b["tier_index"])).to_lower()], "info")
+		(_item_btns[id]["button"] as Button).set_pressed_no_signal(false)
+		return
+	if (ui.tool == "place" or ui.tool == "road") and ui.build_tool.building == id:
+		ui.build_tool.cancel()
+		return
+	ui.build_tool.start_place(id)
+
+
+static func is_locked(id: String, t: Town) -> bool:
+	var b := SimCatalog.building(id)
+	return int(b.get("tier_index", 0)) > maxi(t.tier, Town.Tier.HAMLET)
+
+
+## Tooltip text for a catalog entry.
+static func describe(id: String) -> String:
+	var b := SimCatalog.building(id)
+	var lines: Array[String] = []
+	lines.append("%s  (%d×%d)" % [GameUiData.building_name(id), int(b.get("w", 1)), int(b.get("h", 1))])
+	var what: Array[String] = []
+	if int(b.get("households", 0)) > 0:
+		what.append(GameUiData.t("Home for %d household(s), %d beds") % [int(b["households"]), int(b.get("beds", 0))])
+	var jobs: Dictionary = b.get("jobs_int", {})
+	for k in jobs:
+		what.append(GameUiData.t("%d %s jobs") % [int(jobs[k]), GameUiData.t(str(GameUiData.PROFESSION_NAMES.get(k, str(k).capitalize()))).to_lower()])
+	if b.has("produces"):
+		what.append(GameUiData.t("Produces %s") % GameUiData.t(str(b["produces"])))
+	var cov: Dictionary = b.get("coverage", {})
+	for k in cov:
+		what.append(GameUiData.t("%s within %d tiles") % [GameUiData.t(str(k).capitalize()), int(cov[k])])
+	if b.has("beauty"):
+		what.append(GameUiData.t("Beauty +%d") % int(b["beauty"]))
+	if b.has("speed"):
+		what.append(GameUiData.t("Walking ×%.1f") % float(b["speed"]))
+	if bool(b.get("storage", false)):
+		what.append(GameUiData.t("Stores the town's goods"))
+	if b.has("upgrade_of"):
+		what.append(GameUiData.t("Upgrade of the %s") % GameUiData.building_name(str(b["upgrade_of"])).to_lower())
+	if not what.is_empty():
+		lines.append(", ".join(what))
+	lines.append(GameUiData.t("Cost: %s · %s work hours") % [BuildTool._cost_text(b), str(b.get("work_hours", 0))])
+	if SimCatalog.needs_road_access(b):
+		lines.append(GameUiData.t("Needs a road within 2 tiles"))
+	match str(b.get("needs_nearby", "")):
+		"forest":
+			lines.append(GameUiData.t("Needs forest nearby"))
+		"rock":
+			lines.append(GameUiData.t("Needs rock nearby"))
+	return "\n".join(lines)
+
+
+func refresh() -> void:
+	var t := ui.town() if ui != null else null
+	if t == null:
+		return
+	for id in _item_btns:
+		var d: Dictionary = _item_btns[id]
+		var btn: Button = d["button"]
+		var locked := is_locked(id, t)
+		var b := SimCatalog.building(id)
+		var tip := describe(id)
+		if locked:
+			tip += "\n\n" + tr("Locked: unlocks at the %s tier") % GameUiData.tier_name(int(b["tier_index"])).to_lower()
+			var checks := GameUiData.tier_checklist(ui.world(), t, ui.summary())
+			if int(b["tier_index"]) == t.tier + 1:
+				for c in checks:
+					if not bool(c["done"]):
+						tip += "\n  · %s (%s)" % [str(c["label"]), str(c["value"])]
+		btn.tooltip_text = tip
+		(d["lock"] as Control).visible = locked
+		btn.modulate = Color(1, 1, 1, 0.55) if locked else Color.WHITE
+		(d["icon"] as CanvasItem).self_modulate = Color(0.55, 0.55, 0.55) if locked else Color.WHITE
+		var cost: Dictionary = b.get("cost_int", {})
+		for g in d["costs"]:
+			var l: Label = d["costs"][g]
+			var short := SimTowns.stock(t, str(g)) < int(cost[g])
+			l.add_theme_color_override("font_color", GameUiStyle.BERRY if short else GameUiStyle.INK_SOFT)
+	var n := (SimTowns.index(ui.world(), t.id)["sites"] as Array).size()
+	_sites_btn.text = tr("Sites (%d)") % n if n > 0 else tr("Sites")
+	if _sites_pop.visible:
+		_fill_sites()
+	_layout()
+
+
+func _layout() -> void:
+	reset_size()
+	var vp := get_viewport_rect().size
+	var w := minf(get_combined_minimum_size().x, vp.x - 32.0)
+	offset_left = -w * 0.5
+	offset_right = w * 0.5
+	offset_bottom = -12
+	offset_top = -12 - get_combined_minimum_size().y
+	if _sites_pop.visible:
+		_sites_pop.reset_size()
+		_sites_pop.position = Vector2(get_global_rect().end.x - _sites_pop.size.x, get_global_rect().position.y - _sites_pop.size.y - 8)
+
+
+func _toggle_sites() -> void:
+	_sites_pop.visible = not _sites_pop.visible
+	_sites_btn.set_pressed_no_signal(_sites_pop.visible)
+	if _sites_pop.visible:
+		_fill_sites()
+	_layout()
+
+
+func _fill_sites() -> void:
+	var w := ui.world()
+	var t := ui.town()
+	GameUiStyle.clear(_sites_list)
+	if w == null or t == null:
+		return
+	var ids: Array = SimTowns.sites_by_priority(w, t.id)
+	var roads := 0
+	for sid in ids:
+		var s: Structure = w.structures[sid]
+		if SimCatalog.is_road(SimCatalog.building(s.type)):
+			roads += 1
+			continue
+		_sites_list.add_child(_site_row(w, s))
+	if roads > 0:
+		_sites_list.add_child(GameUiStyle.label(tr("+ %d road tiles") % roads, "Caption"))
+	if ids.is_empty():
+		_sites_list.add_child(GameUiStyle.label(tr("Nothing under construction. Pick a building below."), "Muted", true))
+
+
+func _site_row(w: World, s: Structure) -> Control:
+	var p := PanelContainer.new()
+	p.theme_type_variation = "GameRow"
+	var h := GameUiStyle.hbox(8)
+	p.add_child(h)
+	var icon := TextureRect.new()
+	icon.texture = UiIcons.building(s.type, 64)
+	icon.custom_minimum_size = Vector2(36, 36)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	h.add_child(icon)
+	var v := GameUiStyle.vbox(2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var name := GameUiStyle.label(GameUiData.building_name(s.type), "Value")
+	name.add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
+	v.add_child(name)
+	var status := SimConstruction.status_text(w, s)
+	var sl := GameUiStyle.label(tr(status), "Caption")
+	if status.begins_with("Waiting"):
+		sl.add_theme_color_override("font_color", GameUiStyle.BERRY)
+	v.add_child(sl)
+	var bar := GameUiStyle.need_bar(s.progress * 100.0, 6, GameUiStyle.GOLD)
+	v.add_child(bar)
+	h.add_child(v)
+	var sid := s.id
+	h.add_child(GameUiStyle.button("⇧", "GhostButton", func() -> void:
+		ui.submit({"type": "prioritize_blueprint", "structure": sid}, func(_r: Dictionary) -> void: _fill_sites.call_deferred()),
+		tr("Build this first")))
+	h.add_child(GameUiStyle.button("◎", "GhostButton", func() -> void: ui.select_structure(sid), tr("Show")))
+	h.add_child(GameUiStyle.button("✕", "GhostButton", func() -> void:
+		ui.build_tool.demolish(sid)
+		_fill_sites.call_deferred(), tr("Cancel (materials return)")))
+	return p
