@@ -1,5 +1,11 @@
 # Release notes
 
+## GENESIS 2 (Godot) 0.2.1-beta (unreleased)
+
+### What's new
+
+- **Support GENESIS (voluntary Ko-fi link):** a small "Support GENESIS" item in the main menu (between Settings and Quit) and a quiet "Support the game" entry in the Esc menu open a short dialog that says honestly who makes the game and where a tip goes (one independent developer; the game is and stays free to play; tips are voluntary, go to the developer personally and pay for development time, music, sounds and models; no in-game rewards). "Open Ko-fi" opens the GENESIS pay-what-you-want shop item on the developer's Ko-fi page, or the developer page while there is no item, in the web browser. The game never asks on its own (no nags, popups or reminders) and never handles money or personal data. The links live in `godot/src/data/links.json` (`kofi_item`, `kofi_page`; only `https://ko-fi.com/...` URLs are accepted; both empty hides the entries). Specified in `godot/docs/specs/ui.md` §2.10, tested in `test_ui_support.gd`.
+
 ## GENESIS 2 (Godot) 0.2.0-beta
 
 **Date:** 2026-12-03 · **Status:** public beta (pre-release), built locally with `release_local.py` and uploaded as a **draft** release; the maintainer publishes it after a final licence check.

@@ -19,6 +19,7 @@ This file is for players. Developers: see the [repository README](../README.md) 
 9. [Saves, settings and logs](#9-saves-settings-and-logs)
 10. [Troubleshooting](#10-troubleshooting)
 11. [Credits](#11-credits)
+12. [Support](#12-support)
 
 ---
 
@@ -249,3 +250,7 @@ Full credits and license texts are in `CREDITS.md` and the `licenses/` folder ne
 - **Sound and music:** sound effects, ambience and the original score are synthesised from scratch for GENESIS by the project's own generators. Official release builds also contain the **"Medieval Music" pack by INeedMusic.co** and the **"Footsteps Sound FX – Essential Collection Bundle" by TomWinandySFX**, licensed for use in this game only (Settings -> Audio -> Music style switches between the pack and the original score). The pack is not part of the source repository: if you build the game yourself you get the original score, and synthesised footsteps, unless you own the packs and import them with `godot/tools/audio/import_licensed_music.py` / `import_licensed_sfx.py` (see `godot/assets/audio/licensed/README.md`).
 - **Characters:** official downloads may include purchased **Superhive** (formerly Blender Market) character packs, credited by creator in `CREDITS.md`; builds from the source use the game's own villagers.
 - **AI:** optional, runs on your own machine through Ollama; no model is bundled.
+
+## 12. Support
+
+GENESIS is made by one independent developer and is and stays free to play. If you'd like to support its development, **Support GENESIS** in the main menu (or **Support the game** in the Esc menu) opens the developer's Ko-fi page (or the GENESIS "Support GENESIS" pay-what-you-want item there) in your web browser. A tip is entirely voluntary, goes to the developer personally and pays for development time, music, sounds and models. There are no in-game rewards: nothing is unlocked and everyone plays the same game. The game never asks on its own and never handles money or personal data; Ko-fi does that on its own website.
