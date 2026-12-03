@@ -10,6 +10,9 @@ const GRASS_CHUNK := 32.0       ## metres
 const CELL := 64.0              ## tree cell size, metres
 const TREE_NEAR := 150.0
 const GRASS_NEAR := 48.0
+## Compatibility (OpenGL) multiplies vertex COLOR by the instance colour, which
+## is zero when a MultiMesh only carries custom data: give those white colours.
+static var compat_renderer := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 
 var density := 1.0
 var grass_distance := 120.0
@@ -35,6 +38,8 @@ var _horizon_meshes: Dictionary = {}
 var _shadow_meshes: Dictionary = {}
 ## Leaf-card trees up to this distance, blob trees beyond (preset tree_near).
 var tree_near := TREE_NEAR
+## Share of the distant horizon trees drawn (preset horizon_density).
+var horizon_density := 1.0
 ## Near trees cast their shadow from a lighter proxy mesh (preset tree_shadow_proxy).
 var tree_shadow_proxy := false
 ## Tree cell Vector3i(cell x, cell y, kind*10+variant) -> {sig, nodes}.
@@ -411,12 +416,15 @@ func _tree_instance(xforms: Array, mesh: Mesh, shadow: GeometryInstance3D.Shadow
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
+	mm.use_colors = compat_renderer
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
 	for i in xforms.size():
 		var xf: Transform3D = xforms[i]
 		mm.set_instance_transform(i, xf)
 		mm.set_instance_custom_data(i, _tint(xf))
+		if compat_renderer:
+			mm.set_instance_color(i, Color.WHITE)
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.cast_shadow = shadow
@@ -481,11 +489,14 @@ func _add_simple(mesh: Mesh, xforms: Array, near_end: float, shadows: bool, far_
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_custom_data = true
+			mm.use_colors = compat_renderer
 			mm.mesh = mesh if lod == 0 else far_mesh
 			mm.instance_count = list.size()
 			for i in list.size():
 				mm.set_instance_transform(i, list[i])
 				mm.set_instance_custom_data(i, _tint(list[i]))
+				if compat_renderer:
+					mm.set_instance_color(i, Color.WHITE)
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -553,6 +564,12 @@ func _build_horizon_forest() -> void:
 			var variant := rng.randi_range(0, TreeKit.VARIANTS - 1)
 			var s := rng.randf_range(0.9, 1.4) * (1.0 + off / 600.0)
 			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(q.x, p.y - 0.3, q.z))
+			# Lighter presets thin the distant rows (fogged, far beyond the
+			# valley), a little larger so the hills stay wooded.
+			if horizon_density < 0.999 and off >= HORIZON_NEAR:
+				if _hash(q.x * 0.13, q.z * 0.17) > horizon_density:
+					continue
+				xf = xf.scaled_local(Vector3.ONE * (1.0 + 0.35 * (1.0 - horizon_density)))
 			# The first rows outside the valley can be seen up close from its edge:
 			# blob trees with shadows there, the lightest mesh further out.
 			var row := 100 if off < HORIZON_NEAR else 0

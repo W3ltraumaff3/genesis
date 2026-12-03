@@ -314,7 +314,13 @@ func apply_quality(q: Dictionary) -> void:
 	env.glow_enabled = bool(q.get("glow", true))
 	env.sdfgi_cascades = int(q.get("sdfgi_cascades", 5))
 	sun.directional_shadow_max_distance = float(q.get("shadow_distance", 320.0))
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(q.get("shadow_splits", 4)) >= 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	var splits := int(q.get("shadow_splits", 4))
+	if splits >= 4:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	elif splits >= 2:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	else:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_blur = float(q.get("shadow_blur", 1.6))
 	var radiance := int(q.get("sky_radiance", Sky.RADIANCE_SIZE_256)) as Sky.RadianceSize
 	if env.sky.radiance_size != radiance:

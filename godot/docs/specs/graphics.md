@@ -31,6 +31,11 @@ obvious toggles:
 | `grass_distance`, `grass_near`, `grass_far_blades`, `foliage_density` | grass and flowers: full clumps and full flowers up to `grass_near`, then a third of the clumps with `grass_far_blades` wider blades and light far flowers, beyond ~60 % of `grass_distance` (where the shader already fades them) a sixth, larger |
 | `tree_near`, `tree_shadow_proxy` | leaf-card trees up to `tree_near`, blob trees beyond; near trees cast their shadow from a proxy with a third of the cards (larger), horizon trees beyond the first 60 m outside the valley are three blobs and a trunk without shadows |
 | `sky_radiance` | sky reflection/ambient cubemap size |
+| `horizon_density` | share of the horizon forest beyond the first 60 m outside the valley (Low 0.35, Medium 0.6, otherwise 1); the remaining trees are scaled up a little so the hills stay covered |
+| `terrain_lod_distance` | where the full-resolution terrain chunks hand over to the coarse ones (default 200 m) |
+| `terrain_detail_distance` | the terrain's close-up detail (anti-tiling second sample, detail normals) fades out between 75 % and 100 % of this distance; beyond it the ground uses the macro colours only |
+
+`shadow_splits` 1 uses a single orthogonal shadow map (no cascades).
 
 **Resolution-aware adjustment** (`GraphicsPresets.for_resolution(params,
 pixels)`): above 1920x1080 GI (SDFGI) resolves at half resolution (soft light,
@@ -67,7 +72,18 @@ The game must run on modest hardware, not only on high-end cards.
   `rendering/rendering_device/fallback_to_opengl3` (on by default) starts the
   Compatibility renderer on older cards; the recommendation then is Low, and
   effects the Compatibility renderer lacks (SDFGI, volumetric fog, SSIL) are
-  skipped by the engine.
+  skipped by the engine. `project.godot` sets the fallback explicitly. Under
+  Compatibility the shaders branch on `CURRENT_RENDERER` where OpenGL differs
+  (water: depth range -1..1 when reconstructing the river bed), and tree
+  MultiMeshes carry white instance colours (OpenGL multiplies vertex `COLOR`
+  by the instance colour, which is zero for custom-data-only MultiMeshes:
+  black trees).
+- **Renderer decisions** (measured on the reference card, Low at 1280x800):
+  the Mobile renderer saves ~0.1 ms of 1.6 ms per view and needs a restart
+  and its own look (no SDFGI/SSIL/volumetrics) - not used. The depth prepass
+  stays on (`rendering/driver/depth_prepass/enable` default): without it
+  High at 1080p goes from 6.5 to 10.7 ms and Medium from 4.2 to 5.6 ms
+  (overdraw of foliage and buildings).
 
 **Render resolution** (`Settings.render_height`, 0 = native): the window
 stays borderless fullscreen at the desktop resolution; only the 3D view
@@ -173,4 +189,8 @@ full clocks, and prints the estimated fps on the reference cards.
 1440p, High 4K and Ultra 1440p with the GPU budget off and balanced while the
 model answers 220-token prompts; tok/s per run; the model is unloaded with
 keep_alive 0 at the end). `--screens` renders fixed day, golden-hour and
-night shots of the same town for visual review.
+night shots of the same town for visual review. `--engine-args "..."` passes
+Godot arguments (e.g. `--rendering-method gl_compatibility --rendering-driver
+opengl3` for the fallback renderer); `--project-override section/key=value`
+writes a temporary `godot/override.cfg` for one run (refused if one exists,
+removed afterwards), e.g. to compare `rendering/driver/depth_prepass/enable`.

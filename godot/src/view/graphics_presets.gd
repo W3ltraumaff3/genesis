@@ -14,7 +14,8 @@ const PRESETS := {
 		"render_scale": 0.77, "scaling_mode": Viewport.SCALING_3D_MODE_FSR, "lod_threshold": 2.0,
 		"foliage_density": 0.35, "grass_distance": 55.0, "night_lights": 8, "smoke": false,
 		"people_detail": 0, "grass_far_blades": 8, "sky_radiance": Sky.RADIANCE_SIZE_64,
-		"tree_near": 90.0, "tree_shadow_proxy": true,
+		"tree_near": 90.0, "tree_shadow_proxy": true, "grass_near": 24.0, "horizon_density": 0.35,
+		"terrain_lod_distance": 140.0, "terrain_detail_distance": 50.0,
 	},
 	"medium": {
 		"sdfgi": false, "ssil": false, "ssao": true, "volumetric_fog": false, "glow": true,
@@ -24,7 +25,8 @@ const PRESETS := {
 		"render_scale": 1.0, "scaling_mode": Viewport.SCALING_3D_MODE_BILINEAR, "lod_threshold": 1.0,
 		"foliage_density": 0.65, "grass_distance": 85.0, "night_lights": 16, "smoke": true,
 		"people_detail": 1, "grass_far_blades": 8, "sky_radiance": Sky.RADIANCE_SIZE_128,
-		"tree_near": 120.0, "tree_shadow_proxy": true,
+		"tree_near": 120.0, "tree_shadow_proxy": true, "grass_near": 36.0, "horizon_density": 0.6,
+		"terrain_lod_distance": 170.0, "terrain_detail_distance": 90.0,
 	},
 	"high": {
 		"sdfgi": true, "ssil": true, "ssao": true, "volumetric_fog": true, "glow": true,
@@ -34,7 +36,7 @@ const PRESETS := {
 		"render_scale": 1.0, "scaling_mode": Viewport.SCALING_3D_MODE_BILINEAR, "lod_threshold": 1.0,
 		"foliage_density": 1.0, "grass_distance": 120.0, "night_lights": 24, "smoke": true,
 		"people_detail": 2, "grass_far_blades": 8,
-		"tree_near": 150.0, "tree_shadow_proxy": true,
+		"tree_near": 150.0, "tree_shadow_proxy": true, "terrain_detail_distance": 150.0,
 	},
 	"ultra": {
 		"sdfgi": true, "ssil": true, "ssao": true, "volumetric_fog": true, "glow": true,
@@ -44,7 +46,7 @@ const PRESETS := {
 		"render_scale": 1.0, "scaling_mode": Viewport.SCALING_3D_MODE_BILINEAR, "lod_threshold": 0.5,
 		"foliage_density": 1.4, "grass_distance": 160.0, "night_lights": 32, "smoke": true,
 		"people_detail": 2, "grass_far_blades": 14,
-		"tree_near": 150.0, "tree_shadow_proxy": false,
+		"tree_near": 150.0, "tree_shadow_proxy": false, "terrain_detail_distance": 260.0,
 	},
 }
 
