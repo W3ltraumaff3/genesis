@@ -231,9 +231,11 @@ func submit(options: Dictionary) -> AiTicket:
 	var reserved := maxi(0, int(profile["reserved_player_queue_slots"]))
 	var background_capacity := maxi(0, int(profile["max_queue"]) - reserved)
 	var at_capacity := _queue.size() >= (int(profile["max_queue"]) if priority == 0 else background_capacity)
+	var dropped := {}
 	if at_capacity:
 		if priority == 0:
-			if not _drop_lowest_background(t):
+			dropped = _drop_lowest_background(t)
+			if dropped.is_empty():
 				return _reject(t, "The queue is full.", purpose, priority, player_id)
 		else:
 			return _reject(t, "Background queue is full.", purpose, priority, player_id)
@@ -249,6 +251,8 @@ func submit(options: Dictionary) -> AiTicket:
 		"player_id": player_id,
 	})
 	_queue.sort_custom(_job_before)
+	if not dropped.is_empty():
+		_fail_job(dropped, "Dropped from the queue to make room for a player request.")
 	pump()
 	return ticket
 
@@ -280,15 +284,16 @@ static func _job_before(a: Dictionary, b: Dictionary) -> bool:
 	return int(a["seq"]) < int(b["seq"])
 
 
-func _drop_lowest_background(t: int) -> bool:
+## Removes the lowest-priority, newest background job; the caller fails its
+## tickets once the queue is consistent again. {} when there is none.
+func _drop_lowest_background(t: int) -> Dictionary:
 	for i in range(_queue.size() - 1, -1, -1):
 		if int(_queue[i]["request"]["priority"]) > 0:
 			var dropped: Dictionary = _queue[i]
 			_queue.remove_at(i)
 			_rejected.append(t)
-			_fail_job(dropped, "Dropped from the queue to make room for a player request.")
-			return true
-	return false
+			return dropped
+	return {}
 
 
 func _fail_job(job: Dictionary, why: String) -> void:
@@ -496,20 +501,23 @@ func _finish_in_flight(result: Dictionary, timed_out: bool) -> void:
 		record["outcome"] = "timeout" if is_timeout else "failed"
 		_last_error = (err if err != "" else "Unknown provider error").left(200)
 		_circuit_open_until_ms = ended + (CIRCUIT_TIMEOUT_MS if is_timeout else CIRCUIT_FAILURE_MS)
-		for ticket in job["tickets"]:
-			(ticket as AiTicket).finish(false, "", _last_error, _last_latency_ms)
 	else:
 		record["outcome"] = "completed"
 		_last_error = ""
 		_circuit_open_until_ms = 0
-		for ticket in job["tickets"]:
-			(ticket as AiTicket).finish(true, text, "", _last_latency_ms)
 	var duty: float = profile["target_duty_fraction"]
 	if duty > 0.0 and duty < 1.0 and ok:
 		var rest := int(duration * (1.0 / duty - 1.0))
 		_rest_until_ms = maxi(_rest_until_ms, ended + rest)
 	elif duty <= 0.0:
 		_rest_until_ms = maxi(_rest_until_ms, ended + HOUR_MS)
+	# Notify last: a handler may submit at once and must see the new rest
+	# and circuit state.
+	for ticket in job["tickets"]:
+		if ok:
+			(ticket as AiTicket).finish(true, text, "", _last_latency_ms)
+		else:
+			(ticket as AiTicket).finish(false, "", _last_error, _last_latency_ms)
 
 
 # --- status -------------------------------------------------------------------

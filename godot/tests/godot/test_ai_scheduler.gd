@@ -526,3 +526,30 @@ func test_normalize_profile_clamps_and_locks_cloud_fallback() -> void:
 	assert_eq(p["context_tokens"], 512)
 	assert_eq(p["cloud_fallback"], false)
 	assert_eq(typeof(p["max_queue"]), TYPE_INT)
+
+
+func test_completion_handler_sees_the_new_rest_before_it_submits() -> void:
+	var provider := ManualProvider.new()
+	var s := _make(provider, {"target_duty_fraction": 0.2})
+	var first := s.submit(_job({"subject_key": "a"}))
+	var box := {}
+	first.completed.connect(func(_ok: bool, _t: String, _e: String) -> void:
+		box["next"] = s.submit(_job({"subject_key": "b"})))
+	clock.advance(10_000)
+	provider.resolve_next()
+	assert_true(box.has("next"), "handler ran")
+	assert_eq(provider.started, 1, "follow-up background job waits for the duty rest")
+	assert_eq(s.blocked_reason(), "duty-rest")
+
+
+func test_dropped_ticket_is_notified_after_the_queue_is_consistent() -> void:
+	var s := _make(ManualProvider.new(), {"max_queue": 2, "reserved_player_queue_slots": 0})
+	s.pause()
+	s.submit(_job({"subject_key": "bg0"}))
+	var victim := s.submit(_job({"subject_key": "bg1"}))
+	var seen := {}
+	victim.completed.connect(func(_ok: bool, _t: String, _e: String) -> void:
+		seen["depth"] = s.queue_depth())
+	var player := s.submit(_player("p"))
+	assert_true(player.accepted)
+	assert_eq(seen.get("depth"), 2, "player job already queued when the victim hears about it")

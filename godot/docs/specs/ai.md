@@ -33,7 +33,7 @@ Priority 0 is a player waiting for an answer; higher numbers are background work
 
 | Purpose id | Priority | Subject key | Output | Fallback |
 |---|---|---|---|---|
-| `dialogue` (chat with a villager) | P0 | `person:<id>` | `{"reply": str}` ≤ 400 chars | Template reply from needs, family, job, activity |
+| `dialogue` (chat with a villager) | P0 | `person:<id>:p<player>:<question hash>` | `{"reply": str}` ≤ 400 chars | Template reply from needs, family, job, activity |
 | `god_console` (god speaks to the valley) | P0 | `player:<id>` | `{"reply": str}` | Template |
 | `nl_command` (natural-language build/god commands, always previewed) | P0 | `player:<id>` | typed intents (later, P7) | Local intent parser |
 | `backstory` (settler card) | P1 | `person:<id>` | `{"backstory": str}` ≤ 600 chars | Seeded backstory grammar |

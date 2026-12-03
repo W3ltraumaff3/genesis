@@ -219,6 +219,9 @@ func dialogue(world: World, person_id: int, question: String, player_id: int, hi
 	var spec := AiPrompts.dialogue(world, person_id, question, history)
 	if spec.is_empty():
 		return _finished(fallback, "Unknown person.")
+	# Per player and question: two players (or two questions) never collapse
+	# into one answer; the same question repeated is coalesced.
+	spec["subject_key"] = "%s:p%d:%s" % [spec["subject_key"], player_id, question.strip_edges().to_lower().md5_text().left(8)]
 	var first: String = spec["first_name"]
 	return _run(spec, player_id, fallback, func(raw: String) -> String: return AiPrompts.parse_dialogue(raw, first))
 

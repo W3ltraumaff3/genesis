@@ -180,3 +180,18 @@ func test_unknown_settings_keys_are_ignored() -> void:
 	ai.configure({"evil": "x", "endpoint": "http://10.0.0.2:11434"})
 	assert_false(ai.settings.has("evil"))
 	assert_eq(ai.settings["endpoint"], "http://10.0.0.2:11434")
+
+
+func test_two_players_can_ask_the_same_villager() -> void:
+	ai.pause()
+	var a: AiTicket = ai.dialogue(world, mara.id, "Hello", 1)
+	var b: AiTicket = ai.dialogue(world, mara.id, "Hello", 2)
+	var c: AiTicket = ai.dialogue(world, mara.id, "Another question", 1)
+	var again: AiTicket = ai.dialogue(world, mara.id, "hello ", 1)
+	assert_true(a.accepted and b.accepted and c.accepted)
+	assert_eq(again.reason, "coalesced", "the same question repeated is coalesced")
+	assert_eq(ai.status()["queue_depth"], 3)
+	ai.resume()
+	assert_true(a.done and b.done and c.done and again.done)
+	assert_eq(again.text, a.text)
+	assert_eq(a.source, "ai")
