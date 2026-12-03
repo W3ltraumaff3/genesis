@@ -1138,6 +1138,7 @@ func _tick_host(now: float) -> void:
 
 
 func _broadcast_delta(bytes: Variant) -> void:
+	HitchLog.mark(HitchLog.NET_SNAPSHOT)
 	if not (bytes is PackedByteArray) or (bytes as PackedByteArray).is_empty():
 		return
 	for peer in _clients:
@@ -1155,6 +1156,7 @@ func _flush_round(world: World) -> void:
 ## Sends the full world to one client. `flush`: bring the baseline up to date
 ## first (broadcast pending changes to the others).
 func _send_snapshot(peer: int, flush: bool = true) -> void:
+	HitchLog.mark(HitchLog.NET_SNAPSHOT)
 	var world := _current_world()
 	if world == null or not _clients.has(peer):
 		return

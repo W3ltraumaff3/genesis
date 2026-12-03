@@ -210,6 +210,7 @@ func _ask_host(kind: String, args: Dictionary, fallback: String) -> AiTicket:
 
 
 func _on_ai_result(request_id: int, result: Dictionary) -> void:
+	HitchLog.mark(HitchLog.AI_REQUEST)
 	var entry: Dictionary = _remote.get(request_id, {})
 	if entry.is_empty():
 		return
@@ -501,6 +502,7 @@ func _finished(text: String, error: String) -> AiTicket:
 
 
 func _run(spec: Dictionary, player_id: int, fallback: String, parse: Callable) -> AiTicket:
+	HitchLog.mark(HitchLog.AI_REQUEST)
 	var raw := request(spec["purpose"], spec["priority"], player_id, spec["subject_key"], spec["system"],
 			spec["prompt"], spec["schema"], {"max_output_tokens": spec["max_output_tokens"], "temperature": spec["temperature"]})
 	var out := AiTicket.new()

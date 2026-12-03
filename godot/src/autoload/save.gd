@@ -138,6 +138,7 @@ func _session_node() -> Node:
 
 
 func save_world(name: String, w: World) -> Error:
+	HitchLog.mark(HitchLog.SAVE)
 	var session: Dictionary = {}
 	var s := _session_node()
 	if s != null and s.has_method("export_state"):
