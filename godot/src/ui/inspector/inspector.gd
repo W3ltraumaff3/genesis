@@ -244,6 +244,15 @@ func _build_person(w: World, p: Person) -> void:
 	actions.add_child(GameUiStyle.button(tr("Follow"), "SecondaryButton", func() -> void: ui.follow_person(id), tr("Keep the camera on them (double-click in the world)")))
 	actions.add_child(GameUiStyle.button(tr("Family tree"), "SecondaryButton", func() -> void:
 		ui.register.show_family(p.family_name, id), tr("Open the family tree")))
+	if p.alive:
+		var mb := GameUiStyle.button(tr("Miracles"), "SecondaryButton", func() -> void: ui.powers.open_for(id),
+			tr("Open Miracles with them as the target (F)"))
+		mb.name = "MiraclesFor"
+		mb.icon = UiIcons.icon("faith", 48)
+		mb.add_theme_constant_override("icon_max_width", 18)
+		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+			mb.add_theme_color_override(k, Color.WHITE)
+		actions.add_child(mb)
 	for b in actions.get_children():
 		(b as Button).add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
 	_body.add_child(actions)
