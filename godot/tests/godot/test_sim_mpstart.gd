@@ -162,14 +162,15 @@ func test_waiting_then_start_with_one_of_four_players() -> void:
 	g.autostart_players = -1
 	g.begin_waiting()
 	var w: World = g.world
+	var t0 := SimSetup.start_tick(w)
 	g._process(2.0)
-	assert_eq(w.tick, 0, "waiting: no ticks")
+	assert_eq(w.tick, t0, "waiting: no ticks")
 	# A player joins while waiting: their start is there at once.
 	var res: Dictionary = g.player_joined(2, {"name": "Ben", "role": "builder", "connected": 2})
 	assert_true(bool(res.get("ok", false)), "joined: %s" % res)
 	assert_true(SimSetup.home_town_id(w, 2) != 0, "start placed while waiting")
 	g._process(2.0)
-	assert_eq(w.tick, 0, "still waiting")
+	assert_eq(w.tick, t0, "still waiting")
 	# Commands still apply while waiting (blueprints in the lobby).
 	var t: Town = w.towns[SimSetup.home_town_id(w, 1)]
 	var spot := SimSetup.find_spot(w, t, "garden", t.center, 20)
@@ -183,14 +184,14 @@ func test_waiting_then_start_with_one_of_four_players() -> void:
 	g.start_play(1)
 	assert_false(g.waiting, "started")
 	g._process(1.0)
-	assert_eq(w.tick, 5, "ticks after Start")
+	assert_eq(w.tick, t0 + 5, "ticks after Start")
 	# Host pause: by whom.
 	assert_true(bool(g.control_command(1, {"type": "pause"})["ok"]))
 	assert_eq(int(g.speed), 0)
 	assert_eq(int(g.paused_by), 1, "paused by the host")
 	g._process(1.0)
-	assert_eq(w.tick, 5, "paused")
-	assert_eq(g.clock_state(), {"speed": 0, "waiting": false, "by": 1})
+	assert_eq(w.tick, t0 + 5, "paused")
+	assert_eq(g.clock_state(), {"speed": 0, "waiting": false, "by": 1, "locked": false, "skipping": false, "why": "", "slow_n": 0})
 	g.control_command(1, {"type": "set_speed", "speed": 2})
 	assert_eq(int(g.speed), 2)
 	assert_eq(int(g.paused_by), 0)
@@ -224,7 +225,7 @@ func test_clients_mirror_the_clock() -> void:
 	g.apply_remote_clock({"speed": 0, "waiting": true, "by": 0})
 	assert_true(g.waiting, "client sees waiting")
 	g._process(2.0)
-	assert_eq((g.world as World).tick, 0, "clients never tick")
+	assert_eq((g.world as World).tick, 7 * World.TICKS_PER_HOUR, "clients never tick (a new world begins at 07:00)")
 	g.apply_remote_clock({"speed": 0, "waiting": false, "by": 1})
 	assert_eq(int(g.paused_by), 1, "paused by the host")
 
@@ -405,7 +406,7 @@ func test_loaded_world_resumes_at_1x() -> void:
 	assert_true(g.load_saved("mp_resume_test"), "loaded")
 	g.begin_waiting()
 	g.start_play(1)
-	assert_eq(int(g.speed), 1, "a loaded world starts at 1x, not its saved 20x or the last 5x")
+	assert_eq(int(g.speed), 1, "a loaded world starts at 1x, not its saved 20x (now 10x) or the last 5x")
 	g.set_speed(5, 1)
 	assert_eq(int(g.speed), 5, "players raise it afterwards")
 	# Same for a new world after a fast one.

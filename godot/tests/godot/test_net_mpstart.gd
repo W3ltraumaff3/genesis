@@ -106,7 +106,7 @@ func test_waiting_start_pause_and_late_joiner() -> void:
 	var cg: Node = c["game"]
 	cn.join("127.0.0.1", port, "Ben")
 	assert_true(_pump(func() -> bool: return _synced(host, c) and cg.world != null, 400, hg), "client has the world")
-	assert_eq(hw.tick, 0, "waiting: the host did not tick")
+	assert_eq(hw.tick, SimSetup.start_tick(hw), "waiting: the host did not tick")
 	assert_true(cg.waiting, "the client sees the waiting state")
 	var rw: World = cn.replica.world
 	var mine := SimSetup.home_town_id(hw, 2)
@@ -220,7 +220,8 @@ func test_session_clock_saved_and_public() -> void:
 	assert_true(s.is_paused(), "paused")
 	var t: Node = SessionScript.new()
 	assert_true(t.import_state(JSON.parse_string(JSON.stringify(s.export_state()))), "imports")
-	assert_eq(t.clock, {"speed": 0, "waiting": false, "by": 1}, "clock saved with the world")
+	assert_eq(t.clock, {"speed": 0, "waiting": false, "by": 1, "locked": false, "skipping": false, "why": "", "slow_n": 0},
+			"clock saved with the world")
 	var c: Node = SessionScript.new()
 	var seen := [0]
 	c.clock_changed.connect(func() -> void: seen[0] += 1)
@@ -228,7 +229,7 @@ func test_session_clock_saved_and_public() -> void:
 	c.apply_public_state(s.public_state())
 	assert_true(c.is_waiting(), "clients see waiting")
 	assert_eq(seen[0], 1, "clock_changed on the client")
-	for kind in ["set_speed", "pause", "resume", "start_game", "join_player"]:
+	for kind in ["set_speed", "pause", "resume", "start_game", "join_player", "set_speed_lock", "skip_to_morning", "cancel_skip"]:
 		assert_eq(s.check_command(2, {"type": kind}), "PERM_ADMIN", "%s is host-only" % kind)
 		assert_eq(s.check_command(1, {"type": kind}), "", "%s allowed for the host" % kind)
 	for n in [s, t, c]:

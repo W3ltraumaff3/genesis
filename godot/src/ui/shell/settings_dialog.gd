@@ -49,6 +49,7 @@ var preset_seg: UiSegmented
 var preset_caption: Label
 var window_seg: UiSegmented
 var vsync_check: BaseButton
+var monitor_option: OptionButton
 var fps_option: OptionButton
 var render_scale: UiSliderRow
 var foliage: UiSliderRow
@@ -224,8 +225,24 @@ func _graphics_page() -> VBoxContainer:
 	vsync_check = UiKit.check(tr("Vertical sync"), bool(ShellPrefs.get_value("display", "vsync")))
 	vsync_check.toggled.connect(func(on: bool) -> void: _set_pref("display", "vsync", on))
 	v.add_child(vsync_check)
+	_add_monitor_row(v)
 	_sync_graphics()
 	return v
+
+
+## Display > Monitor (only with more than one screen): the game reopens on
+## the chosen screen next time too (ShellPrefs.restore_window).
+func _add_monitor_row(v: VBoxContainer) -> void:
+	var names := ShellPrefs.screen_names()
+	if names.size() < 2:
+		return
+	var current := DisplayServer.window_get_current_screen()
+	monitor_option = UiKit.option(names, clampi(current, 0, names.size() - 1))
+	monitor_option.item_selected.connect(func(i: int) -> void: ShellPrefs.move_to_screen(i))
+	monitor_option.custom_minimum_size = Vector2(320, 44)
+	monitor_option.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(UiKit.row(tr("Monitor"), UiKit.hbox(0, [monitor_option, UiKit.spacer()]),
+			tr("The game opens on this screen next time too."), 200))
 
 
 ## Current value of a graphics key (override, else preset).

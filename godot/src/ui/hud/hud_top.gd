@@ -3,7 +3,9 @@ extends PanelContainer
 ## Top HUD bar: town selector with tier progress, resource and mood chips,
 ## calendar and clock, speed controls, AI status, players and the menu.
 
-const SPEEDS: Array[int] = [0, 1, 2, 5, 20]
+## Speeds come from Game (simulation.md §2a): pause, 1x, 2x, 5x, 10x.
+const GameScript := preload("res://src/autoload/game.gd")
+const SPEED_KEYS := {0: "Space", 1: "1", 2: "2", 5: "3", 10: "4"}
 
 var ui: GameUi
 
@@ -18,6 +20,9 @@ var _date: Label
 var _clock: Label
 var _clock_icon: TextureRect
 var _speed_btns: Dictionary = {}  ## speed -> Button
+var _lock_btn: Button
+var _skip_btn: Button
+var _hooked_game: Node = null
 var _ai_chip: PanelContainer
 var _ai_label: Label
 var _ai_icon: TextureRect
@@ -160,8 +165,8 @@ func _build_clock(row: HBoxContainer) -> void:
 func _build_speed(row: HBoxContainer) -> void:
 	var group := ButtonGroup.new()
 	var h := GameUiStyle.hbox(3)
-	var keys := {0: "Space", 1: "1", 2: "2", 5: "3", 20: "4"}
-	for s in SPEEDS:
+	var keys := SPEED_KEYS
+	for s in GameScript.SPEEDS:
 		var b := Button.new()
 		b.theme_type_variation = "HudToggle"
 		b.toggle_mode = true
@@ -180,7 +185,28 @@ func _build_speed(row: HBoxContainer) -> void:
 		b.pressed.connect(set_speed.bind(s))
 		_speed_btns[s] = b
 		h.add_child(b)
+	_lock_btn = _speed_tool("unlock", tr("Lock speed: keep this speed even when something happens"))
+	_lock_btn.toggle_mode = true
+	_lock_btn.pressed.connect(toggle_lock)
+	h.add_child(_lock_btn)
+	_skip_btn = _speed_tool("moon", tr("Skip to morning (N): fast-forward to 07:00"))
+	_skip_btn.toggle_mode = true
+	_skip_btn.pressed.connect(skip_to_morning)
+	h.add_child(_skip_btn)
 	row.add_child(h)
+
+
+func _speed_tool(glyph: String, tip: String) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "HudToggle"
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.icon = UiIcons.glyph(glyph, 32)
+	b.expand_icon = false
+	b.add_theme_constant_override("icon_max_width", 20)
+	b.tooltip_text = tip
+	b.custom_minimum_size = Vector2(40, 34)
+	return b
 
 
 func _build_status(row: HBoxContainer) -> void:
@@ -233,6 +259,50 @@ func set_speed(s: int) -> void:
 	_sync_speed()
 
 
+## Lock speed (host): no auto slow-down while locked.
+func toggle_lock() -> void:
+	if ui == null or ui.game == null:
+		return
+	if ui.is_client():
+		ui.toast(tr("Only the host can change the speed"), "info")
+	elif ui.game.has_method("set_speed_lock"):
+		var on := not bool(ui.game.get("speed_locked"))
+		ui.game.call("set_speed_lock", on)
+		ui.toast(tr("Speed locked: it stays when something happens") if on else tr("Speed unlocked: events slow the game down"), "info")
+	_sync_speed()
+
+
+## Skip to morning (host, key N); pressed again while skipping it stops.
+func skip_to_morning() -> void:
+	if ui == null or ui.game == null:
+		return
+	if ui.is_client():
+		ui.toast(tr("Only the host can change the speed"), "info")
+	elif bool(ui.game.get("skipping")):
+		ui.game.call("cancel_skip")
+	elif ui.game.has_method("skip_to_morning"):
+		var r: Dictionary = ui.game.call("skip_to_morning")
+		if not bool(r.get("ok", false)):
+			ui.toast(tr(str(r.get("reason", ""))), "info")
+	_sync_speed()
+
+
+func _hook_game() -> void:
+	if ui == null or ui.game == null or _hooked_game == ui.game:
+		return
+	_hooked_game = ui.game
+	if ui.game.has_signal("slowed_down"):
+		ui.game.connect("slowed_down", _on_slowed_down)
+	if ui.game.has_signal("skip_changed"):
+		ui.game.connect("skip_changed", func(_on: bool) -> void: _sync_speed())
+
+
+func _on_slowed_down(text: String) -> void:
+	if ui != null and not text.is_empty():
+		ui.toast(tr(text), "info")
+	_sync_speed()
+
+
 func toggle_pause() -> void:
 	if ui == null or ui.game == null:
 		return
@@ -246,7 +316,9 @@ func _sync_speed() -> void:
 	if waiting:
 		cur = 0
 	var client := ui != null and ui.is_client()
-	var keys := {0: "Space", 1: "1", 2: "2", 5: "3", 20: "4"}
+	var keys := SPEED_KEYS
+	_hook_game()
+	var skipping := ui != null and ui.game != null and "skipping" in ui.game and bool(ui.game.get("skipping"))
 	for s in _speed_btns:
 		var b: Button = _speed_btns[s]
 		b.set_pressed_no_signal(s == cur)
@@ -257,6 +329,27 @@ func _sync_speed() -> void:
 			b.tooltip_text = tr("Pause (%s)") % keys[s]
 		else:
 			b.tooltip_text = (tr("Start the world at %d× (%s)") if waiting else tr("Speed %d× (%s)")) % [s, keys[s]]
+	if _lock_btn != null:
+		var locked := ui != null and ui.game != null and "speed_locked" in ui.game and bool(ui.game.get("speed_locked"))
+		_lock_btn.set_pressed_no_signal(locked)
+		_lock_btn.icon = UiIcons.glyph("lock" if locked else "unlock", 32)
+		_lock_btn.disabled = client
+		_lock_btn.tooltip_text = tr("Only the host can change the speed") if client \
+			else tr("Lock speed: keep this speed even when something happens")
+	if _skip_btn != null:
+		_skip_btn.set_pressed_no_signal(skipping)
+		var why := ""
+		if client:
+			why = tr("Only the host can change the speed")
+		elif not skipping and ui != null and ui.game != null and ui.game.has_method("can_skip"):
+			var c: Dictionary = ui.game.call("can_skip")
+			if not bool(c.get("ok", false)):
+				why = tr(str(c.get("reason", "")))
+		_skip_btn.disabled = not why.is_empty()
+		_skip_btn.tooltip_text = why if not why.is_empty() else (tr("Skipping to morning… (N stops)") if skipping
+			else tr("Skip to morning (N): fast-forward to 07:00"))
+	if skipping and _date != null:
+		_date.text = tr("Skipping to morning…")
 
 
 func _open_town_menu() -> void:

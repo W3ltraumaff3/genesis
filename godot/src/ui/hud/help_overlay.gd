@@ -4,7 +4,7 @@ extends UiWindow
 
 const KEYS: Array = [
 	["Camera", ""], ["W A S D / edges", "Move"], ["Q / E, middle drag", "Turn"], ["Wheel", "Zoom"], ["Home", "Back to the town"],
-	["Time", ""], ["Space", "Pause / resume"], ["1 2 3 4", "Speed 1× 2× 5× 20×"],
+	["Time", ""], ["Space", "Pause / resume"], ["1 2 3 4", "Speed 1× 2× 5× 10×"], ["N", "Skip to morning (at night)"],
 	["Game", ""], ["Esc", "Back; with nothing open, the menu"], ["F5", "Quick save"], ["F11", "Fullscreen"],
 	["Building", ""], ["Click a card", "Pick a building"], ["R", "Rotate (roads: flip the corner)"], ["Shift + click", "Place several"],
 	["Drag", "Lay a road"], ["X", "Demolish / cancel"], ["U", "Upgrade"], ["Delete", "Demolish the selected building"],

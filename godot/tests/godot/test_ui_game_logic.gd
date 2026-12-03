@@ -526,3 +526,63 @@ func test_rival_god_founds_first_town_from_the_map() -> void:
 	assert_true(ui.world_map.own_town(w) != 0, "found_town made our town")
 	ui._process(0.3)
 	assert_eq(ui.town_id, ui.world_map.own_town(w), "the HUD switches to the new town")
+
+
+## QA: the send-founders dialog showed a stock shortfall only as an error
+## toast after clicking. It now lists the cart against the stock and keeps
+## "Send them" disabled with the reason until the stores have enough.
+func test_send_founders_shows_the_shortfall_before_sending() -> void:
+	var w := _w()
+	var t := _town()
+	if t.tier < Town.Tier.HAMLET:
+		t.tier = Town.Tier.HAMLET
+	for g in ["food", "wood", "stone", "tools"]:
+		t.stock[g] = 200
+	var hid := 0
+	for id in World.sorted_ids(w.households):
+		var hh: Household = w.households[id]
+		if hh.town_id == t.id and not SimTowns.members(w, hh).is_empty():
+			hid = int(id)
+			break
+	var site := -1
+	for ts in w.town_sites:
+		if WorldMapWindow.founders_check(w, ui.player_id(), t, int(ts["id"]), hid)["ok"]:
+			site = int(ts["id"])
+			break
+	assert_true(site >= 0, "a free site to found on")
+	var need: Dictionary = SimEconData.d("economy.found.min_cart")
+	var cart := WorldMapWindow.founders_cart(t)
+	assert_eq(int(cart["wood"]), int(need["wood"]), "the required wood")
+	assert_eq(int(cart.get("tools", 0)), 2, "spare tools ride along")
+	t.stock["tools"] = 0
+	assert_false(WorldMapWindow.founders_cart(t).has("tools"), "missing extras never block a founding")
+	assert_true(WorldMapWindow.founders_check(w, ui.player_id(), t, site, hid)["ok"], "no tools is fine")
+	t.stock["wood"] = 12
+	var chk := WorldMapWindow.founders_check(w, ui.player_id(), t, site, hid)
+	assert_false(bool(chk["ok"]), "short of wood")
+	assert_has(str(chk["reason"]), "wood (%d needed, %s has 12)" % [int(need["wood"]), t.name])
+	var wood_row: Dictionary = (chk["rows"] as Array).filter(func(r: Dictionary) -> bool: return r["good"] == "wood")[0]
+	assert_true(bool(wood_row["short"]) and int(wood_row["have"]) == 12, "the wood row is marked short")
+	# The dialog: disabled with the reason before any click.
+	assert_true(ui.world_map.site_clicked(w, site), "a dialog opens")
+	var dlg := ui.find_child("FoundersDialog", true, false) as ConfirmationDialog
+	assert_true(dlg != null, "send-founders dialog")
+	assert_true(dlg.get_ok_button().disabled, "Send them is disabled while short")
+	var reason := dlg.find_child("Reason", true, false) as Label
+	assert_true(reason.visible and reason.text.contains("wood (%d needed" % int(need["wood"])), "reason shown: %s" % reason.text)
+	assert_true(dlg.size.y < 600, "the dialog fits on screen: %s" % dlg.size)
+	var grid := dlg.find_child("Cart", true, false) as GridContainer
+	var cells: Array[String] = []
+	for c in grid.get_children():
+		cells.append((c as Label).text)
+	assert_true(cells.has("12"), "the stock is listed: %s" % [cells])
+	# Enough again: the button comes back (the dialog re-checks every second
+	# and on a household change).
+	t.stock["wood"] = 200
+	(dlg.find_child("Households", true, false) as OptionButton).item_selected.emit(0)
+	assert_false(dlg.get_ok_button().disabled, "enabled once the stores have enough")
+	assert_false(reason.visible, "no reason when it works")
+	var towns_before := w.towns.size()
+	dlg.confirmed.emit()
+	game.call("step_tick")
+	assert_eq(w.towns.size(), towns_before + 1, "the founders founded a town")

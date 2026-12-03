@@ -152,6 +152,18 @@ static func faith_of(w: World, town: Town, player: int) -> float:
 	return town.faith if town != null else 0.0
 
 
+## Faith a god earns per game day from prayer: the faith chip's "+N/day" and
+## the Miracles header read only this. Goal rewards and other one-off grants
+## are not income; SIM's prayer-only figure (`SimFaith.prayer_income_per_day`)
+## is used as soon as it exists, else the rolling income below.
+static func faith_income_per_day(w: World, god: int, town: Town = null) -> float:
+	if w == null:
+		return -1.0
+	if has_sim("SimFaith", "prayer_income_per_day"):
+		return float(sim_call("SimFaith", "prayer_income_per_day", [w, god]))
+	return faith_income(w, town, god)
+
+
 ## Faith income per game day (ECON adds it; -1 = unknown).
 static func faith_income(w: World, town: Town, player: int) -> float:
 	var v0: Variant = sim_call("SimFaith", "income_per_day", [w, player])
@@ -289,7 +301,7 @@ static func summary(w: World, town: Town, player: int = 1) -> Dictionary:
 		out[g] = SimTowns.stock(town, g)
 	out["coins"] = town.treasury
 	out["faith"] = faith_of(w, town, player)
-	out["faith_income"] = faith_income(w, town, player)
+	out["faith_income"] = faith_income_per_day(w, player, town)
 	out["faith_cap"] = faith_cap(w, player)
 	out["happiness"] = happy / float(people) if people > 0 else 0.0
 	out["attractiveness"] = town.attractiveness

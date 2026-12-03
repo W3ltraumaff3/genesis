@@ -193,7 +193,7 @@ static func _member(w: World, r: RandomNumberGenerator, sex: int, age: float, us
 	used[first] = true
 	var temp := SimLife.random_temperament(r)
 	return {"first_name": first, "sex": sex, "age": snappedf(age, 0.01), "temperament": temp,
-		"traits": SimLife.trait_words(temp), "skills": SimLife.random_skills(r, age),
+		"traits": SimLife.traits_for(temp, SimPeople.stage_for_age(age)), "skills": SimLife.random_skills(r, age),
 		"appearance_seed": r.randi() & 0x7FFFFFFF}
 
 
@@ -295,7 +295,7 @@ static func _person_from_card(w: World, town: Town, hh: Household, m: Dictionary
 	var p := SimPeople.create(w, town, hh, int(m["sex"]), float(m["age"]), entry)
 	p.first_name = str(m["first_name"])
 	p.temperament = (m["temperament"] as Dictionary).duplicate()
-	p.traits.assign(m["traits"])
+	p.traits.assign(SimLife.traits_for(p.temperament, p.stage))
 	p.skills = (m["skills"] as Dictionary).duplicate()
 	p.appearance_seed = int(m["appearance_seed"])
 	p.backstory_seed = int(g["backstory_seed"])

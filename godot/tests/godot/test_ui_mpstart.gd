@@ -120,8 +120,14 @@ func test_client_controls_disabled() -> void:
 		var btn: Button = ui.hud_top._speed_btns[s]
 		assert_true(btn.disabled, "speed %d disabled on clients" % s)
 		assert_eq(btn.tooltip_text, "Only the host can change the speed")
+	for btn: Button in [ui.hud_top._lock_btn, ui.hud_top._skip_btn]:
+		assert_true(btn.disabled, "lock and skip disabled on clients")
+		assert_eq(btn.tooltip_text, "Only the host can change the speed")
 	ui.hud_top.set_speed(5)
+	ui.hud_top.toggle_lock()
+	ui.hud_top.skip_to_morning()
 	assert_true(bool(game.get("waiting")), "a client's speed key does nothing")
+	assert_false(bool(game.get("speed_locked")) or bool(game.get("skipping")), "nor its lock or skip")
 	assert_eq(ui.town_id, GameUiData.home_town(game.get("world"), 2), "the client looks at their own town")
 	ui.net = null
 	fake.free()

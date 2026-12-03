@@ -1,6 +1,8 @@
 // Stylised painterly sky: zenith/horizon gradient driven by the day cycle,
 // warm glow around the sun, sun disc, drifting fbm clouds lit from the sun
-// side (golden at dusk), stars and a moon at night.
+// side (golden at dusk) and a moon at night. No stars: the camera looks down
+// on the valley, and the sky must stay cheap (no TIME, so its radiance map is
+// not re-rendered every frame).
 shader_type sky;
 
 uniform vec3 zenith_color : source_color = vec3(0.25, 0.48, 0.85);
@@ -74,12 +76,8 @@ void sky() {
 	float disc = smoothstep(0.9993, 0.9997, sd) * sun_disc;
 	col += vec3(18.0, 14.0, 10.0) * disc * max(LIGHT0_ENERGY, 0.2);
 
-	// Stars and moon at night.
+	// Moon at night (also in the radiance map: it lights the night a little).
 	if (star_strength > 0.001 && up > 0.0) {
-		vec3 cell = floor(d * 220.0);
-		float h = hash(cell);
-		float star = step(0.9975, h) * (0.5 + 0.5 * sin(TIME * 2.0 + h * 50.0));
-		col += vec3(0.9, 0.95, 1.0) * star * star_strength * smoothstep(0.05, 0.3, up) * 2.5;
 		float md = dot(d, normalize(moon_dir));
 		col += vec3(0.9, 0.93, 1.0) * smoothstep(0.99955, 0.99975, md) * 3.0 * star_strength;
 		col += vec3(0.4, 0.5, 0.7) * pow(max(md, 0.0), 60.0) * 0.25 * star_strength;

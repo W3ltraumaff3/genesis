@@ -108,7 +108,7 @@ static func create(w: World, town: Town, hh: Household, sex: int, age: float, at
 	p.household_id = hh.id
 	p.appearance_seed = r.randi() & 0x7FFFFFFF
 	p.temperament = SimLife.random_temperament(r)
-	p.traits.assign(SimLife.trait_words(p.temperament))
+	p.traits.assign(SimLife.traits_for(p.temperament, p.stage))
 	p.skills = SimLife.random_skills(r, age)
 	p.arrived_tick = w.tick
 	p.needs = {"hunger": r.randf_range(65.0, 85.0), "energy": r.randf_range(70.0, 90.0), "health": 100.0,
@@ -344,7 +344,10 @@ static func _effect_tick(w: World, p: Person, st: Dictionary, fx: String, ticks:
 			p.needs["faith"] = minf(100.0, float(p.needs["faith"]) + SimCatalog.balf("social.pray_faith_per_hour", 30.0) * hours)
 			var town: Town = w.towns.get(p.town_id)
 			if town != null:
-				town.faith += hours * (0.5 + float(p.temperament.get("pious", 50)) / 100.0)
+				var raw := hours * (0.5 + float(p.temperament.get("pious", 50)) / 100.0)
+				town.faith += raw
+				# Booked apart so only real prayer counts as income (faith_and_goals.md §1).
+				town.econ["prayed"] = float(town.econ.get("prayed", 0.0)) + raw
 		"play":
 			p.needs["fun"] = minf(100.0, float(p.needs["fun"]) + SimCatalog.balf("social.play_fun_per_hour", 25.0) * hours)
 			p.needs["social"] = minf(100.0, float(p.needs["social"]) + 6.0 * hours)

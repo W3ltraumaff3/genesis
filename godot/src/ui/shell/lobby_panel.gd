@@ -15,6 +15,8 @@ const PERM_NAMES := [["build", "Build"], ["demolish", "Demolish"], ["spend", "Sp
 
 var players_box: VBoxContainer
 var invite_box: VBoxContainer
+## Tests: interfaces for the invite list instead of the machine's.
+var test_interfaces: Array = []
 var upnp_label: Label
 var waiting_box: PanelContainer
 var waiting_title: Label
@@ -377,16 +379,101 @@ func kick(id: int, ban: bool) -> void:
 
 # --- invites ---------------------------------------------------------------------------
 
-## Private IPv4 addresses of this machine (LAN invites).
+## Adapter names that are virtual (Hyper-V, WSL, Docker, VirtualBox, VMware,
+## container bridges, VPN tunnels, Bluetooth): friends on the LAN cannot
+## reach the host there. Matched lowercase against the name and friendly name.
+const VIRTUAL_ADAPTERS: Array[String] = ["vethernet", "hyper-v", "wsl", "docker", "virtualbox", "vbox",
+		"vmware", "vmnet", "virbr", "veth", "br-", "lxc", "lxd", "cni", "flannel", "podman", "loopback",
+		"bluetooth", "tap", "tun", "utun", "zerotier", "tailscale", "wireguard", "npcap", "teredo", "isatap",
+		"virtual"]
+
+
+## Private IPv4 addresses of this machine for LAN invites, best first: real
+## adapters before virtual ones, 192.168.x before 10.x before 172.16-31.x
+## (the usual range of WSL, Hyper-V and Docker). Link-local 169.254.x, IPv6
+## and public addresses are left out.
 static func lan_addresses() -> Array[String]:
 	var out: Array[String] = []
-	for a in IP.get_local_addresses():
-		var s := str(a)
-		if s.begins_with("192.168.") or s.begins_with("10.") or _is_172_private(s):
-			if not out.has(s):
-				out.append(s)
-	out.sort()
+	for e in lan_candidates(_interfaces()):
+		out.append(str(e["ip"]))
 	return out
+
+
+## Same as lan_addresses() with the adapter name and a `virtual` flag:
+## [{ip, adapter, virtual}], best first.
+static func lan_candidates(interfaces: Array) -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	var seen := {}
+	for iface in interfaces:
+		var d: Dictionary = iface
+		var adapter := str(d.get("friendly", "")).strip_edges()
+		if adapter == "":
+			adapter = str(d.get("name", ""))
+		var virtual := is_virtual_adapter(str(d.get("name", "")) + " " + str(d.get("friendly", "")))
+		for a in d.get("addresses", []):
+			var ip := str(a)
+			var rank := private_rank(ip)
+			if rank < 0 or seen.has(ip):
+				continue
+			seen[ip] = true
+			list.append({"ip": ip, "adapter": adapter, "virtual": virtual, "rank": rank + (10 if virtual else 0)})
+	# Sorted by rank, then address.
+	var keyed := {}
+	for e in list:
+		keyed["%02d|%s" % [int(e["rank"]), _ip_key(str(e["ip"]))]] = e
+	var keys := keyed.keys()
+	keys.sort()
+	var out: Array[Dictionary] = []
+	for k in keys:
+		var e: Dictionary = keyed[k]
+		e.erase("rank")
+		out.append(e)
+	return out
+
+
+## 0 for 192.168.x, 1 for 10.x, 2 for 172.16-31.x, -1 for anything else
+## (public, link-local 169.254.x, loopback, IPv6).
+static func private_rank(ip: String) -> int:
+	if ip.contains(":") or ip.split(".").size() != 4:
+		return -1
+	if ip.begins_with("192.168."):
+		return 0
+	if ip.begins_with("10."):
+		return 1
+	if _is_172_private(ip):
+		return 2
+	return -1
+
+
+static func is_virtual_adapter(name: String) -> bool:
+	var n := name.to_lower()
+	for k in VIRTUAL_ADAPTERS:
+		if k == "tap" or k == "tun" or k == "veth" or k == "cni":
+			# Short Linux names: only as a word start ("tap0", "tun1"), not inside words.
+			for word in n.replace("(", " ").replace(")", " ").replace("-", " ").split(" ", false):
+				if word.begins_with(k):
+					return true
+			continue
+		if n.contains(k):
+			return true
+	return false
+
+
+static func _ip_key(ip: String) -> String:
+	var parts := ip.split(".")
+	var key := ""
+	for p in parts:
+		key += "%03d" % int(p)
+	return key
+
+
+## The machine's interfaces ({name, friendly, addresses}); falls back to the
+## bare address list where interfaces are not available.
+static func _interfaces() -> Array:
+	var ifaces: Array = IP.get_local_interfaces()
+	if ifaces.is_empty():
+		return [{"name": "", "friendly": "", "addresses": IP.get_local_addresses()}]
+	return ifaces
 
 
 static func _is_172_private(s: String) -> bool:
@@ -413,11 +500,22 @@ func _build_invites() -> void:
 	invite_box.add_child(UiKit.label(tr("Invite friends"), "HeaderSmall"))
 	var port := int(ShellApi.prop("Net", "active_port", JoinDialog.DEFAULT_PORT))
 	invite_box.add_child(UiKit.label(tr("On your network"), "Muted"))
-	var lan := lan_addresses()
+	var lan := lan_candidates(test_interfaces if not test_interfaces.is_empty() else _interfaces())
 	if lan.is_empty():
 		invite_box.add_child(UiKit.label(tr("No network address found."), "Caption"))
-	for ip in lan:
-		invite_box.add_child(_address_row(JoinDialog.format_address(ip, port)))
+	# Real adapters get a Copy row; virtual ones (WSL, Hyper-V, Docker ...)
+	# only a quiet line, unless there is nothing else.
+	var real := lan.filter(func(e: Dictionary) -> bool: return not bool(e["virtual"]))
+	for e in (real if not real.is_empty() else lan):
+		invite_box.add_child(_address_row(JoinDialog.format_address(str(e["ip"]), port), str(e["adapter"])))
+	if not real.is_empty() and real.size() < lan.size():
+		var others: Array[String] = []
+		for e in lan:
+			if bool(e["virtual"]):
+				others.append("%s (%s)" % [e["ip"], e["adapter"]])
+		var l := UiKit.label(tr("Virtual adapters, not for friends: %s") % ", ".join(others), "Caption", true)
+		l.name = "VirtualAddresses"
+		invite_box.add_child(l)
 	invite_box.add_child(UiKit.label(tr("Over the internet"), "Muted"))
 	var ext := str(ShellApi.prop("Net", "external_ip", ""))
 	if ext != "":
@@ -434,11 +532,20 @@ func _build_invites() -> void:
 	invite_box.add_child(UiKit.label(tr("UDP port %d") % port, "Caption"))
 
 
-func _address_row(text: String) -> Control:
+func _address_row(text: String, adapter: String = "") -> Control:
 	var h := UiKit.hbox(UiTokens.SPACE_S)
 	var e := UiKit.line_edit(text)
 	e.editable = false
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if adapter != "":
+		e.tooltip_text = adapter
 	h.add_child(e)
+	if adapter != "":
+		var al := UiKit.label(adapter, "Caption")
+		al.clip_text = true
+		al.custom_minimum_size = Vector2(90, 0)
+		al.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(al)
 	h.add_child(UiKit.button(tr("Copy"), "SecondaryButton", func() -> void:
 		DisplayServer.clipboard_set(text)
 		app_call("toast", [tr("Copied %s") % text])))

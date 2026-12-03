@@ -123,7 +123,7 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			if c.has("scenario") and not str(c["scenario"]).is_empty() and str(c["scenario"]) != "sandbox":
 				if not SimScenarios.ids().has(str(c["scenario"])):
 					return fail("unknown_scenario")
-				if w.tick != 0 or not w.scenario.is_empty():
+				if w.tick != SimSetup.start_tick(w) or not w.scenario.is_empty():
 					return fail("too_late")
 			if c.has("rivals_win") and not SimRivals.WIN_MODES.has(str(c["rivals_win"])):
 				return fail("bad_win")

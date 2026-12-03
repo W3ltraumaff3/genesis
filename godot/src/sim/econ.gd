@@ -10,7 +10,7 @@ const FINE := 10
 
 static func step(w: World) -> void:
 	var t := w.tick
-	if t == 0:
+	if t == SimSetup.start_tick(w):
 		_log_start_difficulty(w)
 	if t % FINE == 0:
 		for tid in World.sorted_ids(w.towns):
@@ -62,10 +62,11 @@ static func daily_late(w: World) -> void:
 static func _log_start_difficulty(w: World) -> void:
 	if w.difficulty == "normal":
 		return
+	var t0 := SimSetup.start_tick(w)
 	for e in w.command_log:
-		if int(e["tick"]) == 0 and str(e["cmd"].get("type", "")) == "configure_world" and (e["cmd"] as Dictionary).has("difficulty"):
+		if int(e["tick"]) == t0 and str(e["cmd"].get("type", "")) == "configure_world" and (e["cmd"] as Dictionary).has("difficulty"):
 			return
-	w.command_log.push_front({"tick": 0, "player": 0, "cmd": {"type": "configure_world", "difficulty": w.difficulty}})
+	w.command_log.push_front({"tick": t0, "player": 0, "cmd": {"type": "configure_world", "difficulty": w.difficulty}})
 
 
 # --- Ids, events, moods, memories -----------------------------------------

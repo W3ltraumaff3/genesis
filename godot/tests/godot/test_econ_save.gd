@@ -20,7 +20,7 @@ func test_world_info_reads_the_header() -> void:
 	assert_eq(int(info["size"]), 192, "size")
 	assert_eq(int(info["towns"]), 1, "towns")
 	assert_eq(int(info["people"]), w.people.size(), "people")
-	assert_eq(int(info["tick"]), 100, "tick")
+	assert_eq(int(info["tick"]), w.tick, "tick")
 	assert_eq(str(info["difficulty"]), "hard", "difficulty")
 	assert_true(int(info["modified"]) > 0 and int(info["bytes"]) > 100, "date and size")
 	assert_true(save.world_info("missing").is_empty(), "missing save")
@@ -56,7 +56,7 @@ func test_version_one_saves_still_load() -> void:
 	save.persist = false
 	save._memory["old"] = out
 	var info: Dictionary = save.world_info("old")
-	assert_eq(int(info["tick"]), 50, "info by decoding an old save")
+	assert_eq(int(info["tick"]), w.tick, "info by decoding an old save")
 	save.free()
 
 

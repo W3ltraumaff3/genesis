@@ -92,7 +92,7 @@ Money lives in `Town.treasury` and `Household.purse` (ints) plus coins carried b
 
 | type | fields | effect |
 |---|---|---|
-| `configure_world` | `difficulty`? (`gentle`/`normal`/`hard`), `scenario`?, `rivals_win`?, `rivals_years`? | Host only (player 0 or the first player; NET permission `admin`). Difficulty any time; scenario only at tick 0; starting materials scale at the first tick. `SimSetup/Game.start_new_world(..., difficulty)` and a `World.difficulty` set before the first tick are logged as this command at tick 0, so replays reproduce them |
+| `configure_world` | `difficulty`? (`gentle`/`normal`/`hard`), `scenario`?, `rivals_win`?, `rivals_years`? | Host only (player 0 or the first player; NET permission `admin`). Difficulty any time; scenario only on the world's start tick (`SimSetup.start_tick`, 07:00 of day 1); starting materials scale at the first tick. `SimSetup/Game.start_new_world(..., difficulty)` and a `World.difficulty` set before the first tick are logged as this command at the start tick, so replays reproduce them |
 | `set_policy` | `town`, `policy` (`tax`/`auto_trade`/`trade_open`), `value` | Town policy |
 | `trade` | `town`, `good`, `amount` (> 0 buy, < 0 sell) | With the trader present; prices as in §4 |
 | `send_founders` | `town`, `site`, `households` [ids], `cart` {good: n}, `name`? | §6 |
@@ -108,10 +108,22 @@ Codes: `bad_difficulty, too_late, unknown_scenario, bad_policy, bad_value, no_tr
 | Faith income | x1.5 | x1 | x0.75 |
 | Emigration threshold (`SimHooks.emigration_mood`) | 15 | 25 | 35 |
 | Immigration (attractiveness term) | +12 | 0 | -12 |
-| Starting materials and coins | x1.5 | x1 | x0.75 |
+| Starting coins (`start`) | x1.5 | x1 | x0.75 |
+| Starting materials, the founders' cart (`start_goods`) | x1.5 | x1 | x1 |
 | Trader premium | x0.85 | x1 | x1.2 |
 
 `World.difficulty` holds the preset id; `SimDifficulty.mult(w, key)`. Normal's emigration threshold follows `balance.json migration.emigration_mood`.
+
+**Hard is never a dead end.** Hard used to scale the cart by x0.75 as well: 60 wood paid two cottages (25 each) and a field (8), and the first woodcutter (15) was out of reach, so the greedy bot sat at 6 people for 15-30 days. Hard now keeps the cart whole (its costs, food, faith, migration and traders stay harder): two cottages and a field leave 22 wood for the woodcutter. Should a player still spend the cart, a woodcutter site waiting for wood starts deadlock gathering (§4); SimAutoPlayer always stakes out its first woodcutter, affordable or not, and prices its plans at the difficulty's costs (`SimDifficulty.scaled_cost`).
+
+Measured with `tools/balance_pacing.gd -- days=60 difficulty=<d> size=<s> seed=<n>` (greedy bot, wagon; population / tier at day 15, 30, 60; tier 0 Camp, 1 Hamlet, 2 Village), after the Hard cart and the 07:00 start:
+
+| seed 1 | Gentle | Normal | Hard (before: cart x0.75) |
+|---|---|---|---|
+| 192 | 18/1, 33/1, 66/1 | 11/0, 30/1, 68/2 | 9/0, 15/1, 27/1 (6/0, 7/0, 24/1) |
+| 512 | 17/1, 34/1, 64/2 | 12/1, 17/1, 55/2 | 10/0, 17/1, 28/1 (6/0, 12/1, 44/2) |
+
+Hard, seeds 2 and 3: 192 10/0, 26/1, 69/2 and 12/0, 19/1, 52/2; 512 7/0, 23/1, 28/1 and 11/0, 21/1, 45/2. Hard grows from the first days on every seed (it used to sit at 6 people for 15-30 days) and stays slower than Normal; single-seed numbers vary by +-15 people at day 60.
 
 ## 9. Hooks (`hooks.gd`, called by SIM-LIFE)
 

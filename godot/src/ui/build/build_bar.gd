@@ -47,6 +47,7 @@ func _ready() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.text = tr(CATEGORY_NAMES[cat])
+		b.set_meta("label", b.text)
 		b.icon = UiIcons.category(cat, 48)
 		b.expand_icon = false
 		b.add_theme_constant_override("icon_max_width", 24)
@@ -162,7 +163,7 @@ func _item(id: String, b: Dictionary) -> Button:
 	v.add_child(icon)
 	var name := GameUiStyle.label(GameUiData.building_name(id), "Hint")
 	name.add_theme_color_override("font_color", GameUiStyle.INK)
-	name.add_theme_font_size_override("font_size", 14)
+	name.add_theme_font_size_override("font_size", GameUiStyle.FONT_CAPTION)
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name.clip_text = true
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -184,13 +185,13 @@ func _item(id: String, b: Dictionary) -> Button:
 		gi.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		costs.add_child(gi)
 		var cl := GameUiStyle.label(str(int(cost[g])), "Hint")
-		cl.add_theme_font_size_override("font_size", 13)
+		cl.add_theme_font_size_override("font_size", GameUiStyle.FONT_MIN)
 		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		costs.add_child(cl)
 		cost_labels[g] = cl
 	if cost.is_empty():
 		var free := GameUiStyle.label(tr("Free"), "Hint")
-		free.add_theme_font_size_override("font_size", 13)
+		free.add_theme_font_size_override("font_size", GameUiStyle.FONT_MIN)
 		free.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		costs.add_child(free)
 	v.add_child(costs)
@@ -299,7 +300,6 @@ func refresh() -> void:
 
 
 func _layout() -> void:
-	reset_size()
 	var vp := ui.view_size()
 	# Sit between the overlay strip / inspector on the left and the quick bar /
 	# right column on the right; centred when there is room.
@@ -311,7 +311,13 @@ func _layout() -> void:
 		lo = maxf(lo, ui.left_column.get_global_rect().end.x / ui.scale.x + 12.0)
 	if ui.powers != null and ui.powers.quick_panel != null:
 		hi = minf(hi, ui.powers.quick_panel.position.x - 12.0)
-	var w := minf(get_combined_minimum_size().x, vp.x - 32.0)
+	# Category tabs show their icon only (the tooltip names it) on narrow
+	# screens and whenever the labelled tabs would not fit between the bars.
+	_tab_labels(not ui.narrow())
+	if get_combined_minimum_size().x > hi - lo:
+		_tab_labels(false)
+	reset_size()
+	var w := minf(get_combined_minimum_size().x, maxf(hi - lo, minf(560.0, vp.x - 32.0)))
 	var cx := clampf(vp.x * 0.5, lo + w * 0.5, maxf(lo + w * 0.5, hi - w * 0.5))
 	offset_left = cx - vp.x * 0.5 - w * 0.5
 	offset_right = cx - vp.x * 0.5 + w * 0.5
@@ -320,6 +326,13 @@ func _layout() -> void:
 	if _sites_pop.visible:
 		_sites_pop.reset_size()
 		_sites_pop.position = Vector2(get_global_rect().end.x - _sites_pop.size.x, get_global_rect().position.y - _sites_pop.size.y - 8)
+
+
+func _tab_labels(on: bool) -> void:
+	for k in _tabs:
+		var tab: Button = _tabs[k]
+		tab.text = str(tab.get_meta("label", "")) if on else ""
+		tab.custom_minimum_size.x = 0.0 if on else 46.0
 
 
 func _toggle_sites() -> void:

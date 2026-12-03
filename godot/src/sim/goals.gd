@@ -213,7 +213,7 @@ static func reward_gods(w: World, town: Town, amount: float) -> void:
 		var g := town.founder_player
 		if not all.has(g) and not all.is_empty():
 			g = all[0]
-		SimFaith.add_pool(w, g, amount)
+		SimFaith.add_reward(w, g, amount)
 		return
 	var sums := {}
 	var total := 0.0
@@ -225,4 +225,4 @@ static func reward_gods(w: World, town: Town, amount: float) -> void:
 			total += d
 	for g in all:
 		var share := float(sums.get(g, 0.0)) / total if total > 0.0 else 1.0 / float(all.size())
-		SimFaith.add_pool(w, g, amount * share)
+		SimFaith.add_reward(w, g, amount * share)

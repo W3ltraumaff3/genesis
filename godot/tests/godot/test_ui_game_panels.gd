@@ -53,6 +53,40 @@ func test_scene_instantiates_with_every_panel() -> void:
 	assert_true(ui.theme != null, "theme applied")
 
 
+## SIM: the Character section printed trait words from the raw temperament,
+## so a baby showed traits it does not have yet. Words follow
+## SimLife.traits_for (babies none, children their strongest, adults three).
+func test_inspector_traits_follow_the_life_stage() -> void:
+	var w := _world()
+	var t: Town = w.towns[ui.town_id]
+	var p: Person = w.people[int(SimTowns.residents(w, t.id)[0])]
+	p.temperament = {"diligent": 95, "sociable": 5, "pious": 90, "curious": 10, "kind": 85, "temper": 50}
+	for stage in [Person.Stage.BABY, Person.Stage.CHILD, Person.Stage.ADULT]:
+		p.stage = stage
+		var shown := SimLife.traits_shown(stage)
+		var words := Inspector.shown_traits(p)
+		assert_eq(words, SimLife.traits_for(p.temperament, stage), "stage %d: the shown traits" % stage)
+		assert_true(words.size() <= shown, "stage %d: at most %d words" % [stage, shown])
+		assert_true(Inspector.temperament_lines(p).size() <= shown, "stage %d: temperament words limited" % stage)
+	p.stage = Person.Stage.BABY
+	p.traits.assign(["stubborn", "warm"])   # stale raw list: still hidden for a baby
+	assert_eq(SimLife.traits_shown(Person.Stage.BABY), 0, "babies show no traits")
+	assert_true(Inspector.shown_traits(p).is_empty(), "no trait words for a baby")
+	assert_true(Inspector.temperament_lines(p).is_empty(), "no temperament words for a baby")
+	ui.select_person(p.id, false)
+	ui.refresh_all()
+	assert_true(ui.inspector.find_child("Temperament", true, false) == null, "no temperament line in the baby's inspector")
+	for b in ui.inspector.find_children("*", "PanelContainer", true, false):
+		if (b as PanelContainer).theme_type_variation == "Badge":
+			for l in b.find_children("*", "Label", true, false):
+				assert_false(["Stubborn", "Warm", "Hard-working"].has((l as Label).text), "no trait badge for a baby: %s" % (l as Label).text)
+	p.stage = Person.Stage.ADULT
+	ui.select("", 0)
+	ui.select_person(p.id, false)
+	ui.refresh_all()
+	assert_true(ui.inspector.find_child("Temperament", true, false) != null, "an adult shows their temperament")
+
+
 func test_inspector_views() -> void:
 	var w := _world()
 	var t: Town = w.towns[ui.town_id]
@@ -143,13 +177,14 @@ func test_200_ticks_with_ui_attached() -> void:
 	ui.overlay_bar.set_overlay("happiness")
 	var pid := int(w.person_ids()[0])
 	ui.select_person(pid, false)
+	var t0 := w.tick
 	for i in 200:
 		game.call("step_tick")
 		if i % 10 == 0:
 			ui.refresh_all()
 	ui.select_structure(int(SimTowns.index(w, t.id)["all"][0]), false)
 	ui.refresh_all()
-	assert_eq(w.tick, 200)
+	assert_eq(w.tick, t0 + 200)
 	assert_true((SimTowns.index(w, t.id)["all"] as Array).size() >= 2, "blueprints placed through the UI")
 
 

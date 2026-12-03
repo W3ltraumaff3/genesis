@@ -180,6 +180,7 @@ func _build_quick() -> void:
 		b.icon = UiIcons.icon(spec[0], 48) if spec[0] == "faith" else UiIcons.glyph(spec[0], 48)
 		b.add_theme_constant_override("icon_max_width", 26)
 		b.text = spec[1]
+		b.set_meta("label", spec[1])
 		b.tooltip_text = "%s (%s)" % [spec[1], spec[2]]
 		b.custom_minimum_size = Vector2(0, 42)
 		b.pressed.connect(spec[3])
@@ -674,6 +675,11 @@ func _layout() -> void:
 	var vp := ui.view_size()
 	var qp := quick_panel
 	if qp != null:
+		# Narrow screens: icons only (the tooltip names them) so the build bar fits.
+		var icons_only := ui.narrow()
+		for b in quick.get_children():
+			(b as Button).text = "" if icons_only else str(b.get_meta("label", ""))
+			(b as Button).custom_minimum_size.x = 48.0 if icons_only else 0.0
 		qp.reset_size()
 		qp.position = Vector2(vp.x - qp.size.x - 16, vp.y - qp.size.y - 14)
 	if visible:

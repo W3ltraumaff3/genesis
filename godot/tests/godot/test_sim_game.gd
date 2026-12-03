@@ -25,6 +25,9 @@ func after_each() -> void:
 func test_start_and_submit() -> void:
 	assert_false(bool(game.submit_command(1, {"type": "demolish", "structure": 1})["ok"]), "no world yet")
 	var w: World = game.start_new_world(192, 61, "solo", [1])
+	var t0 := SimSetup.start_tick(w)
+	assert_eq(t0, 7 * World.TICKS_PER_HOUR, "a new world begins at 07:00")
+	assert_eq(w.tick, t0, "on its start tick")
 	assert_eq(started, 1, "world_started emitted")
 	assert_eq(game.world, w, "world installed")
 	assert_true(w.gen_ms > 0, "generation time recorded")
@@ -41,8 +44,8 @@ func test_start_and_submit() -> void:
 	assert_eq(w.structures.size(), count + 1, "applied at the tick")
 	assert_eq(applied.size(), 1, "command_applied emitted once")
 	assert_true(bool(applied[0][1]["ok"]), "applied ok")
-	assert_eq(ticks, [1] as Array[int], "tick_advanced emitted")
-	assert_eq(int(w.command_log[0]["tick"]), 0, "logged at tick 0")
+	assert_eq(ticks, [t0 + 1] as Array[int], "tick_advanced emitted")
+	assert_eq(int(w.command_log[0]["tick"]), t0, "logged at the start tick")
 	# Two players submit for the same tile: the second fails at apply time.
 	var spot2 := SimSetup.find_spot(w, town, "well", town.center, 20)
 	var cmd2 := {"type": "place_blueprint", "building": "well", "tile": spot2["tile"], "rotation": spot2["rotation"], "town": town.id}
@@ -58,24 +61,26 @@ func test_start_and_submit() -> void:
 func test_speed_and_frame_loop() -> void:
 	game.start_new_world(192, 62, "solo", [1])
 	var w: World = game.world
+	var t0 := w.tick
 	game.set_speed(1)
 	game._process(1.0)
-	assert_eq(w.tick, 5, "5 ticks per second at 1x")
+	assert_eq(w.tick, t0 + 5, "5 ticks per second at 1x")
 	game.set_speed(20)
+	assert_eq(int(game.speed), 10, "an old 20x becomes 10x")
 	game._process(0.1)
-	assert_eq(w.tick, 15, "20x: 10 more ticks in 0.1 s")
+	assert_eq(w.tick, t0 + 10, "10x: 5 more ticks in 0.1 s")
 	game._process(10.0)
-	assert_eq(w.tick, 15 + int(game.max_steps_per_frame), "steps per frame are capped")
+	assert_eq(w.tick, t0 + 10 + int(game.max_steps_per_frame), "steps per frame are capped")
 	assert_true(game.tick_fraction() >= 0.0 and game.tick_fraction() <= 1.0, "fraction in 0..1")
 	game.set_speed(0)
 	game._process(1.0)
-	assert_eq(w.tick, 15 + int(game.max_steps_per_frame), "paused")
+	assert_eq(w.tick, t0 + 10 + int(game.max_steps_per_frame), "paused")
 	game.set_speed(3)   # index 3 -> 5x
 	assert_eq(int(game.speed), 5, "speed by index")
 	game.simulating = false
 	game.set_speed(1)
 	game._process(1.0)
-	assert_eq(w.tick, 15 + int(game.max_steps_per_frame), "clients never simulate")
+	assert_eq(w.tick, t0 + 10 + int(game.max_steps_per_frame), "clients never simulate")
 
 
 func test_big_valley_preset_and_modes() -> void:

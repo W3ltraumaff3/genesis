@@ -21,6 +21,9 @@ signal menu_requested
 
 const REFRESH_FAST := 0.25
 const REFRESH_SLOW := 1.0
+## Below this logical width (1280x720 windows, or a large interface size) the
+## bottom bars show icons only so the build bar fits between them.
+const NARROW_WIDTH := 1600.0
 
 var game: Node = null
 var net: Node = null
@@ -54,6 +57,8 @@ var help: HelpOverlay
 var session_banner: SessionBanner
 var left_column: VBoxContainer
 var right_column: VBoxContainer
+## Folds the top bar on narrow screens (runs after every hud_top refresh).
+var top_fit := HudTopFit.new()
 
 var _fast := 0.0
 var _slow := 0.0
@@ -116,6 +121,11 @@ func _apply_scale() -> void:
 ## Size of the UI in its own (scaled) units.
 func view_size() -> Vector2:
 	return size if size.x > 0.0 else get_viewport_rect().size
+
+
+## True on narrow screens (NARROW_WIDTH): bars drop their button texts.
+func narrow() -> bool:
+	return view_size().x < NARROW_WIDTH
 
 
 ## Viewport position (mouse events) to UI units.
@@ -364,6 +374,7 @@ func _refresh(force: bool) -> void:
 	_summary = GameUiData.summary(w, town(), player_id())
 	feed.poll(w)
 	hud_top.refresh()
+	top_fit.fit(hud_top, view_size().x - 28.0)
 	session_banner.refresh()
 	inspector.refresh()
 	cards.refresh()
@@ -635,7 +646,9 @@ func _hotkey(k: InputEventKey) -> bool:
 		KEY_3:
 			hud_top.set_speed(5)
 		KEY_4:
-			hud_top.set_speed(20)
+			hud_top.set_speed(10)
+		KEY_N:
+			hud_top.skip_to_morning()
 		KEY_P:
 			toggle_register()
 		KEY_M:

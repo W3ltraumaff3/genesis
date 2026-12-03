@@ -37,8 +37,22 @@ static func blend_temperament(a: Dictionary, b: Dictionary, r: RandomNumberGener
 	return t
 
 
-## Two or three words for the strongest leanings (AI dialogue vocabulary).
-static func trait_words(t: Dictionary) -> Array[String]:
+## How many trait words a person shows at a life stage (balance.json
+## life.traits_shown, by Person.Stage): babies none, a child its strongest
+## leaning, more as they grow (simulation.md §10).
+static func traits_shown(stage: int) -> int:
+	var shown: Array = SimCatalog.bal("life.traits_shown", [0, 1, 2, 3, 3])
+	return int(shown[clampi(stage, 0, shown.size() - 1)]) if not shown.is_empty() else 3
+
+
+## The trait words a person of `stage` shows: the first traits_shown(stage)
+## of trait_words, so growing up only ever adds words.
+static func traits_for(t: Dictionary, stage: int) -> Array[String]:
+	return trait_words(t, traits_shown(stage))
+
+
+## Up to `limit` words for the strongest leanings (AI dialogue vocabulary).
+static func trait_words(t: Dictionary, limit: int = 3) -> Array[String]:
 	var cands: Array = []
 	var pairs := {
 		"sociable": ["talkative", "shy"], "kind": ["warm", "gruff"], "pious": ["devout", "skeptical"],
@@ -52,9 +66,9 @@ static func trait_words(t: Dictionary) -> Array[String]:
 	cands.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0] if a[0] != b[0] else str(a[1]) < str(b[1]))
 	var out: Array[String] = []
 	for c: Array in cands:
-		if out.size() < 3:
+		if out.size() < limit:
 			out.append(str(c[2]))
-	if out.is_empty():
+	if out.is_empty() and limit > 0:
 		out.append("cheerful")
 	return out
 
@@ -92,6 +106,11 @@ static func daily_slice(w: World, slice: int, slices: int) -> void:
 			continue
 		var before := p.stage
 		p.stage = SimPeople.stage_for_age(SimPeople.age_years(w, p))
+		if p.stage != before or p.stage < Person.Stage.ADULT:
+			# Character shows as they grow (also fixes babies from old saves).
+			var shown := traits_for(p.temperament, p.stage)
+			if shown != p.traits:
+				p.traits.assign(shown)
 		if before == Person.Stage.TEEN and p.stage == Person.Stage.ADULT:
 			SimEvents.add(w, "coming_of_age", p.town_id, "%s has come of age" % SimEvents.full_name(p), [p.id], [p.household_id])
 			SimEvents.remember(w, p, "I came of age")
@@ -334,7 +353,7 @@ static func birth(w: World, mother: Person, father: Person, hh: Household, r: Ra
 	var sex := Person.Sex.FEMALE if r.randf() < 0.5 else Person.Sex.MALE
 	var baby := SimPeople.create(w, town, hh, sex, 0.0, at, true)
 	baby.temperament = blend_temperament(mother.temperament, father.temperament, r)
-	baby.traits.assign(trait_words(baby.temperament))
+	baby.traits.assign(traits_for(baby.temperament, Person.Stage.BABY))
 	var sk := {}
 	for k in SKILLS:
 		sk[k] = 0.0

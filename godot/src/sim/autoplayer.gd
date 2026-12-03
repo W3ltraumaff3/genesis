@@ -277,9 +277,15 @@ static func in_reach(w: World, town: Town, kind: String) -> bool:
 	return ok
 
 
-## Stock minus what open sites still need must cover the cost.
+## Stock minus what open sites still need must cover the cost (at the
+## difficulty's prices). The first woodcutter is always worth staking out:
+## its wood and stone can be gathered by hand when a site waits for them
+## (deadlock gathering, economy.md §4), so a start that spent its wood
+## never stays stuck.
 static func _affordable(w: World, town: Town, building_id: String) -> bool:
-	var cost: Dictionary = SimCatalog.building(building_id).get("cost_int", {})
+	if building_id == "woodcutter" and _count(w, town, building_id) == 0:
+		return true
+	var cost: Dictionary = SimDifficulty.scaled_cost(w, building_id)
 	for g in cost:
 		var reserved := 0
 		for sid in SimTowns.index(w, town.id)["sites"]:

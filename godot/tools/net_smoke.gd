@@ -19,10 +19,10 @@ extends SceneTree
 ##                   no local player.
 ##   host-wait       (--real) hosts a co-op own-town world that waits for players:
 ##                   checks the joiner's town is placed while the world stays at
-##                   tick 0, presses Start 3 s later, pauses at tick 20; exits 0 at
+##                   its start tick (07:00), presses Start 3 s later, pauses 20 ticks on; exits 0 at
 ##                   --stop-file if all of that held and the paused world kept still.
 ##   join-wait       (--real) joins the waiting world: sees the waiting state and
-##                   its own town at tick 0, then the start, then "paused by" the
+##                   its own town at the start tick, then the start, then "paused by" the
 ##                   host, and exits 0 when its own speed request is refused.
 ## --real (all roles): use the real Game autoload and simulation (SimSetup
 ## world, people walking, place_blueprint planned with SimSetup.find_spot on the
@@ -215,18 +215,18 @@ func _process(delta: float) -> bool:
 	return false
 
 
-## join-wait: waiting with our own town at tick 0 -> started -> paused by the
+## join-wait: waiting with our own town at the start tick -> started -> paused by the
 ## host -> our speed request refused (_on_result finishes).
 func _join_wait_tick() -> void:
 	var rw: World = net.replica.world
 	match wait_phase:
 		0:
-			if bool(game.get("waiting")) and rw.tick == 0 and SimSetup.home_town_id(rw, player_id) != 0:
+			if bool(game.get("waiting")) and rw.tick == SimSetup.new_world_tick() and SimSetup.home_town_id(rw, player_id) != 0:
 				wait_phase = 1
-				print("[smoke join-wait] waiting for players at tick 0, my town %s is there" %
+				print("[smoke join-wait] waiting for players at the start tick, my town %s is there" %
 						(rw.towns[SimSetup.home_town_id(rw, player_id)] as Town).name)
 		1:
-			if not bool(game.get("waiting")) and rw.tick > 0:
+			if not bool(game.get("waiting")) and rw.tick > SimSetup.new_world_tick():
 				wait_phase = 2
 				print("[smoke join-wait] the host started the world (tick %d)" % rw.tick)
 		2:
@@ -236,22 +236,22 @@ func _join_wait_tick() -> void:
 				command_rid = net.submit_command({"type": "set_speed", "speed": 5})
 
 
-## host-wait: the joiner's start while waiting, Start after 3 s, pause at tick 20.
+## host-wait: the joiner's start while waiting, Start after 3 s, pause 20 ticks on.
 func _host_wait_tick() -> void:
 	var w: World = game.get("world")
 	if w == null:
 		return
 	if joined_players.has(2) and wait_join_at < 0.0:
 		wait_join_at = elapsed
-		wait_town_ok = w.tick == 0 and bool(game.get("waiting")) and SimSetup.home_town_id(w, 2) != 0
+		wait_town_ok = w.tick == SimSetup.start_tick(w) and bool(game.get("waiting")) and SimSetup.home_town_id(w, 2) != 0
 		print("[smoke host-wait] player 2 in while waiting: tick %d, town %d" % [w.tick, SimSetup.home_town_id(w, 2)])
 	if not wait_started and wait_join_at >= 0.0 and elapsed - wait_join_at > 3.0:
-		if w.tick != 0:
+		if w.tick != SimSetup.start_tick(w):
 			errors.append("ticked while waiting (%d)" % w.tick)
 		wait_started = true
 		game.call("start_play", 1)
 		print("[smoke host-wait] Start pressed with %d players" % net._session().connected_ids().size())
-	if wait_started and wait_paused_tick < 0 and w.tick >= 20:
+	if wait_started and wait_paused_tick < 0 and w.tick >= SimSetup.start_tick(w) + 20:
 		game.call("set_speed", 0, 1)
 		wait_paused_tick = w.tick
 		print("[smoke host-wait] paused at tick %d" % w.tick)

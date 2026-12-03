@@ -38,9 +38,27 @@ static func add_pool(w: World, player: int, amount: float) -> void:
 	w.faith_pools[player] = maxf(0.0, pool(w, player) + amount)
 
 
-## Faith a god earned over the last 24 hours.
+## Prayer income of a god over the last 24 hours (World.faith_income, synced):
+## only faith that people's prayers raised, after the crowd, reservoir and
+## difficulty factors. Goal and tier rewards, refunds and anything put
+## straight into a town's prayer buffer are not income. This is the value
+## the HUD shows as "Faith +N/day".
+static func prayer_income_per_day(w: World, god: int) -> float:
+	return float(w.faith_income.get(god, 0.0))
+
+
+## Same as prayer_income_per_day (older name).
 static func income_per_day(w: World, player: int) -> float:
-	return float(w.faith_income.get(player, 0.0))
+	return prayer_income_per_day(w, player)
+
+
+## A goal or tier reward: paid in full into the pool, booked in
+## World.econ.faith_rewards[god] (cumulative), never counted as income.
+static func add_reward(w: World, god: int, amount: float) -> void:
+	add_pool(w, god, amount)
+	var r: Dictionary = w.econ.get("faith_rewards", {})
+	r[god] = float(r.get(god, 0.0)) + amount
+	w.econ["faith_rewards"] = r
 
 
 # --- The reservoir: a soft cap on each pool (faith_and_goals.md §1b) ----------
@@ -190,8 +208,13 @@ static func fine(w: World) -> void:
 		for pid in res:
 			ensure_person(w, w.people[pid], all_gods)
 		var raw := town.faith
+		# The part of the buffer people prayed for counts as income; anything
+		# else put there (tools, tests) still reaches the pool but is not income.
+		var prayed := minf(raw, float(town.econ.get("prayed", 0.0)))
+		town.econ["prayed"] = 0.0
 		if raw <= 0.0:
 			continue
+		var income_share := prayed / raw
 		town.faith = 0.0
 		var sum_w := 0.0
 		var per_god := {}
@@ -226,9 +249,12 @@ static func fine(w: World) -> void:
 			if gain <= 0.0:
 				continue
 			add_pool(w, g, gain)
-			town.econ["faith_hour"] = float(town.econ.get("faith_hour", 0.0)) + gain
+			var earned := gain * income_share
+			if earned <= 0.0:
+				continue
+			town.econ["faith_hour"] = float(town.econ.get("faith_hour", 0.0)) + earned
 			var fh: Dictionary = w.econ.get("faith_hour", {})
-			fh[g] = float(fh.get(g, 0.0)) + gain
+			fh[g] = float(fh.get(g, 0.0)) + earned
 			w.econ["faith_hour"] = fh
 
 

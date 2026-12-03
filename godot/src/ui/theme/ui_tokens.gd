@@ -84,6 +84,11 @@ const FADE := 0.6
 const REFERENCE_SIZE := Vector2i(1920, 1080)
 const UI_SCALE_MIN := 0.75
 const UI_SCALE_MAX := 1.5
+## The interface never draws smaller than this over the reference size (at
+## 100 % interface size): canvas_items stretch alone shrinks a 1280x720
+## window to 0.67, which drew 15 px captions at 10 px (QA). 0.93 keeps the
+## smallest HUD text (14 px) at 13 px, captions at 14 px, body text at 17.7 px.
+const MIN_EFFECTIVE_SCALE := 0.93
 const DIALOG_WIDTH_S := 520
 const DIALOG_WIDTH_M := 760
 const DIALOG_WIDTH_L := 980

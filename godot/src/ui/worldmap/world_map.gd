@@ -413,12 +413,78 @@ func _popup(dlg: ConfirmationDialog) -> void:
 	dlg.popup_centered()
 
 
+## Extra supplies the founders take on top of economy.found.min_cart when
+## the stores have them (they never block a founding).
+const FOUNDERS_EXTRAS := {"stone": 10, "tools": 2}
+const FOUNDERS_GOODS: Array[String] = ["food", "wood", "stone", "tools"]
+
+
+## The cart founders take from `town`: the required minimum
+## (`economy.found.min_cart`) plus the extras the stores can spare.
+static func founders_cart(town: Town) -> Dictionary:
+	var cart := {}
+	var need: Dictionary = SimEconData.d("economy.found.min_cart")
+	for g in need:
+		cart[str(g)] = int(need[g])
+	for g in FOUNDERS_EXTRAS:
+		var have := SimTowns.stock(town, str(g)) if town != null else 0
+		var take := mini(int(FOUNDERS_EXTRAS[g]), maxi(0, have - int(cart.get(g, 0))))
+		if take > 0:
+			cart[str(g)] = int(cart.get(g, 0)) + take
+	return cart
+
+
+## What sending founders from `town` to `site` with household `hid` costs and
+## whether it works right now: {ok, reason, cart, rows: [{good, name, need,
+## have, required, short}]}. The reason names every short good with what the
+## cart needs and what the town has; other failures use the simulation's text.
+static func founders_check(w: World, player: int, town: Town, site: int, hid: int) -> Dictionary:
+	if town == null:
+		return {"ok": false, "reason": GameUiData.t("Choose a town to send settlers from"), "cart": {}, "rows": []}
+	var cart := founders_cart(town)
+	var required: Dictionary = SimEconData.d("economy.found.min_cart")
+	var rows: Array = []
+	var short: Array[String] = []
+	for g in FOUNDERS_GOODS:
+		var need := int(cart.get(g, 0))
+		var req := int(required.get(g, 0))
+		var have := SimTowns.stock(town, g)
+		if need <= 0 and req <= 0 and not FOUNDERS_EXTRAS.has(g):
+			continue
+		var name := GameUiData.t(str(GameUiData.GOOD_NAMES.get(g, g.capitalize())))
+		var is_short := req > 0 and have < req
+		rows.append({"good": g, "name": name, "need": maxi(need, req), "have": have, "required": req > 0,
+				"short": is_short})
+		if is_short:
+			short.append(GameUiData.t("%s (%d needed, %s has %d)") % [name.to_lower(), req, town.name, have])
+	var out := {"ok": true, "reason": "", "cart": cart, "rows": rows}
+	if hid <= 0:
+		out["ok"] = false
+		out["reason"] = GameUiData.t("No household can leave %s") % town.name
+		return out
+	var cmd := {"type": "send_founders", "town": town.id, "site": site, "households": [hid], "cart": cart}
+	var v: Dictionary = SimEconCommands.validate(w, player, cmd)
+	if bool(v.get("ok", false)):
+		return out
+	out["ok"] = false
+	var code := str(v.get("code", ""))
+	if not short.is_empty() and (code == "not_enough_goods" or code == "cart_too_small"):
+		out["reason"] = GameUiData.t("Not enough supplies: %s") % ", ".join(short)
+	else:
+		out["reason"] = GameUiData.t(str(v.get("reason", code)))
+	return out
+
+
 ## ECON send_founders: a household and a cart set out from the selected town.
+## The dialog shows the cart against the town's stock and keeps "Send them"
+## disabled with the reason while something is missing (QA: the shortfall
+## only showed as an error toast after clicking).
 func _found_dialog(w: World, site: int) -> void:
 	var t := ui.town()
 	if t == null:
 		return
 	var dlg := ConfirmationDialog.new()
+	dlg.name = "FoundersDialog"
 	dlg.title = tr("Found a new town")
 	dlg.ok_button_text = tr("Send them")
 	dlg.cancel_button_text = tr("Not now")
@@ -426,6 +492,7 @@ func _found_dialog(w: World, site: int) -> void:
 	v.custom_minimum_size = Vector2(460, 0)
 	v.add_child(_wrapped(tr("Settlers from %s set out with a cart to found a town here. They take their household; the cart comes from the stores.") % t.name))
 	var opt := OptionButton.new()
+	opt.name = "Households"
 	for hid in World.sorted_ids(w.households):
 		var hh: Household = w.households[hid]
 		var n := SimTowns.members(w, hh).size()
@@ -433,16 +500,49 @@ func _found_dialog(w: World, site: int) -> void:
 			opt.add_item(tr("The %s household (%d)") % [hh.name, n], int(hid))
 	v.add_child(GameUiStyle.label(tr("Who goes"), "SectionTitle"))
 	v.add_child(opt)
-	var cart := {"food": 30, "wood": 30, "stone": 10, "tools": 2}
-	v.add_child(GameUiStyle.label(tr("Cart: %d food, %d wood, %d stone, %d tools") % [cart["food"], cart["wood"], cart["stone"], cart["tools"]], "Caption"))
+	v.add_child(GameUiStyle.label(tr("Cart from the stores of %s") % t.name, "SectionTitle"))
+	var grid := GridContainer.new()
+	grid.name = "Cart"
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 2)
+	v.add_child(grid)
+	var reason := _wrapped("")
+	reason.name = "Reason"
+	reason.add_theme_color_override("font_color", GameUiStyle.BERRY)
+	v.add_child(reason)
 	var name_edit := LineEdit.new()
 	name_edit.placeholder_text = tr("Name of the new town (optional)")
 	v.add_child(name_edit)
 	dlg.add_child(v)
-	dlg.confirmed.connect(func() -> void:
-		if opt.item_count == 0:
+	var state := {"check": {}}
+	var update := func() -> void:
+		if not is_instance_valid(dlg):
 			return
-		var cmd := {"type": "send_founders", "town": t.id, "site": site, "households": [opt.get_item_id(opt.selected)], "cart": cart}
+		var hid := opt.get_item_id(opt.selected) if opt.item_count > 0 else 0
+		var chk := founders_check(ui.world(), ui.player_id(), ui.world().towns.get(t.id), site, hid)
+		state["check"] = chk
+		_fill_cart_grid(grid, chk["rows"])
+		reason.text = str(chk["reason"])
+		reason.visible = not bool(chk["ok"])
+		dlg.get_ok_button().disabled = not bool(chk["ok"])
+		dlg.get_ok_button().tooltip_text = str(chk["reason"])
+	update.call()
+	opt.item_selected.connect(func(_i: int) -> void: update.call())
+	# The stores change while the dialog is open.
+	var timer := Timer.new()
+	timer.wait_time = 1.0
+	timer.autostart = true
+	timer.timeout.connect(update)
+	dlg.add_child(timer)
+	dlg.confirmed.connect(func() -> void:
+		update.call()
+		var chk: Dictionary = state["check"]
+		if opt.item_count == 0 or not bool(chk.get("ok", false)):
+			dlg.queue_free()
+			return
+		var cmd := {"type": "send_founders", "town": t.id, "site": site, "households": [opt.get_item_id(opt.selected)],
+				"cart": chk["cart"]}
 		if name_edit.text.strip_edges() != "":
 			cmd["name"] = name_edit.text.strip_edges()
 		ui.submit(cmd, func(r: Dictionary) -> void:
@@ -453,3 +553,27 @@ func _found_dialog(w: World, site: int) -> void:
 	dlg.canceled.connect(dlg.queue_free)
 	ui.add_child(dlg)
 	_popup(dlg)
+
+
+## Good | cart | in stock, short goods in berry (rebuilt in place).
+static func _fill_cart_grid(grid: GridContainer, rows: Array) -> void:
+	var want := (rows.size() + 1) * 3
+	if grid.get_child_count() != want:
+		for c in grid.get_children():
+			grid.remove_child(c)
+			c.free()
+		for head in [GameUiData.t("Good"), GameUiData.t("Cart"), GameUiData.t("In stock")]:
+			grid.add_child(GameUiStyle.label(head, "Caption"))
+		for i in rows.size() * 3:
+			grid.add_child(GameUiStyle.label("", "Small"))
+	for i in rows.size():
+		var r: Dictionary = rows[i]
+		var cells := [str(r["name"]) + ("" if bool(r["required"]) else " " + GameUiData.t("(if spare)")),
+				str(int(r["need"])), str(int(r["have"]))]
+		for j in 3:
+			var l: Label = grid.get_child((i + 1) * 3 + j)
+			l.text = cells[j]
+			if bool(r["short"]):
+				l.add_theme_color_override("font_color", GameUiStyle.BERRY)
+			else:
+				l.remove_theme_color_override("font_color")

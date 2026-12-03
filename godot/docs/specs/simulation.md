@@ -23,8 +23,19 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §3, §4, §6.3.
 
 ## 2. Time and the tick
 
-1 tick = 1 game minute, 1440 per day, 6 days per year. `Game` runs 5 ticks per real second at 1x (speeds 0, 1, 2, 5, 20; at most 40 steps per frame).
+1 tick = 1 game minute, 1440 per day, 6 days per year. `Game` runs 5 ticks per real second at 1x (speeds 0, 1, 2, 5, 10, see §2a; at most 40 steps per frame).
+**New worlds begin at 07:00 of day 1** (`balance.json time.start_hour`; `SimSetup.new_world_tick()` = 420), so the first look at a valley is in morning light: solo, co-op, rival gods, dedicated servers, wagon and big_valley starts alike (all go through `SimSetup.start_new_world`). Day numbers stay `tick / 1440`, so day 1 is 17 hours long. The world's first tick is kept host-side in `World.econ.start_tick` (`SimSetup.start_tick(w)`; 0 for worlds made without `start_new_world` and saves from before): the difficulty's starting materials apply, the start difficulty is logged for replays and scenarios may be chosen on that tick. Tests and tools measure time from it, never from tick 0.
 Order inside `Sim.step`: per-town hourly bookkeeping, the daily schedule, ECON's tick (`SimEcon.step`), then every person by ascending id, then `tick += 1`. Commands are applied by `Game` before the step.
+
+### 2a. Game speed, auto slow-down, lock, skip to morning
+
+Speed is host state in the `Game` autoload, never simulation state (no command, not hashed, replays unaffected).
+
+- **Speeds** `Game.SPEEDS = [0, 1, 2, 5, 10]` (0 = pause), the only list (HUD reads it). `Game.normalize_speed(v)`: a listed value stays, anything above 10 (old saves, settings, clients or scripts asking for 20) becomes 10, anything else is rejected (-1). `set_speed(index_or_value)` still takes an index 0..4.
+- **Auto slow-down.** After every tick the host's Game reads the new `World.events` (by id). An event whose kind is marked in `balance.json speed.slow_down` (kind -> true/false; unknown kinds false) drops a speed above 1x to 1x, emits `slowed_down(text)` and records the reason in the clock (`why`, `slow_n` counter) so clients can show the same toast: "Slowed down: settlers at the gate". Slowing kinds: `settlers_waiting` (settler card), `player_arrived`, `player_joined_town`, `petition`, `birth`, `death`, `wedding`, `feud_started`, `emigration_warning`, `first_built` (the first finished building of a type in a town; roads, bridges and fields excepted), `tier_up`, `goal`, `trader`, `market_open`, `scenario_won`, `scenario_lost`, `rivals_won`, and `fire`, `disaster`, `outbreak` for later disasters. The toast text comes from `speed.reasons[kind]` (fallback: the event text). At most one slow-down per tick.
+- **Lock speed** (`Game.speed_locked`, default off): no auto slow-down and no skip cancel while locked. Stored per world in the clock (`locked`), which the Session saves with the world; `load_saved` restores it from the save's session state (`Save.last_session.clock.locked`), a new world starts unlocked.
+- **Skip to morning** (`Game.skip_to_morning()`): only at night (`speed.skip_from_hour` 20:00 to `speed.skip_until_hour` 05:00; otherwise `{ok: false, code: "not_night"}`, also `no_world`, `waiting`, `already_skipping`). It runs ticks as fast as the machine allows, time-sliced (`speed.skip_budget_ms` 12 ms of simulation per frame, view and input stay live; `tick_advanced` still fires per tick, the view only renders per frame) until `speed.wake_hour` 07:00 (the hour a new world begins), then restores the speed it had before (1x if it was paused). An auto slow-down event cancels it (speed 1x, toast "Skip stopped: ...") unless the speed is locked. `cancel_skip()` stops it by hand (previous speed). `Game.skipping` is in the clock (`skipping`).
+- **Multiplayer:** only the host (Session role with `admin`; dedicated servers: the admin role) controls speed, lock and skip: clock commands `set_speed`, `pause`, `resume`, `start_game`, `set_speed_lock {locked}`, `skip_to_morning`, `cancel_skip` (`Game.control_command`). Clients mirror `{speed, waiting, by, locked, skipping, why, slow_n}`.
 
 **No spikes (wave 3).** Work that used to land on one tick is spread, always on the same minutes (deterministic):
 - Towns do their hourly work (homes, jobs, stats, social contacts, settler expiry, ECON's `town_hourly`) at minute `3 * i` of every hour (town `i` in id order; `Sim.TOWN_STAGGER`).
@@ -95,21 +106,24 @@ start_new_world(size, seed, mode="solo", players=[1], preset="wagon", name="", d
                                              mode "big_valley" = solo preset
 submit_command(player_id, cmd) -> {ok, code, reason}   validated now, applied at the next tick (at once while
                                              paused or waiting: that is a tick boundary too)
-set_speed(v, by=0)   by = who paused; v > 0 also ends waiting
-begin_waiting(), start_play(by=0), is_running(), clock_state() -> {speed, waiting, by}
+set_speed(v, by=0)   by = who paused; v > 0 also ends waiting; 20 (old) -> 10 (§2a)
+SPEEDS, normalize_speed(v), speed_locked, set_speed_lock(on), skipping, skip_to_morning() -> {ok, code, reason},
+cancel_skip(), can_skip() -> {ok, code, reason}; signals slowed_down(text), skip_changed(skipping)
+begin_waiting(), start_play(by=0), is_running(), clock_state() -> {speed, waiting, by, locked, skipping, why, slow_n}
 tick_fraction(), advance(n), step_tick(), state_hash()
 save_current(name=""), load_saved(name) -> bool (Start then runs at 1x), close_world()
 adopt_remote_world(world), apply_remote_clock(state)  (NET client)
 host_world(opts)  (dedicated server: towns own|shared, preset, start_when, max_players; a new own-town world
                    grows to size_for_players(max_players))
 player_joined(id, {name, role, connected}) (NET host: own start, autostart)
-control_command(id, cmd) (NET host: set_speed / pause / resume / start_game after the Session admin check)
+control_command(id, cmd) (NET host: set_speed / pause / resume / start_game / set_speed_lock / skip_to_morning /
+                          cancel_skip after the Session admin check)
 is_authority() -> false on Net clients: they never tick
 ```
 
 ## 9. Performance (headless, this dev PC)
 
-Worldgen 192/384/512: 0.25-0.3 / 0.9-1.2 / 1.7-2.7 s (budget 5 s). Ticks per second (20x needs 100): wagon ~25 000-40 000, big_valley ~5 000-7 000, one town of 150 people ~1 000-1 300, 4 towns with 612 people ~250-330 (~360 with 3 towns at `lod` 4). Ranges: the machine was shared with other jobs.
+Worldgen 192/384/512: 0.25-0.3 / 0.9-1.2 / 1.7-2.7 s (budget 5 s). Ticks per second (10x needs 50; the old 20x needed 100): wagon ~25 000-40 000, big_valley ~5 000-7 000, one town of 150 people ~1 000-1 300, 4 towns with 612 people ~250-330 (~360 with 3 towns at `lod` 4). Ranges: the machine was shared with other jobs.
 Tools: `tools/balance_perf.gd`, `tools/balance_bot.gd` (styles greedy/passive/neglect), `tools/balance_worldmap.gd` (PNG maps).
 
 ## 10. Life, society and migration (wave 2, plan §4.2, §4.4)
@@ -126,6 +140,8 @@ Files: `life.gd` (`SimLife`), `social.gd` (`SimSocial`), `migration.gd` (`SimMig
 
 **Births.** Daily chance per couple (mother 18-45) from age, health, free beds (none: no birth, status note), food security, happiness, children already born, healer coverage. The baby gets parents' blended temperament with noise, a family first name not used by siblings, the household name.
 
+**Character shows as people grow.** `temperament` exists from birth (it drives compatibility, work and prayer), but the trait words in `Person.traits` (cards, register, inspector, AI dialogue) are revealed by stage: `SimLife.traits_shown(stage)` from `balance.json life.traits_shown` = baby 0, child 1 (the strongest leaning), teen 2, adult and elder 3. `SimLife.traits_for(temperament, stage)` returns the first N of `trait_words`, so growing up only adds words. Set at creation, birth and arrival, refreshed by the daily aging rule on every stage change (and daily for anyone under adult, which also clears adult traits from babies in older saves). Settler card members carry the traits of their age's stage. UI: an empty `traits` list means "too young to tell"; the raw `temperament` should not be shown for babies either (`SimLife.traits_shown(p.stage) == 0`).
+
 **Leaving home.** Unmarried adult children may leave their parents' household (more likely when a home is free), forming a new household: demand for housing.
 
 **Immigration.** Daily `Town.attractiveness` 0..100 with `Town.attractiveness_terms` [{label, value}]: free beds, open jobs, food days, happiness, homeless penalty, plus `SimHooks.attractiveness_terms` (coverage, beauty, miracles from ECON). Groups per day = tier cap (1/1/2/3) x (attractiveness/100)^1.5, accumulated in `Town.immigration_progress`; at most 150 people per town. A group (single, couple, family, elder pair) waits in `World.pending_settlers[town_id]` for a day: `accept_settlers` / `decline_settlers`; `set_auto_accept` accepts automatically when a free home fits them. Accepted settlers walk in from the town's entry point; without a home they live in tents (`Household.tent`) and leave after 2 days.
@@ -136,7 +152,7 @@ Files: `life.gd` (`SimLife`), `social.gd` (`SimSocial`), `migration.gd` (`SimMig
 
 **Happiness.** Recomputed hourly per person: a target from needs, housing, `mood_effects` [{label, value, until}], feuds, rivals and `SimHooks.happiness_modifiers`; `Person.happiness_reasons` [{label, value}] explains it (largest first). Happiness eases toward the target.
 
-**Events.** `World.events` (newest last, at most 200; ids from `World.next_event_id`, so peers can sync by id): `{id, tick, kind, town, text, people: [ids], households: [ids], data}`. Kinds: `birth, death, wedding, wedding_delayed, coming_of_age, left_home, settlers_waiting, settlers_arrived, settlers_declined, settlers_moved_on, emigration_warning, emigration_cancelled, left_town, feud_started, feud_ended, insult, crime, festival, cemetery`. Helpers: `SimEvents.since(world, id, kind)`, `SimEvents.count(world, kind, town)`.
+**Events.** `World.events` (newest last, at most 200; ids from `World.next_event_id`, so peers can sync by id): `{id, tick, kind, town, text, people: [ids], households: [ids], data}`. Kinds: `birth, death, wedding, wedding_delayed, coming_of_age, left_home, settlers_waiting, settlers_arrived, settlers_declined, settlers_moved_on, emigration_warning, emigration_cancelled, left_town, feud_started, feud_ended, insult, crime, festival, cemetery, first_built` (the first finished building of a type in a town, not roads, bridges or fields, not at founding; `data {structure, type}`). Helpers: `SimEvents.since(world, id, kind)`, `SimEvents.count(world, kind, town)`.
 Settler group (UI card): `{id, town, kind, family_name, arrived_tick, expires_tick, backstory_seed, members: [{first_name, sex, age, temperament, traits, skills, appearance_seed}]}`. Important events also go to `Person.memories` (text lines, newest last, at most 12).
 
 **Balance notes.** Quarry and workshop are available at Hamlet tier (stone and tools otherwise run out before Village). Skills scale output by `0.8 + skill/200`. Balance bot (greedy, 60 days): wagon start grows from 5 to about 34 people and reaches Village around day 50; big_valley grows from 30 to about 100.

@@ -53,6 +53,7 @@ const COMMAND_PERMS := {
 	"set_speed": "admin", "pause": "admin", "save": "admin", "set_permission": "admin",
 	# Clock control (Net hands them to Game.control_command) and joins (host/world only).
 	"resume": "admin", "start_game": "admin", "join_player": "admin",
+	"set_speed_lock": "admin", "skip_to_morning": "admin", "cancel_skip": "admin",
 	# ECON (economy.md §7, faith_and_goals.md §3).
 	"configure_world": "admin", "send_founders": ["found", "spend"], "answer_petition": "powers",
 }
@@ -73,8 +74,10 @@ var next_id: int = 1
 var bans: Dictionary = {}        # key -> name at ban time
 var authoritative: bool = true   # false on clients (public copy, no keys)
 ## The world clock everyone sees: speed (0 = paused), waiting (for players,
-## before the host starts), by (player id who paused; 0 = nobody / server).
-var clock: Dictionary = {"speed": 1, "waiting": false, "by": 0}
+## before the host starts), by (player id who paused; 0 = nobody / server),
+## locked (speed lock), skipping (to morning), why / slow_n (the last auto
+## slow-down's reason and a counter; simulation.md §2a).
+var clock: Dictionary = {"speed": 1, "waiting": false, "by": 0, "locked": false, "skipping": false, "why": "", "slow_n": 0}
 
 
 ## Clears everything and starts a session in `new_mode`.
@@ -84,7 +87,7 @@ func reset(new_mode: String = "solo") -> void:
 	next_id = 1
 	bans = {}
 	authoritative = true
-	clock = {"speed": 1, "waiting": false, "by": 0}
+	clock = {"speed": 1, "waiting": false, "by": 0, "locked": false, "skipping": false, "why": "", "slow_n": 0}
 	mode_changed.emit(mode)
 	players_changed.emit()
 
@@ -92,7 +95,9 @@ func reset(new_mode: String = "solo") -> void:
 ## Host: the clock from Game (Net calls this when Game's clock changes).
 func set_clock(state: Dictionary) -> void:
 	var c := {"speed": int(state.get("speed", 1)), "waiting": bool(state.get("waiting", false)),
-			"by": int(state.get("by", 0))}
+			"by": int(state.get("by", 0)), "locked": bool(state.get("locked", false)),
+			"skipping": bool(state.get("skipping", false)), "why": str(state.get("why", "")).left(120),
+			"slow_n": int(state.get("slow_n", 0))}
 	if c == clock:
 		return
 	clock = c

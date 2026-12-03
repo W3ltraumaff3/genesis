@@ -14,8 +14,8 @@ const GOODS: Array[String] = ["food", "wood", "stone", "tools"]
 
 # --- Setup and the ledger ---------------------------------------------------
 
-## First sight of a town: start coins (treasury, purses) and starting
-## materials scaled by the difficulty.
+## First sight of a town: start coins (treasury, purses) scaled by the
+## difficulty's "start", starting materials by its "start_goods".
 static func ensure_town(w: World, town: Town) -> void:
 	if bool(town.econ.get("init", false)):
 		return
@@ -41,9 +41,12 @@ static func ensure_town(w: World, town: Town) -> void:
 			if hh.town_id == town.id and hh.purse == 0:
 				hh.purse = purse
 				added += purse
-		if not is_equal_approx(m, 1.0) and w.tick == 0:
+		# The founders' cart: Hard keeps it whole (its costs are higher
+		# already), so the first woodcutter stays affordable (economy.md §8).
+		var mg := SimDifficulty.mult(w, "start_goods")
+		if not is_equal_approx(mg, 1.0) and w.tick == SimSetup.start_tick(w):
 			for g in GOODS:
-				town.stock[g] = roundi(float(SimTowns.stock(town, g)) * m)
+				town.stock[g] = roundi(float(SimTowns.stock(town, g)) * mg)
 	_money(w)["start"] = int(_money(w).get("start", 0)) + added
 	_money(w)["expected"] = money_total(w)
 	town.econ["meals_seen"] = int(town.stats.get("meals", 0))
