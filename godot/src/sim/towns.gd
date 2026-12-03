@@ -417,6 +417,8 @@ static func update_tier(w: World, town: Town) -> bool:
 	for b in req.get("buildings", []):
 		if not have.has(str(b)):
 			return false
+	if not SimHooks.tier_extra_ok(w, town, next):
+		return false
 	town.tier = next
 	town.radius = base_radius(w, town) + SimCatalog.bali("territory.per_tier", 6) * town.tier
 	w.navs.erase(town.id)

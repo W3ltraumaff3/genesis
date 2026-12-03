@@ -150,7 +150,9 @@ func test_happiness_is_explained() -> void:
 			homeless_seen = true
 			assert_true(str(p.happiness_reasons).contains("No home") or str(p.happiness_reasons).contains("tent"), "homelessness explained")
 	assert_true(homeless_seen, "big valley has campers")
-	assert_true(SimHooks.happiness_modifiers(w, w.people[w.person_ids()[0]]).is_empty(), "hook default is neutral")
+	# ECON fills the hook (coverage, beauty, faith); entries are label/value pairs.
+	for m in SimHooks.happiness_modifiers(w, w.people[w.person_ids()[0]]):
+		assert_true(m.has("label") and m.has("value"), "hook entries are label/value")
 
 
 func test_insults_can_start_feuds() -> void:

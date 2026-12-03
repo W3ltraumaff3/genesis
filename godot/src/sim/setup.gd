@@ -10,7 +10,10 @@ const MODES: Array[String] = ["solo", "coop", "rivals"]
 
 ## Creates and populates a world. `players`: ids (int) or {id, name} dicts.
 ## Mode "big_valley" is accepted as solo + the big_valley preset.
-static func start_new_world(size: int, seed_value: int, mode: String, players: Array, preset: String = "wagon") -> World:
+## `difficulty` ("gentle", "normal", "hard") is applied at the first tick
+## (starting materials) and logged for replays by SimEcon.
+static func start_new_world(size: int, seed_value: int, mode: String, players: Array, preset: String = "wagon",
+		difficulty: String = "normal") -> World:
 	if mode == "big_valley":
 		mode = "solo"
 		preset = "big_valley"
@@ -34,6 +37,8 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 			populate_big_valley(w, k, pid)
 		else:
 			found_wagon_town(w, k, "", pid)
+	# After the start buildings, so they keep catalog costs (like a replay).
+	w.difficulty = difficulty if SimDifficulty.is_valid(difficulty) else "normal"
 	return w
 
 

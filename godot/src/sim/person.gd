@@ -38,9 +38,19 @@ var happiness: float = 60.0
 
 ## --- SIM additions ----------------------------------------------------------
 
+## ECON (faith_and_goals.md §1): player id -> 0..100 belief, fear and
+## resentment toward each god; whether they work with a tool this hour; wages.
+var devotion: Dictionary = {}
+var fear: Dictionary = {}
+var god_resentment: Dictionary = {}
+var has_tool: bool = false
+var wage_acc: float = 0.0
+var paid_minutes: int = 0
+var wages_owed: int = 0
+
 ## Host-only AI state NET must not sync (plans, paths, timers).
 const NET_SKIP: Array[String] = ["steps", "path", "path_i", "timer", "act_acc", "need_acc", "camp_tile",
-	"mood_effects", "mood_target", "arrived_tick", "backstory_seed"]
+	"mood_effects", "mood_target", "arrived_tick", "backstory_seed", "wage_acc", "paid_minutes"]
 
 ## Current action ("sleep", "eat", "work", "haul", "build", "socialize",
 ## "pray", "wander", "play", "stock_pantry", "idle") and its remaining steps:

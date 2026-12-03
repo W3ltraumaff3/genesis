@@ -41,6 +41,8 @@ static func create(w: World, town: Town, building_id: String, tile: Vector2i, ro
 	s.stage = 0
 	s.placed_tick = w.tick
 	s.variant_seed = SimRng.hash_ints(w.seed, s.id, tile.x * 4096 + tile.y)
+	if not is_equal_approx(SimDifficulty.mult(w, "construction"), 1.0):
+		s.cost = SimDifficulty.scaled_cost(w, building_id)
 	w.structures[s.id] = s
 	w.set_occupancy(s, s.id)
 	w.structures_revision += 1
@@ -50,13 +52,14 @@ static func create(w: World, town: Town, building_id: String, tile: Vector2i, ro
 ## Builds a finished structure immediately (world setup and presets).
 static func create_done(w: World, town: Town, building_id: String, tile: Vector2i, rotation: int, player: int) -> Structure:
 	var s := create(w, town, building_id, tile, rotation, player)
-	var cost: Dictionary = SimCatalog.building(building_id).get("cost_int", {})
-	s.delivered = cost.duplicate()
+	s.delivered = cost_of(s).duplicate()
 	_complete(w, s)
 	return s
 
 
 static func cost_of(s: Structure) -> Dictionary:
+	if not s.cost.is_empty():
+		return s.cost
 	return SimCatalog.building(s.type).get("cost_int", {})
 
 
@@ -126,6 +129,8 @@ static func plan_task(w: World, town: Town, p: Person) -> Array[Dictionary]:
 	var capacity := SimCatalog.bali("carry.capacity", 8)
 	for sid in SimTowns.sites_by_priority(w, town.id):
 		var s: Structure = w.structures[sid]
+		if not SimHooks.may_work_on(w, p, s):
+			continue
 		# Haul the first missing good that is in stock.
 		for g in SimCatalog.GOODS:
 			var need := missing(s, g)

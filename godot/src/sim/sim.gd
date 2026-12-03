@@ -15,6 +15,7 @@ static func step(w: World) -> void:
 			SimMigration.hourly(w, town)
 		if tick % World.TICKS_PER_DAY == 6 * World.TICKS_PER_HOUR:
 			daily(w)
+	SimEcon.step(w)   # economy, faith, goals, trade (stream SIM-ECON)
 	for pid in w.person_ids():
 		var p: Person = w.people.get(pid)
 		if p == null:

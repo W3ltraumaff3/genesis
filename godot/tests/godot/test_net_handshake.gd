@@ -139,29 +139,41 @@ func test_lan_announcement_and_parse() -> void:
 	assert_eq(e["max_players"], 8)
 	assert_eq(e["mode"], "coop")
 	assert_eq(e["password"], false)
+	assert_eq(e["world"], "", "no world name yet")
+	net.world_name = "Willow|brook"
+	assert_eq(NetLan.parse(net.lan_announcement(), "10.0.0.2", NetScript.PROTOCOL_VERSION)["world"], "Willow/brook",
+			"world name announced")
+	net.world_name = ""
+	game.set("world_name", "From Game")
+	assert_eq(NetLan.parse(net.lan_announcement(), "10.0.0.2", NetScript.PROTOCOL_VERSION)["world"], "From Game",
+			"falls back to Game.world_name")
 
 
 func test_lan_packets() -> void:
 	var p: int = NetScript.PROTOCOL_VERSION
 	var signals := [0]
 	net.lan_games_changed.connect(func() -> void: signals[0] += 1)
-	net.handle_lan_packet("GENESIS|%d|Bob|24713|2|8|coop|0" % p, "192.168.1.5", 10.0)
-	net.handle_lan_packet("GENESIS|%d|Bob|24713|3|8|coop|0" % p, "192.168.1.5", 10.5)
-	net.handle_lan_packet("GENESIS|%d|Eve|24800|1|4|rivals|1" % p, "192.168.1.5", 10.5)
-	net.handle_lan_packet("GENESIS|999|Old|24713|1|8|coop|0", "192.168.1.6", 10.5)
+	net.handle_lan_packet("GENESIS|%d|Bob|24713|2|8|coop|0|Valley" % p, "192.168.1.5", 10.0)
+	net.handle_lan_packet("GENESIS|%d|Bob|24713|3|8|coop|0|Valley" % p, "192.168.1.5", 10.5)
+	net.handle_lan_packet("GENESIS|%d|Eve|24800|1|4|rivals|1|Two Rivers" % p, "192.168.1.5", 10.5)
+	net.handle_lan_packet("GENESIS|999|Old|24713|1|8|coop|0|W", "192.168.1.6", 10.5)
 	net.handle_lan_packet("BRANDMAUER|%d|Other|24713|1" % p, "192.168.1.6", 10.5)
 	net.handle_lan_packet("garbage", "192.168.1.7", 10.5)
-	net.handle_lan_packet("GENESIS|%d|X|notaport|1|8|coop|0" % p, "192.168.1.8", 10.5)
-	net.handle_lan_packet("GENESIS|%d|X|24713|1|8|chaos|0" % p, "192.168.1.8", 10.5)
-	net.handle_lan_packet("GENESIS|%d|X|70000|1|8|coop|0" % p, "192.168.1.8", 10.5)
-	net.handle_lan_packet("GENESIS|%d|X|24713|1|8|coop|0" % p, "", 10.5)
+	net.handle_lan_packet("GENESIS|%d|X|notaport|1|8|coop|0|W" % p, "192.168.1.8", 10.5)
+	net.handle_lan_packet("GENESIS|%d|X|24713|1|8|chaos|0|W" % p, "192.168.1.8", 10.5)
+	net.handle_lan_packet("GENESIS|%d|X|70000|1|8|coop|0|W" % p, "192.168.1.8", 10.5)
+	net.handle_lan_packet("GENESIS|%d|X|24713|1|8|coop|0|W" % p, "", 10.5)
 	assert_eq(net.lan_games.size(), 2, "dedup by ip:port, other protocols and bad packets ignored")
 	assert_eq(net.lan_games[0]["name"], "Bob", "sorted by name")
 	assert_eq(net.lan_games[0]["players"], 3, "updated player count")
 	assert_eq(net.lan_games[1]["password"], true, "lock flag")
 	assert_eq(net.lan_games[1]["mode"], "rivals", "mode")
+	assert_eq(net.lan_games[0]["world"], "Valley", "world name")
+	assert_eq(net.lan_games[1]["world"], "Two Rivers", "world name 2")
+	net.handle_lan_packet("GENESIS|%d|Old|24713|1|8|coop|0" % p, "192.168.1.9", 13.0)
+	assert_eq(net.lan_games.size(), 2, "the old 8-field format is ignored")
 	assert_eq(signals[0], 3, "changed on add/update only")
-	net.handle_lan_packet("GENESIS|%d|Eve|24800|1|4|rivals|1" % p, "192.168.1.5", 13.0)
+	net.handle_lan_packet("GENESIS|%d|Eve|24800|1|4|rivals|1|Two Rivers" % p, "192.168.1.5", 13.0)
 	net.expire_lan_games(15.0)
 	assert_eq(net.lan_games.size(), 1, "Bob expired, Eve refreshed")
 	assert_eq(net.lan_games[0]["name"], "Eve")
@@ -230,3 +242,12 @@ func test_plain_strips_objects() -> void:
 	var res: Dictionary = NetScript.plain({"ok": true, "node": n, "list": [1, n, {"x": n}], "id": 4})
 	assert_eq(res, {"ok": true, "node": null, "list": [1, null, {"x": null}], "id": 4})
 	n.free()
+
+
+func test_local_player_uses_the_shell_colour() -> void:
+	var idx: int = NetScript.preferred_color()
+	net.start_solo("A")
+	if idx >= 0 and idx < SessionScript.COLORS.size():
+		assert_eq(session.player_color(1), SessionScript.COLORS[idx], "ShellPrefs player colour")
+	else:
+		assert_eq(session.player_color(1), SessionScript.COLORS[0], "first free colour without a preference")

@@ -13,6 +13,9 @@ const MAX_COORD := 65535
 const SLOTS := 10                 # far people: one slot of ten per packet -> 1 Hz at 10 Hz
 const INTEREST_RADIUS := 64.0     # tiles around the reported camera tile
 const MAX_ENTRIES := 600
+## People per packet: about 7 B each plus the header and anim names stays
+## well under the 1392 B ENet MTU.
+const PER_PACKET := 150
 const MAX_ANIMS := 255
 const SEND_INTERVAL_S := 0.1
 
@@ -178,7 +181,8 @@ static func select(people: Dictionary, camera: Vector2, has_camera: bool, slot: 
 	return out
 
 
-## Builds one client's packet; empty when nobody is due.
+## Builds one client's packet; empty when nobody is due. (Tests and budget
+## estimates; Net sends build_packets(), which stay under the MTU.)
 static func build_packet(world: World, camera: Vector2, has_camera: bool, slot: int,
 		last_sent: Dictionary) -> PackedByteArray:
 	var ids := select(world.people, camera, has_camera, slot, last_sent)
@@ -188,6 +192,23 @@ static func build_packet(world: World, camera: Vector2, has_camera: bool, slot: 
 	for id in ids:
 		entries.append(entry_of(world.people[id]))
 	return encode(world.tick, entries)
+
+
+## The packets for one client this interval, each at most PER_PACKET people so
+## a packet stays under the ENet MTU (unreliable packets above it are fragmented
+## and lost as a whole). Empty when nobody is due.
+static func build_packets(world: World, camera: Vector2, has_camera: bool, slot: int,
+		last_sent: Dictionary) -> Array[PackedByteArray]:
+	var ids := select(world.people, camera, has_camera, slot, last_sent)
+	var out: Array[PackedByteArray] = []
+	var i := 0
+	while i < ids.size():
+		var entries: Array = []
+		for k in range(i, mini(i + PER_PACKET, ids.size())):
+			entries.append(entry_of(world.people[ids[k]]))
+		out.append(encode(world.tick, entries))
+		i += PER_PACKET
+	return out
 
 
 static func _put_u16(out: PackedByteArray, v: int) -> void:
