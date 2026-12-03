@@ -14,7 +14,9 @@ extends Node
 ##    state; clock commands (set_speed, pause, resume, start_game).
 ## 7: speeds 1/2/5/10; the clock carries locked, skipping, why, slow_n; clock
 ##    commands set_speed_lock, skip_to_morning, cancel_skip.
-const PROTOCOL_VERSION := 7
+## 8: World.history (the valley's record for the book and the finale) in the
+##    world meta.
+const PROTOCOL_VERSION := 8
 ## Commands Net hands to Game.control_command (after the Session admin check):
 ## the clock is host state, not simulation state.
 const CLOCK_COMMANDS: Array[String] = ["set_speed", "pause", "resume", "start_game", "set_speed_lock", "skip_to_morning",

@@ -116,6 +116,9 @@ var weather: Dictionary = {}
 var auto_accept: Dictionary = {}
 ## Generation time in milliseconds (informational, not hashed).
 var gen_ms: int = 0
+## The valley's bounded history for the book and the finale (SimHistory,
+## simulation.md §14): saved, hashed and synced.
+var history: Dictionary = {}
 
 ## Transient caches (rebuilt on load, never saved or hashed).
 var occupancy := PackedInt32Array()   ## structure id per tile, 0 = free

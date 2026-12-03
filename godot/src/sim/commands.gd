@@ -148,6 +148,8 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 		return fail("unknown_player")
 	if SimEconCommands.handles(str(c["type"])):
 		return _econ_validate(w, player, cmd)
+	if SimHistory.handles(str(c["type"])):
+		return SimHistory.validate_command(w, player, SimHistory.normalize(cmd))
 	match str(c["type"]):
 		"found_town":
 			return _check_found(w, player, c)
@@ -230,6 +232,11 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 	var c := normalize(cmd)
 	if SimEconCommands.handles(str(c["type"])):
 		return _econ_execute(w, player, cmd)
+	if SimHistory.handles(str(c["type"])):
+		var hc := SimHistory.normalize(cmd)
+		var hr := SimHistory.execute_command(w, player, hc)
+		w.command_log.append({"tick": w.tick, "player": player, "cmd": hc})
+		return hr
 	var out := result(true)
 	match str(c["type"]):
 		"found_town":
