@@ -9,6 +9,9 @@ extends Node
 
 signal players_changed
 signal mode_changed(mode: String)
+## The world clock changed: `clock` = {speed, waiting, by} (host: from Game
+## through Net; clients: from the host's public state).
+signal clock_changed
 
 const STATE_VERSION := 1
 const MODES: Array[String] = ["solo", "coop", "rivals"]
@@ -48,6 +51,8 @@ const COMMAND_PERMS := {
 	"spend": "spend", "trade": "spend", "transfer": "spend", "set_policy": "spend", "set_wage": "spend",
 	"power": "powers", "miracle": "powers", "cast": "powers",
 	"set_speed": "admin", "pause": "admin", "save": "admin", "set_permission": "admin",
+	# Clock control (Net hands them to Game.control_command) and joins (host/world only).
+	"resume": "admin", "start_game": "admin", "join_player": "admin",
 	# ECON (economy.md §7, faith_and_goals.md §3).
 	"configure_world": "admin", "send_founders": ["found", "spend"], "answer_petition": "powers",
 }
@@ -67,6 +72,9 @@ var players: Dictionary = {}
 var next_id: int = 1
 var bans: Dictionary = {}        # key -> name at ban time
 var authoritative: bool = true   # false on clients (public copy, no keys)
+## The world clock everyone sees: speed (0 = paused), waiting (for players,
+## before the host starts), by (player id who paused; 0 = nobody / server).
+var clock: Dictionary = {"speed": 1, "waiting": false, "by": 0}
 
 
 ## Clears everything and starts a session in `new_mode`.
@@ -76,8 +84,27 @@ func reset(new_mode: String = "solo") -> void:
 	next_id = 1
 	bans = {}
 	authoritative = true
+	clock = {"speed": 1, "waiting": false, "by": 0}
 	mode_changed.emit(mode)
 	players_changed.emit()
+
+
+## Host: the clock from Game (Net calls this when Game's clock changes).
+func set_clock(state: Dictionary) -> void:
+	var c := {"speed": int(state.get("speed", 1)), "waiting": bool(state.get("waiting", false)),
+			"by": int(state.get("by", 0))}
+	if c == clock:
+		return
+	clock = c
+	clock_changed.emit()
+
+
+func is_waiting() -> bool:
+	return bool(clock.get("waiting", false))
+
+
+func is_paused() -> bool:
+	return int(clock.get("speed", 1)) == 0 and not is_waiting()
 
 
 func set_mode(new_mode: String) -> void:
@@ -323,7 +350,8 @@ func export_state() -> Dictionary:
 		p["color"] = (p["color"] as Color).to_html()
 		p.erase("connected")
 		ps[str(id)] = p
-	return {"version": STATE_VERSION, "mode": mode, "next_id": next_id, "players": ps, "bans": bans.duplicate()}
+	return {"version": STATE_VERSION, "mode": mode, "next_id": next_id, "players": ps, "bans": bans.duplicate(),
+			"clock": clock.duplicate()}
 
 
 ## Host: restores a saved session; every player starts disconnected.
@@ -354,6 +382,10 @@ func import_state(d: Dictionary) -> bool:
 		max_id = maxi(max_id, id)
 	next_id = maxi(int(d.get("next_id", 1)), max_id + 1)
 	bans = (d.get("bans", {}) as Dictionary).duplicate() if d.get("bans") is Dictionary else {}
+	# The saved clock (paused or waiting when saved); Game decides how the
+	# loaded world resumes (multiplayer saves wait for players first).
+	if d.get("clock") is Dictionary:
+		set_clock(d["clock"])
 	authoritative = true
 	mode_changed.emit(mode)
 	players_changed.emit()
@@ -368,7 +400,7 @@ func public_state() -> Dictionary:
 		ps[int(id)] = {"id": int(id), "name": p["name"], "color": (p["color"] as Color).to_html(),
 				"role": p["role"], "connected": p["connected"], "perms": (p["perms"] as Dictionary).duplicate(),
 				"data": (p["data"] as Dictionary).duplicate(true)}
-	return {"mode": mode, "players": ps}
+	return {"mode": mode, "players": ps, "clock": clock.duplicate()}
 
 
 ## Client: replaces the local copy with the host's public state.
@@ -389,6 +421,8 @@ func apply_public_state(d: Dictionary) -> void:
 					"perms": p.get("perms", {}) if p.get("perms") is Dictionary else {},
 					"data": p.get("data", {}) if p.get("data") is Dictionary else {}}
 	authoritative = false
+	if d.get("clock") is Dictionary:
+		set_clock(d["clock"])
 	if old_mode != mode:
 		mode_changed.emit(mode)
 	players_changed.emit()
