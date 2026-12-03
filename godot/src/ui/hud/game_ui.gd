@@ -344,6 +344,9 @@ func select(kind: String, id: int) -> void:
 			follow_id = 0
 	selection = {"kind": kind, "id": id}
 	ghost.set_selection(kind, id)
+	var view := _valley()
+	if view != null and view.has_method("set_selection"):
+		view.call("set_selection", kind, id)
 	selection_changed.emit(kind, id)
 
 
@@ -415,7 +418,7 @@ func focus_tile(tile: Vector2, zoom_in: bool = true) -> void:
 	if rig == null:
 		return
 	if rig.has_method("focus_on"):
-		rig.call("focus_on", pos)
+		rig.call("focus_on", pos, 48.0 if zoom_in and "distance" in rig and float(rig.get("distance")) > 60.0 else -1.0)
 	elif "target" in rig:
 		rig.set("target", pos)
 		if zoom_in and "distance" in rig and float(rig.get("distance")) > 60.0:
@@ -510,7 +513,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## VIEW's valley (parent of the camera rig) when it offers its API.
+func _valley() -> Node:
+	var rig := camera_rig()
+	return rig.get_parent() if rig != null else null
+
+
 func _pick(screen: Vector2, double: bool) -> bool:
+	var view := _valley()
+	if view != null and view.has_method("pick"):
+		var r: Dictionary = view.call("pick", screen)
+		match str(r.get("kind", "")):
+			"person":
+				if double:
+					follow_person(int(r["id"]))
+				else:
+					select_person(int(r["id"]), false)
+				return true
+			"structure":
+				select_structure(int(r["id"]), false)
+				return true
+			"tile":
+				select("", 0)
+				return false
 	var w := world()
 	var tile := ghost.pick_tile(screen)
 	if tile.x < 0:

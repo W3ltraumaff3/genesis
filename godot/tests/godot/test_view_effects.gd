@@ -180,3 +180,34 @@ func test_yard_props_scatter() -> void:
 	for name in BuildingKit.PROPS:
 		assert_true(BuildingKit.prop_mesh(name).get_surface_count() > 0, "prop %s" % name)
 	_done(v)
+
+
+func test_rendered_height_is_bilinear_world_height() -> void:
+	var d := DemoWorld.create(5)
+	var w := d.world
+	var t := ValleyTerrain.new()
+	t.build(w)
+	for q in [Vector2(40.3, 77.8), Vector2(101.5, 99.25), Vector2(150.9, 20.1)]:
+		var x0 := int(q.x)
+		var y0 := int(q.y)
+		var fx := q.x - float(x0)
+		var fy := q.y - float(y0)
+		var h := lerpf(lerpf(w.height_at(x0, y0), w.height_at(x0 + 1, y0), fx), lerpf(w.height_at(x0, y0 + 1), w.height_at(x0 + 1, y0 + 1), fx), fy)
+		assert_near(t.height_at(q.x * 2.0 + 1.0, q.y * 2.0 + 1.0), h, 0.02, "bilinear at %s" % q)
+	t.free()
+
+
+func test_camera_focus_and_follow() -> void:
+	var v := _valley()
+	var rig: CameraRig = v.get("camera_rig")
+	assert_true(rig.is_in_group("camera_rig"), "rig in group camera_rig")
+	v.call("focus_on", Vector3(100, 10, 120), 30.0)
+	assert_eq(rig.target, Vector3(100, 10, 120), "focus target")
+	assert_near(rig.distance, 30.0, 0.001, "focus zoom")
+	var w: World = v.get("world")
+	var pid: int = w.people.keys()[0]
+	v.call("follow", pid)
+	rig._process(0.016)
+	var pp: Vector3 = v.call("person_world_position", pid)
+	assert_true(rig.target.distance_to(pp) < 0.01, "camera follows the villager")
+	_done(v)

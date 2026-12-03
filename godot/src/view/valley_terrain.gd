@@ -6,8 +6,10 @@ extends Node3D
 ## splat shader (ground kinds), foliage density and a GPU heightmap that grass
 ## and flowers sample in their vertex shaders.
 ##
-## Height grid: vertices at tile centres, upsampled `sub` times with a
-## Catmull-Rom filter. Grid vertex (i, j) sits at world (1 + i*step, 1 + j*step)
+## Height grid: vertices at tile centres, upsampled `sub` times linearly, so
+## the rendered surface is exactly the bilinear interpolation of World.height
+## between tile centres. `height_at(x, z)` is the single height source for
+## everything placed on the ground (VIEW and UI). Grid vertex (i, j) sits at world (1 + i*step, 1 + j*step)
 ## with step = TILE_SIZE / sub.
 
 const G := World.Ground
@@ -71,7 +73,7 @@ func _build_grid() -> void:
 			var x0 := maxi(x1 - 1, 0)
 			var x2 := mini(x1 + 1, s - 1)
 			var x3 := mini(x1 + 2, s - 1)
-			rows[y * n + i] = _cr(world.height[base + x0], world.height[base + x1], world.height[base + x2], world.height[base + x3], t)
+			rows[y * n + i] = lerpf(world.height[base + x1], world.height[base + x2], t)
 	# Pass 2: along y.
 	grid.resize(n * n)
 	for j in n:
@@ -85,7 +87,7 @@ func _build_grid() -> void:
 			if t < 1e-5:
 				grid[j * n + i] = rows[y1 * n + i]
 			else:
-				grid[j * n + i] = _cr(rows[y0 * n + i], rows[y1 * n + i], rows[y2 * n + i], rows[y3 * n + i], t)
+				grid[j * n + i] = lerpf(rows[y1 * n + i], rows[y2 * n + i], t)
 	var img := Image.create_from_data(n, n, false, Image.FORMAT_RF, grid.to_byte_array())
 	height_tex = ImageTexture.create_from_image(img)
 

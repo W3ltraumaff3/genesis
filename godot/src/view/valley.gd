@@ -235,6 +235,7 @@ func show_world(w: World, keep_camera := false) -> void:
 	var ext := terrain.extent_m()
 	camera_rig.terrain = terrain
 	camera_rig.bounds = Rect2(0, 0, ext, ext)
+	camera_rig.person_position = person_world_position
 	var c := Vector3(ext * 0.5, 0, ext * 0.5)
 	if not w.towns.is_empty():
 		var t: Town = w.towns[w.towns.keys()[0]]
@@ -519,7 +520,7 @@ func pick(screen_pos: Vector2) -> Dictionary:
 	var tile := Vector2i(int(hit.x / World.TILE_SIZE), int(hit.z / World.TILE_SIZE))
 	var tp := Vector2((hit.x - 1.0) / World.TILE_SIZE, (hit.z - 1.0) / World.TILE_SIZE)
 	var best := 0
-	var best_d := 0.9
+	var best_d := 1.1
 	for pid in world.people:
 		var p: Person = world.people[pid]
 		var inside: Variant = p.get("inside")
@@ -531,12 +532,15 @@ func pick(screen_pos: Vector2) -> Dictionary:
 			best = pid
 	if best != 0:
 		return {"kind": "person", "id": best, "tile": tile}
+	var road_id := 0
 	for sid in world.structures:
 		var st: Structure = world.structures[sid]
-		if ViewCatalog.is_road(st.type):
-			continue
 		if Rect2i(st.tile, st.footprint).has_point(tile):
-			return {"kind": "structure", "id": sid, "tile": tile}
+			if not ViewCatalog.is_road(st.type):
+				return {"kind": "structure", "id": sid, "tile": tile}
+			road_id = sid
+	if road_id != 0:
+		return {"kind": "structure", "id": road_id, "tile": tile}
 	return {"kind": "tile", "id": 0, "tile": tile}
 
 
@@ -544,3 +548,31 @@ func pick(screen_pos: Vector2) -> Dictionary:
 func set_overlay_texture(tex: Texture2D, alpha := 0.6) -> void:
 	terrain.material.set_shader_parameter("overlay_tex", tex)
 	terrain.material.set_shader_parameter("overlay_alpha", alpha if tex != null else 0.0)
+
+
+
+# --- camera and ground helpers ----------------------------------------------------------
+
+## The rendered ground height (bilinear World.height between tile centres).
+func height_at(x: float, z: float) -> float:
+	return terrain.height_at(x, z)
+
+
+func focus_on(pos: Vector3, zoom := -1.0) -> void:
+	camera_rig.focus_on(pos, zoom)
+
+
+func follow(person_id: int) -> void:
+	camera_rig.follow(person_id)
+
+
+## Interpolated world position of a villager as drawn (INF if gone).
+func person_world_position(person_id: int) -> Vector3:
+	var p: Person = world.people.get(person_id) if world != null else null
+	if p == null or not p.alive:
+		return Vector3.INF
+	var a := _tick_alpha() if demo == null else 1.0
+	var t := p.prev_pos.lerp(p.pos, a)
+	var x := t.x * World.TILE_SIZE + 1.0
+	var z := t.y * World.TILE_SIZE + 1.0
+	return Vector3(x, terrain.height_at(x, z), z)
