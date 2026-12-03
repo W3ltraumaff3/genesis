@@ -13,8 +13,11 @@ const MIN_SCALE := 0.5
 ## Effects step down before the scale goes below this.
 const SOFT_FLOOR := 0.67
 const SCALE_STEP := 0.05
-## Effect levels, cheapest-looking first.
-const EFFECTS := ["ssil", "shadows", "volumetric_fog", "sdfgi"]
+## Effect levels, cheapest-looking first. Only switches that need no shader
+## recompile (SDFGI, volumetric fog, MSAA or the shadow filter quality would
+## stall a frame for most of a second): separate screen passes and the
+## shadow distance.
+const EFFECTS := ["ssil", "shadows", "ssao"]
 const OVER := 1.08          ## smoothed > target * OVER: back off
 const UNDER := 0.8          ## smoothed < target * UNDER (for UNDER_SECS): restore
 const UNDER_SECS := 1.0
@@ -32,7 +35,7 @@ var target_ms := 0.0
 var _cool := 0.0
 var _under := 0.0
 ## Rough GPU cost share of each effect (for restore predictions).
-const EFFECT_COST := {"ssil": 0.06, "shadows": 0.1, "volumetric_fog": 0.03, "sdfgi": 0.1}
+const EFFECT_COST := {"ssil": 0.06, "shadows": 0.08, "ssao": 0.04}
 
 
 func configure(new_mode: String, preset_scale: float) -> void:
@@ -159,12 +162,8 @@ func apply(params: Dictionary) -> Dictionary:
 				p["ssil"] = false
 			"shadows":
 				p["shadow_distance"] = float(p.get("shadow_distance", 320.0)) * 0.6
-				p["soft_shadows"] = maxi(int(p.get("soft_shadows", RenderingServer.SHADOW_QUALITY_SOFT_LOW)) - 1,
-					RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
-			"volumetric_fog":
-				p["volumetric_fog"] = false
-			"sdfgi":
-				p["sdfgi"] = false
+			"ssao":
+				p["ssao"] = false
 	return p
 
 

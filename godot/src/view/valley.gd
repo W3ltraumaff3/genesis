@@ -235,7 +235,7 @@ func _advise(delta: float, gpu_ms: float, cap: int) -> void:
 
 
 static func _effects_differ(a: Dictionary, b: Dictionary) -> bool:
-	for k in ["ssil", "sdfgi", "volumetric_fog", "shadow_distance"]:
+	for k in ["ssil", "ssao", "sdfgi", "volumetric_fog", "shadow_distance"]:
 		if a.get(k) != b.get(k):
 			return true
 	return false

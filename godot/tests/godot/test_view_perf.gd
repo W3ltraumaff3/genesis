@@ -68,9 +68,11 @@ func test_budget_steps_effects_then_floor_then_restores() -> void:
 	assert_near(b.scale, GpuBudget.MIN_SCALE, 0.001, "then the minimum scale")
 	var q := b.apply(GraphicsPresets.params("high"))
 	assert_false(bool(q["ssil"]), "ssil off")
-	assert_false(bool(q["sdfgi"]), "sdfgi off")
-	assert_false(bool(q["volumetric_fog"]), "fog off")
+	assert_false(bool(q["ssao"]), "ssao off")
 	assert_true(float(q["shadow_distance"]) < float(GraphicsPresets.params("high")["shadow_distance"]), "shorter shadows")
+	# Never a switch that recompiles shaders (a frame stall of most of a second).
+	assert_true(bool(q["sdfgi"]) and bool(q["volumetric_fog"]), "GI and fog untouched")
+	assert_eq(int(q["soft_shadows"]), int(GraphicsPresets.params("high")["soft_shadows"]), "shadow filter untouched")
 	assert_eq(int(q["msaa"]), int(GraphicsPresets.params("high")["msaa"]), "the core look stays")
 	assert_eq(float(q["foliage_density"]), float(GraphicsPresets.params("high")["foliage_density"]), "foliage stays")
 	# The load goes away (the model finished): everything comes back.

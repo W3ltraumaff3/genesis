@@ -17,8 +17,8 @@ game runs borderless fullscreen at the desktop resolution, as players do, and
   python godot/tools/screenshot_bench.py --screens wide,golden,night,street --shots DIR [--prefix before_]
 
 --matrix: every preset (low, medium, high, ultra) at every render resolution
-(720, 800, 1080, 1440, 2160 lines) with 4 copies of the view per frame (full
-GPU clocks; still capped at 60 fps), printing the GPU time per view and the
+(720, 800, 1080, 1440, 2160 lines) with 12/8/4/3 copies of the view per frame
+(full GPU clocks; still capped at 60 fps), printing the GPU time per view and the
 estimated fps on the reference cards (Steam Deck, GTX 1060 / RX 580, RTX 3060
 / RX 7600); then the model-sharing runs: the Ollama model alone, and the game
 (High 1440p, High 4K, Ultra 1440p; GPU budget off and balanced) while the
@@ -101,6 +101,8 @@ class GpuCounters:
 ## load copies for full GPU clocks and the weak-GPU estimate.
 MATRIX_PRESETS = ["low", "medium", "high", "ultra"]
 MATRIX_RENDERS = [720, 800, 1080, 1440, 2160]
+## Copies per frame so the card reaches full clocks (light presets need more).
+MATRIX_LOAD = {"low": 12, "medium": 8, "high": 4, "ultra": 3}
 ## Model-sharing runs: (preset, render height) with the GPU budget off and balanced.
 SHARE_RUNS = [("high", 1440), ("high", 2160), ("ultra", 1440)]
 OLLAMA = "http://127.0.0.1:11434"
@@ -286,10 +288,10 @@ def main() -> int:
     with GpuLock("VIEW", True):
         if a.matrix:
             base_extra = list(a.extra)
-            a.extra = base_extra + [f"load={a.load if a.load > 1 else 4}"]
             if a.phases == ap.get_default("phases"):
                 a.phases = "1x,10x_wide"
             for preset in MATRIX_PRESETS:
+                a.extra = base_extra + [f"load={a.load if a.load > 1 else MATRIX_LOAD[preset]}"]
                 for render in MATRIX_RENDERS:
                     rows += run(preset, a, render)
             a.extra = base_extra

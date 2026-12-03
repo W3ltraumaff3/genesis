@@ -123,11 +123,13 @@ Controller (smoothed GPU time, ~0.35 s; cooldowns between changes; changes
 in steps of 0.05 so render buffers are not reallocated every frame):
 
 1. **Over budget** (smoothed > target + 8 %): lower the 3D resolution scale
-   (FSR 1 upscaling below 1.0) down to 0.67; then step costly effects down
-   one level at a time, cheapest-looking first: (1) indirect light (SSIL)
-   off, (2) shadow distance x0.6 and the soft-shadow filter one step lower,
-   (3) volumetric fog off, (4) SDFGI off; only then the scale goes down to
-   0.5. Never touched: models, foliage, textures, lights (the core look).
+   (FSR 1 upscaling below 1.0) down to 0.67; then step effects down one level
+   at a time, cheapest-looking first: (1) indirect light (SSIL) off, (2) sun
+   shadow distance x0.6, (3) ambient occlusion off; only then the scale goes
+   down to 0.5. Only switches without a shader recompile: toggling SDFGI,
+   volumetric fog, MSAA or the soft-shadow filter stalls a frame for most of
+   a second (measured 0.8 s), so the budget never touches them; nor models,
+   foliage, textures or lights (the core look).
 2. **Under budget** (smoothed < target x0.8, for a while): the reverse order,
    only when the predicted cost after the step stays below 95 % of the target
    (scale cost ~ scale squared), so it does not oscillate.
@@ -167,7 +169,7 @@ counters, and the cause of every frame over 33 ms. `--load N` renders N
 copies of the view per frame (still at most 60 frames) so the card runs at
 full clocks, and prints the estimated fps on the reference cards.
 `--matrix` runs every preset at 720, 800, 1080, 1440 and 2160 lines with
-`--load 4`, then the model-sharing runs (the Ollama model alone, then High
+`--load` 12, 8, 4 and 3 for Low, Medium, High and Ultra (light presets need more copies to reach full clocks), then the model-sharing runs (the Ollama model alone, then High
 1440p, High 4K and Ultra 1440p with the GPU budget off and balanced while the
 model answers 220-token prompts; tok/s per run; the model is unloaded with
 keep_alive 0 at the end). `--screens` renders fixed day, golden-hour and
