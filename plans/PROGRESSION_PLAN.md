@@ -1,0 +1,90 @@
+# GENESIS progression, living villagers and co-op (plan)
+
+Decided by the product owner on 2026-12-03 after playing a long save (stuck at Village around day 170: everything unlocks at Village, Town only adds a road and the townhouse, and the "families with 3 generations" gate is pure waiting). This plan extends `CITY_BUILDER_PLAN.md` §4.6 (tiers), §4.7 (AI) and §4.8 / §6.5 (several towns, modes). Where they disagree, this plan wins.
+
+## 1. Owner decisions
+
+| Topic | Decision |
+|---|---|
+| Stages | **10 stages**, SimCity-style, from a camp to a megacity with skyscrapers |
+| Era span | **Medieval to modern**: medieval (stages 1-5), early modern (6), industrial (7), electric (8), modern (9-10) |
+| Tech | **Stages plus a small research tree**: reaching a stage unlocks its era; inside each stage, knowledge (schools, libraries, university) buys 3-4 techs in the order the player chooses |
+| Big populations | **Hybrid**: named families stay full Sims (register, family tree, miracles); dense homes (stage 7+) add *tenants* counted in numbers (taxes, workers, stage targets), only a sample of them walks |
+| Generations gate | Removed as a stage gate; "a family with 3 living generations" becomes an optional milestone with a reward |
+| Homes | **Upgrade in place**, like SimCity: the family stays, the building grows when the street has the services and goods it needs |
+| End goal | **Era wonders** (stages 3, 5, 7, 9) and the **Great Work** at stage 10: a valley megaproject built in phases from every production chain plus faith. Finishing it shows an AI-written *Book of the Valley* epilogue; play continues afterwards |
+| AI | **Prayers to answer** (specific requests become cards whose Answer button opens the right miracle, already targeted), **life goals** (ambitions with small story arcs, shown in the register), **bubbles on the map** (gossip, flirting, feuds flaring, reactions to miracles) |
+| Co-op | **Resource sites + player trade**, **shared Great Work**, **cross-town families**, **shared services** between connected towns, and towns that **grow towards each other and merge** through the stages |
+| Building art | **Procedural `BuildingKit` for every regular building** (construction stages, light/smoke anchors, home levels growing in height, shared materials for frame rate, LOD for dense districts). **Flux** makes the new facade textures (brick, glass, concrete, office windows). **Pixal3D models only for the one-off landmarks** (era wonders and the Sky Spire) |
+| Targeting | Select a person in the register or inspector, open Miracles, pick the power; second targets (partner, feud, workplace) come from a list (branch `godot/targeting`) |
+
+## 2. The ten stages
+
+Population numbers count named residents plus tenants. Days are pacing targets at normal play (1 year = 6 days), not hard rules; balance in `balance.json`.
+
+| # | id | Era | ~Pop | Target day | Unlocks (building ids) | New chain / service |
+|---|---|---|---|---|---|---|
+| 1 | `camp` | medieval | start | 1 | wagon, `stockpile`, `tent`, `campfire`, `cemetery` | - |
+| 2 | `hamlet` | medieval | 12 | ~3 | `cottage`, `farm_field`, `woodcutter`, `well`, `shrine`, `road_dirt`, `garden`, `bench`, `lantern`, `flower_bed` | food, water |
+| 3 | `village` | medieval | 30 | ~12 | `storehouse`, `quarry`, `workshop`, `healer`, `bridge`, wonder `stone_circle` | stone, tools, health |
+| 4 | `market_town` | medieval | 60 | ~30 | `house` (home lv2), `mill_bakery`, `market`, `tavern`, `school`, `fountain` | bread, trade, schooling, knowledge |
+| 5 | `town` | medieval | 100 | ~60 | `townhouse` (lv3), `town_hall`, `chapel`, `road_paved`, `clay_pit`, `brickworks`, `iron_mine`, `smithy`, wonder `cathedral` | bricks, iron |
+| 6 | `city` | early modern | 180 | ~100 | `rowhouse` (lv4), `guild_hall`, `library`, `aqueduct`, `sand_pit`, `glassworks`, `sheep_farm`, `weaver` | glass, cloth, running water |
+| 7 | `industrial_city` | industrial | 300 | ~150 | `tenement` (lv5, tenants), `factory`, `coal_mine`, `steel_mill`, `rail_station`, `rail`, `hospital`, wonder `crystal_palace` | coal, steel, rail transport |
+| 8 | `electric_city` | electric | 500 | ~210 | `apartment` (lv6), `power_plant`, `power_line`, `tram_stop`, `department_store`, `fire_station`, `police_station` | electricity, safety |
+| 9 | `metropolis` | modern | 800 | ~280 | `highrise` (lv7), `office`, `cement_works`, `university`, `stadium`, `road_avenue`, wonder `radio_tower` | concrete, higher education |
+| 10 | `megacity` | modern | 1200 | ~360 | `skyscraper` (lv8), `monorail`, `park_plaza`, the Great Work `sky_spire` | - |
+
+Old ids keep their meaning. Existing buildings move to the stage in the table (e.g. `house`, `school`, `market` now need stage 4; `chapel` needs stage 5).
+
+**Stage requirements** (data-driven per stage): population, average happiness, a few key buildings, and from stage 4 on **service coverage** (share of homes covered by water, health, education, faith; later transport, power, safety; `coverage.gd` exists). No requirement may be "just wait".
+
+**Save migration:** old tiers map to new stages so no unlocked building is lost: camp→`camp`, hamlet→`hamlet`, village→`market_town`, town→`town`.
+
+## 3. Research
+
+- Knowledge is produced by `school` (stage 4), `library` (6), `university` (9), scaled by teachers and pupils.
+- Each stage has 3-4 techs (data file `src/data/tech.json`): unlock a chain building or a home level, or an efficiency bonus (e.g. crop rotation, iron ploughs, steam pumps, electric light). The player picks the order. Required techs for the next stage are marked, so research always has a short-term goal.
+- UI: a Research panel next to the stage progress in the HUD; the build bar shows locked buildings with the tech or stage that unlocks them.
+
+## 4. Homes and population
+
+- **Home levels** 1-8 (`cottage` → `house` → `townhouse` → `rowhouse` → `tenement` → `apartment` → `highrise` → `skyscraper`). An upgrade keeps the lot (footprint) and grows in height and detail; it needs the stage or tech, the services covering the lot, a goods supply (bricks, glass, steel, concrete for building it; goods from the market for living in it) and the player's click, or happens automatically when "auto-upgrade homes" is on.
+- **Hybrid population:** levels 1-4 hold named households only. From level 5 a home also holds tenants (`Structure.tenants`), counted for population, taxes, the workforce of industrial and office jobs and stage targets. Tenants have aggregate happiness per building (from services, goods, jobs, pollution), not individual needs. A small sample of tenants is spawned as walkers for life on the streets. Named families can still live in dense homes.
+- Grown children keep moving out when a home is free (exists: `life.leave_home_*`); dense homes give them room.
+
+## 5. End goal
+
+- **Era wonders** at stages 3, 5, 7 and 9 (`stone_circle`, `cathedral`, `crystal_palace`, `radio_tower`): big multi-phase builds with a lasting town bonus and a festival when finished.
+- **The Great Work** (`sky_spire`, stage 10): phases that each need goods from every chain plus faith. In co-op every active town supplies parts (§7). Completion: victory screen, valley statistics and the *Book of the Valley*, an AI-written chronicle of the founding families, their feuds, weddings and miracles (deterministic fallback from the event log). Play continues.
+- Milestones keep coming between stages (`goals.json`), including "a family with 3 living generations".
+
+## 6. Living villagers (AI)
+
+All features keep the AI rules in `godot/docs/specs/ai.md`: host only, bounded scheduler, deterministic fallback, model output never mutates state.
+
+1. **Prayers to answer.** The SIM decides *that* someone prays and *what for* (a typed request: partner, feud, sickness, food, job, home, a lost loved one). The AI words it. The card's **Answer** opens the matching miracle with the targets filled in (uses the targeting flow); afterwards the villager reacts (thanks, or disappointment if ignored), and devotion moves.
+2. **Life goals.** The SIM offers a whitelist of ambitions (open a shop, marry, learn a trade, have children, leave for another town, build a bigger home, make peace with a family); the AI picks and phrases them for a villager (`strategy` purpose). Goals show in the register and the inspector and resolve with an event and a memory.
+3. **Bubbles on the map.** Short speech and thought bubbles above villagers for things that actually happen (gossip, flirting, an insult, a feud flaring, reacting to a miracle they saw). Lines come from the AI in the background with template fallbacks; frequency is capped and they never block.
+
+## 7. Co-op: reasons to play together
+
+1. **Resource sites.** Worldgen places deposits (clay, ore, coal, sand, fertile soil, river power) unevenly; every town site is strong in some and lacks others. From stage 5 the new chains need materials a single site rarely has.
+2. **Player trade.** Offers ("40 bricks for 10 iron") and standing contracts ("20 food every 5 days") between players. Goods travel as real caravans on roads, later rail. Automatic caravans between one player's own towns stay.
+3. **Shared Great Work and valley stage.** Wonders and the Great Work accept contributions from every town; the finale needs a part from each active town. A shared valley stage sits on top of each town's own stage.
+4. **Cross-town families.** Villagers court and marry across towns and move between them; a cross-town wedding blesses both towns; Nudge hearts works across towns.
+5. **Shared services.** A hospital, university, aqueduct, power plant or rail station serves connected neighbour towns (coverage over roads and rail), with upkeep shared.
+6. **Growing together.** Territory grows with each stage; when two towns' territories touch and they are connected, the players may merge them into one city (agreement of both; shared register, the merged town keeps both founders' gods). Rival gods keep these systems as competition.
+
+## 8. Work streams (order)
+
+| # | Stream | Branch | Owns | Depends on |
+|---|---|---|---|---|
+| 1 | Register-targeted miracles | `godot/targeting` | `src/ui/register`, `src/ui/hud/powers_panel.gd`, inspector chat-free parts | - |
+| 2 | Stages, research, home levels, chains (stages 1-6 content, data for 7-10) | `godot/progression` | `src/sim`, `src/data`, HUD stage/research UI, build bar | - |
+| 3 | Era buildings in `BuildingKit` (all new ids, home levels, modern materials, LOD; Flux facade textures; wonders as Pixal3D models later) | `godot/eras` | `src/view` | building ids in §2 |
+| 4 | Living villagers (prayers, life goals, bubbles) | `godot/ailife` | `src/ai`, `src/autoload/ai.gd`, prayer cards, bubbles | 1, 2 |
+| 5 | Stages 7-10: tenants, power, rail, Great Work, wonders | `godot/modern` | `src/sim`, `src/data` | 2, 3 |
+| 6 | Co-op: resource sites, player trade, cross-town families, shared services, merging | `godot/coopplay` | `src/sim/trade.gd`, worldgen deposits, trade UI, `src/net` codec | 2 |
+
+Every stream updates its spec in `godot/docs/specs/`, adds headless tests and merges into `release/*` only after the full suite is green.
