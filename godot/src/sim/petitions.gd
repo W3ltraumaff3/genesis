@@ -64,50 +64,77 @@ static func is_petition_hour(hour: int) -> bool:
 # --- Candidates -----------------------------------------------------------------
 
 ## The prayers people's lives raise: [kind, person, household, text, data].
-static func candidates(w: World, town: Town) -> Array:
+## Only kinds at least `min_urgency` urgent are looked at (new_petition takes
+## the most urgent anyway), and everything is gathered in one or two passes
+## over the residents so a town of hundreds stays cheap.
+static func candidates(w: World, town: Town, min_urgency: int = 0) -> Array:
 	var out: Array = []
 	var res := SimTowns.residents(w, town.id)
+	if urgency("grief") >= min_urgency:
+		out.append_array(_grief(w, town))
+	if urgency("feud") >= min_urgency:
+		out.append_array(_feuds(w, town))
+	var want_work := urgency("work") >= min_urgency
+	var want_partner := urgency("partner") >= min_urgency
+	var want_child := urgency("child") >= min_urgency
+	if not (want_work or want_partner or want_child):
+		return out
+	var singles: Array[Person] = []
+	var kids := {}     # parent id -> living children in town
+	var workers := {}  # workplace id -> workers
 	for pid in res:
 		var p: Person = w.people[pid]
-		var c := _partner(w, p)
-		if not c.is_empty():
-			out.append(c)
-		c = _work(w, town, p)
-		if not c.is_empty():
-			out.append(c)
-	for hh in SimEconomy.households_of(w, town.id):
-		var c := _child(w, hh)
-		if not c.is_empty():
-			out.append(c)
-	out.append_array(_feuds(w, town))
-	out.append_array(_grief(w, town))
+		for par in p.parent_ids:
+			kids[par] = int(kids.get(par, 0)) + 1
+		if p.workplace_id != 0:
+			workers[p.workplace_id] = int(workers.get(p.workplace_id, 0)) + 1
+		if want_partner and SimSocial.can_court(w, p):
+			singles.append(p)
+	if want_partner:
+		for p in singles:
+			var c := _partner(w, p, singles)
+			if not c.is_empty():
+				out.append(c)
+	if want_work:
+		for pid in res:
+			var c := _work(w, town, w.people[pid], workers)
+			if not c.is_empty():
+				out.append(c)
+	if want_child:
+		for hh in SimEconomy.households_of(w, town.id):
+			var c := _child(w, hh, kids)
+			if not c.is_empty():
+				out.append(c)
 	return out
 
 
-static func _partner(w: World, p: Person) -> Array:
-	if not SimSocial.can_court(w, p):
-		return []
+## `singles`: the town's people free to court (SimSocial.can_court).
+static func _partner(w: World, p: Person, singles: Array[Person]) -> Array:
 	if float(p.needs.get("social", 60.0)) >= av("partner_social", 70.0) and SimPeople.age_years(w, p) <= av("partner_age", 24.0):
 		return []
-	var keys: Array = p.relations.keys()
-	keys.sort()
-	for oid in keys:
+	for oid in p.relations:
 		if int((p.relations[oid] as Dictionary).get("courtship", 0)) > 0:
 			return []   # someone is already courting them
-	var other := best_match(w, p)
+	var other := best_match(w, p, singles)
 	if other == null:
 		return []
 	return ["partner", p.id, p.household_id, "Send me someone to share my life with", {"target": p.id, "other": other.id}]
 
 
 ## The person `p` could best marry (SIM's courtship rules, same town): highest
-## mutual affection, then lowest id; null when nobody is free.
-static func best_match(w: World, p: Person) -> Person:
+## mutual affection, then lowest id; null when nobody is free. `singles`
+## (optional) are the town's people free to court, in id order.
+static func best_match(w: World, p: Person, singles: Array[Person] = []) -> Person:
+	var pool := singles
+	if pool.is_empty():
+		for qid in SimTowns.residents(w, p.town_id):
+			var q: Person = w.people[qid]
+			if SimSocial.can_court(w, q):
+				pool.append(q)
 	var best: Person = null
 	var best_a := -1000.0
-	for qid in SimTowns.residents(w, p.town_id):
-		var q: Person = w.people[qid]
-		if q.id == p.id or not SimSocial.can_court(w, q) or SimSocial.are_kin(p, q):
+	for q in pool:
+		if q.id == p.id or q.town_id != p.town_id or SimSocial.are_kin(p, q):
 			continue
 		var a := (SimSocial.affection(p, q.id) + SimSocial.affection(q, p.id)) * 0.5
 		if a > best_a + 0.0001:
@@ -116,7 +143,7 @@ static func best_match(w: World, p: Person) -> Person:
 	return best
 
 
-static func _work(w: World, town: Town, p: Person) -> Array:
+static func _work(w: World, town: Town, p: Person, workers: Dictionary = {}) -> Array:
 	if not SimTowns.can_work(p) or p.stage == Person.Stage.TEEN or p.profession == "builder":
 		return []
 	var goal := str(p.life_goal.get("id", ""))
@@ -129,7 +156,7 @@ static func _work(w: World, town: Town, p: Person) -> Array:
 	if wanted == 0 and p.workplace_id != 0:
 		return []
 	if wanted == 0:
-		wanted = suggest_workplace(w, town, p)
+		wanted = suggest_workplace(w, town, p, workers)
 	if wanted == 0:
 		return []
 	var name := str(SimCatalog.building((w.structures[wanted] as Structure).type).get("name", "workshop")).to_lower()
@@ -139,7 +166,7 @@ static func _work(w: World, town: Town, p: Person) -> Array:
 
 ## A finished workplace of the town for `p`: free slots first, then nearest
 ## to their home or camp, then lowest id; 0 when the town has none.
-static func suggest_workplace(w: World, town: Town, p: Person) -> int:
+static func suggest_workplace(w: World, town: Town, p: Person, workers: Dictionary = {}) -> int:
 	var origin := Vector2(p.pos)
 	var best := 0
 	var best_key := INF
@@ -148,7 +175,8 @@ static func suggest_workplace(w: World, town: Town, p: Person) -> int:
 			continue
 		var s: Structure = w.structures[sid]
 		var slots := SimCatalog.job_slots(SimCatalog.building(s.type))
-		var full := SimTowns.workers_of(w, sid) >= slots
+		var used := int(workers[sid]) if workers.has(sid) else (SimTowns.workers_of(w, sid) if workers.is_empty() else 0)
+		var full := used >= slots
 		var key := (100000.0 if full else 0.0) + Vector2(s.entrance).distance_to(origin)
 		if key < best_key - 0.0001:
 			best_key = key
@@ -156,16 +184,19 @@ static func suggest_workplace(w: World, town: Town, p: Person) -> int:
 	return best
 
 
-static func _child(w: World, hh: Household) -> Array:
+## `kids`: parent id -> living children in town.
+static func _child(w: World, hh: Household, kids: Dictionary) -> Array:
+	if hh.home_id == 0:
+		return []
 	for m in SimTowns.members(w, hh):
 		if m.sex != Person.Sex.FEMALE or m.partner_id == 0:
 			continue
 		var father: Person = w.people.get(m.partner_id)
 		if father == null or not father.alive or father.household_id != hh.id:
 			continue
-		if float(SimLife.birth_chance(w, m, father, hh)["p"]) <= 0.0:
+		if int(kids.get(m.id, 0)) >= int(av("max_children", 3.0)):
 			continue
-		if children_of(w, m) >= int(av("max_children", 3.0)):
+		if float(SimLife.birth_chance(w, m, father, hh)["p"]) <= 0.0:
 			continue
 		return ["child", m.id, hh.id, "Bless us with a child", {"target": m.id, "other": father.id}]
 	return []

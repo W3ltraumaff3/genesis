@@ -467,6 +467,8 @@ func _scenes(w: World, t: Town) -> void:
 	ui.world_map.close()
 	# 15. Miracles on a person picked in the register, and the partner chooser.
 	await _miracle_target_shots(w, t)
+	# 16. Living villagers: a prayer answered from the Prayers tab, dreams, bubbles.
+	await _living_shots(w, t)
 
 
 func _miracle_target_shots(w: World, t: Town) -> void:
@@ -502,6 +504,92 @@ func _miracle_target_shots(w: World, t: Town) -> void:
 	await _shot("24_register_single")
 	ui.register.people.filter = "all"
 	ui.register.close()
+
+
+func _living_shots(w: World, t: Town) -> void:
+	if not only.is_empty() and not only.has("25") and not only.has("26") and not only.has("27") and not only.has("28") \
+			and not only.has("29"):
+		return
+	w.faith_pools[ui.player_id()] = maxf(300.0, SimFaith.pool(w, ui.player_id()))
+	# A lonely single prays for a partner; a feuding elder and a sick child's mother pray too.
+	var hh := SimPeople.create_household(w, t, "Larkin")
+	var lonely := SimPeople.create(w, t, hh, Person.Sex.FEMALE, 27.0, t.center)
+	lonely.needs["social"] = 25.0
+	for k in 2:
+		var hk := SimPeople.create_household(w, t, ["Wrenley", "Finchley"][k])
+		var q := SimPeople.create(w, t, hk, Person.Sex.MALE, 26.0 + k * 4.0, t.center)
+		SimEcon.add_affection(w, lonely, q, 35.0 - 15.0 * k)
+	w.mark_people_changed()
+	for c: Array in SimFaith.candidates(w, t):
+		if str(c[0]) == "partner" and int(c[1]) == lonely.id:
+			SimFaith.add_petition(w, t, "partner", lonely.id, lonely.household_id, str(c[3]), c[4])
+	var added := 0
+	for c: Array in SimFaith.candidates(w, t):
+		if added < 2 and str(c[0]) in ["heal", "work", "feud", "grief", "child", "inspire"] and not SimPetitions.has_open(t, c):
+			SimFaith.add_petition(w, t, str(c[0]), int(c[1]), int(c[2]), str(c[3]), c[4])
+			added += 1
+	# Dreams for a few people so the register column has something to show.
+	var shown := 0
+	for pid in SimTowns.residents(w, t.id):
+		var p: Person = w.people[pid]
+		if shown < 12 and p.stage >= Person.Stage.ADULT and not SimLifeGoals.has_goal(p):
+			if not SimLifeGoals.offer(w, p).is_empty():
+				SimLifeGoals.choose(w, p, SimLifeGoals.utility_pick(p), "sim")
+				shown += 1
+	SimLifeGoals.offer(w, lonely)
+	SimLifeGoals.choose(w, lonely, "marry", "ai")
+	# 25: the Prayers tab.
+	ui.powers.visible = true
+	ui.powers._tab_prayers.button_pressed = true
+	ui.powers._tab_prayers.pressed.emit()
+	ui.powers._sig = ""
+	await _shot("25_prayers_answer")
+	# 26: Answer opens Nudge hearts with the suggested partner first.
+	for pe in t.petitions:
+		if str(pe["kind"]) == "partner" and str(pe["state"]) == "open":
+			ui.powers.answer_prayer(int(pe["id"]))
+	await _frames(4)
+	await _shot("26_prayer_answer_choice")
+	if ui.powers.choice_menu.visible:
+		ui.powers.choose(0)
+		game.call("apply_pending")
+	ui.powers._tab_prayers.button_pressed = true
+	ui.powers._tab_prayers.pressed.emit()
+	ui.powers._sig = ""
+	await _shot("27_prayer_thanks")
+	ui.powers.visible = false
+	# 28: dreams in the register and the inspector.
+	ui.toggle_register(0)
+	ui.register.people.rebuild()
+	await _shot("28_register_dreams")
+	ui.register.close()
+	ui.select_person(lonely.id, false)
+	ui.inspector.refresh()
+	await _shot("29_inspector_dream")
+	# 30: bubbles: a little crowd chatting near the centre, close up.
+	var spot := Vector2(t.center) + Vector2(3, 6)
+	var crowd: Array[Person] = []
+	for pid in SimTowns.residents(w, t.id):
+		var p: Person = w.people[pid]
+		if crowd.size() < 6 and p.stage >= Person.Stage.TEEN and p.alive:
+			crowd.append(p)
+	for k in crowd.size():
+		var p := crowd[k]
+		p.steps.clear()
+		p.inside = 0
+		p.action = "socialize"
+		p.anim = "talk"
+		p.activity = "Chatting"
+		p.pos = spot + Vector2(float(k % 3) * 1.6, float(k / 3) * 1.8)
+		p.prev_pos = p.pos
+	if crowd.size() >= 2:
+		SimEcon.add_affection(w, crowd[0], crowd[1], 45.0)
+	if crowd.size() >= 5:
+		SimEvents.add(w, "petition_answered", t.id, "thanks", [crowd[4].id], [], {"thanks": "You heard me! Thank you, holy one."})
+	ui.inspector.visible = false
+	_look_at(spot + Vector2(1.5, 1), 26.0)
+	await _frames(300)
+	await _shot("30_bubbles")
 
 
 func _pick_adult(w: World, t: Town) -> int:

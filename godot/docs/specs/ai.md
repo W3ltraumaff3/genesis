@@ -143,7 +143,8 @@ Ai.chronicle(world, town_id, events: Array[String]) -> AiTicket
 Ai.group_backstory(world, town_id, group: Dictionary) -> AiTicket   # P1, settler group card
 Ai.petition_text(world, petition_id, state) -> AiTicket            # P1, prayer wording / reaction (§12.1)
 Ai.life_goal_choice(world, person_id) -> AiTicket                   # P2, a goal id of the offer or "" (§12.2)
-Ai.bubble_line(world, key, kind, speaker, other, fallback) -> String # cached AI line or the fallback, never waits (§12.3)
+Ai.bubble_line(key, kind, speaker, other, fallback, about) -> String # cached AI line or the fallback, never waits (§12.3)
+Ai.petition_cached(petition_id, state) -> String                   # "" until the AI worded it
 # Host only, called by Net for client requests:
 Ai.serve_remote(world, player_id, kind, args, reply: Callable)
 ```

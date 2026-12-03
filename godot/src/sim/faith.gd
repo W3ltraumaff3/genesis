@@ -421,7 +421,9 @@ static func _has_open(town: Town, kind: String, household: int) -> bool:
 
 
 ## Candidate petitions from real needs: [kind, person, household, text, data].
-static func candidates(w: World, town: Town) -> Array:
+## With `lazy` (new_petition), the kinds from people's lives are only looked
+## at when they could beat the most urgent need-based candidate.
+static func candidates(w: World, town: Town, lazy: bool = false) -> Array:
 	var out: Array = []
 	var hhs := SimEconomy.households_of(w, town.id)
 	for hh in hhs:
@@ -465,7 +467,12 @@ static func candidates(w: World, town: Town) -> Array:
 					break
 			if asker != 0:
 				out.append(["harvest", asker, hid, "Let our field grow", {"target": sid}])
-	out.append_array(SimPetitions.candidates(w, town))
+	var top := 0
+	if lazy:
+		for c: Array in out:
+			if not SimPetitions.has_open(town, c):
+				top = maxi(top, SimPetitions.urgency(str(c[0])))
+	out.append_array(SimPetitions.candidates(w, town, top))
 	return out
 
 
@@ -493,7 +500,7 @@ static func new_petition(w: World, town: Town) -> Dictionary:
 	if r.randf() >= chance:
 		return {}
 	var list: Array = []
-	for c: Array in candidates(w, town):
+	for c: Array in candidates(w, town, true):
 		if not SimPetitions.has_open(town, c):
 			list.append(c)
 	if list.is_empty():

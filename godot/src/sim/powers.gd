@@ -236,7 +236,7 @@ static func _check(w: World, player: int, c: Dictionary) -> Dictionary:
 			if str(pe["state"]) != "open":
 				return _fail("petition_closed")
 			if not bool(c.get("decline", false)) and not SimFaith.GRANT_KINDS.has(str(pe["kind"])):
-				return _fail("needs_deed")
+				return _fail("use_miracle" if SimPetitions.power_for(str(pe["kind"])) != "" else "needs_deed")
 		_:
 			return _fail("unknown_type")
 	return _ok()

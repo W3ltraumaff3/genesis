@@ -44,6 +44,7 @@ const REASONS := {
 	"no_petition": "There is no such prayer",
 	"petition_closed": "That prayer was already settled",
 	"needs_deed": "This prayer is answered by building, not by a miracle",
+	"use_miracle": "Answer this prayer with its miracle (Answer in the Prayers tab)",
 	"tier_too_low_power": "This miracle needs a bigger settlement",
 	"already_blessed": "This town is already blessed",
 	"already_consecrated": "Already consecrated",
