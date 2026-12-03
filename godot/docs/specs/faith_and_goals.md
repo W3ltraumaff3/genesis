@@ -1,0 +1,111 @@
+# Faith, powers, petitions, goals, tiers, scenarios and rival gods (stream SIM-ECON)
+
+Source of truth for `src/sim/{faith,powers,goals,scenarios,rivals}.gd` and `src/data/{powers,goals,scenarios}.json`.
+Plan: `plans/CITY_BUILDER_PLAN.md` §4.5, §4.6, §6.5. Economy part: [`economy.md`](economy.md).
+
+## 1. Devotion and faith pools
+
+- `Person.devotion: Dictionary` player id -> 0..100 (how much the person believes in that god), `Person.fear` player id -> 0..100, `Person.god_resentment` player id -> 0..100. Initialised on first sight: solo/co-op every known god `faith.start_devotion + pious/4` (`temperament.pious`; co-op: split evenly), rival gods: the town founder `faith.start_devotion + pious/4`, other gods `faith.rival_start`.
+- **Pools:** `World.faith_pools` player id -> float, the spendable faith of each god (solo: one pool), soft-capped (§1b). `SimFaith.pool(w, player)`.
+- **Prayer income (what the HUD shows as "Faith +N/day"):** `SimFaith.prayer_income_per_day(w, god) -> float` reads **`World.faith_income[god]`** (synced to clients, so the HUD works everywhere; rolling sum of the last 24 hourly buckets, updated hourly). It counts **only faith raised by prayer**, after the crowd, reservoir and difficulty factors. Excluded: goal and tier rewards (`SimFaith.add_reward`, paid in full to the pool and booked cumulatively in host-only `World.econ.faith_rewards[god]`), spending and fading, and anything put straight into a town's prayer buffer `Town.faith` other than by praying (QA tools, tests): SIM's prayer effect books what it adds in `Town.econ.prayed`, and the fine pass counts only that share of the drained buffer as income. `SimFaith.income_per_day` is the older name of the same value; `Town.faith_per_day` is the town's prayer income on the same rule.
+- **Income:** SIM's prayer effect adds raw faith to `Town.faith` (a buffer). Every fine pass ECON drains the buffer: the raw amount is split over the gods by the devotion of the people praying right now (`yield = devotion/100 + fear/100 * faith.fear_yield`, x `faith_bonus` of a chapel they pray at), times `faith.prayer_yield` and the difficulty faith multiplier. `Town.faith_per_day` is the rolling income of the town for UI.
+- **Drift (daily):** devotion +`faith.drift_served` (1.5) x (1 - devotion/100) to the person's congregation god when their faith need is above `faith.drift_need` (25) and their home (or camp) has faith coverage; -`faith.drift_neglect` with no faith coverage. Every prayer also deepens devotion (`faith.pray_devotion` per 10 praying ticks). Fear decays `faith.fear_decay`/day, resentment `faith.resentment_decay`/day.
+- **Gossip (daily):** opinions about the gods spread among friends (SIM-LIFE relations with affection >= `social.friend_affection`): each god's devotion moves toward the friends' mean by `faith.gossip` (5 %) per day.
+- **Congregation:** `SimFaith.congregation(w, person) -> player id` = highest devotion (ties: lower id) if >= `faith.min_congregation`, else 0.
+
+## 1b. The reservoir: a soft cap on faith
+
+Without limits, pools grow forever (SIM's 200-day soak reached ~41 000 per god), so late-game powers stop being decisions. Each god's pool has a **soft cap** (`World.faith_caps`, synced, recomputed hourly; `SimFaith.cap(w, god)`), set by `powers.json reservoir`:
+
+`cap = base (100) + per_devotee (4) x devotees + per_holy (40) x holy weight`
+
+- **Devotees:** every living person counts `clamp(devotion / 50, 0, 1)` for each god (a believer at 50+ counts fully, a doubter at 25 half), in every town: poaching believers raises a rival god's cap.
+- **Holy weight:** finished shrine 1, chapel 3, +2 when consecrated, a holy site (consecrated garden or fountain) 4. In rival gods a town's holy places count for its founder; in solo and co-op for every god.
+- **Crowds:** a town's prayer income is multiplied by `crowd_factor = min(1, (30 / residents)^0.5)`: full up to 30 people, then it grows with the square root of the population (80 people 0.61, 150 people 0.45). Many small towns or devout believers pay off more than sheer size.
+- **Diminishing income:** new prayer faith is multiplied by `income_factor`: 1.0 while the pool is below 60 % of the cap, falling linearly to 0.25 at the cap and 0.1 above it (`SimFaith.income_factor`). Goal and tier rewards are paid in full.
+- **Fading:** every hour 1 % of the part of the pool above 80 % of the cap fades (`SimFaith.fade`, total in `World.econ.faith_faded`). A hoard melts to around the cap within days; unspent faith is wasted faith.
+- **Early game unchanged:** a 6-person camp with a shrine has a cap of ~160 and rarely holds more than 60-100, so it earns in full. A 60-person village with a shrine sits near 380, a 150-person town with a consecrated chapel and shrine near 1 000.
+
+## 2. Witnesses
+
+`SimFaith.witness(w, tile, player, kind, strength, memory_text)`: awake people of any town within `faith.witness_radius` tiles (and outdoors or at the target) react: `benevolent` -> devotion +6 x strength to the acting god and a memory; `fearful` -> devotion -6, fear +12, god_resentment +8 (x strength); witnesses outside the actor's congregation gain half the devotion (conversion in rival gods). Benevolent miracles also set `Town.stats.miracle_tick` (attractiveness +6 for 2 days), fearful ones `smite_tick` (-10).
+
+## 3. Powers (commands, costs in `powers.json`)
+
+All powers: `town` is derived from the target; the acting god pays from its pool (`not_enough_faith` otherwise). Witness reactions in brackets.
+
+| type | fields | cost | effect |
+|---|---|---|---|
+| `power_hasten` | `structure` | 1 per remaining work-hour (min 1) | Missing materials are taken from the stock (`no_materials` if short), the site completes now (benevolent) |
+| `power_bless_field` | `structure` (finished farm field) | 15 | +50 % yield for 2 days (`Structure.blessed_until`) (benevolent) |
+| `power_rain` | `tile` | 20 | Fertility +40 on dry land within 6 tiles (cap 255), terrain revision bumped, field fertility caches refreshed (benevolent) |
+| `power_heal` | `person` | 10 | Health 100; target devotion +15 (benevolent) |
+| `power_provide` | `household`, `amount` 1..50 | 2 per food | Food in the household pantry (benevolent, weak) |
+| `power_inspire` | `person` | 15 | Mood +25 for a day (`mood_effects` "Inspired by the god"), devotion +5 (benevolent, weak) |
+| `power_nudge_hearts` | `person`, `other` | 20 | Suggestion: accepted with chance `0.35 + (devotion a + b)/400 + (kind a + b)/800` (stream `faith`); then +15 affection both ways (`Person.relations`). Faith is spent either way; result `accepted` |
+| `power_mediate` | `feud` (id in `World.feuds`) or (`person`, `other`) | 25 | Ends the feud between their households if both households' adults trust the god (mean devotion >= `faith.mediate_trust`); else `low_trust` (no cost). Event `feud_ended`, `Town.stats.feuds_resolved` |
+| `power_move_structure` | `structure`, `tile`, `rotation`? | 5 | Moves a finished building (not roads or fields) to a valid spot (placement rules; codes as `place_blueprint`) |
+| `power_move_person` | `person`, `tile` | 0 | Lifts a person to a walkable tile in their town (fearful, weak) |
+| `power_command` | `person`, `workplace` | 10 | Turns a job suggestion into a command: takes the job even when the slot is taken (the previous worker is released); target fear +10, god_resentment +(10 - devotion/10) |
+| `power_smite` | `person` | 0 | Health -40 (floor 1), mood -20 for 2 days, target god_resentment +30 (fearful, strong) |
+
+Codes: `not_enough_faith, no_materials, not_field, not_site, bad_amount, same_person, no_feud, low_trust, cannot_move, bad_target, no_person, no_household, no_structure` plus placement codes.
+
+**Costs grow with the town where it makes sense:** `power_bless_field`, `power_rain` and `power_mediate` cost x1 / x1 / x1.25 / x1.5 at Camp / Hamlet / Village / Town (`powers.json tier_cost`, flag `tier_scale`; the target's town). Powers on one person (heal, inspire, nudge, smite, command) keep their price; hasten already scales with the work left.
+
+### 3b. Late-game sinks (big works)
+
+| type | fields | cost | needs | effect |
+|---|---|---|---|---|
+| `power_bless_town` | `town` | 6 per resident (min 80) | Village | A blessed season: every finished field +50 % for 3 days, everyone "A blessed season" +8 mood for 3 days, devotion +2 (benevolent at the centre). Not again while it lasts (`already_blessed`; `Town.stats.blessed_until`) |
+| `power_consecrate` | `structure` | shrine 120, chapel 250, holy site 400 | Village (shrine, chapel), Town (holy site) | `Structure.consecrated`: prayers there count double, holy weight +2; a garden or fountain becomes a **holy site** with faith coverage radius 12 and +10 beauty. Residents' devotion +8. Once per structure (`already_consecrated`, `not_holy`); in rival gods only in the god's own towns |
+| `power_convert` | `town` (a rival's) | 12 per resident (min 100) | rival gods | A sermon: people within 14 tiles of the centre gain +10 devotion to the preacher and lose 5 to their current god. Cooldown 2 days per town and god (`too_soon`, `own_town`, `not_rivals`) |
+
+SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless the town, holy site, sermons in rival gods).
+
+### 3c. Faith balance (validated with the bots)
+
+- **Before the reservoir:** SIM's 200-day soak (4 rival towns) reached ~41 000 faith per god.
+- **After** (`tools/balance_soak.gd -- days=200`, 4 rival gods, ~630 people): pool / cap / income per day per god at day 20: 27-168 / ~250 / ~20; day 60: 67-459 / 550-950 / 90-186; day 100: 180-620 / 900-1 400 / 190-280; day 200: 240-1 800 / 1 400-2 800 / 280-350. A big work costs 3-6 days of income (bless a 150-person town 900, a sermon there 1 800, consecrations 120-400), small miracles (10-25) stay cheap. 840 powers used over 200 days; the god whose sermons won believers has the largest cap.
+- **Rival gods** (`tools/balance_rivals.gd -- gods=3 years=20 days=120`): pools 150-1 100 at day 120, devotee shares 29-37 %, still contested.
+- **Early game unchanged:** `balance_econ` Normal greedy (60 days): 6 -> 59 people, Village, 2 000 faith earned and 1 900 spent (before: 6 -> 63, 1 770 / 1 710); pools stay under 60 % of the cap until the Village tier.
+
+## 4. Petitions
+
+`Town.petitions: Array[Dictionary]` `{id, kind, text, person, household, god, created, expires, state ("open"|"answered"|"fulfilled"|"expired"|"declined"), cost, power}`. At most `faith.max_petitions` open per town; new ones at 07:00 daily (stream `faith`) from real needs:
+
+| kind | condition | text | answer |
+|---|---|---|---|
+| `heal` | a person with health < 50 | "Heal my mother, Ada" | `power_heal` effect |
+| `hunger` | a household with an empty pantry and food < 2 days | "Our children are hungry" | `power_provide` 6 food |
+| `home` | a homeless household | "We need a roof over our heads" | fulfilled by housing |
+| `bigger_home` | household fills every bed | "Our family needs a bigger home" | fulfilled by moving |
+| `water` | home without water coverage | "Bring water closer to our home" | fulfilled by coverage |
+| `harvest` | a farm field with fertility < 0.5 | "Let our fields grow" | `power_bless_field` |
+| `marriage` | a couple | "Bless the marriage of Ada and Tom" | inspire both (15) |
+| `inspire` | a person with happiness < 40 | "Give me strength" | `power_inspire` |
+
+`answer_petition {petition, decline?}`: grant pays the cost and applies the effect; decline closes it (devotion -3). Fulfilled-by-deed petitions close automatically when the condition is met before expiry. Answered or fulfilled: petitioner devotion +`faith.petition_devotion` (15), household +6, and a memory. Expired (after `faith.petition_days`): petitioner and household devotion -5, god_resentment +3.
+
+## 5. Tiers, unlocks and milestone goals
+
+**Tiers** (plan §4.6; SIM's `SimTowns.update_tier` checks people, food days, happiness, buildings; ECON adds `tier_extra_ok`): Town tier also needs 3 families with 3 living generations. `SimGoals.tier_progress(w, town) -> {tier, next, requirements: [{id, text, have, need, ok}]}` for the HUD; `SimGoals.unlocks(tier) -> {buildings: [...], features: [...]}` from the catalog (`tier`) and `goals.json` (`features`: hamlet: village teaser; village: market economy, festivals, trade policy; town: town hall policies). A tier-up books `Town.stats.tier_up_tick_N` (SIM) and ECON raises an event with the unlocks and the `goals.json tier_reward` faith.
+
+**Milestone goals** (`goals.json`): `{id, text, metric, target, reward, min_tier}`. `Town.goals = {active: [ids], done: [ids], progress: {id: value}}`; 3 active at a time (first incomplete ones whose `min_tier` <= tier). Metrics: `homes_for_all`, `harvest`, `food_days`, `population`, `weddings`, `births`, `fed_days`, `household_size`, `feuds_resolved`, `water_homes` (share 0..1), `beautiful_tiles`, `petitions_answered`, `treasury`, `built`, `market_open`, `tier`. Completion pays `reward` faith to the town's gods (split by devotion share in co-op, the founder in solo/rivals).
+
+## 6. Scenarios (`scenarios.json`, `configure_world {scenario}` at tick 0)
+
+`World.scenario = {id, state: "running"|"won"|"lost", day_limit, text, result}`; checked daily at 06:00 and hourly for wins. Sandbox (no scenario) never ends.
+
+| id | start | win | fail |
+|---|---|---|---|
+| `refugees` | wagon + 20 hungry refugees in 5 households camping, with their cart (60 food, 45 wood, 25 stone, 3 tools) | everyone housed and 3 days of food | day 14 passes |
+| `old_grudge` | wagon start; the two founding households feud (`World.feuds`, heat 95, cools 4/day) and their members resent each other (`relations`) | the feud ends (mediation or cooling) and Hamlet tier is reached | day 24 passes or a founding family leaves |
+| `faithless` | no shrine, faith 0, devotion 10 | a shrine and average devotion 30 | day 25 passes |
+
+## 7. Rival gods (`World.mode == "rivals"`)
+
+- Congregation per person (§1). `SimRivals.standings(w) -> [{player, name, devotees, towns, best_tier, faith, share}]` sorted by devotees.
+- **Builders:** `SimHooks.may_work_on(w, person, structure)` is false in rival gods when the structure belongs to a god (`owner_player != 0`) other than the person's congregation; roads, markets and the town's own starting buildings (owner 0) are shared. `SimConstruction.plan_task` skips such sites.
+- **Win conditions:** `World.rivals = {win: "tier"|"devotees"|"open", years, winner, reason}` (set with `configure_world {rivals_win, rivals_years}`): first god whose town reaches Town tier, or the most devotees after `years` years. `winner` stays 0 in open play.
+- Powers on people work in any town (poaching believers); building commands stay limited to the god's own towns (SIM).

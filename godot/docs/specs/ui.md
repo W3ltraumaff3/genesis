@@ -1,0 +1,223 @@
+# GENESIS (Godot) - UI spec: shell, theme and conventions
+
+Owner: stream **UI/SHELL** (`src/main.*`, `src/ui/shell/**`, `src/ui/theme/**`). Later UI streams (HUD, register, inspector, cards) build on this spec and reuse the theme. Change the spec first, then the code.
+
+Product plan: [`plans/CITY_BUILDER_PLAN.md`](../../../plans/CITY_BUILDER_PLAN.md) §3 (first 20 minutes), §5 (UI), §6.4-6.6 (multiplayer, modes, AI), §4.8 (world sizes), §7.5 (parchment-and-wood UI).
+
+## 1. Look and feel
+
+Warm storybook: cream **parchment** panels with a dark **wood** frame and a thin gold rule, **wood plank** buttons, **gold** for the main call to action, painted Flux art behind the menus, slow camera-like drift (Ken Burns) and drifting golden motes. Text is ink-brown on parchment and cream on wood. Motion is gentle (fades and short rises, no bounces except the dialog's soft settle).
+
+Fonts (bundled, SIL Open Font License, `src/ui/theme/fonts/OFL-*.txt`):
+
+| Role | Font | Use |
+|---|---|---|
+| `title` | Cinzel 700 | the GENESIS wordmark only |
+| `display` | Alegreya 700 | headings, main-menu items |
+| `serif` | Alegreya 500 | taglines, tips, quotes |
+| `sans`, `sans_medium`, `sans_bold` | Alegreya Sans | body, buttons, fields |
+
+A system font is the fallback for glyphs the bundled fonts lack (any language works in names).
+
+## 2. Screens and flows
+
+```
+splash --(any key / 3 s)--> main menu
+main menu: Continue | New world | Tutorial | Load world | Join game | Settings | Quit
+  Tutorial --(chapter menu, Play)--> loading (tutorial valley) --> game with the guided panel (tutorial.md)
+  New world --(Found the valley)--> loading (world generation) --> game
+  Load world --(Play)--> loading --> game
+  Join game --(connected, snapshot)--> loading --> game
+game: Esc --> pause menu (Resume, Save, Load, Players*, Settings, Main menu, Quit)   *online (host and clients)
+```
+
+All screens are `ShellScreen` subclasses (full-rect Control, themed, animated in/out, `back()` for Esc). Dialogs are `ShellDialog` (scrim + centred parchment panel: header with title, subtitle and close button; scrolling body; footer). The app keeps them on a **stack**; Esc / controller B / Start calls `back()` on the top one.
+
+### 2.1 Splash (`SplashScreen`)
+Menu art fades up behind a golden GENESIS and "Build, they live."; any key, click or button skips. Skipped in headless runs and with `--skip-splash`.
+
+### 2.2 Main menu (`MainMenu`)
+Flux menu art (`res://assets/art/menu.png`, painted fallback when missing) with Ken Burns drift and mouse parallax, a dark gradient on the left third, the title, tagline and the menu items (large serif, gold glow on hover/focus). **Tutorial** opens the chapter menu of the guided tutorial ([tutorial.md](tutorial.md) §1). **Continue** shows only when a save exists and names the newest save and when it was played. Footer: "Playing as <name>", version, key hints. Esc does nothing here (Quit is explicit).
+
+### 2.3 New world (`NewWorldDialog`)
+World name (suggested, "Another"), **mode cards** (Solo / Co-op valley / Rival gods), **size cards** (Valley 192 / Region 384 / Highlands 512 with town sites and suggested players; the mode suggests a size until the player picks one), start preset (**Wagon start** default / Big valley), for Co-op **Towns** (**Own town per player** default / One shared town; Rival gods always own towns; own towns reserve a site per player slot, simulation.md §11a), difficulty (Gentle / Normal / Hard with a one-line explanation), seed (numbers or words, "Random"), and for multiplayer modes a **Hosting** block: your name, UDP port (default 24713), password, max players (2-8, Rival gods 2-4), UPnP and LAN announce switches (remembered). `options()` returns:
+
+```text
+{name, size, seed, seed_text, preset, mode, difficulty, player_name,
+ towns: "own" | "shared",                                # coop and rivals (rivals always "own")
+ host: {port, password, max_players, upnp, lan}}        # host only when mode != "solo"
+```
+
+**Size and players:** with own towns the size must fit max players (`SimSetup.PLAYER_CAPACITY`: Valley 3, Region 6, Highlands 8). While the player has not picked a size, the dialog picks the smallest that fits (max players changes it too); when the picked size is too small, the size hint names the fix ("A Valley has room for 3 own towns. Choose Region or Highlands for 6 players, or allow fewer players.") and validation refuses with the same reason. Shared towns and solo have no limit.
+
+`NewWorldDialog.validate(options)` returns "" or a player-facing reason. The app makes the name unique (`ShellSaves.unique_name`), starts `Net.start_solo(name, mode)` or `Net.host(name, {port, upnp, lan, password, mode, max_players, reset_session: true})`, then creates the world (§7), sets `difficulty` on the world (and on `Game`) when those fields exist, saves once and enters the game.
+
+### 2.4 Join (`JoinDialog`)
+Your name; **On your network**: live list from `Net.lan_games` (`start_lan_discovery` while open; "World name — host name", mode, players/max, address, lock icon, Join/Full); **Direct connect**: address field parsed by `JoinDialog.parse_address` (`host`, `host:port`, `[v6]:port`, default port 24713; identical to `Net.parse_address`) and remembered; **Rejoin** `Net.last_server()`. A locked game asks for the password first; `NET_ERR_PASSWORD` reopens the prompt. While connecting: status, `snapshot_progress` bar, Cancel (`Net.leave`). Errors show `Net.reason_text(reason)`. The app enters the game on `Net.world_received`.
+
+### 2.5 Load (`LoadDialog`)
+Saves newest first (`ShellSaves.list()`): title, last played, mode, size, towns, people, in-game date. Play, or Delete with an inline confirmation. "Open multiplayer worlds for others to join" (on by default) hosts co-op/rival saves with the remembered host settings (`Net.host(..., reset_session: false)` keeps the players stored with the save); otherwise `Net.start_solo(name, mode, false)`.
+
+Save details come from `Save.world_info(name)` when SIM provides it (`{title, modified, mode, size, towns, people, tick}`), else the shell decodes the file itself (`Save.from_bytes`, `Save.session_from_bytes`) and caches by modification time.
+
+### 2.6 Settings (`SettingsDialog`)
+Tabs as pills: **Graphics** (quality preset Low/Medium/High/Ultra with a caption, toggles for GI, indirect light, AO, volumetric fog, glow, TAA, chimney smoke, resolution scale and foliage density sliders, Reset to preset; window mode, frame rate limit, vsync, **Monitor** when more than one screen exists: "Screen 2 · 2560×1440 (main)", moves the window there at once (`ShellPrefs.move_to_screen`, fullscreen modes re-enter on the new screen) and the game opens there next time), **Audio** (master, music, ambience, effects, interface sounds with a short preview on release, mute in background, music style from `Audio.music_styles()` / `Audio.set_music_style(id)`: Medieval pack or Original score; the pack is disabled with "Import the licensed pack to enable" when not installed), **Gameplay** (interface size 75-150 %, with a muted note "Interface size limited to N % at this window size" under the slider when the window cannot hold the chosen size (§2.9), goal cards, tips (tutorial.md §3), edge pan, auto-accept settlers when a home is free, autosave interval), **AI** (provider Ollama / OpenAI-compatible / Off, endpoint, API key for OpenAI-compatible, model list from `Ai.list_models` with Refresh, load profile, Test connection via `Ai.check_connection` showing latency or a readable error, pause AI, status line from `Ai.status`; on clients a note that AI runs on the host), **Player** (name, colour from the 8 Session colours, preview). Everything applies at once and persists.
+
+Where values live: graphics -> `Settings.graphics_preset`/`graphics_overrides` (+ `graphics_changed`, `save_settings()`); AI -> `Settings.ai` + `Ai.configure({key: value})`; name -> `Settings.player_name`; everything else -> `ShellPrefs` (§6).
+
+### 2.7 Loading (`LoadingScreen`)
+Flux loading art (`res://assets/art/loading.png`, falls back to the menu art), world name and mode/size caption, a gold progress bar that eases towards `set_progress(value, status)`, rotating gameplay tips (7 s). Esc is swallowed.
+
+### 2.8 In game
+`PauseMenu` on Esc: Resume, Save world, Load world (host/solo), **Players** (online, host and clients), Settings, Leave to main menu (confirm), Quit (confirm). Solo pauses the world while open (`Game.set_speed(0)`, previous speed restored); online worlds keep running. **Waiting for players:** a hosted new or loaded multiplayer world enters the game with `Game.begin_waiting()` instead of speed 1 (`--start-when=N` on the host's command line sets `Game.autostart_players`). The HUD's `SessionBanner` (`src/ui/hud/session_banner.gd`, under the top bar, `HudFloat`) shows "Waiting for players (n/max)" with everyone connected (colour dot, name, their town or "builds in X"), and for the host **Start** (any time, even alone; n/max is information only) and Players and invites; clients read "<host> starts the world". While running and paused online it shows "Paused by <name>" (host: Continue). The host's speed buttons and Space work as before (a speed above 0 also starts a waiting world); on clients the speed buttons are disabled with the tooltip "Only the host can change the speed" and mirror the host's clock. Toasts tell the local player when their wagon arrived or that the valley was full; `player_arrived` / `player_joined_town` cards show for everyone. The town menu marks towns whose founder is away. **Players panel** (`LobbyPanel`, title "Players and invites" for the host, "Players" for clients): one card per Session player with colour dot, name ((you) for the local player), their town (`town_text`: the town name, or "builds in X"), role, ping ("42 ms", from `Net.status_of`) and state (Online / Reconnecting ... / Away, coloured LEAF / GOLD_DEEP / INK_FAINT), and **Go to their town** (`Main.go_to_town(town id)`: closes the menus, selects the town in the HUD and moves the camera there; hidden when the player has no town yet). Read-only for clients apart from the camera jump. The host additionally gets role, permissions, Remove/Ban, Start while waiting and Pause/Continue while running, plus the invites column. `LobbyPanel`: a waiting header ("Waiting for players (n/max)", host: Start) while `Game.waiting`; the player list shows each player's town; role, permission and kick controls only on the host. `LobbyPanel` (host): players with colour, online/away, role (Builder/Visitor via `Net.set_player_role`), permissions (build, demolish, spend, powers via `Net.set_permission`), Remove/Ban with confirmation (`Net.kick(id, ban)`); invites: LAN addresses (`LobbyPanel.lan_candidates(IP.get_local_interfaces())`: private IPv4 only, real adapters first and 192.168.x before 10.x before 172.16-31.x; adapters named like vEthernet, WSL, Hyper-V, Docker, VirtualBox, VMware, bridges, tunnels or Bluetooth count as virtual and get no Copy row, only a quiet "Virtual adapters, not for friends" line, unless nothing else exists; link-local 169.254.x, loopback, public and IPv6 are left out; Godot gives no default gateway, so the adapter name is the signal) and the external address with Copy, UPnP status in words, mode, max players, port. Toasts: saves, autosaves, players joining/leaving, UPnP result. Banner: "Connection to the host lost. Reconnecting ... (N s)" with Leave, until `reconnected`; `disconnected(reason)` returns to the menu with the reason.
+
+Autosave every N minutes (Gameplay setting, default 5) on host/solo; F5 quick-saves. Closing the window saves first.
+
+### 2.9 In-game HUD layout rules (from the QA playthrough)
+
+- The side columns (alerts + inspector left; tutorial, goals and event cards right) end above the bottom-corner bars (overlays, Register / World map / Miracles); nothing may slide under them.
+- Event cards: at most 3 on screen and 6 waiting ("n more"); older news beyond that go straight to the chronicle, decisions (settlers, feuds) always wait. A card that does not fit drops its picture first; while a decision card is shown and still does not fit, the goals panel folds and unfolds when no decision is left.
+- `GameUi.has_command()` knows SIM's and ECON's command types (`SimCommands.TYPES`, `SimEconCommands.handles()`); UI features gate on it.
+- World map, click on a free site: a god without a home town (`GameUiData.home_town`) gets "Found your town" (`found_town`), else "Found a new town" (`send_founders`). Native dialogs give wrapping text a fixed width so they fit on screen.
+- **Send founders** shows the cart before anything is sent (`WorldMapWindow.founders_check`): a Good / Cart / In stock table (the required `economy.found.min_cart` plus "if spare" extras, 10 stone and 2 tools, taken only when the stores have them), short goods in berry, and "Send them" disabled with a readable reason ("Not enough supplies: wood (30 needed, Oakford has 12)"; other failures use the simulation's text from `SimEconCommands.validate`). It re-checks every second and when the household changes.
+- **Readable on small screens:** the interface never draws below `UiTokens.MIN_EFFECTIVE_SCALE` (0.93) of 1080p at 100 % interface size: `ShellPrefs.content_scale_for(window, ui_scale)` raises the content scale factor on windows smaller than the reference (1280x720 lays out as 1376x774, 1600x900 as 1720x968) and is re-applied when the window is resized. **Workable layout:** the factor is also capped so the HUD keeps at least `UiTokens.MIN_LOGICAL_SIZE` (1366x768) canvas units, but never below the 100 % readability floor: 1280x720 at 125 % or 150 % lays out like 100 % (1366x768), 1080p at 150 % like 140 %; Settings shows the limit (`ShellPrefs.effective_ui_scale`, `ShellPrefs.ui_scale_note`). Where the centred build bar reaches under a side column, that column ends above the bar (`GameUi._fit_columns`), and the Miracles panel uses a 4-column grid when 3 columns would push its header off screen. `dev_ui_shots.gd -- size=1280x720 scale=1.5` checks this (top row, columns vs build bar, controls on screen). The smallest HUD text is `GameUiStyle.FONT_MIN` (14 px, 13 px drawn at 720p); captions draw at 14 px or more.
+- **Narrow screens** (`GameUi.narrow()`, below 1600 logical px): the top bar folds step by step until it fits (`HudTopFit`: tighter spacing and short tier text, a compact speed group (narrower speed, lock and skip-to-morning buttons, all kept), chip captions and the date, the Appeal chip, the Beds chip (their values move into neighbouring tooltips), the clock icon, the AI chip; speed, lock, skip, help and menu always stay); the quick bar (Register, World map, Miracles) and the build bar's category tabs show icons only (tooltips name them). A window whose content is wider than its planned rect grows to the left, never past the right edge. While a decision card still does not fit with the goals folded, the tutorial card steps aside until the decision is made.
+- **Toasts never cover a title bar:** open HUD windows (`UiWindow`) and shell dialogs (`ShellDialog`) join the group `ToastAvoid.GROUP` and report their title bar (`toast_avoid_rect()`); both toast stacks (HUD `UiToasts`, shell `ToastStack`) start below any title bar they would overlap and move back when it closes.
+- `src/ui/hud/dev_ui_shots.gd -- size=WxH [only=01,20]` applies the game's stretch and prints every visible button outside the screen ("OFFSCREEN"); it must report 0 at 1280x720, 1600x900, 1920x1080, 2560x1440 and 3840x2160.
+- The tutorial runs only on the local god's own camp (never a rival's). F1 help lists every key of the player guide (Esc, F5, F11, Delete included).
+- F1 opens the searchable **Guide** (`GuideWindow`, tutorial.md §4; its Controls topic is the key list). Contextual tips slide in under the top bar, centred, one at a time and never over a decision card (tutorial.md §3). In the tutorial valley the guided panel sits at the top of the right column and the goals panel folds (tutorial.md §1.4). Clicking the Coins chip opens the town overview (treasury, ledger, trader).
+
+## 3. Theme tokens (`UiTokens`)
+
+| Group | Tokens |
+|---|---|
+| Paper/wood | `PARCHMENT` #f3e5c4, `PARCHMENT_LIGHT`, `PARCHMENT_DARK`, `PARCHMENT_EDGE`, `WOOD` #7a4b26, `WOOD_LIGHT`, `WOOD_DARK` #4a2c14, `WOOD_DEEP` |
+| Text | `INK` #3a2614 (11:1 on parchment), `INK_SOFT` (AA), `INK_FAINT` (disabled), `CREAM` / `CREAM_SOFT` (on wood) |
+| Accents | `GOLD`, `GOLD_BRIGHT`, `GOLD_DEEP`; `LEAF` success, `BERRY` danger, `SKY` info, `DUSK` night |
+| Overlays | `SCRIM`, `SCRIM_LIGHT`, `SHADOW` |
+| Spacing (4 px grid) | `SPACE_XXS` 2, `XS` 4, `S` 8, `M` 12, `L` 16, `XL` 24, `XXL` 32, `HUGE` 48 |
+| Radii | `RADIUS_S` 6, `M` 10, `L` 16 |
+| Type (px @1080p) | `FONT_CAPTION` 15, `BODY` 19, `BODY_LARGE` 22, `BUTTON` 21, `H3` 24, `H2` 30, `H1` 40, `TITLE` 112 |
+| Motion (s) | `FAST` 0.12, `MEDIUM` 0.22, `SLOW` 0.45, `FADE` 0.6 |
+| Layout | `REFERENCE_SIZE` 1920x1080, `UI_SCALE_MIN/MAX` 0.75/1.5, `MIN_EFFECTIVE_SCALE` 0.93, `MIN_LOGICAL_SIZE` 1366x768, dialog widths 520/760/980, button heights 48/36 |
+
+Contrast is tested (`UiTokens.contrast`): body text >= 7:1, secondary >= 4.5:1.
+
+**Type variations** (`theme_type_variation`): Button -> `PrimaryButton` (gold CTA), `DangerButton`, `SecondaryButton` (paper), `GhostButton` (text), `IconButton`, `MenuItem` (main menu), `CardButton` (selectable card), `TabPill` (segmented/tab); Label -> `TitleLabel`, `HeaderLarge`, `HeaderMedium`, `HeaderSmall`, `Caption`, `Muted`, `LabelOnWood`, `CaptionOnWood`, `ErrorLabel`, `SuccessLabel`, `KeyHint`; PanelContainer -> `WoodPanel` (HUD bars, side panels), `CardPanel`, `InsetPanel`, `BannerPanel`, `ToastPanel`; ProgressBar -> `LoadingBar`; HSeparator -> `OrnamentSeparator`.
+
+Files: `genesis_theme.tres` (baked, use this), `genesis_theme.gd` (`GenesisTheme.build()`, `get_theme()`, `font(role)`, `tex(name)`, `flat(...)`), `ui_painter.gd` (draws the nine-patch textures and icons), `bake_theme.gd` (re-bake: `-- textures`, `--import`, `-- theme`; a test fails when the .tres and the builder drift), `ui_kit.gd` (factories: `label`, `button`, `row`, `section`, `line_edit`, `option`, `check`, `scrim`, `chain_focus`, `relative_date`, `game_date`, `appear`), `widgets/` (`UiSegmented`, `UiChoiceCards`, `UiSliderRow`, `UiStepper`).
+
+**Theme inheritance:** Controls under a CanvasLayer do not inherit a parent's theme. The shell sets the theme on `HudRoot/Hud`, `ShellRoot` and `OverlayRoot`; anything added below them is themed. A Control placed elsewhere sets `theme = GenesisTheme.get_theme()` itself. (Request to COORD: set `gui/theme/custom="res://src/ui/theme/genesis_theme.tres"` in project.godot so every Control gets it.)
+
+UI scale: the root window uses `canvas_items` stretch with a 1920x1080 reference and `content_scale_factor` = Gameplay > Interface size, raised on windows smaller than 1080p so stretch x factor >= `MIN_EFFECTIVE_SCALE` x Interface size, and capped so the logical size stays >= `MIN_LOGICAL_SIZE` (§2.9, `ShellPrefs.content_scale_for`). 3D renders at native resolution.
+
+## 4. Building UI (for every stream)
+
+- Build with `UiKit` and the widgets; use type variations, never hard-coded colours or fonts. Spacing from tokens.
+- Screens that block the game derive from `ShellScreen`/`ShellDialog` and open with `Main.push_screen(screen)`; they get Esc handling, animation and focus restore for free.
+- Player-facing text in English, wrapped in `tr()` (static code: `TranslationServer.translate`).
+- Every interactive control has `focus_mode = FOCUS_ALL`; lists call `UiKit.chain_focus` so arrows/D-pad move through them; `focus_default()` gives a sensible first focus.
+- Never name a static method like an `Object`/`Script` method (`reload`, `get`, `set`, `call` ...): `ClassName.reload()` calls `Script.reload()` and resets the class.
+- No static factory that constructs its own class (`static func make() -> Foo: return Foo.new()`): the script then references itself, and that cycle kept a whole web of scripts (and their static caches) alive at exit. Use `Foo.new().setup(...)` instance setters (e.g. `MessageDialog.new().as_confirm(...)`).
+- Static caches of Objects (Theme, Font, Texture, Material, Mesh ...) must be listed in `AppCleanup.STATICS` (§9).
+
+## 5. Input conventions
+
+| Action | Default | Meaning |
+|---|---|---|
+| `ui_cancel` | Esc, pad B | back / close top screen; in game with nothing open: pause menu |
+| `shell_menu` (runtime) | pad Start | same as Esc |
+| `shell_quicksave` (runtime) | F5 | save (host/solo, in game, no menu open) |
+| `shell_fullscreen` (runtime) | F11 | toggle fullscreen (saved in `display/window_mode`) |
+| `ui_accept`, `ui_up/down/left/right`, `ui_focus_next/prev` | Enter/Space, arrows, Tab, pad A/D-pad | Godot defaults for menu navigation |
+| `cam_*` | WASD/arrows, Q/E, +/-, middle mouse | camera (VIEW); disabled while a shell screen is open |
+
+Esc order in game: (1) top shell screen `back()`, (2) nodes in group `ui_cancel_handler` with `consume_cancel() -> bool` (HUD: cancel a build tool, close the inspector ...), (3) open the pause menu. A HUD that handles Esc itself should do it in `_unhandled_input`, mark the event handled when it closed something, ignore input while `input_enabled` is false, and emit `menu_requested` when nothing was open (the shell's own handler then finds the pause menu already open or opens it).
+
+The Gameplay setting `auto_accept_settlers` is sent to the simulation as the command `{type: "set_auto_accept", enabled}` through `Net.submit_command` on entering a game and whenever it changes. Shell actions are added at runtime by `Main.register_actions()`; reserved keys for later UI streams: `P` register, `M` world map, `Space` pause, `1-4` speed, `N` skip to morning, `B` build menu.
+
+## 6. Preferences (`ShellPrefs`)
+
+Stored in `user://settings.cfg` beside the sections `Settings` writes (`graphics`, `ai`, `player/name`); both sides load-modify-save so neither drops the other's keys.
+
+| Section | Keys (defaults) | Read by |
+|---|---|---|
+| `audio` | `master` 0.5 (first start at half volume), `music` 0.5, `ambience` 0.8, `sfx` 0.8, `ui` 0.8 (linear 0..1, gain dB = 20 log10 v, 0 mutes), `mute_unfocused` true, `music_style` medieval | AUDIO (buses `Master`, `Music`, `Ambience`, `SFX`, `UI`; `ShellPrefs.apply_audio()` asks `Audio.apply_settings()` to re-apply, else sets the buses itself) |
+| `gameplay` | `ui_scale` 1.0, `edge_pan` true, `auto_accept_settlers` false, `autosave_minutes` 5, `tutorial` true, `tips` true | HUD (settler cards, goal cards), VIEW (edge pan, applied by the shell to `camera_rig.edge_pan`) |
+| `display` | `window_mode` windowed/borderless/fullscreen, `vsync` true, `fps_cap` 60 (choices 30 or 60; older saved values above 60 or 0 are clamped to 60 by `ShellPrefs.fps_cap()`), `screen` -1 (the monitor last used), `window_position`/`window_size` (Vector2i, last normal window), `window_maximized` true | shell |
+| `player` | `color` index into `Session.COLORS` | NET (preferred colour) |
+| `host` | `port` 24713, `max_players` 8, `upnp` true, `lan` true | shell |
+| `join` | `last_address` | shell |
+
+API: `ShellPrefs.get_value(section, key)`, `set_value(section, key, value)` (saves, notifies), `notifier.changed(section, key, value)`, `apply_audio()`, `apply_display()`, `apply_ui_scale(root)`, `restore_window()`, `remember_window()`, `move_to_screen(i)`.
+
+**Window placement:** the game reopens on the monitor the player last used. `remember_window()` (on exit, through `shutdown()`) stores the current screen and, for a normal window, its position and size (maximized is remembered as such). `restore_window()` (first in `apply_all`, before `apply_display()` switches to borderless/fullscreen) moves the window to `pick_screen(saved, count, primary)` (the saved screen when it still exists, else the primary) and restores the saved size and position fitted to that screen's usable area (`fit_window_rect`: never larger than the screen, at least 960x540, fully on it). Headless runs skip both. Tests call `ShellPrefs.configure(false)` (memory only).
+
+## 7. Hooks and contracts with other streams
+
+**Node paths** (main.tscn): `/root/Main` (group `app_shell`), `/root/Main/WorldRoot` (valley view), `/root/Main/HudRoot` (CanvasLayer 10) `/Hud` (themed full-rect Control; on entering a game the first existing scene of `Main.HUD_SCENES` = `res://src/ui/game_ui.tscn`, `res://src/ui/hud/hud.tscn` is instanced here; its `menu_requested` signal opens the pause menu, and its `input_enabled` property is set false while a shell screen is open), `/root/Main/ShellLayer/ShellRoot` (layer 50: menus, dialogs), `/root/Main/OverlayLayer/OverlayRoot` (layer 90: loading, splash, toasts, banner).
+
+**Main API:** signals `game_entered`, `game_exited`, `screen_opened(screen)`; `toast(text, kind)` (info/success/warning/error), `push_screen(screen)`, `top_screen()`, `is_menu_open()`, `open_settings(tab)`, `open_pause()`, `open_lobby()`, `open_load()`, `show_message(title, text)`, `save_game()`, `leave_to_menu(save=true)`, `quit_game()`, `apply_graphics()`, `apply_prefs()`.
+
+**SIM (Game, Save):** `Game.world`, `world_name`, `start_new_world(size, seed, mode, players, preset, name)`, `set_world(world, simulate)`, `load_saved(name)`, `save_current()`, `close_world()`, `set_speed(v)`, `speed`, `is_authority()`; `SimSetup.start_new_world(size, seed, mode, players, preset)` (pure; the shell runs it on a worker thread so the loading screen animates, then `Game.set_world`). Requested: `World.difficulty` (or `Game.difficulty`) honoured by the rules; `Save.world_info(name) -> {title, modified, mode, size, towns, people, tick}` (cheap, from a small header) so the load list need not decode whole worlds.
+
+**VIEW (valley, Settings):** `valley.tscn` reads `Game.world` and follows `world_started`; the shell toggles `valley.camera_rig.input_enabled` while menus are open and sets `camera_rig.edge_pan`. Requested: `valley.apply_settings()` (re-read `Settings.graphics_params()` live) or listening to `Settings.graphics_changed`.
+
+**NET (Net, Session):** as networking.md §12. The shell uses `start_solo`, `host`, `join`, `leave`, `start/stop_lan_discovery`, `lan_games`, `lan_listening`, `last_server`, `reason_text`, `is_online/is_host/is_client/is_reconnecting/reconnect_time_left`, `local_player_id`, `set_player_role`, `set_permission`, `kick`, `upnp_status`, `external_ip`, `active_port`, `max_players`, `server_name` and the signals listed in §2. Requested: use `ShellPrefs.get_value("player", "color")` as the preferred colour when registering the local player.
+
+**AI:** `Ai.configure`, `list_models(probe)`, `check_connection()`, `status()`, `pause()`, `resume()`.
+
+**AUDIO:** buses named `Master`, `Music`, `Ambience`, `SFX`; volumes from `ShellPrefs` section `audio`. UI sounds (hover, click, open, close) are welcome: hook `Main.screen_opened` and button signals.
+
+## 9. Clean exit
+
+Godot checks for leaks before scripts are unloaded, so static vars, running audio playbacks and script cycles show up as "ObjectDB instances leaked / resources still in use" on quit. When Main leaves the tree (quit button, window close, `--quit-after`, editor stop) it calls `AppCleanup.shutdown(root)`:
+1. stops the Audio autoload's processing, stops every AudioStreamPlayer(2D/3D) and drops its stream, then waits a few audio mix periods (≥ 60 ms) so the audio thread releases the playbacks;
+2. empties the static caches listed in `AppCleanup.STATICS` (SHELL theme/fonts/save info, HUD style/icons/data, VIEW kits/materials/models/catalog, NET codec plans, SIM catalogs); dictionaries and arrays are cleared in place, objects set to null; scripts never loaded are skipped;
+3. `ShellPrefs.shutdown()` disconnects and drops the prefs notifier.
+
+Streams adding a static cache of objects add its script path and var names to `AppCleanup.STATICS`. `test_ui_shell_exit.gd` boots the game headless in a child process (main menu, and `-- --quickstart` into a solo Valley with view, HUD and audio), quits with `--quit-after` and fails on any leak report or script error. `--quickstart` (user arg) skips the menu and starts a small solo world, also handy during development.
+
+## 9b. HUD speed controls (stream SIM owns them)
+
+`src/ui/hud/hud_top.gd` builds the speed row from `Game.SPEEDS`: Pause, 1×, 2×, 5×, 10× (keys Space, 1, 2, 3, 4), then **Lock speed** (padlock toggle; tooltip "Lock speed: keep this speed even when something happens") and **Skip to morning** (moon; key N; tooltip "Skip to morning (N): fast-forward to 07:00", disabled outside 20:00-05:00 with "Skip to morning works at night (20:00-05:00)"; pressed again while skipping it stops). While skipping the clock caption reads "Skipping to morning…" and the skip button stays pressed. An auto slow-down shows a toast with the reason ("Slowed down: settlers at the gate"; "Skip stopped: ..."), on clients too (from the mirrored clock). Clients see the host's speed, lock and skip state; every control is disabled with "Only the host can change the speed". The F1 help lists "1 2 3 4 Speed 1× 2× 5× 10×", "N Skip to morning" (simulation.md §2a).
+
+## 10. In-game HUD: faith and miracles (stream UI-GAME)
+
+Rules from [`faith_and_goals.md`](faith_and_goals.md) §1b and §3; files `src/ui/hud/powers_panel.gd`, `hud_top.gd`, `ui_data.gd`, `src/ui/inspector/inspector.gd`, `src/ui/build/build_tool.gd`.
+
+**Faith versus the soft cap.** `GameUiData.summary()` carries `faith` (the local god's pool), `faith_cap` (`SimFaith.cap(w, god)`, synced as `World.faith_caps`) and `faith_income`. The income comes from one helper, `GameUiData.faith_income_per_day(w, god, town)`: prayer income only (goal rewards and other grants are not income); it uses SIM's `SimFaith.prayer_income_per_day(w, god)` when that exists, else the rolling `SimFaith.income_per_day`. The top bar's faith chip reads "420 / 950" with a thin bar under it and "Faith +35/day" as its caption; the Miracles panel header shows "Faith 420 / 950" with a wider bar. The bar is gold below 60 % of the cap, amber from 60 % (income slows) and berry from 80 % (faith fades); the chip turns to its warning style above 80 %. Tooltip (both places): pool, cap, income per day, then "Income slows above 60 % of the cap (%d) and faith above 80 % (%d) slowly fades. Spend it: it is worth more as a miracle than in the pool." and what raises the cap (believers, shrines, chapels, consecrated places).
+
+**Powers palette.** The Powers tab lists the small miracles (3 columns) and, under a "Big works" heading, `power_bless_town` (Bless the town, target: a town), `power_consecrate` (Consecrate, target: a shrine, chapel, garden or fountain) and `power_convert` (Sermon in a rival town, target: a rival's town). The sermon button is hidden unless `World.mode == "rivals"`. Every button shows the **real price** from `SimPowers.cost()` for the selected town (bless field, gentle rain and mediate include the tier multiplier `powers.json tier_cost`): bless the town "6 per resident (min 80)" priced for the selected town, consecrate the cheapest candidate in the selected town (the rule "Shrine 120 · chapel 250 · holy site 400 faith" when none is usable), the sermon the cheapest rival town ("from 100 faith"). Tooltips: name, effect (with the live powers.json values), price rule, target, "Price now: ..." when it differs from the rule, and the reason when it can't be used.
+
+**Disabled states.** A button is disabled with a readable reason (tooltip, and the cost line turns berry) when the power can't be used right now. The HUD validates a probe command against the replica (`SimEconCommands.validate`, pure) and maps the code:
+
+| code | text |
+|---|---|
+| `tier_too_low_power` | "Needs a Village (Oakford is a Hamlet)" |
+| `already_blessed` | "Oakford is already blessed (2 days left)" |
+| `already_consecrated` | "Already consecrated" (every candidate) |
+| `not_holy` | "Only a shrine, a chapel, a garden or a fountain can be consecrated" (a picked target) |
+| (no candidate) | "Build a shrine, a chapel, a garden or a fountain to consecrate" |
+| (no rival town) | "No rival town to preach in yet" |
+| `not_rivals` | "Sermons only exist between rival gods" |
+| `own_town` | "These people already follow you; preach in a rival's town" |
+| `too_soon` | "You preached there recently (again in 20 hours)" |
+| `not_enough_faith` | "Not enough faith (250 needed, you have 120)" |
+| other | the simulation's reason text |
+
+Bless the town checks the selected town; consecrate passes when any finished candidate in the selected town passes (otherwise the most useful failure: faith, then tier, then already consecrated); the sermon passes when any rival town passes. On a client without the NET permission "powers" every power is disabled with "The host has not allowed you to use miracles".
+
+**Targeting.** Clicking a power starts BuildTool's power targeting (`target`: `site`, `field`, `tile`, `person`, `household`, `structure`, `holy` (shrine, chapel, garden, fountain) or `town` (the town whose radius holds the cursor; a 2x radius square is outlined, the sermon's 14-tile radius for `power_convert`)). Single-step powers carry a `check` callable: the hover tip shows the price for that target ("Click to use · 360 faith") or the mapped reason in berry, and a click on an invalid target shows the reason instead of sending. The command goes through `GameUi.submit` (Net on host and clients, NET permission "powers"): `{type: "power_bless_town", town}`, `{type: "power_consecrate", structure}`, `{type: "power_convert", town}` (plus the panel's `power`, `target_kind`, `target` fields, which the simulation ignores).
+
+**Character.** The inspector's trait words are `SimLife.traits_for(temperament, stage)` (`Inspector.shown_traits`): none while `SimLife.traits_shown(stage)` is 0 (babies), never the raw temperament; the temperament line ("Hard-working, Calm") lists at most as many leanings as the stage shows.
+
+**Inspector.** A consecrated structure says so in its subtitle ("Finished · Consecrated", or "Holy site" for a garden or fountain) and in its Status section ("Prayers here count double", holy sites "Faith reaches 12 tiles, +10 beauty"). Finished shrines, chapels, gardens and fountains that are not consecrated get a "Consecrate (N faith)" button, disabled with the mapped reason. The town inspector's Overview shows "Blessed season: 2 days left" while `Town.stats.blessed_until` is ahead (hours below one day), the top bar's town tooltip adds the same line and its tier caption ends with " · Blessed".
+
+Tests: `tests/godot/test_ui_faith.gd` (palette entries and visibility per mode, prices from `SimPowers.cost` with the tier multiplier, every mapped reason, cap display text and bar levels, inspector marks, a bless-the-town and consecrate command sent through the panel).
+
+## 8. Tests and screenshots
+
+Headless (`AREAS ["ui"]`): `test_ui_shell_theme.gd` (theme loads, variations, baked == built, fonts/textures, contrast, nine-patch tiling, widgets), `test_ui_shell_screens.gd` (every screen builds with fakes and with no services, main boots to the menu with all hook nodes), `test_ui_shell_flows.gd` (new-world options and validation, address parsing (= Net), join/password flow, LAN list, settings and prefs round trip on disk, saves list and delete, Continue, lobby, sessions started by the app, Esc/pause, save and leave). Fakes: `test_ui_shell_fakes.gd`. `test_ui_small_screens.gd`: readable text at 1280x720 to 3840x2160, the top bar folding to fit and unfolding, the bottom bars and build bar on narrow screens, windows growing left, toasts below window and dialog title bars. `test_ui_mpstart.gd`: waiting banner and lobby Start, the Players panel for host and client (status, Go to their town, host-only controls, pause and continue) and the Players pause entry, New World size versus max players.
+
+Screenshots (GPU lock, README §5): `godot --path godot --resolution 1920x1080 res://src/ui/shell/dev/capture_screens.tscn -- out=docs/screenshots/ui [only=menu,new,join,load,settings,loading,pause,lobby,splash]` -> `docs/screenshots/ui/*.jpg` (1920 wide). Menu/loading art comes from `res://assets/art/` (ASSETS); without it the backdrop paints a stylised sunset valley.

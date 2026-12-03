@@ -40,3 +40,24 @@ Thumbs.db
 !.vscode/extensions.json
 !.vscode/settings.json
 *.swp
+
+# The Godot game keeps its content data in godot/src/data (tracked).
+!godot/src/data/
+!godot/src/ui/build/
+
+# Licensed third-party audio (INeedMusic.co pack): never commit, never upload.
+# Only the README and .gitignore in godot/assets/audio/licensed/ are tracked.
+godot/assets/audio/licensed/**
+!godot/assets/audio/licensed/.gitignore
+!godot/assets/audio/licensed/README.md
+licensed-audio/
+
+# Purchased character/animal packs, converted by godot/tools/blender/build_licensed_*.py:
+# licensed, never committed. Only the README and .gitignore there are tracked.
+godot/assets/licensed/**
+!godot/assets/licensed/README.md
+!godot/assets/licensed/.gitignore
+
+# Python bytecode
+__pycache__/
+*.pyc

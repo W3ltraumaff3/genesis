@@ -1,0 +1,297 @@
+{
+ "anims": {
+  "baby_idle": 120,
+  "baby_walk": 33,
+  "cane_idle": 120,
+  "cane_walk": 39,
+  "carry_idle": 120,
+  "carry_walk": 33,
+  "chop": 38,
+  "dead": 30,
+  "eat": 90,
+  "hammer": 21,
+  "hoe": 48,
+  "idle": 120,
+  "pick": 38,
+  "play_jump": 24,
+  "play_skip": 18,
+  "pray": 120,
+  "run": 19,
+  "shoulder_idle": 120,
+  "shoulder_walk": 33,
+  "sit": 150,
+  "sit_talk": 90,
+  "sleep": 135,
+  "talk": 96,
+  "walk": 30,
+  "wave": 60
+ },
+ "parts": {
+  "beard_full_lod0": 1276,
+  "beard_full_lod1": 392,
+  "beard_glasses_lod0": 208,
+  "beard_glasses_lod1": 208,
+  "beard_long_moustache_lod0": 252,
+  "beard_long_moustache_lod1": 252,
+  "beard_moustache_lod0": 252,
+  "beard_moustache_lod1": 252,
+  "beard_short_lod0": 1276,
+  "beard_short_lod1": 392,
+  "beard_stubble_lod0": 1024,
+  "beard_stubble_lod1": 140,
+  "hair_bob_lod0": 1164,
+  "hair_bob_lod1": 328,
+  "hair_braid_lod0": 1076,
+  "hair_braid_lod1": 388,
+  "hair_braids_lod0": 1400,
+  "hair_braids_lod1": 604,
+  "hair_bun_lod0": 1176,
+  "hair_bun_lod1": 324,
+  "hair_crown_lod0": 1400,
+  "hair_crown_lod1": 604,
+  "hair_curly_lod0": 3372,
+  "hair_curly_lod1": 160,
+  "hair_high_ponytail_lod0": 1112,
+  "hair_high_ponytail_lod1": 320,
+  "hair_long_lod0": 1654,
+  "hair_long_lod1": 466,
+  "hair_low_bun_lod0": 1176,
+  "hair_low_bun_lod1": 324,
+  "hair_messy_lod0": 784,
+  "hair_messy_lod1": 238,
+  "hair_ponytail_lod0": 1112,
+  "hair_ponytail_lod1": 320,
+  "hair_puffy_lod0": 3804,
+  "hair_puffy_lod1": 160,
+  "hair_short_lod0": 784,
+  "hair_short_lod1": 238,
+  "hair_side_lod0": 944,
+  "hair_side_lod1": 156,
+  "hair_swept_lod0": 824,
+  "hair_swept_lod1": 244,
+  "hat_cap_lod0": 1140,
+  "hat_cap_lod1": 212,
+  "hat_coif_lod0": 1344,
+  "hat_coif_lod1": 160,
+  "hat_headband_lod0": 200,
+  "hat_headband_lod1": 120,
+  "hat_hood_lod0": 1968,
+  "hat_hood_lod1": 280,
+  "hat_scarf_lod0": 1672,
+  "hat_scarf_lod1": 232,
+  "hat_straw_lod0": 1278,
+  "hat_straw_lod1": 276,
+  "hat_toque_lod0": 700,
+  "hat_toque_lod1": 160,
+  "hat_wrap_lod0": 840,
+  "hat_wrap_lod1": 100,
+  "prop_axe": 48,
+  "prop_baby": 644,
+  "prop_basket": 230,
+  "prop_bread": 64,
+  "prop_cane": 48,
+  "prop_crate": 144,
+  "prop_hammer": 36,
+  "prop_hoe": 36,
+  "prop_logs": 252,
+  "prop_pick": 84,
+  "prop_sack": 476,
+  "prop_sack_shoulder": 440,
+  "prop_stone": 48
+ },
+ "shape_keys": {
+  "adult_f_dress_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_f_dress_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_f_dress_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_f_robe_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_f_robe_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_f_robe_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "adult_m_robe_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "adult_m_robe_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "adult_m_robe_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "adult_m_tunic_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "adult_m_tunic_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "adult_m_tunic_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_f_dress_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_f_dress_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_f_dress_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_f_robe_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_f_robe_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_f_robe_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_curvy"
+  ],
+  "elder_m_robe_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_m_robe_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_m_robe_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_m_tunic_lod0": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_m_tunic_lod1": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ],
+  "elder_m_tunic_lod2": [
+   "build_slim",
+   "build_heavy",
+   "build_strong",
+   "build_old"
+  ]
+ },
+ "variants": {
+  "adult_f": {
+   "adult_f_dress_lod0": 4120,
+   "adult_f_dress_lod1": 1362,
+   "adult_f_dress_lod2": 770,
+   "adult_f_robe_lod0": 3800,
+   "adult_f_robe_lod1": 1404,
+   "adult_f_robe_lod2": 748
+  },
+  "adult_m": {
+   "adult_m_robe_lod0": 3800,
+   "adult_m_robe_lod1": 1404,
+   "adult_m_robe_lod2": 748,
+   "adult_m_tunic_lod0": 4120,
+   "adult_m_tunic_lod1": 1370,
+   "adult_m_tunic_lod2": 766
+  },
+  "baby": {
+   "baby_smock_lod0": 3688,
+   "baby_smock_lod1": 1300,
+   "baby_smock_lod2": 712
+  },
+  "child_f": {
+   "child_f_dress_lod0": 4120,
+   "child_f_dress_lod1": 1362,
+   "child_f_dress_lod2": 770
+  },
+  "child_m": {
+   "child_m_tunic_lod0": 4120,
+   "child_m_tunic_lod1": 1370,
+   "child_m_tunic_lod2": 766
+  },
+  "elder_f": {
+   "elder_f_dress_lod0": 4120,
+   "elder_f_dress_lod1": 1362,
+   "elder_f_dress_lod2": 770,
+   "elder_f_robe_lod0": 3800,
+   "elder_f_robe_lod1": 1404,
+   "elder_f_robe_lod2": 748
+  },
+  "elder_m": {
+   "elder_m_robe_lod0": 3800,
+   "elder_m_robe_lod1": 1404,
+   "elder_m_robe_lod2": 748,
+   "elder_m_tunic_lod0": 4120,
+   "elder_m_tunic_lod1": 1370,
+   "elder_m_tunic_lod2": 766
+  }
+ }
+}

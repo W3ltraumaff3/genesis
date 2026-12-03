@@ -1,0 +1,313 @@
+{
+  "version": 1,
+  "time": {
+    "start_hour": 7,
+    "ticks_per_second": 5,
+    "max_steps_per_frame": 40
+  },
+  "speed": {
+    "skip_from_hour": 20,
+    "skip_until_hour": 5,
+    "wake_hour": 7,
+    "skip_budget_ms": 12,
+    "slow_down": {
+      "settlers_waiting": true, "player_arrived": true, "player_joined_town": true, "petition": true,
+      "birth": true, "death": true, "wedding": true, "feud_started": true, "emigration_warning": true,
+      "first_built": true, "tier_up": true, "goal": true, "trader": true, "market_open": true,
+      "scenario_won": true, "scenario_lost": true, "rivals_won": true,
+      "fire": true, "disaster": true, "outbreak": true,
+      "settlers_arrived": false, "wedding_delayed": false, "coming_of_age": false, "left_home": false,
+      "insult": false, "crime": false, "festival": false, "upgraded": false, "miracle": false, "caravan": false,
+      "petition_answered": false, "petition_expired": false, "moved_home": false, "moved_town": false, "left_town": false
+    },
+    "reasons": {
+      "settlers_waiting": "settlers at the gate", "player_arrived": "a player arrived", "player_joined_town": "a player joined",
+      "petition": "a prayer", "birth": "a child is born", "death": "a death", "wedding": "a wedding",
+      "feud_started": "a feud broke out", "emigration_warning": "a family wants to leave", "first_built": "a new building",
+      "tier_up": "the settlement grew", "goal": "a goal reached", "trader": "a trader arrived", "market_open": "the market opened",
+      "scenario_won": "the scenario is won", "scenario_lost": "the scenario is lost", "rivals_won": "a god has won",
+      "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads"
+    }
+  },
+  "walk": {
+    "tiles_per_tick": 0.25,
+    "child_factor": 0.85,
+    "elder_factor": 0.8,
+    "carry_factor": 0.85,
+    "forest_factor": 0.85,
+    "road_dirt_factor": 1.3,
+    "road_paved_factor": 1.6
+  },
+  "nav": {
+    "margin": 14,
+    "slope_solid_m": 1.6,
+    "slope_cost": 1.5,
+    "forest_cost": 1.25,
+    "tree_cost": 1.6,
+    "building_cost": 8.0,
+    "field_cost": 1.2,
+    "cache_limit": 4096
+  },
+  "needs": {
+    "interval_ticks": 10,
+    "hunger_per_hour": 4.0,
+    "hunger_sleep_per_hour": 1.5,
+    "energy_per_hour": 4.0,
+    "energy_work_per_hour": 5.0,
+    "energy_sleep_per_hour": 11.0,
+    "social_per_hour": 2.0,
+    "fun_per_hour": 1.5,
+    "faith_per_hour": 0.8,
+    "comfort_home_per_hour": 2.0,
+    "comfort_homeless_per_hour": -1.5,
+    "starving_health_per_hour": -2.0,
+    "exhausted_health_per_hour": -0.6,
+    "recover_health_per_hour": 0.5,
+    "happiness_smoothing": 0.08
+  },
+  "meal": {
+    "food": 1,
+    "hunger": 38.0,
+    "ticks": 25,
+    "pantry_target": 6,
+    "pantry_low": 3
+  },
+  "schedule": {
+    "wake_hour": 6.0,
+    "work_start_hour": 7.0,
+    "work_end_hour": 18.0,
+    "bed_hour": 21.5,
+    "work_chunk_ticks": 120,
+    "build_chunk_ticks": 60
+  },
+  "carry": {
+    "capacity": 8,
+    "pantry_trip": 6
+  },
+  "construction": {
+    "builder_rate": 1.0,
+    "helper_rate": 0.5,
+    "tools_bonus": 0.0,
+    "refund_cancel": 1.0,
+    "refund_demolish": 0.5,
+    "stage_frame_at": 0.45
+  },
+  "production": {
+    "food": {
+      "per_worker_hour": 1.15,
+      "fertility_weight": 0.6
+    },
+    "wood": {
+      "per_worker_hour": 1.0
+    },
+    "stone": {
+      "per_worker_hour": 0.6
+    },
+    "tools": {
+      "per_worker_hour": 0.25,
+      "inputs": {
+        "wood": 2
+      }
+    }
+  },
+  "nearby": {
+    "forest_radius": 8,
+    "forest_min_trees": 6,
+    "rock_radius": 8,
+    "rock_min_tiles": 3
+  },
+  "placement": {
+    "max_slope_building_m": 1.5,
+    "max_slope_field_m": 2.5,
+    "max_slope_road_m": 2.0,
+    "road_access_tiles": 2
+  },
+  "territory": {
+    "base_radius": 22,
+    "per_tier": 6
+  },
+  "social": {
+    "contact_base": 2.0,
+    "work_weight": 1.0,
+    "site_weight": 0.8,
+    "social_weight": 3.0,
+    "home_weight": 0.6,
+    "festival_weight": 2.5,
+    "group_cap": 6,
+    "decay_per_day": 0.5,
+    "max_relations": 20,
+    "friend_affection": 60.0,
+    "rival_resentment": 50.0,
+    "rival_affection": 20.0,
+    "court_affection": 45.0,
+    "marry_affection": 60.0,
+    "marry_courtship_hours": 12,
+    "marry_min_age": 18,
+    "marry_max_age": 60,
+    "wedding_delay_notice_days": 3,
+    "insult_resentment": 60.0,
+    "insult_chance": 0.25,
+    "insult_feud_chance": 0.5,
+    "feud_decay_per_day": 4.0,
+    "feud_start_heat": 60.0,
+    "feud_mood": -5.0,
+    "rival_work_mood": -6.0,
+    "crime_hunger": 15.0,
+    "crime_chance_per_hour": 0.3,
+    "theft_amount": 3,
+    "theft_feud_chance": 0.5,
+    "gossip": 0.1,
+    "crush_affection": 25.0,
+    "single_social_bonus": 12.0,
+    "spark": 1.2,
+    "spark_compatibility": 0.6
+  },
+  "wagon": {
+    "stock": {
+      "wood": 80,
+      "stone": 30,
+      "tools": 10,
+      "food": 80
+    },
+    "households": 2,
+    "people_min": 5,
+    "people_max": 6,
+    "builders": 1,
+    "treasury": 50
+  },
+  "big_valley": {
+    "people": 30,
+    "stock": {
+      "wood": 120,
+      "stone": 80,
+      "tools": 20,
+      "food": 260
+    },
+    "treasury": 150,
+    "people_per_field": 6
+  },
+  "tiers": {
+    "hamlet": {
+      "people": 12,
+      "food_days": 3.0
+    },
+    "village": {
+      "people": 30,
+      "happiness": 55.0,
+      "food_days": 5.0,
+      "buildings": [
+        "shrine",
+        "well",
+        "storehouse"
+      ]
+    },
+    "town": {
+      "people": 80,
+      "happiness": 60.0,
+      "buildings": [
+        "chapel",
+        "market",
+        "school"
+      ]
+    }
+  },
+  "ages": {
+    "child_years": 3,
+    "teen_years": 13,
+    "adult_years": 18,
+    "elder_years": 60
+  },
+  "life": {
+    "death_hazard": [
+      [
+        62,
+        0.02
+      ],
+      [
+        66,
+        0.05
+      ],
+      [
+        70,
+        0.1
+      ],
+      [
+        75,
+        0.22
+      ],
+      [
+        80,
+        0.45
+      ],
+      [
+        85,
+        0.8
+      ]
+    ],
+    "sick_factor": 3.0,
+    "sick_health": 30.0,
+    "healer_factor": 0.6,
+    "starving_death_per_day": 0.35,
+    "birth_per_day": 0.045,
+    "fertile_min": 18,
+    "fertile_max": 45,
+    "peak_min": 20,
+    "peak_max": 34,
+    "kid_factor": 0.65,
+    "low_food_days": 2.0,
+    "low_food_factor": 0.3,
+    "healer_birth_factor": 1.25,
+    "leave_home_age": 18,
+    "leave_home_free_home": 0.25,
+    "leave_home_no_home": 0.04,
+    "grief_value": -18.0,
+    "grief_days": 3,
+    "friend_grief_value": -7.0,
+    "friend_grief_days": 2,
+    "wedding_joy": 15.0,
+    "wedding_joy_days": 3,
+    "birth_joy": 12.0,
+    "birth_joy_days": 2,
+    "elder_work_end_hour": 12.0,
+    "learn_per_hour": 1.5,
+    "skill_per_work_hour": 0.4,
+    "traits_shown": [0, 1, 2, 3, 3]
+  },
+  "migration": {
+    "tier_caps": [
+      1.5,
+      1.0,
+      1.2,
+      1.5
+    ],
+    "max_population": 150,
+    "w_free_beds": 30.0,
+    "w_open_jobs": 15.0,
+    "w_food": 20.0,
+    "w_happiness": 20.0,
+    "homeless_penalty": 5.0,
+    "group_kinds": {
+      "single": 34,
+      "couple": 21,
+      "family": 34,
+      "elders": 9,
+      "clan": 2
+    },
+    "settler_wait_hours": 24,
+    "tent_days": 3,
+    "emigration_mood": 25.0,
+    "emigration_days": 3,
+    "grace_hours": 24,
+    "recover_margin": 5.0,
+    "homeless_penalty_cap": 25.0,
+    "rate_exponent": 1.25
+  },
+  "festival": {
+    "food_per_person": 2,
+    "coins": 10,
+    "hours": 6,
+    "joy": 10.0,
+    "feud_cooling": 30.0,
+    "cooldown_days": 2
+  }
+}

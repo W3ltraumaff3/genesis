@@ -1,0 +1,251 @@
+# GENESIS
+
+**Build, they live.** A cozy settlement builder with a life-sim heart. You are the valley's god *and* its town planner: place cottages, fields and workshops; families arrive, take jobs, fall in love, raise children, quarrel and pray. Play alone or with friends in the same valley.
+
+This file is for players. Developers: see the [repository README](../README.md) and [`docs/specs/`](docs/specs/README.md).
+
+---
+
+## Contents
+
+1. [Download and start](#1-download-and-start)
+2. [System requirements and graphics](#2-system-requirements-and-graphics)
+3. [Your first valley (wagon start)](#3-your-first-valley-wagon-start)
+4. [Controls](#4-controls)
+5. [Playing with friends: hosting](#5-playing-with-friends-hosting)
+6. [Playing with friends: joining](#6-playing-with-friends-joining)
+7. [Dedicated server](#7-dedicated-server)
+8. [Talking villagers: local AI (optional)](#8-talking-villagers-local-ai-optional)
+9. [Saves, settings and logs](#9-saves-settings-and-logs)
+10. [Troubleshooting](#10-troubleshooting)
+11. [Credits](#11-credits)
+
+---
+
+## 1. Download and start
+
+Get the latest version from the project's **Releases** page on GitHub.
+
+| You have | Download | Start |
+|---|---|---|
+| Windows 10/11 (64-bit) | `GENESIS-<version>-windows.exe` (just the game, one file) or `GENESIS-<version>-windows.zip` (game, this guide and credits) | Put the exe in a folder of its own (for example `Documents\GENESIS`) and double-click it; or unzip the zip and double-click **`GENESIS.exe`** |
+| Linux (x86_64) | `GENESIS-<version>-linux.zip` | Unzip, then `./GENESIS.x86_64` (or double-click it in your file manager) |
+
+- **No installer, no account, no internet needed.** The game is one file; delete the folder to uninstall (your saves stay, see [section 9](#9-saves-settings-and-logs)).
+- **Windows SmartScreen** may say "Windows protected your PC" because the game is not signed by a paid certificate. Click **More info -> Run anyway**. Only do this for a zip you downloaded from the official Releases page; you can compare its SHA-256 with `SHA256SUMS.txt` there (`certutil -hashfile GENESIS-<version>-windows.zip SHA256`).
+- **Linux:** if double-clicking does nothing, make it executable once: `chmod +x GENESIS.x86_64`.
+- **Everyone who plays together needs the same version.** A different version is refused with a clear message when joining.
+- **Official downloads vs. building it yourself:** the downloads on the Releases page include licensed music, footsteps and character art inside the game data, used under their licenses (see `CREDITS.md`). A build made from the source code has none of these purchased assets and uses the game's own original score, synthesised footsteps and built-in villagers instead; everything else is the same, and both builds of the same version play together.
+
+## 2. System requirements and graphics
+
+| | Minimum | Recommended |
+|---|---|---|
+| OS | Windows 10 64-bit, or a 64-bit Linux distribution from 2020 or newer (X11 or Wayland) | Windows 11 / current Linux |
+| CPU | 4 cores, 2015 or newer | 6+ cores (the host simulates the whole valley) |
+| Memory | 8 GB RAM | 16 GB RAM (32 GB if Ollama runs on the same PC) |
+| Graphics | A GPU with **Vulkan 1.2** support (or Direct3D 12 on Windows) and 4 GB VRAM, up-to-date drivers. Start on **Low** or **Medium** | 8 GB+ VRAM. **High** is the default |
+| Disk | 300 MB for the game, plus a few MB per saved world | SSD |
+| Network (multiplayer) | UDP port 24713 reachable on the host | Wired or good Wi-Fi |
+
+GENESIS uses Godot's modern Forward+ renderer (real-time global illumination, soft shadows, volumetric fog). It was developed and tested on a Radeon RX 9070 XT; the table above is guidance, not a measured guarantee for every card.
+
+**Quality presets** (Settings -> Graphics, applied instantly):
+
+| Preset | What changes | Use it for |
+|---|---|---|
+| **Low** | No global illumination, no screen-space effects or fog, small shadow maps | Older or integrated GPUs, laptops on battery |
+| **Medium** | Ambient occlusion, sharper shadows, no global illumination | Mid-range GPUs, or any GPU that also runs the local AI model |
+| **High** (default) | Global illumination (SDFGI), indirect light, volumetric fog, large shadows | Modern gaming GPUs |
+| **Ultra** | Everything at the highest quality | High-end GPUs, screenshots |
+
+Each effect can also be switched on its own (GI, indirect light, AO, fog, glow, TAA, chimney smoke), plus **resolution scale** and **foliage density** sliders, window mode, **frame-rate limit** and **vsync**. If the game stutters: lower the preset first, then resolution scale. Running the local AI on the same graphics card? Use **Medium** and a frame-rate limit of 60 so the model keeps its share of the GPU.
+
+## 3. Your first valley (wagon start)
+
+**New to GENESIS?** **Main menu -> Tutorial** teaches the game in ten short chapters (camera, building and roads, food and production, your people, newcomers, faith and miracles, coins and traders, goals and tiers, time and saving, playing together) in a calm practice valley. Play them in order or pick one; finished chapters are ticked off. In every game, short **tips** explain things the first time they happen (Settings -> Gameplay -> Show tips), and **F1** opens the searchable **Guide**.
+
+1. **Main menu -> New world.** Pick **Solo**, the **Valley** size and the **Wagon start** (default). Difficulty **Gentle** is a relaxed first game; **Normal** is the intended balance; **Hard** is for veterans. Click **Found the valley**.
+2. A wagon arrives with **two families**, a cart of wood, stone, tools and food, and a small **shrine**. The **goal cards** tell you what the hamlet needs next.
+3. **Give everyone a roof:** open the build bar (**B**), pick a **Cottage** and place it near the stockpile. You only place a *blueprint*: villagers haul the materials and build it over about half a game day. Roads (dirt paths) make hauling faster.
+4. **Bring in the first harvest / Feed the hamlet:** place a **farm field** and a **woodcutter**. Watch the food bar at the top; it turns green when the hamlet has food for several days.
+5. **Settlers:** new families ask to join and show their names, ages and skills. **Accept** or **decline** (Settings -> Gameplay can auto-accept when a home is free).
+6. **Prayers:** villagers pray at the shrine. Answering a prayer costs **faith** and makes someone grateful; grateful, devout people earn you more faith. Faith pays for miracles (**F** opens your powers).
+7. Grow to **12 people** to reach the next tier and unlock new buildings. Open the **village register** (**P**) at any time to see every person, family, home and job, and *why* someone is unhappy.
+
+The game autosaves every 5 minutes (adjustable) and when you close the window. **F5** saves at any time.
+
+## 4. Controls
+
+Press **F1** in game for the Guide: search any topic, building or key (its Controls page has the full, current list).
+
+| Camera | |
+|---|---|
+| `W A S D` / arrow keys | Move |
+| Mouse wheel, `+` / `-` | Zoom |
+| `Q` / `E`, or hold the middle mouse button and drag | Rotate |
+| Mouse at the screen edge | Pan (can be turned off in Settings -> Gameplay) |
+| `Home` | Jump to your town |
+| `[` / `]` | Previous / next town |
+
+| Building and people | |
+|---|---|
+| Left click | Select a person or building; place the current blueprint |
+| Right click / `Esc` | Cancel the current tool |
+| `B` | Build bar |
+| `R` (`Shift+R`) | Rotate the blueprint |
+| `X` / `U` | Demolish / upgrade tool |
+| `Delete` | Demolish the selected building |
+| `P` | Village register |
+| `M` | World map |
+| `G` | Goals |
+| `F` | Faith and god powers |
+| `O` | Cycle map overlays (water, faith, market, beauty, happiness, jobs, ...) |
+
+| Time and game | |
+|---|---|
+| `Space` | Pause / resume |
+| `1` `2` `3` `4` | Speed 1x, 2x, 5x, 10x (interesting moments slow it back to 1x unless the speed is locked; padlock button) |
+| `N` | Skip to morning (at night, 20:00-05:00; the moon button) |
+| `F5` | Quick save (solo and host) |
+| `F11` | Fullscreen on/off |
+| `Esc` | Back / close panel; with nothing open: pause menu |
+
+Menus also work with the keyboard (arrows, Tab, Enter) and a game controller (A confirm, B back, Start menu).
+
+## 5. Playing with friends: hosting
+
+One player **hosts** the valley; the world lives on the host's PC. Friends can join and leave whenever they like; the world keeps going (it pauses and saves when the host leaves).
+
+1. **Main menu -> New world**, choose **Co-op valley** (share one village; each god earns their own faith) or **Rival gods** (2-4 gods compete for believers in one valley).
+2. In the **Hosting** block: your name, an optional **password**, max players (up to 8; 4 is the comfortable number for a listen host), and leave **UPnP** and **LAN announce** on. With **Own town per player** every player slot gets a town site kept free for them, so everyone who joins later still gets their own start; the world must be big enough: a Valley holds 3 own towns, a Region 6, the Highlands 8 (the dialog picks a fitting size or tells you to choose a larger one).
+3. Click **Found the valley**. The world waits until you press **Start** and then always runs at 1x (also after loading). In the game, **Esc -> Players** (for every player; the host's version adds the invites) lists everyone with their town, ping and whether they are online, reconnecting or away, with **Go to their town** to look at it. For the host it also shows:
+   - **Your LAN address** (for friends in the same house or network) and, when UPnP worked, your **internet address** with a **Copy** button. Send that `address:port` to your friends.
+   - The **UPnP status** in words, players with their colour, and permissions (build, demolish, spend shared materials, use powers) per player. You can remove or ban a player.
+4. To continue later: **Load world** and keep **"Open multiplayer worlds for others to join"** ticked. Returning friends keep their god, faith and permissions.
+
+**Ports:**
+
+| Port | Protocol | What for | Needs to be reachable |
+|---|---|---|---|
+| **24713** (changeable) | UDP | The game itself | From the internet, if friends join from outside your home |
+| **24714** | UDP | LAN discovery (the "On your network" list) | Only inside your local network |
+
+**UPnP** asks your router to forward the game port automatically. Most home routers allow it; the lobby says "ok" or why it failed. **If UPnP fails** (it is off on some routers, and it can't help behind carrier-grade NAT):
+
+1. Give your PC a fixed local address in the router (DHCP reservation), for example `192.168.1.20`.
+2. In the router's **port forwarding** page, forward **UDP 24713** to that address (same port outside and inside).
+3. Friends join with your **public IP** and the port, e.g. `203.0.113.7:24713` (search "what is my IP" to find it). If your public address starts with `100.64`-`100.127` or your router's WAN address differs from it, your provider uses carrier-grade NAT: port forwarding cannot work; ask your provider for a public IPv4 address, use IPv6, or run a [dedicated server](#7-dedicated-server) on a rented server.
+
+**Windows Firewall:** the first time you host, Windows asks whether GENESIS may communicate on networks. Tick **Private networks** (your home network) and click **Allow access**. Tick **Public networks** only if you really host on such a network. If you clicked *Cancel* by mistake: Start -> "Allow an app through Windows Firewall" -> Change settings -> find **GENESIS** and tick **Private** (or "Allow another app..." and pick `GENESIS.exe`).
+
+**Linux firewall** (if one is active): `sudo ufw allow 24713/udp` and, for the LAN list, `sudo ufw allow 24714/udp`.
+
+## 6. Playing with friends: joining
+
+**Main menu -> Join game.**
+
+- **On your network:** games hosted in your LAN appear in the list by themselves (world name, mode, players, a lock when a password is set). Pick one and click **Join**.
+- **Direct connect:** type the address your host sent you: `203.0.113.7:24713`, `192.168.1.20` (the default port 24713 is assumed), a host name, or an IPv6 address as `[2001:db8::7]:24713`. The last address is remembered.
+- **Rejoin** reconnects to the last world you played on.
+- **Password:** if the world is locked, the game asks for it. The password itself never travels over the network.
+
+While connecting you see the progress of the world download. Short connection drops reconnect by themselves ("Reconnecting ..."). If joining fails, the message says why: different version, wrong password, world full, or "Could not reach the host" (check the address, that the host is still in the game, and the host's port forwarding/firewall).
+
+The **host** simulates the world and runs the AI; joining players only need the game itself.
+
+## 7. Dedicated server
+
+A dedicated server keeps a world online without anyone playing on that PC: an always-on home PC, a spare laptop or a small rented Linux server (2 cores and 2 GB RAM are plenty for a few players). It has no window, no graphics and no sound.
+
+Download **`GENESIS-Server-<version>-windows.zip`** or **`GENESIS-Server-<version>-linux.zip`** (same version as the players), unzip, and run:
+
+- **Windows:** double-click **`start_server.bat`** (allow the firewall prompt for *Private networks*). Edit the `NAME`, `WORLD` and `MODE` lines in the file to change the defaults. Close the window to stop.
+- **Linux:** `./start_server.sh`, stop with `Ctrl+C`. Defaults can come from the environment: `GENESIS_NAME="Friday valley" ./start_server.sh`.
+
+Both scripts pass your own flags through, e.g. `./start_server.sh --name="Friday valley" --password=secret`:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--server` | - | Start as dedicated server (the scripts add it) |
+| `--port=N` | `24713` | UDP game port (LAN discovery always uses 24714) |
+| `--name=TEXT` | `GENESIS server` | Name shown in the LAN list |
+| `--password=TEXT` | none | Join password |
+| `--mode=coop` or `rivals` | `coop` | Mode for a new world |
+| `--world=NAME` | `server` | World save to load, or to create (a Region-sized wagon start) |
+| `--max-players=N` | `8` | 1 to 8; with own towns (the default) a site is kept for every player, and a new world (a Region, room for 6 own towns) grows to the Highlands for 7-8 players |
+| `--no-upnp` | off | Don't ask the router to forward the port (use on rented servers) |
+| `--no-lan` | off | Don't announce in the local network |
+
+The server writes one log line per event (`[Net] ...`: listening, UPnP result, joins, leaves, rejections) and saves the world under the same folder as the game (section 9). The player game can also run as a server: `GENESIS.x86_64 --headless -- --server --port=24713` (Linux) or `GENESIS.exe --headless -- --server` (Windows, no console output there; prefer the server zip).
+
+Running it permanently on Linux: a systemd unit with `ExecStart=/opt/genesis/start_server.sh --no-upnp --name=...`, `Restart=on-failure` and a dedicated user works well; open UDP 24713 in the provider's firewall.
+
+## 8. Talking villagers: local AI (optional)
+
+GENESIS is complete without AI. With a **local** language model, villagers answer when you talk to them, write backstories and petitions in their own words, and the town chronicle is told in prose. Everything runs on your own computer; nothing is sent to the internet, and the game falls back to its built-in texts whenever the model is busy or missing.
+
+**Only the host needs it.** Players who join use the host's model through the game.
+
+1. Install **[Ollama](https://ollama.com/download)** (Windows, Linux, macOS) and start it (it runs in the background, tray icon on Windows).
+2. Download the default model once (about 6.6 GB):
+
+   ```text
+   ollama pull qwen3.5:9b-q4_K_M
+   ```
+
+3. In GENESIS: **Settings -> AI**. Provider **Ollama**, endpoint `http://127.0.0.1:11434` (default), click **Refresh** and pick `qwen3.5:9b-q4_K_M`, then **Test connection**. It shows the response time or a readable error.
+
+**Performance notes**
+
+- The 9B model needs about **7-8 GB of free VRAM** to run fast on the GPU. Measured on a Radeon RX 9070 XT (16 GB) with the game running: about 11 s to load the model on the first request, then a villager's answer takes about 1 s of model time; several players' questions are answered in turn within a few seconds.
+- Sharing one graphics card between game and model: use the **Medium** preset and a 60 fps limit. With less VRAM, Ollama runs part of the model on the CPU: it still works, answers just take longer. A smaller model (`ollama pull qwen3.5:4b-q4_K_M`) is faster and lighter; pick it in Settings -> AI.
+- The game limits how often it asks the model: your own questions always go first, background writing (backstories, chronicle) is paced and pauses at high game speeds. **Pause AI** in Settings -> AI stops all requests at once.
+- **Model on another PC** (e.g. a gaming PC in the same network): on that PC set the environment variable `OLLAMA_HOST=0.0.0.0` and restart Ollama, allow TCP 11434 in its firewall, then in GENESIS set the endpoint to `http://<that-pc's-address>:11434`. Only do this in a network you trust: Ollama has no password.
+- Other local servers with an OpenAI-compatible API (llama.cpp server, LM Studio) work too: provider **OpenAI-compatible**, endpoint e.g. `http://127.0.0.1:1234`.
+
+## 9. Saves, settings and logs
+
+| | Windows | Linux |
+|---|---|---|
+| Worlds (`<name>.genesis`) | `%APPDATA%\Godot\app_userdata\GENESIS\worlds\` | `~/.local/share/godot/app_userdata/GENESIS/worlds/` |
+| Settings | `...\GENESIS\settings.cfg` | `.../GENESIS/settings.cfg` |
+| Your player identity | `...\GENESIS\net_identity.cfg` | `.../GENESIS/net_identity.cfg` |
+| Logs | `...\GENESIS\logs\` | `.../GENESIS/logs/` |
+
+(Paste `%APPDATA%\Godot\app_userdata\GENESIS` into the Explorer address bar on Windows.)
+
+- **Back up** a world by copying its `.genesis` file; to move a hosted world to a dedicated server, copy it into the server machine's `worlds` folder and start the server with `--world=<name>` (without `.genesis`).
+- **Your player identity** is what lets hosts recognise you (your god, faith and permissions) when you come back. Keep `net_identity.cfg` when you reinstall or move to a new PC.
+- Delete `settings.cfg` to reset all settings.
+
+## 10. Troubleshooting
+
+| Problem | Try this |
+|---|---|
+| The game doesn't start or closes at once | Update your graphics driver. Then look at the newest file in the `logs` folder (section 9). On Windows, try starting from a terminal with `GENESIS.exe --rendering-driver d3d12`. |
+| "Your video card driver does not support Vulkan" / very old GPU | Update the driver. As a last resort start with `--rendering-driver opengl3` (compatibility mode: runs on much older hardware, but lighting and effects look simpler). |
+| Low frame rate, stutter | Settings -> Graphics: **Medium** or **Low**, lower resolution scale, set a frame-rate limit. Close other GPU-heavy programs. If Ollama runs on the same GPU, see section 8. If the game freezes for a moment now and then, send us `logs/hitches.log` (section 9): every frame over 250 ms leaves one line there with what the game was doing (no names or chat). |
+| Fonts or UI too small/large | Settings -> Gameplay -> Interface size (75-150 %). |
+| Friends can't find my game in the LAN list | Both PCs in the same network (not a guest Wi-Fi), firewall allows GENESIS on *Private* networks, UDP 24714 open. Joining by address still works. |
+| "Could not reach the host" | Host still in the game? Correct address and port? From outside the home: UPnP status "ok", or port forwarding for UDP 24713 (section 5). Firewall prompt allowed? |
+| "Could not open the game port" | Another program (or a second GENESIS) already uses port 24713. Close it, or host on another port (e.g. 24715) and tell your friends. |
+| "The host runs a different version" | Everyone needs the same release. Download the version the host uses. |
+| "Wrong password" | Passwords are case-sensitive; ask the host. |
+| Lag or rubber-banding | The host's upload matters most; a wired connection helps. Keep a listen-hosted world at about 4 players, or use a dedicated server. |
+| Villagers don't talk (AI) | Settings -> AI -> Test connection. "Cannot reach the model server": start Ollama, check the endpoint. Model missing: `ollama pull qwen3.5:9b-q4_K_M`, then Refresh. The game keeps working with built-in texts meanwhile. |
+| AI makes the game stutter | Use the Medium preset and a 60 fps limit, pick a smaller model, or **Pause AI**. |
+| Windows SmartScreen / antivirus blocks the exe | See section 1. Unsigned games are sometimes flagged by heuristics; you can check the zip against `SHA256SUMS.txt` from the Releases page. |
+
+Still stuck? Open an issue on GitHub and attach the newest log file (it contains no passwords).
+
+## 11. Credits
+
+Full credits and license texts are in `CREDITS.md` and the `licenses/` folder next to the game.
+
+- **Game:** the GENESIS project, MIT license (`LICENSE.txt`). Made with the **Godot Engine** (MIT).
+- **Fonts:** Cinzel, Alegreya and Alegreya Sans, all under the **SIL Open Font License 1.1**.
+- **Art:** textures, portraits, icons and menu art were generated locally for GENESIS with the **Flux 3 Klein** image model and post-processed by project scripts; the model's license terms apply to these images (GENESIS is free and non-commercial; check that license before any commercial use). 3D buildings, people, trees and terrain are built procedurally by the game's code. No stock or third-party artwork.
+- **Sound and music:** sound effects, ambience and the original score are synthesised from scratch for GENESIS by the project's own generators. Official release builds also contain the **"Medieval Music" pack by INeedMusic.co** and the **"Footsteps Sound FX – Essential Collection Bundle" by TomWinandySFX**, licensed for use in this game only (Settings -> Audio -> Music style switches between the pack and the original score). The pack is not part of the source repository: if you build the game yourself you get the original score, and synthesised footsteps, unless you own the packs and import them with `godot/tools/audio/import_licensed_music.py` / `import_licensed_sfx.py` (see `godot/assets/audio/licensed/README.md`).
+- **Characters:** official downloads may include purchased **Superhive** (formerly Blender Market) character packs, credited by creator in `CREDITS.md`; builds from the source use the game's own villagers.
+- **AI:** optional, runs on your own machine through Ollama; no model is bundled.

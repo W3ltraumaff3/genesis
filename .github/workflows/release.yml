@@ -1,0 +1,100 @@
+name: Release (fallback assets, artifacts only)
+
+# GENESIS 2 (Godot) test builds from the repository, with the game's own fallback
+# assets only (no licensed music, footsteps or character packs: those never reach
+# GitHub). Manual run only: test, export and package everything, upload the zips as
+# a workflow artifact. It never creates a GitHub Release and tags don't trigger it.
+# Public releases are built on the maintainer's PC with
+# godot/tools/release/release_local.py (docs: godot/docs/specs/release.md).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a release mid-way; a second run for the same ref waits instead.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+# Third-party actions are pinned to commit SHAs (verified against the actions'
+# release tags; Dependabot updates them).
+jobs:
+  build:
+    name: Test, export and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          version: ${{ env.GODOT_VERSION }}
+
+      - uses: ./.github/actions/setup-godot-templates
+        with:
+          version: ${{ env.GODOT_VERSION }}
+
+      # A run on a tag stamps the tag as the game version (menu, handshake, Windows
+      # file info); otherwise the build is named after the commit.
+      - name: Set version
+        id: version
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="$(python3 godot/tools/release/set_version.py "$GITHUB_REF_NAME")-fallback"
+          else
+            version="dev-${GITHUB_SHA::7}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building GENESIS $version (fallback assets)"
+
+      - name: Import assets
+        run: ~/godot/godot --headless --path godot --import
+
+      - name: Run tests
+        run: ~/godot/godot --headless --path godot -s res://tests/godot/run_tests.gd
+
+      - name: Export
+        run: |
+          set -euo pipefail
+          export_one() {  # preset, output path (relative to the repo root)
+            mkdir -p "$(dirname "$2")"
+            ~/godot/godot --headless --path godot --export-release "$1" "$GITHUB_WORKSPACE/$2"
+            test -s "$2" || { echo "::error::export of '$1' produced no $2"; exit 1; }
+          }
+          export_one "Windows Desktop" build/windows/GENESIS.exe
+          export_one "Linux"           build/linux/GENESIS.x86_64
+          export_one "Windows Server"  build/server-windows/GENESISServer.exe
+          export_one "Linux Server"    build/server-linux/GENESISServer.x86_64
+          ls -la build/*
+
+      - name: Package
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 godot/tools/release/package.py --version "$VERSION"
+
+      # Runs the packaged Linux binaries exactly as players get them: headless boot of
+      # the game, then the dedicated server with a real client joining and reconnecting.
+      - name: Smoke test the packaged Linux builds
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 godot/tools/release/smoke_export.py \
+            --game "dist/stage/GENESIS-${VERSION}-linux/GENESIS.x86_64" \
+            --server-bin "dist/stage/GENESIS-Server-${VERSION}-linux/GENESISServer.x86_64" \
+            --godot ~/godot/godot
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: genesis-${{ steps.version.outputs.version }}
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0  # already zipped

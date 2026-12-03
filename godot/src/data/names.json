@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "female": [
+    "Ada", "Agnes", "Alice", "Amy", "Anne", "Beatrice", "Bess", "Bridget", "Catherine", "Cecily",
+    "Clara", "Constance", "Dorothy", "Edith", "Eleanor", "Eliza", "Ellen", "Emma", "Esther", "Florence",
+    "Grace", "Hannah", "Harriet", "Hazel", "Helen", "Isabel", "Ivy", "Jane", "Joan", "Judith",
+    "Kate", "Lettice", "Lily", "Lucy", "Mabel", "Margaret", "Martha", "Mary", "Matilda", "Maud",
+    "Meg", "Mildred", "Molly", "Nell", "Olive", "Phoebe", "Rose", "Ruth", "Sarah", "Sybil",
+    "Susan", "Tabitha", "Winifred", "Agatha", "Rowena", "Elsie", "Edna", "Hester", "Philippa", "Joyce"
+  ],
+  "male": [
+    "Alfred", "Arthur", "Benedict", "Bertram", "Cedric", "Charles", "Christopher", "Clement", "Daniel", "Edmund",
+    "Edward", "Edwin", "Francis", "Frederick", "Geoffrey", "George", "Gilbert", "Godfrey", "Harold", "Henry",
+    "Hugh", "Humphrey", "Isaac", "Jack", "James", "Jasper", "John", "Jonah", "Laurence", "Leonard",
+    "Lewis", "Martin", "Matthew", "Miles", "Nathaniel", "Nicholas", "Oliver", "Oswald", "Owen", "Peter",
+    "Ralph", "Reginald", "Richard", "Robert", "Roger", "Rowan", "Samuel", "Simon", "Stephen", "Thomas",
+    "Tobias", "Walter", "Wilfred", "William", "Alan", "Barnaby", "Giles", "Hal", "Ned", "Tom"
+  ],
+  "family": [
+    "Ashdown", "Archer", "Baker", "Barker", "Bell", "Bramble", "Brewer", "Brightwater", "Brook", "Carter",
+    "Chandler", "Cooper", "Cotton", "Dale", "Draper", "Fairweather", "Farrow", "Fletcher", "Fowler", "Fuller",
+    "Gardner", "Hatcher", "Hayward", "Hawthorne", "Hollow", "Holt", "Hunter", "Kemp", "Lark", "Marsh",
+    "Mason", "Meadow", "Mercer", "Miller", "Millbrook", "Moor", "Nightingale", "Oakley", "Page", "Potter",
+    "Reed", "Rook", "Sawyer", "Shepherd", "Smith", "Spencer", "Thatcher", "Thorn", "Turner", "Tyler",
+    "Wainwright", "Ward", "Weaver", "Webb", "Wells", "Whitlock", "Wilde", "Winter", "Woodward", "Wren"
+  ],
+  "town_prefix": [
+    "Ash", "Birch", "Bright", "Cold", "Elder", "Fair", "Fern", "Glen", "Green", "Hazel",
+    "High", "Holly", "Long", "Mill", "Moss", "Oak", "Red", "Rose", "Silver", "Stone",
+    "Sun", "Thorn", "West", "White", "Willow", "Wolf"
+  ],
+  "town_suffix": [
+    "brook", "bury", "dale", "field", "ford", "gate", "haven", "hill", "holm", "hollow",
+    "mere", "moor", "stead", "thorpe", "vale", "well", "wick", "wood"
+  ]
+}

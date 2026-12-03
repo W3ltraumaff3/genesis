@@ -1,0 +1,244 @@
+# Graphics: presets, frame budget and sharing the GPU (stream VIEW)
+
+The valley view must look good **and** leave the graphics card room for a
+local AI model on the same PC (product priority 4, "same-machine play is
+first-class"). Owner: VIEW (`src/view/**`, `src/shaders/**`, the graphics
+part of `src/autoload/settings.gd`).
+
+## 1. Frame cap
+
+- Never render above 60 fps (README §1, `test_frame_cap.gd`). The frame rate
+  limit itself is a display preference (`ShellPrefs`, 30 or 60).
+- **Lower frame rate in background** (`Settings.background_fps`, default on):
+  while the game window is not focused the cap drops to
+  `Settings.BACKGROUND_FPS` (12 fps); while it is minimised to
+  `Settings.MINIMIZED_FPS` (5 fps; a minimised window draws nothing, so the
+  GPU is idle). Focus restores the previous cap. Benchmarks and QA runs turn
+  it off with the environment variable `GENESIS_QA` (set by `run_qa.py` and `screenshot_bench.py`).
+
+## 2. Quality presets
+
+`GraphicsPresets.PRESETS` (low, medium, high, ultra) hold every key the view
+reads; `Settings.graphics_overrides` override single keys. Keys beyond the
+obvious toggles:
+
+| Key | Meaning |
+|---|---|
+| `render_scale`, `scaling_mode` | 3D resolution scale and upscaler (the preset's maximum when the GPU budget is on) |
+| `soft_shadows`, `shadow_size`, `shadow_distance`, `shadow_splits`, `shadow_blur` | sun shadows; `shadow_distance` is the maximum: the shadows reach `2.2 x camera distance + 20 m` (at least 80 m), so close-ups get tight, crisp cascades and the strategy view draws fewer casters |
+| `gi_half_res` | resolve GI (SDFGI) at half resolution |
+| `sdfgi_cascades`, `sdfgi_rays`, `sdfgi_converge`, `sdfgi_light_frames` | SDFGI cost |
+| `grass_distance`, `grass_near`, `grass_far_blades`, `foliage_density` | grass: full clumps up to `grass_near`, then a third of the clumps with `grass_far_blades` wider blades, beyond ~60 % of `grass_distance` (where the shader already fades them) a sixth, larger. Flowers: small blooms among the grass tips, muted colours with poppies/cornflowers as sparse accents, clustered in noise patches and gathered along meadow edges (water, forest, paths, fields: the foliage texture's B channel blurred via a mip level); full blooms up to `grass_near`, the same instances as light three-petal heads beyond, both shrinking away with the grass; further out the grass tips keep a faint tint of the same patches |
+| `tree_near`, `tree_shadow_proxy` | leaf-card trees up to `tree_near`, blob trees beyond; near trees cast their shadow from a proxy with a third of the cards (larger), horizon trees beyond the first 60 m outside the valley are three blobs and a trunk without shadows |
+| `sky_radiance` | sky reflection/ambient cubemap size |
+| `horizon_density` | share of the horizon forest beyond the first 60 m outside the valley (Low 0.35, Medium 0.6, otherwise 1); the remaining trees are scaled up a little so the hills stay covered |
+| `horizon_detail` | the first horizon rows (within 60 m of the valley) as blob trees with shadows; off (Low, Medium, High) uses the lightest tree mesh without shadows there too (no visible difference in the review shots, -0.2 to -0.3 ms) |
+| `terrain_lod_distance` | where the full-resolution terrain chunks hand over to the coarse ones (default 200 m) |
+| `terrain_detail_distance` | the terrain's close-up detail (anti-tiling second sample, detail normals) fades out between 75 % and 100 % of this distance; beyond it the ground uses the macro colours only |
+
+`shadow_splits` 1 uses a single orthogonal shadow map (no cascades).
+
+**Resolution-aware adjustment** (`GraphicsPresets.for_resolution(params,
+pixels)`): above 1920x1080 GI (SDFGI) resolves at half resolution (soft light,
+the difference is not visible); above 2560x1440 (e.g. 4K) also the soft-shadow
+filter one step lower (never below Low), hidden by the extra pixels. At 1080p
+and below the preset applies unchanged.
+
+## 2a. Recommended preset for this PC
+
+The game must run on modest hardware, not only on high-end cards.
+
+- **First start** (no saved preset): `Settings` applies
+  `GraphicsPresets.recommend(adapter_info())`. Inputs: adapter name, vendor
+  and type (`RenderingServer.get_video_adapter_*`), rendering method and
+  screen size. Rules, in order: the Compatibility (OpenGL) renderer -> Low;
+  the keyword table `src/view/gpu_tiers.json` (lowercase name substrings,
+  lists checked low, medium, high); an integrated GPU never gets more than
+  Low whatever its name; unknown adapters by type (integrated, CPU, virtual
+  -> Low; discrete -> High; anything else -> Medium); a high card also in
+  the table's `top` list is "top" (High, rendering up to 4K). The
+  recommendation includes the render resolution (below). Godot exposes no
+  total VRAM, so VRAM enters only through the card names in the table.
+- **Settings > Graphics** shows "Recommended for your <GPU>: High at 1440p
+  (upscaled to 4K)" with **Use recommended** (`Settings.recommendation()`),
+  the **Render resolution** choice, **Leave GPU room for local AI** and
+  **Lower frame rate in background**.
+- **Safety net** (`PerfAdvisor`): during the first minute of play in front
+  at a running speed (not in menus, paused or in the background, not while
+  the GPU budget is active) the valley averages the frame rate; below 75 % of
+  the cap while the GPU is busy for at least 70 % of the frame (GPU-bound),
+  it suggests the next lighter preset once per session with a toast (through
+  the app shell's `toast()`) and `Valley.performance_hint(preset)`.
+- **Renderer fallback**: Forward+ needs Vulkan or Direct3D 12. Godot's
+  `rendering/rendering_device/fallback_to_opengl3` (on by default) starts the
+  Compatibility renderer on older cards; the recommendation then is Low, and
+  effects the Compatibility renderer lacks (SDFGI, volumetric fog, SSIL) are
+  skipped by the engine. `project.godot` sets the fallback explicitly. Under
+  Compatibility the shaders branch on `CURRENT_RENDERER` where OpenGL differs
+  (water: depth range -1..1 when reconstructing the river bed), and tree
+  MultiMeshes carry white instance colours (OpenGL multiplies vertex `COLOR`
+  by the instance colour, which is zero for custom-data-only MultiMeshes:
+  black trees).
+- **Renderer decisions** (measured on the reference card, Low at 1280x800):
+  the Mobile renderer saves ~0.1 ms of 1.6 ms per view and needs a restart
+  and its own look (no SDFGI/SSIL/volumetrics) - not used. The depth prepass
+  stays on (`rendering/driver/depth_prepass/enable` default): without it
+  High at 1080p goes from 6.5 to 10.7 ms and Medium from 4.2 to 5.6 ms
+  (overdraw of foliage and buildings).
+- **Medium** draws no SSAO and two shadow cascades (each -0.4 ms at 1080p;
+  in the review shots SSAO was barely visible, MSAA 2x was kept for the
+  foliage edges instead), which brings it to the 2.8 ms budget.
+- **Black dots on pines** (a pixel that flared up, then went NaN/Inf; depth
+  of field turned it into a black octagon, glow into a halo). Cause: with
+  MSAA the fragment shader runs at the pixel centre even where only a sample
+  of a thin triangle is covered, so vertex attributes extrapolate past the
+  triangle; at the sharp pine tips the vertex colour went below zero and
+  `pow(COLOR, 2.2)` returned NaN. Found by recording frames with SSIL, SDFGI
+  and MSAA toggled (only MSAA mattered). The foliage, building, person and
+  grass shaders now clamp extrapolated colours. Safety net for anything else:
+  `HdrScrub`, a `CompositorEffect` after the transparent pass (before depth
+  of field, glow and the next frame's SSIL) that replaces non-finite,
+  negative or absurd (> 16384) pixels and isolated fireflies (> 64 and 12x
+  their brightest neighbour) with the average of their sane neighbours
+  (Forward+/Mobile; preset key `hdr_scrub`, default on).
+
+**Render resolution** (`Settings.render_height`, 0 = native): the window
+stays borderless fullscreen at the desktop resolution; only the 3D view
+renders at that many lines (`Viewport.scaling_3d_scale`, FSR 1 upscaling) and
+the interface stays sharp. Settings shows e.g. "1440p (upscaled to 4K)". The
+recommendation includes it: at most 800 lines for the low tier, 1080 for
+medium, 1440 for high and the screen's own resolution for the top tier
+(`GraphicsPresets.RENDER_CAP`), e.g. "Recommended for your NVIDIA GeForce
+RTX 3060: High at 1440p (upscaled to 4K)". No exclusive fullscreen or mode
+switch.
+
+**Targets** (owner): Low = Steam Deck (1280x800) 60 fps; Medium = GTX 1060 /
+RX 580 at 1080p 60 fps; High = RTX 3060 / 4060 / RX 7600 at 1080p-1440p
+60 fps and the RX 9070 XT at 1440p with the local model running (GPU budget);
+Ultra = RX 9070 XT at 1440p without the model. Only the RX 9070 XT is
+available for measuring, so the benchmark's weak-GPU estimate divides by an
+assumed relative speed: Steam Deck 1/20, GTX 1060 / RX 580 1/6, RTX 3060 /
+RX 7600 1/2.75 (rasterisation, from public relative-performance charts such
+as TechPowerUp's GPU database; a rough proxy, not a measurement). The GPU time
+per view is measured at full clocks (`--load`, see §5): an idle card
+downclocks and makes every frame look slower than it is. GPU-time budgets
+per view on the reference card for 60 fps on the target: Low at 800p
+<= 0.8 ms, Medium at 1080p <= 2.8 ms, High at 1080p-1440p <= 6 ms, Ultra at
+1440p <= 14 ms (headroom under 16.7).
+
+## 3. GPU budget ("Leave GPU room for local AI")
+
+`Settings.gpu_room`: `auto` (default), `off`, `balanced`, `strong`.
+`auto` (`Settings.resolve_gpu_room`) is **balanced** only while all of this
+holds, else **off** (players without a local model use their GPU fully, still
+under the 60 fps cap):
+
+- this instance runs the AI: solo or host, never a network client;
+- the AI is enabled (provider not `disabled`);
+- the endpoint is on this PC: `localhost`, `127.*`, `::1`, `0.0.0.0` or one
+  of this machine's addresses (`IP.get_local_addresses()`).
+
+The valley re-checks the mode every 2 s (AI settings or the network role may
+change). The goal for Balanced: the model keeps roughly half or more of its
+solo speed (it may get a bit slower) while the game holds 60 fps or a smooth
+45+.
+
+With the budget on, `GpuBudget` keeps the measured GPU time per frame
+(`RenderingServer.viewport_get_measured_render_time_gpu`) at or below a
+target share of the frame interval at the current cap:
+
+| Mode | Target (share of the frame interval) | At 60 fps |
+|---|---|---|
+| balanced | 60 % | 10.0 ms |
+| strong | 40 % | 6.7 ms |
+
+Controller (smoothed GPU time, ~0.35 s; cooldowns between changes; changes
+in steps of 0.05 so render buffers are not reallocated every frame):
+
+1. **Over budget** (smoothed > target + 8 %): lower the 3D resolution scale
+   (FSR 1 upscaling below 1.0) down to 0.67; then step effects down one level
+   at a time, cheapest-looking first: (1) indirect light (SSIL) off, (2) sun
+   shadow distance x0.6, (3) ambient occlusion off; only then the scale goes
+   down to 0.5. Only switches without a shader recompile: toggling SDFGI,
+   volumetric fog, MSAA or the soft-shadow filter stalls a frame for most of
+   a second (measured 0.8 s), so the budget never touches them; nor models,
+   foliage, textures or lights (the core look).
+2. **Under budget** (smoothed < target x0.8, for a while): the reverse order,
+   only when the predicted cost after the step stays below 95 % of the target
+   (scale cost ~ scale squared), so it does not oscillate.
+3. `off`: the preset applies unchanged.
+
+The scale never goes above the preset's own `render_scale`. Under GPU
+contention the measured GPU time grows, so the game backs off further while
+the model runs. `Valley.gpu_budget.stats()` exposes mode, target, smoothed GPU
+time, scale and effect level (diagnostics, benchmarks).
+
+## 4. CPU frame budget (no hitches at high game speed)
+
+Work triggered by world changes is spread over frames instead of stalling one:
+
+- Terrain splat/foliage textures: the structure overlay is redrawn at once
+  (~2 ms); the per-tile ground/fertility layer only when `ground` or
+  `fertility` changed, in slices of `ValleyTerrain.BASE_ROWS_PER_FRAME` rows.
+- Trees: per-tree data is cached; a rebuild after felling, planting or a new
+  building runs in slices of `ValleyNature.TREES_PER_FRAME` trees and only
+  replaces the MultiMesh cells whose trees changed.
+- Buildings: after the first build at most `ValleyBuildings.SYNC_BUDGET_MS`
+  of rebuilds per frame (at least one); the rest follow on the next frames.
+- Merged building blocks (draw calls): finished structures are drawn as one
+  mesh per 64 m block and material (roads: per 32 m block, faded out at
+  100 m), repeated ASSETS parts (fence segments) as one MultiMesh per block
+  and model; construction sites and bridges keep their own nodes. That cut
+  the town's building draws from ~1,260 to ~110 per view (shadow passes
+  included; all draws per view ~2,575 -> ~1,260 on Low). Per-building shader
+  state lives in a data texture (`state_tex`, two texels per slot: lit,
+  highlight, origin x/z; yaw cos/sin) indexed by `CUSTOM0.x` of every merged
+  vertex; tangents stay in the building's own space and the shader turns them
+  by its yaw. Hover/selection glow and night windows write the texture;
+  picking is by tile and unaffected. A changed structure shows on its own at
+  once while its block is rebuilt by `process_merge()` within the same frame
+  budget (about 1 ms per structure, the mesh upload in a frame of its own,
+  ~1.6 ms); the block then takes over. GPU time hardly changes (the
+  buildings' cost is their triangles and pixels, ~0.3 ms on Low); the gain is
+  CPU draw submission, which matters most on weak CPUs such as the Steam Deck.
+- Hitch log (beta): a frame over 250 ms appends one line to
+  `user://logs/hitches.log` (`HitchLog`; kept to the newest ~200 lines /
+  256 KB): time, frame/process/physics ms, render CPU/GPU ms when measured,
+  game speed, preset, window and render scale, GPU-budget state, world size,
+  population, structures, tick and the work items that ran that frame
+  (`HitchLog.mark()`: world sync, terrain/forest slices, building
+  rebuild/merge, villager spawns, game ticks, quality change; save, AI and net
+  can mark theirs too). No names, prompts or chat. Off without a window
+  (tests); a world load skips its first long frame.
+- Villagers: at most `ValleyPeople.MAX_NEW_PER_FRAME` new characters per frame
+  (the first frame of a world builds everyone); animation LOD by distance,
+  off-screen characters do not animate.
+
+## 5. Measuring
+
+`python godot/tools/screenshot_bench.py` (GPU lock, temporary profile, AI off)
+renders a cached grown town (~119 people) borderless fullscreen at the
+desktop resolution, the 3D view at the given render resolutions (`--render
+720,1080,...`), at real game speeds with the greedy autoplayer building, and
+prints per phase: fps (capped at 60), frame time p99/max and frames over 50
+ms, GPU and CPU render time, main-thread time, the view's script time per
+layer, draw calls, the Godot process's GPU utilisation from the Windows
+counters, and the cause of every frame over 33 ms. `--load N` renders N
+copies of the view per frame (still at most 60 frames) so the card runs at
+full clocks, and prints the estimated fps on the reference cards.
+`--matrix` runs every preset at 720, 800, 1080, 1440 and 2160 lines with
+`--load` 12, 8, 4 and 3 for Low, Medium, High and Ultra (light presets need more copies to reach full clocks), then the model-sharing runs (the Ollama model alone, then High
+1440p, High 4K and Ultra 1440p with the GPU budget off and balanced while the
+model answers 220-token prompts; tok/s per run; the model is unloaded with
+keep_alive 0 at the end). `--screens` renders fixed day, golden-hour and
+night shots of the same town for visual review. `--engine-args "..."` passes
+Godot arguments (e.g. `--rendering-method gl_compatibility --rendering-driver
+opengl3` for the fallback renderer); `--project-override section/key=value`
+writes a temporary `godot/override.cfg` for one run (refused if one exists,
+removed afterwards), e.g. to compare `rendering/driver/depth_prepass/enable`.
+`record=<fps>` saves PNG frames while measuring (with `--shots`) for
+diagnosis, e.g. scanning for black dots; spike lines name the sim tick and
+autoplayer time. `--share-runs ultra:1440,...` limits the sharing runs.
+Godot's output is drained on its own thread so the model hooks (which wait
+for the model's current answer) never block Godot on a full stdout pipe:
+that had shown up as 1-2 s "frames" at the start of share phases.
