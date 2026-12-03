@@ -27,6 +27,7 @@ var people: ValleyPeople
 var lights: NightLights
 var ambient: ValleyAmbient
 var props: ValleyProps
+var traffic: ValleyTraffic
 var camera_rig: CameraRig
 var weather: ValleyWeather
 var effects: ValleyEffects
@@ -293,6 +294,7 @@ func _apply_settings_now() -> void:
 	if world == null or _content == null:
 		return
 	lights.set_max_lights(int(quality.get("night_lights", 24)))
+	traffic.set_quality(quality)
 	if terrain != null and float(old.get("terrain_lod_distance", 190.0)) != float(quality.get("terrain_lod_distance", 190.0)):
 		terrain.set_lod_distance(float(quality.get("terrain_lod_distance", 190.0)))
 	var nature_changed := false
@@ -377,6 +379,11 @@ func show_world(w: World, keep_camera := false) -> void:
 	effects.name = "Effects"
 	_content.add_child(effects)
 	effects.attach(w, terrain, buildings)
+	traffic = ValleyTraffic.new()
+	traffic.name = "Traffic"
+	_content.add_child(traffic)
+	traffic.setup(w, terrain, buildings, quality)
+	traffic.sound_cue.connect(_on_traffic_sound)
 	effects.weather = weather
 	weather.world = w
 	hand.terrain = terrain
@@ -486,6 +493,8 @@ func _process(delta: float) -> void:
 		_hitch_people_us = people.make_usec
 		HitchLog.mark(HitchLog.VILLAGER_SPAWN)
 	_pmark("people")
+	traffic.update(delta, camera_rig.camera.global_position, atmosphere.night, _traffic_speed())
+	_pmark("traffic")
 	buildings.animate(delta)
 	lights.update(atmosphere.night, camera_rig.camera.global_position, buildings, delta)
 	ambient.update(delta, camera_rig.target, atmosphere.night, camera_rig.distance)
@@ -581,6 +590,23 @@ func ambience_at(focus: Vector3, cam_distance: float) -> Dictionary:
 		"wind": clampf(0.25 + alt * 0.5 + cam_distance / 400.0, 0.0, 1.0),
 		"rain": clampf(maxf(rain, shown_rain), 0.0, 1.0),
 	}
+
+
+## Game speed for the street traffic (0 while paused or waiting).
+func _traffic_speed() -> int:
+	var game := get_node_or_null("/root/Game")
+	if demo != null or game == null:
+		return 1 if clock_running else 0
+	if bool(game.get("waiting")):
+		return 0
+	return int(game.get("speed"))
+
+
+## Traffic sound hooks play only when Audio has a sound of that name.
+func _on_traffic_sound(sfx: String, pos: Vector3) -> void:
+	var audio := _audio()
+	if audio != null and audio.has_method("play_sfx") and (audio.get("SFX") as Dictionary).has(sfx):
+		audio.call("play_sfx", sfx, pos)
 
 
 ## Construction sites hum while BUILDING (one loop per site).
