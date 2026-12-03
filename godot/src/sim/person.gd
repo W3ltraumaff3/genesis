@@ -62,6 +62,6 @@ var inside: int = 0
 var target_id: int = 0            ## structure the current action is about (site, workplace, home)
 var need_acc: int = 0             ## ticks since the last needs update
 var act_acc: int = 0               ## act ticks not yet applied to the effect
-## Memories for social life and AI dialogue (plan ง4.4), newest last:
+## Memories for social life and AI dialogue (plan ยง4.4), newest last:
 ## [{ "tick": int, "kind": String, "text": String, "who": int }]. Filled by later waves.
 var memories: Array[Dictionary] = []

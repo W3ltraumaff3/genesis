@@ -296,6 +296,8 @@ static func demolish(w: World, s: Structure) -> Dictionary:
 		var p: Person = w.people[pid]
 		if p.workplace_id == s.id:
 			SimTowns.take_job(w, p, 0)
+		if p.inside == s.id:
+			p.inside = 0
 	var b := SimCatalog.building(s.type)
 	if SimCatalog.is_road(b) or SimCatalog.is_field(b):
 		for dy in s.footprint.y:

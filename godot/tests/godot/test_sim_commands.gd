@@ -172,3 +172,23 @@ func test_rivals_may_only_build_at_home() -> void:
 	var cmd := {"type": "place_blueprint", "building": "garden", "tile": spot["tile"], "town": t1.id}
 	assert_eq(_code(SimCommands.execute(rw, 2, cmd)), "not_your_town")
 	assert_true(bool(SimCommands.execute(rw, 1, cmd)["ok"]), "own town ok")
+
+
+func test_garbage_commands_never_crash() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 99
+	var values: Array = [null, "", "abc", "12", -1, 0, 1, 3.7, NAN, 1e30, true, [], [1], ["a", "b"], {}, {"x": "q"},
+		Vector2(1e20, -1e20), Vector2i(5, 5), Color.RED, PackedByteArray([1])]
+	var keys: Array = ["type", "building", "tile", "rotation", "town", "structure", "person", "workplace", "site", "name", "profession", "priority"]
+	var before := SimCodec.state_hash(w)
+	for i in 400:
+		var cmd := {}
+		cmd["type"] = SimCommands.TYPES[r.randi_range(0, SimCommands.TYPES.size() - 1)] if r.randf() < 0.8 else values[r.randi_range(0, values.size() - 1)]
+		for k in keys:
+			if k != "type" and r.randf() < 0.5:
+				cmd[k] = values[r.randi_range(0, values.size() - 1)]
+		var res := SimCommands.validate(w, 1, cmd)
+		assert_true(res.has("ok") and res.has("reason"), "always a result")
+		if not bool(res["ok"]):
+			assert_false(str(res["reason"]).is_empty(), "rejections explain why: %s" % [cmd])
+	assert_eq(SimCodec.state_hash(w), before, "validation never changes the world")

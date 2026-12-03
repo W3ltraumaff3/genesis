@@ -74,16 +74,29 @@ static func fail(code: String, detail: String = "") -> Dictionary:
 	return r
 
 
+## Integer from any Variant (numbers, numeric strings); -1 otherwise. Network
+## input may hold anything, and a bad field must give a reason, not a crash.
+static func as_int(v: Variant) -> int:
+	match typeof(v):
+		TYPE_INT, TYPE_FLOAT, TYPE_BOOL:
+			var f := float(v)
+			return int(f) if not is_nan(f) and absf(f) < 1e15 else -1
+		TYPE_STRING, TYPE_STRING_NAME:
+			var t := str(v)
+			return t.to_int() if t.is_valid_int() else -1
+	return -1
+
+
 ## Tile from Vector2i, Vector2, [x, y] or {x, y}; Vector2i(-1, -1) if invalid.
 static func to_tile(v: Variant) -> Vector2i:
 	if v is Vector2i:
 		return v
 	if v is Vector2:
-		return Vector2i(roundi((v as Vector2).x), roundi((v as Vector2).y))
+		return Vector2i(as_int(roundf((v as Vector2).x)), as_int(roundf((v as Vector2).y)))
 	if v is Array and (v as Array).size() >= 2:
-		return Vector2i(int(v[0]), int(v[1]))
-	if v is Dictionary and (v as Dictionary).has("x"):
-		return Vector2i(int(v["x"]), int(v["y"]))
+		return Vector2i(as_int(v[0]), as_int(v[1]))
+	if v is Dictionary and (v as Dictionary).has("x") and (v as Dictionary).has("y"):
+		return Vector2i(as_int(v["x"]), as_int(v["y"]))
 	return Vector2i(-1, -1)
 
 
@@ -93,11 +106,12 @@ static func normalize(cmd: Dictionary) -> Dictionary:
 	var c := cmd.duplicate(true)
 	for k in ["site", "town", "structure", "person", "workplace", "rotation", "priority"]:
 		if c.has(k):
-			c[k] = int(c[k])
+			c[k] = as_int(c[k])
 	if c.has("tile"):
 		c["tile"] = to_tile(c["tile"])
-	if c.has("type"):
-		c["type"] = str(c["type"])
+	for k in ["type", "building", "name", "profession"]:
+		if c.has(k):
+			c[k] = str(c[k])
 	return c
 
 

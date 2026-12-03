@@ -142,6 +142,11 @@ func clear_nature(rect: Rect2i, rocks: bool = false) -> int:
 	return removed
 
 
+## 64-bit hash of the canonical simulation state (see SimCodec.state_hash).
+func state_hash() -> int:
+	return SimCodec.state_hash(self)
+
+
 func is_water(x: int, y: int) -> bool:
 	return ground[index(x, y)] == Ground.WATER
 
