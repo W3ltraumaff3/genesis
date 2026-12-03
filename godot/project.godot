@@ -20,6 +20,7 @@ Net="*res://src/autoload/net.gd"
 Session="*res://src/autoload/session.gd"
 Ai="*res://src/autoload/ai.gd"
 Game="*res://src/autoload/game.gd"
+Audio="*res://src/autoload/audio.gd"
 
 [display]
 

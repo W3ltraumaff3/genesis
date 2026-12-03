@@ -70,6 +70,15 @@ var nature_revision: int = 0
 var rng: SimRng = SimRng.new()
 ## Replay log of accepted commands: [{ "tick": int, "player": int, "cmd": Dictionary }].
 var command_log: Array[Dictionary] = []
+## Event log for UI cards and the chronicle (see SimEvents), newest last.
+var events: Array[Dictionary] = []
+var next_event_id: int = 1
+## Settler groups waiting for an answer: town id -> [group dictionaries].
+var pending_settlers: Dictionary = {}
+## Feuds between households: [{ id, a, b, cause, started, heat }].
+var feuds: Array[Dictionary] = []
+## Per-player auto-accept of settlers: player id -> bool.
+var auto_accept: Dictionary = {}
 ## Generation time in milliseconds (informational, not hashed).
 var gen_ms: int = 0
 

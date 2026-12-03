@@ -9,11 +9,16 @@ static func step(w: World) -> void:
 	var tick := w.tick
 	if tick % World.TICKS_PER_HOUR == 0:
 		for tid in World.sorted_ids(w.towns):
-			SimTowns.hourly(w, w.towns[tid])
+			var town: Town = w.towns[tid]
+			SimTowns.hourly(w, town)
+			SimSocial.hourly(w, town)
+			SimMigration.hourly(w, town)
 		if tick % World.TICKS_PER_DAY == 6 * World.TICKS_PER_HOUR:
 			daily(w)
 	for pid in w.person_ids():
-		var p: Person = w.people[pid]
+		var p: Person = w.people.get(pid)
+		if p == null:
+			continue
 		var town: Town = w.towns.get(p.town_id)
 		var lod := town.lod if town != null else 1
 		if lod <= 1:
@@ -24,12 +29,11 @@ static func step(w: World) -> void:
 	w.tick += 1
 
 
-## Once per day at 06:00: life stages, tiers.
+## Once per day at 06:00: life cycle, society, migration, tiers.
 static func daily(w: World) -> void:
-	for pid in w.person_ids():
-		var p: Person = w.people[pid]
-		if p.alive:
-			p.stage = SimPeople.stage_for_age(SimPeople.age_years(w, p))
+	SimLife.daily(w)
+	SimSocial.daily(w)
+	SimMigration.daily(w)
 	for tid in World.sorted_ids(w.towns):
 		SimTowns.update_tier(w, w.towns[tid])
 

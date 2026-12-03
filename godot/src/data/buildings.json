@@ -183,7 +183,7 @@
       "id": "workshop",
       "name": "Workshop",
       "category": "industry",
-      "tier": "village",
+      "tier": "hamlet",
       "size": [
         2,
         2
@@ -493,6 +493,23 @@
       },
       "work_hours": 0.5,
       "beauty": 4
+    },
+    {
+      "id": "cemetery",
+      "name": "Cemetery",
+      "category": "faith",
+      "tier": "camp",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 0,
+        "stone": 0,
+        "tools": 0
+      },
+      "work_hours": 1,
+      "graves": 9
     }
   ]
 }
