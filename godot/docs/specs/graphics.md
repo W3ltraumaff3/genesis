@@ -49,11 +49,14 @@ The game must run on modest hardware, not only on high-end cards.
   the keyword table `src/view/gpu_tiers.json` (lowercase name substrings,
   lists checked low, medium, high); an integrated GPU never gets more than
   Low whatever its name; unknown adapters by type (integrated, CPU, virtual
-  -> Low; discrete -> High; anything else -> Medium); a mid-range card
-  driving more than 2560x1440 gets Low. Godot exposes no total VRAM, so VRAM
-  enters only through the card names in the table.
-- **Settings > Graphics** shows "Recommended for your <GPU>: <preset>" with
-  **Use recommended** (`Settings.recommendation()`).
+  -> Low; discrete -> High; anything else -> Medium); a high card also in
+  the table's `top` list is "top" (High, rendering up to 4K). The
+  recommendation includes the render resolution (below). Godot exposes no
+  total VRAM, so VRAM enters only through the card names in the table.
+- **Settings > Graphics** shows "Recommended for your <GPU>: High at 1440p
+  (upscaled to 4K)" with **Use recommended** (`Settings.recommendation()`),
+  the **Render resolution** choice, **Leave GPU room for local AI** and
+  **Lower frame rate in background**.
 - **Safety net** (`PerfAdvisor`): during the first minute of play in front
   at a running speed (not in menus, paused or in the background, not while
   the GPU budget is active) the valley averages the frame rate; below 75 % of
@@ -66,17 +69,29 @@ The game must run on modest hardware, not only on high-end cards.
   effects the Compatibility renderer lacks (SDFGI, volumetric fog, SSIL) are
   skipped by the engine.
 
-Per-preset GPU time targets, measured on the reference card (RX 9070 XT) in
-the ~119-person benchmark town at 1x and used as a proxy for slower cards
-(assumed: GTX 1060 / RX 580 about 1/7 of it, integrated Iris Xe / 680M /
-Steam Deck about 1/12 to 1/20):
+**Render resolution** (`Settings.render_height`, 0 = native): the window
+stays borderless fullscreen at the desktop resolution; only the 3D view
+renders at that many lines (`Viewport.scaling_3d_scale`, FSR 1 upscaling) and
+the interface stays sharp. Settings shows e.g. "1440p (upscaled to 4K)". The
+recommendation includes it: at most 800 lines for the low tier, 1080 for
+medium, 1440 for high and the screen's own resolution for the top tier
+(`GraphicsPresets.RENDER_CAP`), e.g. "Recommended for your NVIDIA GeForce
+RTX 3060: High at 1440p (upscaled to 4K)". No exclusive fullscreen or mode
+switch.
 
-| Preset | Resolution | GPU time here | Aim on the target hardware |
-|---|---|---|---|
-| Low | 1080p | <= ~1.5 ms | integrated GPUs 30-60 fps |
-| Medium | 1080p | <= ~2.3 ms | GTX 1060 class 60 fps |
-| High | 1440p | <= ~8 ms | mid/high-end 60 fps |
-| High | 4K | <= ~15 ms | 60 fps on the reference card |
+**Targets** (owner): Low = Steam Deck (1280x800) 60 fps; Medium = GTX 1060 /
+RX 580 at 1080p 60 fps; High = RTX 3060 / 4060 / RX 7600 at 1080p-1440p
+60 fps and the RX 9070 XT at 1440p with the local model running (GPU budget);
+Ultra = RX 9070 XT at 1440p without the model. Only the RX 9070 XT is
+available for measuring, so the benchmark's weak-GPU estimate divides by an
+assumed relative speed: Steam Deck 1/20, GTX 1060 / RX 580 1/6, RTX 3060 /
+RX 7600 1/2.75 (rasterisation, from public relative-performance charts such
+as TechPowerUp's GPU database; a rough proxy, not a measurement). The GPU time
+per view is measured at full clocks (`--load`, see §5): an idle card
+downclocks and makes every frame look slower than it is. GPU-time budgets
+per view on the reference card for 60 fps on the target: Low at 800p
+<= 0.8 ms, Medium at 1080p <= 2.8 ms, High at 1080p-1440p <= 6 ms, Ultra at
+1440p <= 14 ms (headroom under 16.7).
 
 ## 3. GPU budget ("Leave GPU room for local AI")
 
@@ -142,9 +157,18 @@ Work triggered by world changes is spread over frames instead of stalling one:
 ## 5. Measuring
 
 `python godot/tools/screenshot_bench.py` (GPU lock, temporary profile, AI off)
-renders a cached grown town (~119 people) at the given resolution and speeds
-and prints per phase: fps (capped at 60), frame time p99/max and frames over
-50 ms, GPU and CPU render time, main-thread time, the view's script time per
+renders a cached grown town (~119 people) borderless fullscreen at the
+desktop resolution, the 3D view at the given render resolutions (`--render
+720,1080,...`), at real game speeds with the greedy autoplayer building, and
+prints per phase: fps (capped at 60), frame time p99/max and frames over 50
+ms, GPU and CPU render time, main-thread time, the view's script time per
 layer, draw calls, the Godot process's GPU utilisation from the Windows
-counters, and the cause of every frame over 33 ms. `--screens` renders fixed
-day, golden-hour and night shots of the same town for visual review.
+counters, and the cause of every frame over 33 ms. `--load N` renders N
+copies of the view per frame (still at most 60 frames) so the card runs at
+full clocks, and prints the estimated fps on the reference cards.
+`--matrix` runs every preset at 720, 800, 1080, 1440 and 2160 lines with
+`--load 4`, then the model-sharing runs (the Ollama model alone, then High
+1440p, High 4K and Ultra 1440p with the GPU budget off and balanced while the
+model answers 220-token prompts; tok/s per run; the model is unloaded with
+keep_alive 0 at the end). `--screens` renders fixed day, golden-hour and
+night shots of the same town for visual review.
