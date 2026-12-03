@@ -410,7 +410,7 @@ func _build(st: Structure) -> Node3D:
 		if model != "":
 			kit = _model_kit(st, model)
 		else:
-			kit = BuildingKit.build(st.type, st.stage, st.variant_seed, opts)
+			kit = BuildingKit.build(ViewCatalog.model_id(st.type), st.stage, st.variant_seed, opts)
 		if fenced and st.stage >= 1:
 			_add_model_fence(st, node, xf)
 	var mesh: ArrayMesh = kit["mesh"]
