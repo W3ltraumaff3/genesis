@@ -60,6 +60,7 @@ var _pending: Dictionary = {}   ## Net request id -> Callable
 var _world_ref: World = null
 var _summary: Dictionary = {}
 var _cam_rig: Node = null
+var _pending_town := 0       ## a town to switch to once the replica has it
 
 
 func _ready() -> void:
@@ -246,6 +247,20 @@ func _on_world_started(_a: Variant = null, _b: Variant = null) -> void:
 	_summary = {}
 	_refresh(true)
 	town_changed.emit(town_id)
+	_prompt_first_town.call_deferred()
+
+
+## A rival god without a town (joined a rivals game, or an empty rivals
+## server) starts on the world map to pick a site.
+func _prompt_first_town() -> void:
+	var w := world()
+	if w == null or w.mode != "rivals" or not is_inside_tree() or world_map == null:
+		return
+	if world_map.own_town(w) != 0:
+		return
+	if not world_map.visible:
+		toggle_world_map()
+	toast(tr("Pick a free site on the map to found your town."), "info")
 
 
 func _on_world_closed() -> void:
@@ -263,6 +278,11 @@ func set_town(id: int) -> void:
 	_summary = {}
 	_refresh(true)
 	town_changed.emit(id)
+
+
+## Switches to a town as soon as it exists here (clients get it a moment later).
+func show_town_when_ready(id: int) -> void:
+	_pending_town = id
 
 
 func cycle_town(step: int) -> void:
@@ -294,6 +314,11 @@ func _process(delta: float) -> void:
 		return
 	if not w.towns.has(town_id):
 		town_id = GameUiData.default_town(w, player_id())
+	if _pending_town != 0 and w.towns.has(_pending_town):
+		var tid := _pending_town
+		_pending_town = 0
+		set_town(tid)
+		focus_tile(Vector2((w.towns[tid] as Town).center))
 	_fast += delta
 	_slow += delta
 	if _fast >= REFRESH_FAST:

@@ -486,3 +486,27 @@ func test_powers_through_econ_commands() -> void:
 	ui.overlay_bar.set_overlay("beauty")
 	ui.overlay_bar.set_overlay("")
 
+
+## QA: a rival god without a town (joined a rivals game, or an empty rivals
+## server) had no way to found one: found_town had no UI.
+func test_rival_god_founds_first_town_from_the_map() -> void:
+	var w := SimSetup.start_new_world(192, 31, "rivals", [], "wagon")
+	game.call("set_world", w, true)
+	ui._on_world_started()
+	assert_eq(w.towns.size(), 0, "an empty rivals world")
+	assert_eq(ui.world_map.own_town(w), 0, "no town of our own yet")
+	var dialogs_before := 0
+	for c in ui.get_children():
+		if c is ConfirmationDialog:
+			dialogs_before += 1
+	assert_true(ui.world_map.site_clicked(w, 0), "a free site offers founding")
+	var dlg: ConfirmationDialog = null
+	for c in ui.get_children():
+		if c is ConfirmationDialog:
+			dlg = c
+	assert_true(dlg != null and ui.get_children().filter(func(n: Node) -> bool: return n is ConfirmationDialog).size() > dialogs_before, "founding dialog")
+	dlg.confirmed.emit()
+	game.call("step_tick")
+	assert_true(ui.world_map.own_town(w) != 0, "found_town made our town")
+	ui._process(0.3)
+	assert_eq(ui.town_id, ui.world_map.own_town(w), "the HUD switches to the new town")

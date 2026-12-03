@@ -166,7 +166,7 @@ func _draw_map() -> void:
 		if not taken:
 			var c := _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5))
 			_canvas.draw_arc(c, 7.0, 0, TAU, 20, Color(GameUiStyle.CREAM, 0.7), 1.5, true)
-			var label := tr("free site · click to found a town") if GameUi.has_command("send_founders") else tr("free site")
+			var label := tr("free site · click to found a town") if GameUi.has_command("send_founders") or GameUi.has_command("found_town") else tr("free site")
 			_canvas.draw_string_outline(GameUiStyle.font("sans"), c + Vector2(10, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0.1, 0.05, 0.0, 0.6))
 			_canvas.draw_string(GameUiStyle.font("sans"), c + Vector2(10, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(GameUiStyle.CREAM, 0.9))
 	# Trade flows.
@@ -249,8 +249,7 @@ func _input_map(e: InputEvent) -> void:
 			close()
 			return
 		var site := _site_at(w, pos)
-		if site >= 0 and GameUi.has_command("send_founders"):
-			_found_dialog(w, site)
+		if site >= 0 and site_clicked(w, site):
 			return
 		var tile := _to_tile(w, pos)
 		if tile.x >= 0 and tile.y >= 0 and tile.x < w.size and tile.y < w.size:
@@ -338,6 +337,60 @@ func _site_at(w: World, pos: Vector2) -> int:
 		if not taken and _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5)).distance_to(pos) < 14.0:
 			return int(site["id"])
 	return -1
+
+
+## A free site was clicked: a god without a town of their own (a rival god
+## who just joined, any god on an empty dedicated rivals server) founds their
+## first town there (found_town); a god with a town sends founders from it.
+## Returns true when a dialog opened.
+func site_clicked(w: World, site: int) -> bool:
+	if own_town(w) == 0 and GameUi.has_command("found_town"):
+		_found_first_dialog(site)
+		return true
+	if GameUi.has_command("send_founders"):
+		_found_dialog(w, site)
+		return true
+	return false
+
+
+## The local god's first town (0 = none yet).
+func own_town(w: World) -> int:
+	for tid in GameUiData.town_ids(w):
+		if (w.towns[tid] as Town).founder_player == ui.player_id():
+			return int(tid)
+	return 0
+
+
+## QA: rival gods who joined had no way to found their town (found_town had
+## no UI), so they could only watch.
+func _found_first_dialog(site: int) -> void:
+	var dlg := ConfirmationDialog.new()
+	dlg.title = tr("Found your town")
+	dlg.ok_button_text = tr("Found it here")
+	dlg.cancel_button_text = tr("Not now")
+	var v := GameUiStyle.vbox(8)
+	v.custom_minimum_size = Vector2(460, 0)
+	v.add_child(GameUiStyle.label(tr("A wagon with two families, a cart of materials and a small shrine sets out for this site. It becomes your town."), "Small", true))
+	var name_edit := LineEdit.new()
+	name_edit.placeholder_text = tr("Name of your town (optional)")
+	name_edit.max_length = 32
+	v.add_child(name_edit)
+	dlg.add_child(v)
+	dlg.confirmed.connect(func() -> void:
+		var cmd := {"type": "found_town", "site": site}
+		if name_edit.text.strip_edges() != "":
+			cmd["name"] = name_edit.text.strip_edges()
+		ui.submit(cmd, func(r: Dictionary) -> void:
+			if bool(r.get("ok", false)):
+				ui.toast(tr("Your people arrive at their new home"), "ok")
+				if r.has("id"):
+					ui.show_town_when_ready(int(r["id"]))
+				close())
+		dlg.queue_free())
+	dlg.canceled.connect(dlg.queue_free)
+	ui.add_child(dlg)
+	dlg.content_scale_factor = ui.scale.x
+	dlg.popup_centered()
 
 
 ## ECON send_founders: a household and a cart set out from the selected town.
