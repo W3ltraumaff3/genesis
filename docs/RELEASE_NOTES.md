@@ -12,9 +12,26 @@ GENESIS 2 is the Godot 4.7 rewrite as a settlement builder with a life-sim heart
 - Multiplayer: solo, Co-op valley and Rival gods; listen host with UPnP and LAN discovery, join by address, passwords, join any time with snapshot + deltas + checksums, reconnect tokens, persistent player identities, dedicated server.
 - Optional local AI (Ollama or OpenAI-compatible, host only) through one bounded scheduler with player-first admission and deterministic fallbacks.
 - Original synthesised music, ambience and sound effects; parchment-and-wood menu shell with settings, load/save, lobby.
-- Release pipeline: export presets for Windows, Linux and dedicated servers, an app icon, packaged zips with the player guide, license and credits.
+- Release pipeline: export presets for Windows, Linux and dedicated servers, an app icon, packaged zips with the player guide, license and credits, plus the bare Windows exe.
+- **How this release is made:** public downloads are built on the maintainer's PC with `godot/tools/release/release_local.py` ([`godot/docs/specs/release.md`](../godot/docs/specs/release.md)) so that the licensed music (INeedMusic.co "Medieval Music"), footsteps (TomWinandySFX) and, once added, character packs (Superhive) are embedded in the game data under their licenses. They are never committed or uploaded as files. Builds from the repository (CI, the manual "Release (fallback assets, artifacts only)" workflow, self-builders) use the game's own fallback assets.
 
-### Release pipeline evidence (2026-12-03, Windows 11, Godot 4.7.2 official, export templates SHA-512 verified)
+### Local release dry run (2026-12-03, `release_local.py --version v0.2.0-dryrun --no-upload --allow-missing`)
+
+Windows 11, Godot 4.7.2 official, commit on `godot/release` after merging `feat/godot-foundation` (not tagged; nothing uploaded). 5.8 min end to end once the packs were imported.
+
+| Step | Result |
+|---|---|
+| Licensed packs | music: imported by `import_licensed_music.py` (16 files, 83.0 MB) and embedded; footsteps: imported by `import_licensed_sfx.py` (450 files, 3.6 MB) and embedded; characters: **missing** (no pack on this PC yet), so `--allow-missing` and the kit villagers. Without `--allow-missing` the script stopped as intended |
+| Headless tests | **583 passed, 0 failed** |
+| Export Windows Desktop | `GENESIS.exe` **352.3 MB** (single file; 243 MB game data incl. the licensed music and footsteps; checked that all 16 tracks and 450 steps are in the PCK) |
+| Export Linux | 316.7 MB |
+| Export servers | Windows 111.6 MB (+ console exe), Linux 75.9 MB (no audio, visuals stripped) |
+| Upload set | `GENESIS-0.2.0-dryrun-windows.exe` 352.3 MB, `-windows.zip` 274.1 MB, `-linux.zip` 264.6 MB, `GENESIS-Server-…-windows.zip` 40.1 MB, `-linux.zip` 30.5 MB, `SHA256SUMS.txt`; zips checked: no loose licensed or audio/model file |
+| Smoke, packaged Windows game | headless boot, exit 0, no script errors; Godot's shutdown leak report (RIDs, ObjectDB) appears after `--quit-after` and is listed as a warning (same when run from the editor) |
+| Smoke, packaged Windows server | a real client joined, matched checksums, dropped and reconnected as the same player |
+| Version stamp | `project.godot` / `export_presets.cfg` restored afterwards |
+
+### Earlier pipeline evidence (2026-12-03, before the asset and view integration)
 
 | Check | Result |
 |---|---|
@@ -30,7 +47,7 @@ GENESIS 2 is the Godot 4.7 rewrite as a settlement builder with a life-sim heart
 | Linux server zip under WSL | unzipped with exec bits, `start_server.sh` started the server, world created, log lines flushed (`override.cfg`) |
 | `start_server.bat` | starts the Windows server with the defaults from the script |
 
-Not verified yet: the GitHub Actions release and export-smoke jobs have not run (nothing pushed); the Linux LAN client test runs only in CI; no GPU frame-time benchmark of the exported game; no test on other GPUs, older Windows versions or other Linux distributions; the windowed (non-headless) export was not played through by hand in this pass.
+Not verified yet: the GitHub upload step of `release_local.py` (needs `GH_TOKEN` of the repository owner and a pushed tag); the GitHub Actions export-smoke job and the manual fallback workflow have not run; the Linux LAN client test runs only in CI; no GPU frame-time benchmark of the exported game; no test on other GPUs, older Windows versions or other Linux distributions; the windowed (non-headless) export was not played through by hand in this pass.
 
 ### Known limits
 
