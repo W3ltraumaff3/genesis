@@ -1,6 +1,6 @@
 # 0003 - Bounded, single-path AI scheduler
 
-- Status: Accepted
+- Status: Accepted, amended by [0006](0006-player-first-admission.md)
 - Date: 2026-12-02
 
 ## Context

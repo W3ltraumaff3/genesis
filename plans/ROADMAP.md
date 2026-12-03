@@ -1,5 +1,7 @@
 # Seven-day delivery roadmap
 
+> **Superseded (2026-12-03):** this roadmap delivered GENESIS 0.1. The next version is a Godot rewrite with a city-builder direction and multiplayer; see [CITY_BUILDER_PLAN.md](CITY_BUILDER_PLAN.md) and [ADR 0007](../docs/decisions/0007-godot-city-builder.md).
+
 Start immediately after verifying credit expiration and provider configuration. Days are relative to actual start. Maintain main as a playable build; no mandatory calendar date or claim of feasibility. This is an ambitious vertical slice; if a gate slips, stop adding features and cut P1/P2.
 
 | Day | Main milestone | Parallel work | Exit gate |

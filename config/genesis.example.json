@@ -54,7 +54,8 @@
         "maxGeneratedTokens": 256,
         "maxTotalTokensRollingHour": 24000,
         "keepAlive": "2m",
-        "suggestedFpsCap": 30
+        "suggestedFpsCap": 30,
+        "playerReserveFraction": 0.2
       },
       "sameMachineBalanced": {
         "maxConcurrent": 1,
@@ -74,7 +75,29 @@
         "maxGeneratedTokens": 512,
         "maxTotalTokensRollingHour": 100000,
         "keepAlive": "5m",
-        "suggestedFpsCap": 30
+        "suggestedFpsCap": 30,
+        "playerReserveFraction": 0.2
+      },
+      "sameMachinePlayerFirst": {
+        "maxConcurrent": 1,
+        "maxQueue": 40,
+        "reservedPlayerQueueSlots": 5,
+        "requestTimeoutSeconds": 90,
+        "backgroundExpirySeconds": 300,
+        "retries": 0,
+        "maxStrategicRequestsPerCitizenPerGameDay": 2,
+        "disableBackgroundAboveSpeed": 5,
+        "disableBackgroundInHeadless": true,
+        "cloudFallback": false,
+        "maxStartsRollingHour": 240,
+        "targetDutyFraction": 0.35,
+        "minStartIntervalSeconds": 5,
+        "contextTokens": 8192,
+        "maxGeneratedTokens": 512,
+        "maxTotalTokensRollingHour": 600000,
+        "keepAlive": "30m",
+        "suggestedFpsCap": 60,
+        "playerReserveFraction": 0.2
       },
       "remoteBalanced": {
         "maxConcurrent": 1,
@@ -94,7 +117,8 @@
         "maxGeneratedTokens": 512,
         "maxTotalTokensRollingHour": 100000,
         "keepAlive": "15m",
-        "suggestedFpsCap": 60
+        "suggestedFpsCap": 60,
+        "playerReserveFraction": 0.2
       },
       "dedicatedIntensive": {
         "maxConcurrent": 1,
@@ -114,13 +138,15 @@
         "maxGeneratedTokens": 512,
         "maxTotalTokensRollingHour": 250000,
         "keepAlive": "15m",
-        "suggestedFpsCap": 60
+        "suggestedFpsCap": 60,
+        "playerReserveFraction": 0.2
       },
       "disabled": {
         "maxConcurrent": 0,
         "maxStartsRollingHour": 0,
         "targetDutyFraction": 0,
-        "maxTotalTokensRollingHour": 0
+        "maxTotalTokensRollingHour": 0,
+        "playerReserveFraction": 0.2
       }
     },
     "features": {

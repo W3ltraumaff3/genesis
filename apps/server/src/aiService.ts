@@ -700,10 +700,15 @@ export class AiService {
     if (paused || speed <= 0) return;
     if (speed > this.profile.disableBackgroundAboveSpeed) return;
     if (this.scheduler.isPaused) return;
-    // Keep the background queue small on busy or slow endpoints. Player
-    // requests always take priority and remain unaffected.
-    if (this.scheduler.queueDepth >= 4) return;
-    const batchSize = this.scheduler.queueDepth === 0 ? 2 : 1;
+    // Fill at most the background share of the queue (the profile reserves
+    // the rest for the player), a few at a time so the queue stays fresh.
+    // Player requests always take priority and remain unaffected.
+    const backgroundSlots = Math.max(
+      0,
+      this.profile.maxQueue - this.profile.reservedPlayerQueueSlots - this.scheduler.queueDepth
+    );
+    const batchSize = Math.min(4, backgroundSlots);
+    if (batchSize === 0) return;
     const generation = this.generation;
     const day = Math.floor(state.tick / 1440);
     const eligible = state.characters
