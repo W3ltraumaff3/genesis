@@ -105,10 +105,10 @@ func _signature(w: World) -> String:
 			var s: Structure = w.structures.get(id)
 			if s == null:
 				return ""
-			return "s%d|%d|%d|%d|%d" % [id, s.state, s.level, w.structures_revision, w.people_rev]
+			return "s%d|%d|%d|%d|%d|%s" % [id, s.state, s.level, w.structures_revision, w.people_rev, s.consecrated]
 		"town":
 			var t: Town = w.towns.get(id)
-			return "" if t == null else "t%d|%d|%d" % [id, t.tier, w.structures_revision]
+			return "" if t == null else "t%d|%d|%d|%s" % [id, t.tier, w.structures_revision, GameUiData.blessing_left(w, t) > 0]
 		"household":
 			var hh: Household = w.households.get(id)
 			return "" if hh == null else "h%d|%d|%d|%d" % [id, hh.home_id, hh.member_ids.size(), w.people_rev]
@@ -582,6 +582,8 @@ func _build_structure(w: World, s: Structure) -> void:
 	var b := SimCatalog.building(s.type)
 	var state: String = [tr("Blueprint"), tr("Under construction"), tr("Finished"), tr("Ruin")][s.state]
 	var sub := state
+	if s.consecrated:
+		sub += " · " + holy_label(s)
 	if s.owner_player != 0 and (w.players.size() > 1 or w.mode != "solo"):
 		sub += " · " + tr("placed by %s") % ui.player_name(s.owner_player)
 	_header(UiIcons.building(s.type, 128), GameUiData.building_name(s.type), sub, 76)
@@ -668,6 +670,7 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 			cond.value = st.condition)
 	if s.level > 1:
 		_kv(info, tr("Level"), str(s.level))
+	_holy_rows(w, s, info)
 	if SimCatalog.is_home(b):
 		var sec := _section(tr("Residents"))
 		var load := SimTowns.home_load(w, sid)
@@ -726,6 +729,52 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 		row.add_child(ub)
 	row.add_child(GameUiStyle.button(tr("Demolish"), "DangerButton", demolish_selected, tr("Half the materials come back (Del)")))
 	_body.add_child(row)
+
+
+## "Consecrated", or "Holy site" for a consecrated garden or fountain.
+static func holy_label(s: Structure) -> String:
+	if s.type == "shrine" or s.type == "chapel":
+		return TranslationServer.translate("Consecrated")
+	return TranslationServer.translate("Holy site")
+
+
+## Consecration status and the Consecrate button (faith_and_goals.md §3b).
+func _holy_rows(w: World, s: Structure, info: VBoxContainer) -> void:
+	if not PowersPanel.HOLY_TYPES.has(s.type):
+		return
+	var cmd_type := PowersPanel.command_for(PowersPanel.def("consecrate"))
+	if s.consecrated:
+		var what := tr("Prayers here count double")
+		if not (s.type == "shrine" or s.type == "chapel"):
+			what = tr("Faith reaches %d tiles, +%d beauty") % [int(SimPowers.pv("power_consecrate", "holy_site_radius", 12.0)),
+				int(SimPowers.pv("power_consecrate", "holy_site_beauty", 10.0))]
+		var l := _kv(info, holy_label(s), what)
+		l.add_theme_color_override("font_color", GameUiStyle.GOLD_DEEP)
+		return
+	if cmd_type != "power_consecrate":
+		return
+	var cmd := {"type": cmd_type, "structure": s.id, "power": "consecrate", "town": s.town_id}
+	var bname := GameUiData.building_name(s.type)
+	var about := PowersPanel.describe(PowersPanel.def("consecrate"))
+	var b := GameUiStyle.button(tr("Consecrate"), "PrimaryButton", func() -> void:
+		ui.submit(cmd, func(r: Dictionary) -> void:
+			if bool(r.get("ok", false)):
+				ui.toast(tr("The %s is consecrated") % bname.to_lower(), "ok")), about)
+	b.name = "ConsecrateButton"
+	info.add_child(b)
+	var update := func() -> void:
+		var st := PowersPanel.check_command(ui.world(), ui.player_id(), cmd)
+		var cost := int(st["cost"])
+		b.text = tr("Consecrate (%d faith)") % cost if cost >= 0 else tr("Consecrate")
+		var allowed := ui.powers == null or ui.powers.may_use_powers()
+		b.disabled = not bool(st["ok"]) or not allowed
+		b.tooltip_text = about
+		if not bool(st["ok"]):
+			b.tooltip_text += "\n" + str(st["reason"])
+		elif not allowed:
+			b.tooltip_text += "\n" + tr("The host has not allowed you to use miracles")
+	update.call()
+	_updaters.append(update)
 
 
 func demolish_selected() -> void:
@@ -804,6 +853,15 @@ func _build_town(w: World, t: Town) -> void:
 	_kv(ov, tr("Food"), tr("%d stored, %.1f days") % [int(s["food"]), float(s["food_days"])])
 	_kv(ov, tr("Happiness"), str(int(s["happiness"])))
 	_kv(ov, tr("Appeal"), str(int(s["attractiveness"])))
+	if GameUiData.blessing_left(w, t) > 0:
+		var tid := t.id
+		var bl := _kv(ov, tr("Blessed season"), GameUiData.time_left_text(GameUiData.blessing_left(w, t)))
+		bl.name = "BlessedSeason"
+		bl.add_theme_color_override("font_color", GameUiStyle.GOLD_DEEP)
+		_updaters.append(func() -> void:
+			var tw: Town = ui.world().towns.get(tid)
+			if tw != null:
+				bl.text = GameUiData.time_left_text(GameUiData.blessing_left(ui.world(), tw)))
 	var diff: Variant = GameUiData.field(w, "difficulty")
 	if diff != null and str(diff) != "":
 		_kv(ov, tr("Difficulty"), tr(str(diff).capitalize()))

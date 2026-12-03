@@ -490,6 +490,11 @@ static func need_bar(value: float, height: int = 10, color: Color = Color(0, 0, 
 	return b
 
 
+## Bar colour for a faith fill level (GameUiData.faith_level): gold, amber, berry.
+static func faith_color(level: int) -> Color:
+	return [GOLD, AMBER, BERRY_LIGHT][clampi(level, 0, 2)]
+
+
 static func set_bar_color(b: ProgressBar, c: Color) -> void:
 	var fill := flat(c, Color(0, 0, 0, 0), 0, 5, Vector4.ZERO)
 	b.add_theme_stylebox_override("fill", fill)

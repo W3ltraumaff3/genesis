@@ -23,8 +23,17 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	silence_audio((Engine.get_main_loop() as SceneTree).root)
 	ui.free()
 	game.free()
+
+
+## A sound still playing when the test process quits keeps its stream alive.
+static func silence_audio(root: Node) -> void:
+	for type in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
+		for n in root.find_children("*", type, true, false):
+			n.call("stop")
+			n.set("stream", null)
 
 
 func _world() -> World:
