@@ -296,6 +296,27 @@ func test_cap_display() -> void:
 	assert_near(GameUiData.faith_cap(w, 2), SimFaith.cap(w, 2), 0.001)
 
 
+## QA: the faith chip's "+N/day" counted injected faith (goal rewards) as
+## income. Chip and Miracles header read one helper,
+## GameUiData.faith_income_per_day; a reward grows the pool, not the income.
+func test_faith_income_comes_from_one_helper() -> void:
+	var w := _w()
+	Sim.run(w, 180)
+	ui.powers.toggle()
+	ui.refresh_all()
+	var inc := GameUiData.faith_income_per_day(w, 1, _town())
+	assert_true(inc >= 0.0, "known income: %s" % inc)
+	assert_near(float(ui.summary()["faith_income"]), inc, 0.001, "the summary uses the helper")
+	assert_eq(str(ui.hud_top.faith_chip()["caption"]), "Faith +%d/day" % int(round(inc)))
+	assert_has(str(ui.powers.faith_display()["text"]), "(+%d/day)" % int(round(inc)))
+	# A goal reward (SimGoals pays through SimFaith.add_pool).
+	SimFaith.add_pool(w, 1, 500.0)
+	ui.refresh_all()
+	assert_near(GameUiData.faith_income_per_day(w, 1, _town()), inc, 0.001, "a reward is not income")
+	assert_eq(str(ui.hud_top.faith_chip()["caption"]), "Faith +%d/day" % int(round(inc)), "chip unchanged by the reward")
+	assert_eq(GameUiData.faith_income_per_day(null, 1), -1.0, "no world: unknown")
+
+
 # --- inspector, top bar ------------------------------------------------------------------
 
 func test_inspector_marks_and_blessing() -> void:
