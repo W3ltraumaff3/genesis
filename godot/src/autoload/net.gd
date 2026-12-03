@@ -138,6 +138,7 @@ var _positions_due: float = 0.0
 var _session_dirty: bool = false
 var _snapshot_serial: int = 0
 var _was_empty: bool = true
+var _idle_since: float = 0.0
 var _hooked_game: Node = null
 var _hooked_session: Node = null
 
@@ -188,7 +189,8 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--player-key=") and _valid_key(a.get_slice("=", 1)):
 			player_key = a.get_slice("=", 1).to_lower()
-	if args.has("--server") and get_parent() == get_tree().root:
+	# Autostart only in a normal game boot (not under -s tool scripts, which drive Net themselves).
+	if args.has("--server") and get_parent() == get_tree().root and get_tree().get_script() == null:
 		_start_from_args.call_deferred(args)
 
 
@@ -760,8 +762,9 @@ func _forget_peer(peer: int, reason: String) -> void:
 				"kicked": "was removed"}.get(reason, "left")])
 		player_left.emit(pid, reason)
 	if _clients.is_empty():
-		_tracker.clear()   # nobody to sync; the next joiner gets a fresh baseline
-		_world = null
+		# Keep the baseline a while: a quick reconnect then gets the missed
+		# deltas instead of the whole world. Dropped in _tick_host after RECONNECT_S.
+		_idle_since = _now()
 	_update_empty()
 
 
@@ -870,6 +873,9 @@ func _tick_host(now: float) -> void:
 			st2["live"] = 0
 		_stats_window_start = now
 	if _clients.is_empty():
+		if _tracker.active and now - _idle_since > RECONNECT_S:
+			_tracker.clear()   # nobody came back; the next joiner gets a fresh baseline
+			_world = null
 		return
 	var world := _current_world()
 	if world == null:

@@ -289,3 +289,42 @@ func test_resync_on_divergence() -> void:
 	assert_true(_pump(func() -> bool: return cn.replica.world != old_world, 200, true), "fresh snapshot")
 	events.clear()
 	assert_true(_pump(func() -> bool: return _has_event(["Client", "checksum", true]), 400, true), "healed")
+
+
+func test_new_world_and_big_chunked_snapshot() -> void:
+	_start_host()
+	var c := _client("Client", "22222222222222222222222222222222")
+	var progress: Array = []
+	var received := [0]
+	var cn: Node = c["net"]
+	cn.snapshot_progress.connect(func(d: int, t: int) -> void: progress.append([d, t]))
+	cn.world_received.connect(func(_w: World) -> void: received[0] += 1)
+	_join(c)
+	assert_true(_pump(func() -> bool: return _synced(c)), "joined")
+	assert_eq(received[0], 1, "first world")
+	# The host loads another, much bigger world (random heights compress badly).
+	progress.clear()
+	var big := NetDemoWorld.make(320, 3, 60, 80, 99)
+	(host["game"] as NetStubGame).start_world(big)
+	assert_true(_pump(func() -> bool: return received[0] == 2 and _synced(c), 600), "new world arrived")
+	assert_true(progress.size() > 3, "chunked (%d chunks)" % progress.size())
+	assert_eq(progress[-1][0], progress[-1][1], "all chunks")
+	assert_eq(cn.replica.world.size, 320, "the big world")
+	assert_eq(cn.replica.state_hash(), NetCodec.world_hash(big), "identical")
+	assert_eq((c["game"] as NetStubGame).world, cn.replica.world, "Game adopted it")
+
+
+func test_baseline_kept_for_quick_returns_then_dropped() -> void:
+	_start_host()
+	var c := _client("Client", "22222222222222222222222222222222")
+	_join(c)
+	assert_true(_pump(func() -> bool: return _synced(c)), "joined")
+	var hn: Node = host["net"]
+	(c["net"] as Node).leave()
+	assert_true(_pump(func() -> bool: return hn._clients.is_empty()), "client gone")
+	assert_true(hn._tracker.active, "baseline kept for a quick return")
+	clock += NetScript.RECONNECT_S + 1.0
+	_pump(func() -> bool: return not hn._tracker.active, 5)
+	assert_false(hn._tracker.active, "dropped after the reconnect window")
+	_join(c)
+	assert_true(_pump(func() -> bool: return _synced(c)), "a fresh join still works")
