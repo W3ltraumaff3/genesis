@@ -30,8 +30,8 @@ orbiting the demo village, vsync off, no frame cap), RX 9070 XT:
 | Preset | Avg fps | 1% low | VRAM |
 |---|---|---|---|
 | Low | 140 | 119 | 0.43 GB |
-| Medium | 144 | 121 | 0.65 GB |
-| High | 96 | 83 | 1.36 GB |
+| Medium | 144 | 128 | 0.65 GB |
+| High | 95 | 83 | 1.36 GB |
 | Ultra | 55 | 51 | 1.71 GB |
 
 Low and Medium are CPU-bound around 140 fps. Measured without the Ollama
