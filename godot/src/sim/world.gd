@@ -51,6 +51,174 @@ var structures_revision: int = 0 ## bump when any structure is added/removed/cha
 
 var next_id: int = 1
 
+## --- SIM additions (not renamed contract fields) ---------------------------
+
+## Host-only fields NET must not sync (replay log, caches, transient grids).
+const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "gen_ms", "people_rev"]
+
+## Game mode: "solo", "coop" or "rivals" (plan §6.5).
+var mode: String = "solo"
+## Players known to this world: [{ "id": int, "name": String }].
+var players: Array[Dictionary] = []
+## Water surface height (m) per tile; 0.0 on dry land. Rivers descend, so one
+## global `water_level` cannot describe them: VIEW should draw water where
+## `ground == WATER` at this height. `water_level` is the lowest surface.
+var water_surface := PackedFloat32Array()
+## Bumped when trees or rocks are removed/added (VIEW rebuilds foliage).
+var nature_revision: int = 0
+## Seeded random streams (saved and hashed with the world).
+var rng: SimRng = SimRng.new()
+## Replay log of accepted commands: [{ "tick": int, "player": int, "cmd": Dictionary }].
+var command_log: Array[Dictionary] = []
+## Generation time in milliseconds (informational, not hashed).
+var gen_ms: int = 0
+
+## Transient caches (rebuilt on load, never saved or hashed).
+var occupancy := PackedInt32Array()   ## structure id per tile, 0 = free
+var navs: Dictionary = {}             ## town id -> SimNav
+var cache: Dictionary = {}           ## per-system derived data (see SimTowns.index)
+var people_rev: int = 0               ## bumped by mark_people_changed (births, deaths, moves)
+var _person_order := PackedInt32Array()
+var _order_dirty := true
+var _tree_mask := PackedByteArray()
+var _rock_mask := PackedByteArray()
+var _mask_rev: int = -1
+
+
+## Per-tile masks of trees (kind + 1, 0 = none) and rocks (1 = rock).
+func tree_mask() -> PackedByteArray:
+	_ensure_masks()
+	return _tree_mask
+
+
+func rock_mask() -> PackedByteArray:
+	_ensure_masks()
+	return _rock_mask
+
+
+func _ensure_masks() -> void:
+	if _mask_rev == nature_revision and _tree_mask.size() == size * size:
+		return
+	_tree_mask = PackedByteArray()
+	_tree_mask.resize(size * size)
+	_rock_mask = PackedByteArray()
+	_rock_mask.resize(size * size)
+	for k in tree_tiles.size():
+		var t := tree_tiles[k]
+		_tree_mask[index(int(t.x), int(t.y))] = tree_kinds[k] + 1
+	for t in rock_tiles:
+		_rock_mask[index(int(t.x), int(t.y))] = 1
+	_mask_rev = nature_revision
+
+
+## Removes trees (and rocks when `rocks` is true) inside a tile rectangle.
+## Returns the number of trees removed.
+func clear_nature(rect: Rect2i, rocks: bool = false) -> int:
+	var removed := 0
+	var keep_t := PackedVector2Array()
+	var keep_k := PackedByteArray()
+	for k in tree_tiles.size():
+		var t := tree_tiles[k]
+		if rect.has_point(Vector2i(int(t.x), int(t.y))):
+			removed += 1
+		else:
+			keep_t.append(t)
+			keep_k.append(tree_kinds[k])
+	var rocks_removed := 0
+	if rocks:
+		var keep_r := PackedVector2Array()
+		for t in rock_tiles:
+			if rect.has_point(Vector2i(int(t.x), int(t.y))):
+				rocks_removed += 1
+			else:
+				keep_r.append(t)
+		if rocks_removed > 0:
+			rock_tiles = keep_r
+	if removed > 0:
+		tree_tiles = keep_t
+		tree_kinds = keep_k
+	if removed > 0 or rocks_removed > 0:
+		nature_revision += 1
+	return removed
+
+
+## 64-bit hash of the canonical simulation state (see SimCodec.state_hash).
+func state_hash() -> int:
+	return SimCodec.state_hash(self)
+
+
+func is_water(x: int, y: int) -> bool:
+	return ground[index(x, y)] == Ground.WATER
+
+
+## Largest height difference between a tile and its 4 neighbours (metres).
+func slope_at(x: int, y: int) -> float:
+	var h := height_at(x, y)
+	var s := 0.0
+	s = maxf(s, absf(h - height_at(x + 1, y)))
+	s = maxf(s, absf(h - height_at(x - 1, y)))
+	s = maxf(s, absf(h - height_at(x, y + 1)))
+	s = maxf(s, absf(h - height_at(x, y - 1)))
+	return s
+
+
+## Day number since the world began (0-based) and hour of day.
+func day() -> int:
+	return tick / TICKS_PER_DAY
+
+
+func hour() -> float:
+	return time_of_day()
+
+
+## People ids in ascending order (stable iteration order for determinism).
+func person_ids() -> PackedInt32Array:
+	if _order_dirty:
+		var keys: Array = people.keys()
+		keys.sort()
+		_person_order = PackedInt32Array(keys)
+		_order_dirty = false
+	return _person_order
+
+
+func mark_people_changed() -> void:
+	_order_dirty = true
+	people_rev += 1
+
+
+static func sorted_ids(d: Dictionary) -> Array:
+	var keys: Array = d.keys()
+	keys.sort()
+	return keys
+
+
+## Rebuilds the tile -> structure occupancy grid from `structures`.
+func rebuild_occupancy() -> void:
+	occupancy = PackedInt32Array()
+	occupancy.resize(size * size)
+	for sid in sorted_ids(structures):
+		var s: Structure = structures[sid]
+		if s.state != Structure.State.RUIN:
+			set_occupancy(s, s.id)
+
+
+func set_occupancy(s: Structure, value: int) -> void:
+	if occupancy.size() != size * size:
+		occupancy.resize(size * size)
+	for dy in s.footprint.y:
+		for dx in s.footprint.x:
+			var x := s.tile.x + dx
+			var y := s.tile.y + dy
+			if in_bounds(x, y):
+				occupancy[index(x, y)] = value
+
+
+func structure_at(x: int, y: int) -> Structure:
+	if not in_bounds(x, y) or occupancy.size() != size * size:
+		return null
+	var sid := occupancy[index(x, y)]
+	return structures.get(sid) if sid != 0 else null
+
 
 func new_id() -> int:
 	next_id += 1

@@ -59,6 +59,8 @@ Net then calls `Game.host_world(opts)` if Game has it (SIM loads or creates the 
 
 ## 4. Handshake
 
+`Net.PROTOCOL_VERSION` is 2 (1: first version; 2: `water_surface` as a terrain array, snapshot and delta format 2). Bump it with every wire-format change.
+
 RPCs whose names sort first (`_rpc_00_*`) keep stable RPC ids across versions (Godot numbers RPCs by sorted name), so an old client always gets a readable rejection. Never rename them or change their arguments.
 
 1. ENet connects. Host puts the peer in `pending` (deadline 8 s) and sends `_rpc_00_challenge(nonce, password_required)`.
@@ -113,16 +115,17 @@ Player key: 32 hex chars, created once per install (`Crypto.generate_random_byte
 - An entity = `var_to_bytes([values in schema order])`, `id` first. The schema (property names per kind) is part of the snapshot and is checked on the client.
 - **Quantisation** (stops slow floats from re-sending every tick; idempotent, so host and client hash the same bytes): floats snap to 1/64 by default, recursively inside Vector2/Vector3/Array/Dictionary; per field overrides in `NetCodec.QUANT` (Person `needs` 1.0, `happiness` 0.5; Household `mood` 1.0; Town `attractiveness` 0.5; Structure `progress` 1/256, `condition` 1.0).
 - **World meta:** the remaining World script variables (seed, size, water_level, revisions, next_id, town_sites, SIM additions), one encoding per field, sent per changed field.
-- **Terrain:** `height`, `ground`, `fertility` exact. Deltas send changed 2048-element chunks (compared natively per chunk). A size change forces a snapshot.
+- **Terrain:** the per-tile arrays `NetCodec.TERRAIN_ARRAYS` = `height`, `ground`, `fertility`, `water_surface` (river surfaces, SIM), exact. They are not meta fields: deltas send only changed 2048-element chunks (compared natively per chunk), plus a resize entry when an array changes length. A world size change forces a snapshot. Every other World field (`mode`, `players`, `nature_revision`, revisions, `town_sites`) is small and stays meta; `test_meta_fields_stay_small` guards that.
+- **Client-side caches:** the replica lacks SIM's host-only fields (`occupancy`, `cache`, person order). After a snapshot and after deltas that touch them, `NetReplica.refresh_derived()` calls `World.rebuild_occupancy()` and `World.mark_people_changed()` and clears `World.cache`, so helpers such as `structure_at()` and `SimSetup.find_spot()` work on clients.
 - **Nature:** trees as the set of `Vector3(x, y, kind)`, rocks as the set of `Vector2`; deltas send removed and added keys. Clients keep array order of arrival; the hash sorts keys.
 - Unknown entity ids on removal are ignored; changed entities that don't exist yet are created.
 
 ### 5.3 Formats
 All multi-byte numbers little endian. `var_to_bytes` never with objects.
 
-- **Snapshot** (`NetCodec.encode_snapshot`): `"GNS" + u8 SNAPSHOT_VERSION + u32 raw_size + zstd(var_to_bytes(payload))`, payload `[seq, tick, schemas, meta{name: bytes}, terrain[size, height, ground, fertility], nature[tree_tiles, tree_kinds, rock_tiles], entities{kind: [bytes]}, positions bytes]`. Sent as 64 KB chunks `_rpc_snapshot_chunk(id, index, count, bytes)`; `Net.snapshot_progress(done, total)` for a loading bar.
-- **Delta**: `u8 DELTA_VERSION + u8 flags(1 = zstd) + [u32 raw_size] + body`, body `var_to_bytes([seq, tick, meta{name: bytes}, terrain_chunks[[array_index, chunk_index, packed]], nature[trees_removed, trees_added, rocks_removed, rocks_added], kinds{kind: [changed bytes, removed ids, added positions]}])`. Compressed with zstd when the body is over 512 bytes.
-- **Hash**: MD5 over meta (sorted names), terrain arrays, sorted nature keys and every entity encoding by kind and sorted id; hex string.
+- **Snapshot** (`NetCodec.encode_snapshot`, version 2): `"GNS" + u8 SNAPSHOT_VERSION + u32 raw_size + zstd(var_to_bytes(payload))`, payload `[seq, tick, schemas, meta{name: bytes}, terrain[size, height, ground, fertility, water_surface], nature[tree_tiles, tree_kinds, rock_tiles], entities{kind: [bytes]}, positions bytes]`. Sent as 64 KB chunks `_rpc_snapshot_chunk(id, index, count, bytes)`; `Net.snapshot_progress(done, total)` for a loading bar.
+- **Delta**: `u8 DELTA_VERSION + u8 flags(1 = zstd) + [u32 raw_size] + body`, body `var_to_bytes([seq, tick, meta{name: bytes}, terrain_chunks[[array_index, chunk_index, packed] or [array_index, -1, new_length]], nature[trees_removed, trees_added, rocks_removed, rocks_added], kinds{kind: [changed bytes, removed ids, added positions]}])`. Compressed with zstd when the body is over 512 bytes.
+- **Hash**: MD5 over meta (sorted names), the terrain arrays, sorted nature keys and every entity encoding by kind and sorted id; hex string.
 
 ### 5.4 People positions and interest
 - 10 Hz unreliable-ordered packet per client (`NetPositions`): `u8 version, u32 tick, u8 anim_count, anim strings (u8 len + utf8), u16 count`, per person `varint id delta (ids ascending), u16 x, u16 y, u8 facing, u8 anim index`.
@@ -130,7 +133,18 @@ All multi-byte numbers little endian. `var_to_bytes` never with objects.
 - **Interest:** clients report their camera tile (`Net.set_camera_tile(tile)`, sent at most 4 Hz). People within `INTEREST_RADIUS` = 64 tiles are "near": sent when their quantised state changed, and at least once a second. Everyone else is "far": sent once a second, spread evenly over the ten packets by `id % 10`. Unknown camera = everyone far. Cap 600 entries per packet.
 - The client sets `prev_pos = pos`, `pos = received` and emits `positions_applied(tick)`; VIEW interpolates over the 0.1 s packet interval.
 
-### 5.5 Budget (measured in `test_net_codec.gd::test_bandwidth_budget`, 28-40 B per packet overhead included)
+### 5.5 Budget
+
+With the **real simulation** (`test_net_real_game.gd::test_real_bandwidth_150_people`: big_valley town filled to 150 people, camera on the town, measured from the host's byte counters with 28 B per message overhead):
+
+| Speed | Deltas | Positions | Total per client |
+|---|---|---|---|
+| 1x (5 ticks/s) | ≈ 8.5 KB/s | ≈ 1.7 KB/s | **≈ 10 KB/s** |
+| 20x (100 ticks/s) | ≈ 21 KB/s | ≈ 6.5 KB/s | **≈ 28 KB/s** |
+
+Both are under the 50 KB/s budget (asserted for 1x).
+
+Synthetic baseline (`test_net_codec.gd::test_bandwidth_budget`, demo world, 28-40 B per packet overhead included):
 - Positions: 150 people in view, 10 Hz, 7 B each when moving, idle people once a second: **≈ 6 KB/s** (worst case, all 150 walking every packet: ≈ 11 KB/s). Far people add ≈ 0.7 KB/s per 100.
 - Deltas: 150 people with drifting needs and happiness, births, deaths, sites in progress, trees cut, roads laid, at 4 Hz: **≈ 5 KB/s** after zstd.
 - Total ≈ **10–16 KB/s per client** against the 50 KB/s budget (the test asserts < 50 KB/s). `Net.stats()` reports live numbers per player.
@@ -150,7 +164,18 @@ All multi-byte numbers little endian. `var_to_bytes` never with objects.
 | rivals builder (own god) | ✔ | ✔ (own only, SIM checks ownership) | ✔ (own town) | ✔ |
 | visitor | ✘ | ✘ | ✘ | ✘ |
 
-- `Session.check_command(player_id, cmd) -> String`: "" or a reason key (`PERM_BUILD`, ...). The command's permission comes from `Session.COMMAND_PERMS` (by `cmd.type`, with prefix rules: `place*`/`build*`/`plan*`/`road*`/`upgrade*`/`move_building*` -> build, `demolish*`/`remove*` -> demolish, `spend*`/`trade*`/`transfer*`/`set_policy*` -> spend, `power*`/`miracle*` -> powers). Unknown types need no permission (SIM still validates them).
+A fifth permission, **found** (found new towns), is ✔ for hosts, solo and rival gods, ✘ for coop builders (the host can grant it) and visitors.
+
+- `Session.check_command(player_id, cmd) -> String`: "" or a reason key (`PERM_BUILD`, `PERM_FOUND`, ...). The permissions a command needs come from `Session.COMMAND_PERMS` (`permissions_for(cmd)`; all must be granted). SIM's command set (`SimCommands.TYPES`):
+
+| SIM command | needs |
+|---|---|
+| `found_town` | build + found |
+| `place_blueprint`, `cancel_blueprint`, `prioritize_blueprint` | build |
+| `assign_job` | build (running the town's workforce) |
+| `demolish` | demolish |
+
+  Game speed is `Game.set_speed` (a host-only call, never a command). Future types fall back to prefix rules (`place*`/`build*`/`plan*`/`road*`/`upgrade*` -> build, `found*` -> found, `demolish*`/`remove*` -> demolish, `spend*`/`trade*`/`transfer*`/`set_policy*` -> spend, `power*`/`miracle*` -> powers). Unknown types need no permission (SIM still validates them; in rivals SIM also restricts each god to their own town).
 - Faith pools and congregations are simulation state and belong in the World (SIM, synced by the codec). `players[id].data` is for small, slow mode data (chosen colour, starting town, etc.).
 - Persistence: `Session.export_state()` / `import_state(dict)` (mode, next id, players by key, bans). SIM's Save stores it with the world, so returning keys keep their god.
 - Clients receive the player list without keys (`Session.public_state()`), on every change. Signals `players_changed`, `mode_changed`.
@@ -193,8 +218,9 @@ All multi-byte numbers little endian. `var_to_bytes` never with objects.
 - `test_net_positions.gd`: quantisation error bound, encode/decode, interest selection, far-people round robin.
 - `test_net_session.gd`: permissions per mode and role, command permission mapping, identity persistence, colours.
 - `test_net_handshake.gd`: version mismatch, password proof, full world, LAN announcement parse/ignore other protocol, server args, reason texts, solo command path.
+- `test_net_real_game.gd`: the real `Game` and simulation on the host (`SimSetup` world, 192 tiles, coop); a client joins, plans a `place_blueprint` with `SimSetup.find_spot` on its replica, sends it through `Net.submit_command`, sees it replicated with its owner; three checksums agree while people walk; positions match the host within 1/64 tile; bandwidth with 150 real people at 1x and 20x.
 - `test_net_loopback.gd`: two Net nodes in one process over real ENet on localhost (manual polling): join, snapshot, command round trip, deltas, checksum agreement, reconnect with token and backlog.
-- `tools/net_smoke.py` runs `tools/net_smoke.gd` as separate headless processes: host + client (snapshot, command, matching checksums), a mid-game join, a wrong-version client, a client that drops and reconnects with its token.
+- `tools/net_smoke.py [--real]` runs `tools/net_smoke.gd` as separate headless processes (with `--real`: the real Game and simulation in every process, the dedicated server creating its world through `Game.host_world`): host + client (snapshot, command, matching checksums), a mid-game join, a wrong-version client, a client that drops and reconnects with its token.
 
 ## 12. Public API (what other streams call)
 
@@ -217,6 +243,7 @@ Net (autoload /root/Net)
     connection_lost, reconnected, player_joined(id), player_left(id, reason),
     world_received(world), world_delta_applied(tick, changes), positions_applied(tick),
     snapshot_progress(done, total), checksum_checked(ok, seq), command_result(request_id, result),
+    (stats(): per player world_bps, live_bps, total_world, total_live)
     session_ended(reason), server_empty_changed(empty), lan_games_changed, upnp_status_changed(status)
 
 Session (autoload /root/Session)

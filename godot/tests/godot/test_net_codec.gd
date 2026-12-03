@@ -221,9 +221,12 @@ func test_backlog() -> void:
 
 
 func test_sim_added_fields_and_net_skip() -> void:
-	# A SIM-like subclass with an extra field, a host-only field and an object field.
-	var src := """extends Person
+	# A SIM-like entity class with an extra field, a host-only field and an
+	# object field. Standalone (not a Person subclass), because Person itself
+	# now declares NET_SKIP and a subclass may not redeclare a constant.
+	var src := """extends RefCounted
 const NET_SKIP: Array[String] = ["secret"]
+var id: int = 0
 var devotion: Dictionary = {}
 var secret: int = 0
 var _private: int = 0
@@ -359,3 +362,50 @@ var sites: Array[Dictionary] = []
 	assert_eq(b.weights[3], 0.5, "typed dictionary")
 	assert_eq(b.sites[0]["id"], 1, "array of dictionaries")
 	assert_true(b.tags.is_typed() and b.weights.is_typed(), "still typed")
+
+
+func test_water_surface_is_terrain_not_meta() -> void:
+	assert_false(NetCodec.schema("world").has("water_surface"), "not a meta field")
+	assert_has(NetCodec.TERRAIN_ARRAYS, "water_surface")
+	var host := NetDemoWorld.make(96, 1, 5, 3, 2)
+	host.water_surface.resize(96 * 96)
+	for i in host.water_surface.size():
+		host.water_surface[i] = 1.5 if i % 7 == 0 else 0.0
+	var tracker := NetDeltaTracker.new()
+	tracker.reset(host)
+	var rep := NetReplica.new()
+	assert_true(rep.load_snapshot(tracker.snapshot(host)), rep.error)
+	assert_true(rep.world.water_surface == host.water_surface, "in the snapshot")
+	host.tick += 1
+	var idle := tracker.step(host)
+	assert_true(idle.size() < 200, "an unchanged river costs nothing per delta (%d bytes)" % idle.size())
+	assert_false(rep.apply_delta(idle).has("error"))
+	host.water_surface[5000] = 2.75
+	var d := tracker.step(host)
+	assert_true(d.size() < 4096, "one changed tile sends one chunk (%d bytes)" % d.size())
+	var res := rep.apply_delta(d)
+	assert_true(res.get("terrain", false), "terrain change reported")
+	assert_eq(rep.world.water_surface[5000], 2.75, "patched")
+	assert_eq(rep.state_hash(), tracker.state_hash(), "hash covers it")
+	rep.world.water_surface[17] = 9.0
+	assert_true(rep.state_hash() != tracker.state_hash(), "divergence detected")
+	# Shrinking to empty is replicated too.
+	rep.world.water_surface[17] = host.water_surface[17]
+	host.water_surface = PackedFloat32Array()
+	assert_false(rep.apply_delta(tracker.step(host)).has("error"))
+	assert_eq(rep.world.water_surface.size(), 0, "resized")
+	assert_eq(rep.state_hash(), tracker.state_hash(), "hash after resize")
+
+
+func test_meta_fields_stay_small() -> void:
+	# Every World field that still goes through meta must be small on a big map.
+	var w := World.new()
+	w.size = 512
+	for n in NetCodec.TERRAIN_ARRAYS:
+		var arr: Variant = w.get(n)
+		arr.resize(512 * 512)
+		w.set(n, arr)
+	var total := 0
+	for n in NetCodec.encode_meta(w):
+		total += (NetCodec.encode_meta(w)[n] as PackedByteArray).size()
+	assert_true(total < 4096, "meta of an empty 512 world is small (%d bytes)" % total)

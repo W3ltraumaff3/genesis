@@ -35,3 +35,33 @@ var activity: String = ""
 ## Needs 0..100 (100 = fully satisfied).
 var needs: Dictionary = {"hunger": 80.0, "energy": 80.0, "health": 100.0, "social": 60.0, "fun": 60.0, "comfort": 60.0, "faith": 50.0}
 var happiness: float = 60.0
+
+## --- SIM additions ----------------------------------------------------------
+
+## Host-only AI state NET must not sync (plans, paths, timers).
+const NET_SKIP: Array[String] = ["steps", "path", "path_i", "timer", "act_acc", "need_acc", "camp_tile"]
+
+## Current action ("sleep", "eat", "work", "haul", "build", "socialize",
+## "pray", "wander", "play", "stock_pantry", "idle") and its remaining steps:
+## [{ "k": "walk", "to": Vector2i } | { "k": "act", "t": int, "fx": String, ... }].
+var action: String = "idle"
+var steps: Array[Dictionary] = []
+var path := PackedVector2Array()  ## remaining waypoints (tile coords) of the current walk
+var path_i: int = 0
+var timer: int = 0                ## ticks left in the current act step
+var carry_good: String = ""
+var carry_amount: int = 0
+var camp_tile: Vector2i = Vector2i.ZERO  ## where a homeless person sleeps
+var traits: Dictionary = {}       ## trait -> 0..100 (diligent, social, pious, ...)
+## Counters for goals, tests and the register: meals, sleeps, work_minutes,
+## build_minutes, delivered.
+var stats: Dictionary = {}
+## Structure id the person is inside (sleeping, eating at home, indoor work);
+## 0 = outdoors. VIEW may hide people who are inside.
+var inside: int = 0
+var target_id: int = 0            ## structure the current action is about (site, workplace, home)
+var need_acc: int = 0             ## ticks since the last needs update
+var act_acc: int = 0               ## act ticks not yet applied to the effect
+## Memories for social life and AI dialogue (plan §4.4), newest last:
+## [{ "tick": int, "kind": String, "text": String, "who": int }]. Filled by later waves.
+var memories: Array[Dictionary] = []
