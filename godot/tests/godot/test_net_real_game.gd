@@ -189,21 +189,15 @@ func test_real_world_blueprint_and_checksums() -> void:
 			% [rw.people.size(), rw.structures.size(), rw.tick, cn.replica.seq])
 
 
-func test_real_bandwidth_150_people() -> void:
-	var w := SimSetup.start_new_world(192, 777, "coop", [{"id": 1, "name": "Host"}], "big_valley")
-	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
-	while w.people.size() < 150:
-		var hh := SimPeople.create_household(w, town, SimPeople.new_family_name(w))
-		for k in 3:
-			SimPeople.create(w, town, hh, k % 2, 20.0 + k * 9.0, SimSetup.camp_tile(w, town))
-	town.stock["food"] = 3000
+## Measures one client's traffic at 1x and 20x; returns {"1x": [world_bps, live_bps], "20x": [...]}.
+func _measure(w: World, camera: Vector2, label: String) -> Dictionary:
 	var pair := _host_and_client(w)
 	var host: Dictionary = pair[0]
 	var c: Dictionary = pair[1]
 	var hn: Node = host["net"]
 	var cn: Node = c["net"]
 	var hg: Node = host["game"]
-	cn.set_camera_tile(Vector2(town.center))
+	cn.set_camera_tile(camera)
 	var results := {}
 	# 1x = 5 ticks per real second (one tick every 4 rounds of 50 ms); 20x = 5 ticks per round.
 	for speed in [[1, 4, "1x"], [5, 1, "20x"]]:
@@ -216,9 +210,48 @@ func test_real_bandwidth_150_people() -> void:
 		var world_bps := (int(st1["total_world"]) - int(st0["total_world"])) / secs
 		var live_bps := (int(st1["total_live"]) - int(st0["total_live"])) / secs
 		results[speed[2]] = [world_bps, live_bps]
-		print("    real sim %s, %d people: deltas %.1f KB/s, positions %.1f KB/s, total %.1f KB/s"
-				% [speed[2], cn.replica.world.people.size(), world_bps / 1024.0, live_bps / 1024.0,
+		print("    %s %s, %d people: deltas %.1f KB/s, positions %.1f KB/s, total %.1f KB/s"
+				% [label, speed[2], cn.replica.world.people.size(), world_bps / 1024.0, live_bps / 1024.0,
 				(world_bps + live_bps) / 1024.0])
-	assert_true(results["1x"][0] + results["1x"][1] < 50 * 1024, "1x under 50 KB/s per client")
 	assert_eq(_count("Client", "checksum", false), 0, "never diverged")
 	assert_true(_count("Client", "checksum", true) >= 2, "checksums agreed")
+	return results
+
+
+func _fill(w: World, town: Town, target: int) -> void:
+	town.stock["food"] = 3000
+	var made := 0
+	while made < target:
+		var hh := SimPeople.create_household(w, town, SimPeople.new_family_name(w))
+		for k in 3:
+			SimPeople.create(w, town, hh, k % 2, 20.0 + k * 9.0, SimSetup.camp_tile(w, town))
+		made += 3
+
+
+func test_real_bandwidth_150_people_matured() -> void:
+	# 150 people who have lived together for two days: relations, memories,
+	# skills and happiness reasons are filled, events are flowing.
+	var w := SimSetup.start_new_world(192, 777, "coop", [{"id": 1, "name": "Host"}], "big_valley")
+	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	_fill(w, town, 150 - w.people.size())
+	for i in World.TICKS_PER_DAY * 2:
+		Sim.step(w)
+	var rel := 0
+	for pid in w.people:
+		rel += (w.people[pid] as Person).relations.size()
+	print("    matured: %d people, %.1f relations each, %d events" % [w.people.size(), float(rel) / w.people.size(), w.events.size()])
+	var r := _measure(w, Vector2(town.center), "real sim 150")
+	assert_true(r["1x"][0] + r["1x"][1] < 50 * 1024, "1x under 50 KB/s per client")
+	assert_true(r["20x"][0] + r["20x"][1] < 50 * 1024, "20x under 50 KB/s per client")
+
+
+func test_real_bandwidth_600_people() -> void:
+	# The plan's world target: four towns of ~150, the client looks at one.
+	var w := SimSetup.start_new_world(384, 99, "rivals", [1, 2, 3, 4], "wagon")
+	for tid in World.sorted_ids(w.towns):
+		_fill(w, w.towns[tid], 145)
+	for i in 240:
+		Sim.step(w)
+	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	var r := _measure(w, Vector2(town.center), "real sim 600")
+	assert_true(r["1x"][0] + r["1x"][1] < 50 * 1024, "1x under 50 KB/s per client")

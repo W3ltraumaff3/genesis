@@ -52,11 +52,11 @@ func apply_delta(bytes: PackedByteArray) -> Dictionary:
 	if world == null:
 		return {"error": "no world"}
 	var body: Variant = _body(bytes)
-	if not (body is Array) or (body as Array).size() != 6:
+	if not (body is Array) or (body as Array).size() != 7:
 		return {"error": "corrupt delta"}
 	var b: Array = body
 	if typeof(b[0]) != TYPE_INT or typeof(b[1]) != TYPE_INT or not (b[2] is Dictionary) \
-			or not (b[3] is Array) or not (b[4] is Array) or not (b[5] is Dictionary):
+			or not (b[3] is Array) or not (b[4] is Array) or not (b[5] is Dictionary) or not (b[6] is Array):
 		return {"error": "corrupt delta"}
 	var dseq := int(b[0])
 	if dseq <= seq:
@@ -113,20 +113,27 @@ func apply_delta(bytes: PackedByteArray) -> Dictionary:
 		if k.size() != 3:
 			return {"error": "corrupt %s" % kind}
 		var target: Dictionary = world.get(kind)
-		var names: Array = schemas.get(kind, NetCodec.schema(kind))
 		var added: Array = []
 		var changed: Array = []
-		for eb in k[0]:
-			var id := NetCodec.entity_id(eb)
+		for entry in k[0]:
+			# [id, part indices (empty = all), part bytes]
+			var well_formed: bool = entry is Array and (entry as Array).size() == 3
+			if not well_formed or not (entry[1] is PackedInt32Array) or not (entry[2] is Array):
+				return {"error": "corrupt %s entry" % kind}
+			var id := int(entry[0])
 			var obj: Object = target.get(id)
-			if obj == null:
+			var is_new := obj == null
+			if is_new:
+				if not (entry[1] as PackedInt32Array).is_empty():
+					return {"error": "partial %s %d for an unknown entity" % [kind, id]}
 				obj = NetCodec.new_entity(kind)
+			if not NetCodec.apply_parts(kind, obj, entry[1], entry[2]):
+				return {"error": "corrupt %s entity" % kind}
+			target[id] = obj
+			if is_new:
 				added.append(id)
 			else:
 				changed.append(id)
-			if not NetCodec.apply_entity(obj, eb, names):
-				return {"error": "corrupt %s entity" % kind}
-			target[id] = obj
 		var removed: Array = []
 		for id in k[1]:
 			if target.erase(int(id)):
@@ -139,6 +146,16 @@ func apply_delta(bytes: PackedByteArray) -> Dictionary:
 				p.facing = e[2]
 				p.anim = e[3]
 		changes[kind] = {"added": added, "changed": changed, "removed": removed}
+	# Events: append the new log entries, keep the same bound as the host.
+	var evs: Array = b[6]
+	for e in evs:
+		var ev: Variant = bytes_to_var(e) if e is PackedByteArray else null
+		if not (ev is Dictionary):
+			return {"error": "corrupt event"}
+		world.events.append(ev)
+	if world.events.size() > NetCodec.EVENTS_MAX:
+		world.events = world.events.slice(world.events.size() - NetCodec.EVENTS_MAX)
+	changes["events"] = evs.size()
 	world.tick = int(b[1])
 	seq = dseq
 	refresh_derived(world, changes)

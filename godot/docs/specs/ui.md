@@ -1,0 +1,154 @@
+# GENESIS (Godot) - UI spec: shell, theme and conventions
+
+Owner: stream **UI/SHELL** (`src/main.*`, `src/ui/shell/**`, `src/ui/theme/**`). Later UI streams (HUD, register, inspector, cards) build on this spec and reuse the theme. Change the spec first, then the code.
+
+Product plan: [`plans/CITY_BUILDER_PLAN.md`](../../../plans/CITY_BUILDER_PLAN.md) §3 (first 20 minutes), §5 (UI), §6.4-6.6 (multiplayer, modes, AI), §4.8 (world sizes), §7.5 (parchment-and-wood UI).
+
+## 1. Look and feel
+
+Warm storybook: cream **parchment** panels with a dark **wood** frame and a thin gold rule, **wood plank** buttons, **gold** for the main call to action, painted Flux art behind the menus, slow camera-like drift (Ken Burns) and drifting golden motes. Text is ink-brown on parchment and cream on wood. Motion is gentle (fades and short rises, no bounces except the dialog's soft settle).
+
+Fonts (bundled, SIL Open Font License, `src/ui/theme/fonts/OFL-*.txt`):
+
+| Role | Font | Use |
+|---|---|---|
+| `title` | Cinzel 700 | the GENESIS wordmark only |
+| `display` | Alegreya 700 | headings, main-menu items |
+| `serif` | Alegreya 500 | taglines, tips, quotes |
+| `sans`, `sans_medium`, `sans_bold` | Alegreya Sans | body, buttons, fields |
+
+A system font is the fallback for glyphs the bundled fonts lack (any language works in names).
+
+## 2. Screens and flows
+
+```
+splash --(any key / 3 s)--> main menu
+main menu: Continue | New world | Load world | Join game | Settings | Quit
+  New world --(Found the valley)--> loading (world generation) --> game
+  Load world --(Play)--> loading --> game
+  Join game --(connected, snapshot)--> loading --> game
+game: Esc --> pause menu (Resume, Save, Load, Players*, Settings, Main menu, Quit)   *host online
+```
+
+All screens are `ShellScreen` subclasses (full-rect Control, themed, animated in/out, `back()` for Esc). Dialogs are `ShellDialog` (scrim + centred parchment panel: header with title, subtitle and close button; scrolling body; footer). The app keeps them on a **stack**; Esc / controller B / Start calls `back()` on the top one.
+
+### 2.1 Splash (`SplashScreen`)
+Menu art fades up behind a golden GENESIS and "Build, they live."; any key, click or button skips. Skipped in headless runs and with `--skip-splash`.
+
+### 2.2 Main menu (`MainMenu`)
+Flux menu art (`res://assets/art/menu.png`, painted fallback when missing) with Ken Burns drift and mouse parallax, a dark gradient on the left third, the title, tagline and the menu items (large serif, gold glow on hover/focus). **Continue** shows only when a save exists and names the newest save and when it was played. Footer: "Playing as <name>", version, key hints. Esc does nothing here (Quit is explicit).
+
+### 2.3 New world (`NewWorldDialog`)
+World name (suggested, "Another"), **mode cards** (Solo / Co-op valley / Rival gods), **size cards** (Valley 192 / Region 384 / Highlands 512 with town sites and suggested players; the mode suggests a size until the player picks one), start preset (**Wagon start** default / Big valley), difficulty (Gentle / Normal / Hard with a one-line explanation), seed (numbers or words, "Random"), and for multiplayer modes a **Hosting** block: your name, UDP port (default 24713), password, max players (2-8, Rival gods 2-4), UPnP and LAN announce switches (remembered). `options()` returns:
+
+```text
+{name, size, seed, seed_text, preset, mode, difficulty, player_name,
+ host: {port, password, max_players, upnp, lan}}        # host only when mode != "solo"
+```
+
+`NewWorldDialog.validate(options)` returns "" or a player-facing reason. The app makes the name unique (`ShellSaves.unique_name`), starts `Net.start_solo(name, mode)` or `Net.host(name, {port, upnp, lan, password, mode, max_players, reset_session: true})`, then creates the world (§7), sets `difficulty` on the world (and on `Game`) when those fields exist, saves once and enters the game.
+
+### 2.4 Join (`JoinDialog`)
+Your name; **On your network**: live list from `Net.lan_games` (`start_lan_discovery` while open; name, mode, players/max, address, lock icon, Join/Full); **Direct connect**: address field parsed by `JoinDialog.parse_address` (`host`, `host:port`, `[v6]:port`, default port 24713; identical to `Net.parse_address`) and remembered; **Rejoin** `Net.last_server()`. A locked game asks for the password first; `NET_ERR_PASSWORD` reopens the prompt. While connecting: status, `snapshot_progress` bar, Cancel (`Net.leave`). Errors show `Net.reason_text(reason)`. The app enters the game on `Net.world_received`.
+
+### 2.5 Load (`LoadDialog`)
+Saves newest first (`ShellSaves.list()`): title, last played, mode, size, towns, people, in-game date. Play, or Delete with an inline confirmation. "Open multiplayer worlds for others to join" (on by default) hosts co-op/rival saves with the remembered host settings (`Net.host(..., reset_session: false)` keeps the players stored with the save); otherwise `Net.start_solo(name, mode, false)`.
+
+Save details come from `Save.world_info(name)` when SIM provides it (`{title, modified, mode, size, towns, people, tick}`), else the shell decodes the file itself (`Save.from_bytes`, `Save.session_from_bytes`) and caches by modification time.
+
+### 2.6 Settings (`SettingsDialog`)
+Tabs as pills: **Graphics** (quality preset Low/Medium/High/Ultra with a caption, toggles for GI, indirect light, AO, volumetric fog, glow, TAA, chimney smoke, resolution scale and foliage density sliders, Reset to preset; window mode, frame rate limit, vsync), **Audio** (master, music, ambience, effects, mute in background), **Gameplay** (interface size 75-150 %, goal cards, edge pan, auto-accept settlers when a home is free, autosave interval), **AI** (provider Ollama / OpenAI-compatible / Off, endpoint, API key for OpenAI-compatible, model list from `Ai.list_models` with Refresh, load profile, Test connection via `Ai.check_connection` showing latency or a readable error, pause AI, status line from `Ai.status`; on clients a note that AI runs on the host), **Player** (name, colour from the 8 Session colours, preview). Everything applies at once and persists.
+
+Where values live: graphics -> `Settings.graphics_preset`/`graphics_overrides` (+ `graphics_changed`, `save_settings()`); AI -> `Settings.ai` + `Ai.configure({key: value})`; name -> `Settings.player_name`; everything else -> `ShellPrefs` (§6).
+
+### 2.7 Loading (`LoadingScreen`)
+Flux loading art (`res://assets/art/loading.png`, falls back to the menu art), world name and mode/size caption, a gold progress bar that eases towards `set_progress(value, status)`, rotating gameplay tips (7 s). Esc is swallowed.
+
+### 2.8 In game
+`PauseMenu` on Esc: Resume, Save world, Load world (host/solo), Players and invites (online host), Settings, Leave to main menu (confirm), Quit (confirm). Solo pauses the world while open (`Game.set_speed(0)`, previous speed restored); online worlds keep running. `LobbyPanel` (host): players with colour, online/away, role (Builder/Visitor via `Net.set_player_role`), permissions (build, demolish, spend, powers via `Net.set_permission`), Remove/Ban with confirmation (`Net.kick(id, ban)`); invites: LAN addresses and the external address with Copy, UPnP status in words, mode, max players, port. Toasts: saves, autosaves, players joining/leaving, UPnP result. Banner: "Connection to the host lost. Reconnecting ... (N s)" with Leave, until `reconnected`; `disconnected(reason)` returns to the menu with the reason.
+
+Autosave every N minutes (Gameplay setting, default 5) on host/solo; F5 quick-saves. Closing the window saves first.
+
+## 3. Theme tokens (`UiTokens`)
+
+| Group | Tokens |
+|---|---|
+| Paper/wood | `PARCHMENT` #f3e5c4, `PARCHMENT_LIGHT`, `PARCHMENT_DARK`, `PARCHMENT_EDGE`, `WOOD` #7a4b26, `WOOD_LIGHT`, `WOOD_DARK` #4a2c14, `WOOD_DEEP` |
+| Text | `INK` #3a2614 (11:1 on parchment), `INK_SOFT` (AA), `INK_FAINT` (disabled), `CREAM` / `CREAM_SOFT` (on wood) |
+| Accents | `GOLD`, `GOLD_BRIGHT`, `GOLD_DEEP`; `LEAF` success, `BERRY` danger, `SKY` info, `DUSK` night |
+| Overlays | `SCRIM`, `SCRIM_LIGHT`, `SHADOW` |
+| Spacing (4 px grid) | `SPACE_XXS` 2, `XS` 4, `S` 8, `M` 12, `L` 16, `XL` 24, `XXL` 32, `HUGE` 48 |
+| Radii | `RADIUS_S` 6, `M` 10, `L` 16 |
+| Type (px @1080p) | `FONT_CAPTION` 15, `BODY` 19, `BODY_LARGE` 22, `BUTTON` 21, `H3` 24, `H2` 30, `H1` 40, `TITLE` 112 |
+| Motion (s) | `FAST` 0.12, `MEDIUM` 0.22, `SLOW` 0.45, `FADE` 0.6 |
+| Layout | `REFERENCE_SIZE` 1920x1080, `UI_SCALE_MIN/MAX` 0.75/1.5, dialog widths 520/760/980, button heights 48/36 |
+
+Contrast is tested (`UiTokens.contrast`): body text >= 7:1, secondary >= 4.5:1.
+
+**Type variations** (`theme_type_variation`): Button -> `PrimaryButton` (gold CTA), `DangerButton`, `SecondaryButton` (paper), `GhostButton` (text), `IconButton`, `MenuItem` (main menu), `CardButton` (selectable card), `TabPill` (segmented/tab); Label -> `TitleLabel`, `HeaderLarge`, `HeaderMedium`, `HeaderSmall`, `Caption`, `Muted`, `LabelOnWood`, `CaptionOnWood`, `ErrorLabel`, `SuccessLabel`, `KeyHint`; PanelContainer -> `WoodPanel` (HUD bars, side panels), `CardPanel`, `InsetPanel`, `BannerPanel`, `ToastPanel`; ProgressBar -> `LoadingBar`; HSeparator -> `OrnamentSeparator`.
+
+Files: `genesis_theme.tres` (baked, use this), `genesis_theme.gd` (`GenesisTheme.build()`, `get_theme()`, `font(role)`, `tex(name)`, `flat(...)`), `ui_painter.gd` (draws the nine-patch textures and icons), `bake_theme.gd` (re-bake: `-- textures`, `--import`, `-- theme`; a test fails when the .tres and the builder drift), `ui_kit.gd` (factories: `label`, `button`, `row`, `section`, `line_edit`, `option`, `check`, `scrim`, `chain_focus`, `relative_date`, `game_date`, `appear`), `widgets/` (`UiSegmented`, `UiChoiceCards`, `UiSliderRow`, `UiStepper`).
+
+**Theme inheritance:** Controls under a CanvasLayer do not inherit a parent's theme. The shell sets the theme on `HudRoot/Hud`, `ShellRoot` and `OverlayRoot`; anything added below them is themed. A Control placed elsewhere sets `theme = GenesisTheme.get_theme()` itself. (Request to COORD: set `gui/theme/custom="res://src/ui/theme/genesis_theme.tres"` in project.godot so every Control gets it.)
+
+UI scale: the root window uses `canvas_items` stretch with a 1920x1080 reference and `content_scale_factor` = Gameplay > Interface size. 3D renders at native resolution.
+
+## 4. Building UI (for every stream)
+
+- Build with `UiKit` and the widgets; use type variations, never hard-coded colours or fonts. Spacing from tokens.
+- Screens that block the game derive from `ShellScreen`/`ShellDialog` and open with `Main.push_screen(screen)`; they get Esc handling, animation and focus restore for free.
+- Player-facing text in English, wrapped in `tr()` (static code: `TranslationServer.translate`).
+- Every interactive control has `focus_mode = FOCUS_ALL`; lists call `UiKit.chain_focus` so arrows/D-pad move through them; `focus_default()` gives a sensible first focus.
+- Never name a static method like an `Object`/`Script` method (`reload`, `get`, `set`, `call` ...): `ClassName.reload()` calls `Script.reload()` and resets the class.
+
+## 5. Input conventions
+
+| Action | Default | Meaning |
+|---|---|---|
+| `ui_cancel` | Esc, pad B | back / close top screen; in game with nothing open: pause menu |
+| `shell_menu` (runtime) | pad Start | same as Esc |
+| `shell_quicksave` (runtime) | F5 | save (host/solo, in game, no menu open) |
+| `shell_fullscreen` (runtime) | F11 | toggle fullscreen (saved in `display/window_mode`) |
+| `ui_accept`, `ui_up/down/left/right`, `ui_focus_next/prev` | Enter/Space, arrows, Tab, pad A/D-pad | Godot defaults for menu navigation |
+| `cam_*` | WASD/arrows, Q/E, +/-, middle mouse | camera (VIEW); disabled while a shell screen is open |
+
+Esc order in game: (1) top shell screen `back()`, (2) nodes in group `ui_cancel_handler` with `consume_cancel() -> bool` (HUD: cancel a build tool, close the inspector ...), (3) open the pause menu. A HUD that handles Esc itself should do it in `_unhandled_input`, mark the event handled when it closed something, ignore input while `input_enabled` is false, and emit `menu_requested` when nothing was open (the shell's own handler then finds the pause menu already open or opens it).
+
+The Gameplay setting `auto_accept_settlers` is sent to the simulation as the command `{type: "set_auto_accept", enabled}` through `Net.submit_command` on entering a game and whenever it changes. Shell actions are added at runtime by `Main.register_actions()`; reserved keys for later UI streams: `P` register, `M` world map, `Space` pause, `1-5` speed, `B` build menu.
+
+## 6. Preferences (`ShellPrefs`)
+
+Stored in `user://settings.cfg` beside the sections `Settings` writes (`graphics`, `ai`, `player/name`); both sides load-modify-save so neither drops the other's keys.
+
+| Section | Keys (defaults) | Read by |
+|---|---|---|
+| `audio` | `master` 0.8, `music` 0.65, `ambience` 0.8, `sfx` 0.8 (linear 0..1), `mute_unfocused` true | AUDIO (buses `Master`, `Music`, `Ambience`, `SFX`; the shell sets their volume when they exist) |
+| `gameplay` | `ui_scale` 1.0, `edge_pan` true, `auto_accept_settlers` false, `autosave_minutes` 5, `tutorial` true | HUD (settler cards, goal cards), VIEW (edge pan, applied by the shell to `camera_rig.edge_pan`) |
+| `display` | `window_mode` windowed/borderless/fullscreen, `vsync` true, `fps_cap` 144 (0 = unlimited) | shell |
+| `player` | `color` index into `Session.COLORS` | NET (preferred colour) |
+| `host` | `port` 24713, `max_players` 8, `upnp` true, `lan` true | shell |
+| `join` | `last_address` | shell |
+
+API: `ShellPrefs.get_value(section, key)`, `set_value(section, key, value)` (saves, notifies), `notifier.changed(section, key, value)`, `apply_audio()`, `apply_display()`, `apply_ui_scale(root)`. Tests call `ShellPrefs.configure(false)` (memory only).
+
+## 7. Hooks and contracts with other streams
+
+**Node paths** (main.tscn): `/root/Main` (group `app_shell`), `/root/Main/WorldRoot` (valley view), `/root/Main/HudRoot` (CanvasLayer 10) `/Hud` (themed full-rect Control; on entering a game the first existing scene of `Main.HUD_SCENES` = `res://src/ui/game_ui.tscn`, `res://src/ui/hud/hud.tscn` is instanced here; its `menu_requested` signal opens the pause menu, and its `input_enabled` property is set false while a shell screen is open), `/root/Main/ShellLayer/ShellRoot` (layer 50: menus, dialogs), `/root/Main/OverlayLayer/OverlayRoot` (layer 90: loading, splash, toasts, banner).
+
+**Main API:** signals `game_entered`, `game_exited`, `screen_opened(screen)`; `toast(text, kind)` (info/success/warning/error), `push_screen(screen)`, `top_screen()`, `is_menu_open()`, `open_settings(tab)`, `open_pause()`, `open_lobby()`, `open_load()`, `show_message(title, text)`, `save_game()`, `leave_to_menu(save=true)`, `quit_game()`, `apply_graphics()`, `apply_prefs()`.
+
+**SIM (Game, Save):** `Game.world`, `world_name`, `start_new_world(size, seed, mode, players, preset, name)`, `set_world(world, simulate)`, `load_saved(name)`, `save_current()`, `close_world()`, `set_speed(v)`, `speed`, `is_authority()`; `SimSetup.start_new_world(size, seed, mode, players, preset)` (pure; the shell runs it on a worker thread so the loading screen animates, then `Game.set_world`). Requested: `World.difficulty` (or `Game.difficulty`) honoured by the rules; `Save.world_info(name) -> {title, modified, mode, size, towns, people, tick}` (cheap, from a small header) so the load list need not decode whole worlds.
+
+**VIEW (valley, Settings):** `valley.tscn` reads `Game.world` and follows `world_started`; the shell toggles `valley.camera_rig.input_enabled` while menus are open and sets `camera_rig.edge_pan`. Requested: `valley.apply_settings()` (re-read `Settings.graphics_params()` live) or listening to `Settings.graphics_changed`.
+
+**NET (Net, Session):** as networking.md §12. The shell uses `start_solo`, `host`, `join`, `leave`, `start/stop_lan_discovery`, `lan_games`, `lan_listening`, `last_server`, `reason_text`, `is_online/is_host/is_client/is_reconnecting/reconnect_time_left`, `local_player_id`, `set_player_role`, `set_permission`, `kick`, `upnp_status`, `external_ip`, `active_port`, `max_players`, `server_name` and the signals listed in §2. Requested: use `ShellPrefs.get_value("player", "color")` as the preferred colour when registering the local player.
+
+**AI:** `Ai.configure`, `list_models(probe)`, `check_connection()`, `status()`, `pause()`, `resume()`.
+
+**AUDIO:** buses named `Master`, `Music`, `Ambience`, `SFX`; volumes from `ShellPrefs` section `audio`. UI sounds (hover, click, open, close) are welcome: hook `Main.screen_opened` and button signals.
+
+## 8. Tests and screenshots
+
+Headless (`AREAS ["ui"]`): `test_ui_shell_theme.gd` (theme loads, variations, baked == built, fonts/textures, contrast, nine-patch tiling, widgets), `test_ui_shell_screens.gd` (every screen builds with fakes and with no services, main boots to the menu with all hook nodes), `test_ui_shell_flows.gd` (new-world options and validation, address parsing (= Net), join/password flow, LAN list, settings and prefs round trip on disk, saves list and delete, Continue, lobby, sessions started by the app, Esc/pause, save and leave). Fakes: `test_ui_shell_fakes.gd`.
+
+Screenshots (GPU lock, README §5): `godot --path godot --resolution 1920x1080 res://src/ui/shell/dev/capture_screens.tscn -- out=docs/screenshots/ui [only=menu,new,join,load,settings,loading,pause,lobby,splash]` -> `docs/screenshots/ui/*.jpg` (1920 wide). Menu/loading art comes from `res://assets/art/` (ASSETS); without it the backdrop paints a stylised sunset valley.

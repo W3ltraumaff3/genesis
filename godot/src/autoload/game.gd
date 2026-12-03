@@ -75,9 +75,9 @@ func is_authority() -> bool:
 ## Creates a world and starts it. `mode`: "solo", "coop", "rivals" (or
 ## "big_valley" for the solo preset). `players`: Session ids or {id, name}.
 func start_new_world(size: int, seed_value: int, mode: String = "solo", players: Array = [1], preset: String = "wagon",
-		name: String = "") -> World:
+		name: String = "", difficulty: String = "normal") -> World:
 	var t0 := Time.get_ticks_msec()
-	var w := SimSetup.start_new_world(size, seed_value, mode, players, preset)
+	var w := SimSetup.start_new_world(size, seed_value, mode, players, preset, difficulty)
 	w.gen_ms = Time.get_ticks_msec() - t0
 	world_name = name
 	set_world(w, true)

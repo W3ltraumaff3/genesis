@@ -131,6 +131,8 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 	var c := normalize(cmd)
 	if not _known_player(w, player):
 		return fail("unknown_player")
+	if SimEconCommands.handles(str(c["type"])):
+		return _econ_validate(w, player, cmd)
 	match str(c["type"]):
 		"found_town":
 			return _check_found(w, player, c)
@@ -201,6 +203,8 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 	if not bool(v["ok"]):
 		return v
 	var c := normalize(cmd)
+	if SimEconCommands.handles(str(c["type"])):
+		return _econ_execute(w, player, cmd)
 	var out := result(true)
 	match str(c["type"]):
 		"found_town":
@@ -427,3 +431,18 @@ static func count_rock_nearby(w: World, tile: Vector2i, fp: Vector2i, radius: in
 				if rocks[i] != 0 or w.ground[i] == World.Ground.ROCK:
 					n += 1
 	return n
+
+
+# --- ECON commands (stream SIM-ECON; economy.md §7, faith_and_goals.md §3) ---
+# configure_world, set_policy, trade, send_founders, power_*, answer_petition.
+# Validation and effects live in SimEconCommands / SimPowers.
+
+static func _econ_validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
+	return SimEconCommands.validate(w, player, cmd)
+
+
+static func _econ_execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
+	var out := SimEconCommands.execute(w, player, cmd)
+	if bool(out["ok"]):
+		w.command_log.append({"tick": w.tick, "player": player, "cmd": SimEconCommands.normalize(cmd)})
+	return out

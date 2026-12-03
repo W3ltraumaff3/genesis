@@ -71,7 +71,10 @@ func test_snapshot_round_trip() -> void:
 func test_snapshot_is_compressed_and_rejects_garbage() -> void:
 	var w := NetDemoWorld.make(64, 1, 30, 20)
 	var bytes := NetCodec.snapshot_of(w)
-	assert_true(bytes.size() < 64 * 64 * 6, "compressed (%d bytes)" % bytes.size())
+	# Compare against the payload's own raw size (header), not a fixed number:
+	# SIM keeps adding fields, and that is fine as long as zstd does its job.
+	var raw_size := bytes.decode_u32(4)
+	assert_true(bytes.size() * 2 < raw_size, "compressed (%d of %d bytes)" % [bytes.size(), raw_size])
 	assert_true(NetCodec.decode_snapshot(PackedByteArray([1, 2, 3])).has("error"), "short")
 	assert_true(NetCodec.decode_snapshot("XXX".to_ascii_buffer() + bytes.slice(3)).has("error"), "magic")
 	var wrong_version := bytes.duplicate()
@@ -227,7 +230,7 @@ func test_sim_added_fields_and_net_skip() -> void:
 	var src := """extends RefCounted
 const NET_SKIP: Array[String] = ["secret"]
 var id: int = 0
-var devotion: Dictionary = {}
+var zeal_sample: Dictionary = {}
 var secret: int = 0
 var _private: int = 0
 var rng := RandomNumberGenerator.new()
@@ -236,7 +239,7 @@ var rng := RandomNumberGenerator.new()
 	s.source_code = src
 	assert_eq(s.reload(), OK, "test script compiles")
 	var obj: Object = s.new()
-	obj.set("devotion", {1: 0.7})
+	obj.set("zeal_sample", {1: 0.7})
 	obj.set("secret", 5)
 	obj.set("id", 42)
 	# Encode with a schema computed from this subclass.
@@ -244,14 +247,14 @@ var rng := RandomNumberGenerator.new()
 	for p in obj.get_property_list():
 		if (int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0:
 			names.append(p["name"])
-	assert_has(names, "devotion")
+	assert_has(names, "zeal_sample")
 	NetCodec._schemas.erase("people")
 	NetCodec._plans.erase("people")
 	var saved: Array[String] = NetCodec.schema("people")
-	assert_false(saved.has("devotion"), "base Person has no devotion")
+	assert_false(saved.has("zeal_sample"), "base Person has no zeal_sample (ECON added a real devotion field)")
 	# The generic rules: emulate a schema for the subclass.
 	var sub := NetCodec.schema_of(obj, "people")
-	assert_has(sub, "devotion", "SIM field synced")
+	assert_has(sub, "zeal_sample", "SIM field synced")
 	assert_false(sub.has("secret"), "NET_SKIP honoured")
 	assert_false(sub.has("_private"), "underscore skipped")
 	assert_false(sub.has("rng"), "objects skipped")
@@ -409,3 +412,88 @@ func test_meta_fields_stay_small() -> void:
 	for n in NetCodec.encode_meta(w):
 		total += (NetCodec.encode_meta(w)[n] as PackedByteArray).size()
 	assert_true(total < 4096, "meta of an empty 512 world is small (%d bytes)" % total)
+
+
+func test_parts_resend_only_what_changed() -> void:
+	var host := NetDemoWorld.make(32, 1, 6, 2)
+	var p: Person = host.people.values()[0]
+	for i in 20:
+		p.relations[1000 + i] = {"affection": 10.0 + i, "trust": 5.0, "respect": 3.0, "resentment": 0.0, "courtship": 0}
+	var tracker := NetDeltaTracker.new()
+	tracker.reset(host)
+	var rep := NetReplica.new()
+	rep.load_snapshot(tracker.snapshot(host))
+	assert_eq((rep.world.people[p.id] as Person).relations.size(), 20, "relations in the snapshot")
+	p.needs["hunger"] = 4.0
+	var small := tracker.step(host)
+	p.relations[1000]["affection"] = 55.0
+	p.memories.append("Day 2: something happened")
+	var big := tracker.step(host)
+	var full := 0
+	for part in NetCodec.encode_parts("people", p):
+		full += (part as PackedByteArray).size()
+	assert_true(small.size() * 5 < full, "a needs change sends the needs part only (%d of %d bytes)" % [small.size(), full])
+	assert_false(rep.apply_delta(small).has("error"))
+	assert_false(rep.apply_delta(big).has("error"))
+	var rp: Person = rep.world.people[p.id]
+	assert_eq(rp.needs["hunger"], 4.0, "needs")
+	assert_eq(rp.relations[1000]["affection"], 55.0, "relations")
+	assert_eq(rp.memories.size(), 1, "memories")
+	assert_eq(rep.state_hash(), tracker.state_hash(), "hash")
+
+
+func test_slow_parts_wait_for_their_round() -> void:
+	var host := NetDemoWorld.make(32, 1, 4, 2)
+	var p: Person = host.people.values()[0]
+	var tracker := NetDeltaTracker.new()
+	tracker.reset(host)
+	var rep := NetReplica.new()
+	rep.load_snapshot(tracker.snapshot(host))
+	p.skills["farming"] = 42.0
+	var rounds := 0
+	while rounds < NetDeltaTracker.SLOW_EVERY + 1:
+		host.tick += 1
+		var d: PackedByteArray = tracker.advance(host, -1)
+		rounds += 1
+		if not d.is_empty():
+			assert_false(rep.apply_delta(d).has("error"))
+		assert_eq(rep.state_hash(), tracker.state_hash(), "baseline and replica agree every round")
+		if (rep.world.people[p.id] as Person).skills.get("farming", 0.0) == 42.0:
+			break
+	assert_true(rounds > 1 and rounds <= NetDeltaTracker.SLOW_EVERY, "skills arrive within %d rounds (%d)"
+			% [NetDeltaTracker.SLOW_EVERY, rounds])
+	# A full step (snapshot flush) always includes the slow parts.
+	p.skills["farming"] = 7.0
+	assert_false(rep.apply_delta(tracker.step(host)).has("error"))
+	assert_eq((rep.world.people[p.id] as Person).skills["farming"], 7.0, "step() is complete")
+
+
+func test_events_sync_incrementally() -> void:
+	var host := NetDemoWorld.make(32, 1, 4, 2)
+	var tracker := NetDeltaTracker.new()
+	for i in 5:
+		SimEvents.add(host, "birth", 0, "Event %d" % i)
+	tracker.reset(host)
+	var rep := NetReplica.new()
+	rep.load_snapshot(tracker.snapshot(host))
+	assert_eq(rep.world.events.size(), 5, "events in the snapshot")
+	assert_eq(rep.state_hash(), tracker.state_hash(), "hash with events")
+	SimEvents.add(host, "wedding", 0, "Six")
+	var d := tracker.step(host)
+	var res := rep.apply_delta(d)
+	assert_eq(res["events"], 1, "only the new event travels")
+	assert_eq(rep.world.events.back()["text"], "Six", "appended")
+	assert_eq(rep.world.next_event_id, host.next_event_id, "next id")
+	# Past the bound both sides trim the same way.
+	for i in NetCodec.EVENTS_MAX + 30:
+		SimEvents.add(host, "chat", 0, "Many %d" % i)
+		if i % 50 == 0:
+			assert_false(rep.apply_delta(tracker.step(host)).has("error"))
+	assert_false(rep.apply_delta(tracker.step(host)).has("error"))
+	assert_eq(rep.world.events.size(), NetCodec.EVENTS_MAX, "bounded")
+	assert_eq(rep.world.events[0]["id"], host.events[0]["id"], "same window")
+	assert_eq(rep.state_hash(), tracker.state_hash(), "hash after trimming")
+	assert_eq(rep.state_hash(), NetCodec.world_hash(host), "equals the host world")
+	var quiet := tracker.step(host)
+	assert_true(quiet.is_empty(), "no new events, nothing sent")
+	assert_false(NetCodec.schema("world").has("events"), "events are not a meta field")

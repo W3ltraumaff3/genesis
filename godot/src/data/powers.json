@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "faith": {
+    "prayer_yield": 2.0,
+    "fear_yield": 0.4,
+    "start_devotion": 35.0,
+    "rival_start": 8.0,
+    "min_congregation": 20.0,
+    "drift_served": 1.5,
+    "drift_need": 25.0,
+    "drift_neglect": 0.5,
+    "fear_decay": 3.0,
+    "resentment_decay": 1.5,
+    "witness_radius": 12,
+    "witness_devotion": 6.0,
+    "witness_fear": 12.0,
+    "witness_resentment": 8.0,
+    "max_petitions": 3,
+    "petition_days": 2,
+    "petition_chance": 0.55,
+    "petition_devotion": 15.0,
+    "petition_household": 6.0,
+    "petition_ignored": 5.0,
+    "mediate_trust": 45.0,
+    "miracle_days": 2,
+    "gossip": 0.05,
+    "pray_devotion": 0.15
+  },
+  "powers": {
+    "power_hasten": { "name": "Hasten construction", "per_hour": 1.0, "min": 1 },
+    "power_bless_field": { "name": "Bless field", "cost": 15, "bonus": 0.5, "days": 2 },
+    "power_rain": { "name": "Gentle rain", "cost": 20, "radius": 6, "fertility": 40 },
+    "power_heal": { "name": "Heal", "cost": 10, "devotion": 15.0 },
+    "power_provide": { "name": "Provide", "per_food": 2, "max": 50 },
+    "power_inspire": { "name": "Inspire", "cost": 15, "mood": 25.0, "hours": 24 },
+    "power_nudge_hearts": { "name": "Nudge hearts", "cost": 20, "affection": 15.0, "base_accept": 0.35 },
+    "power_mediate": { "name": "Mediate feud", "cost": 25 },
+    "power_move_structure": { "name": "Lift and move", "cost": 5 },
+    "power_move_person": { "name": "Lift a person", "cost": 0 },
+    "power_command": { "name": "Command", "cost": 10, "fear": 10.0 },
+    "power_smite": { "name": "Smite", "cost": 0, "health": 40.0, "mood": -20.0, "resentment": 30.0 }
+  }
+}

@@ -10,6 +10,7 @@ signal tick_advanced(tick: int)
 signal command_applied(cmd: Dictionary, result: Dictionary)
 
 var world: World = null
+var world_name: String = ""
 var rng := RandomNumberGenerator.new()
 var commands: Array = []        # [[player_id, cmd], ...] applied
 var adopted: int = 0            # client: adopt_remote_world calls

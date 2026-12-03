@@ -54,12 +54,29 @@ var next_id: int = 1
 ## --- SIM additions (not renamed contract fields) ---------------------------
 
 ## Host-only fields NET must not sync (replay log, caches, transient grids).
-const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "gen_ms", "people_rev"]
+const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "gen_ms", "people_rev", "econ"]
 
 ## Game mode: "solo", "coop" or "rivals" (plan §6.5).
 var mode: String = "solo"
 ## Players known to this world: [{ "id": int, "name": String }].
 var players: Array[Dictionary] = []
+
+## --- ECON additions (docs/specs/economy.md, faith_and_goals.md) -----------
+## Difficulty preset id ("gentle", "normal", "hard"); see SimDifficulty.
+var difficulty: String = "normal"
+## Running scenario: {} in the sandbox, else { id, state, day_limit, text, result }.
+var scenario: Dictionary = {}
+## Spendable faith per god: player id -> float.
+var faith_pools: Dictionary = {}
+## Goods travelling between towns: [{ id, from, to, good, amount, coins, depart, arrive }].
+var caravans: Array[Dictionary] = []
+## Rival gods: { win: "tier"|"devotees"|"open", years: int, winner: int, reason: String }.
+var rivals: Dictionary = {}
+## Faith income of each god over the last day: player id -> float (UI).
+var faith_income: Dictionary = {}
+## Host-only economy bookkeeping (not synced): money totals ("money": {start, trader_in, trader_out, life}),
+## faith income per god, ids for petitions/caravans, ECON events without SIM-LIFE.
+var econ: Dictionary = {}
 ## Water surface height (m) per tile; 0.0 on dry land. Rivers descend, so one
 ## global `water_level` cannot describe them: VIEW should draw water where
 ## `ground == WATER` at this height. `water_level` is the lowest surface.

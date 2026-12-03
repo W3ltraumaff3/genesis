@@ -243,7 +243,7 @@ static func departed(w: World, hh: Household) -> bool:
 
 
 static func _emigration(w: World, town: Town) -> void:
-	var threshold := SimCatalog.balf("migration.emigration_mood", 25.0)
+	var threshold := SimHooks.emigration_mood(w)
 	for hid in World.sorted_ids(w.households):
 		var hh: Household = w.households.get(hid)
 		if hh == null or hh.town_id != town.id or departed(w, hh) or SimTowns.members(w, hh).is_empty():
@@ -298,6 +298,9 @@ static func announce(w: World, hh: Household) -> void:
 
 ## The household packs up: home and jobs are freed, members walk out.
 static func depart(w: World, hh: Household, reasons: Array) -> void:
+	# ECON: a clearly better town on the road takes them in instead.
+	if not hh.tent and SimTrade.try_move_instead_of_leaving(w, hh):
+		return
 	var town: Town = w.towns.get(hh.town_id)
 	hh.home_id = 0
 	hh.tent = false
