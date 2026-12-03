@@ -67,10 +67,28 @@ const DEMO_STEP := 0.1
 var _settings_pending := false
 var _ambience_timer := 0.0
 var _site_loops: Dictionary = {}   ## structure id -> loop key
+## Benchmarks (tools/screenshot_bench.gd): when true, _process adds the
+## microseconds spent per layer to `profile` (key -> usec, summed).
+var profiling := false
+var profile: Dictionary = {}
+var _prof_t := 0
+## "Leave GPU room for local AI" (docs/specs/graphics.md §3).
+var gpu_budget := GpuBudget.new()
+## Preset + overrides + resolution adjustment, before the GPU budget.
+var base_quality: Dictionary = {}
+var _measuring := false
+var _room_check := 0.0
+var _res_class := -1
+## First-minute safety net for the preset (graphics.md §2a).
+var perf_advisor := PerfAdvisor.new()
+## Emitted once when the first minute ran well under the cap: the lighter preset to suggest.
+signal performance_hint(preset: String)
 
 
 func _ready() -> void:
-	quality = _settings_quality()
+	_refresh_quality()
+	if get_viewport() != null:
+		get_viewport().size_changed.connect(_on_viewport_resized)
 	var settings := get_node_or_null("/root/Settings")
 	if settings != null and settings.has_signal("graphics_changed"):
 		settings.connect("graphics_changed", _on_graphics_changed)
@@ -108,9 +126,119 @@ func _ready() -> void:
 
 func _settings_quality() -> Dictionary:
 	var s := get_node_or_null("/root/Settings")
+	var p: Dictionary = GraphicsPresets.params("high")
 	if s != null and s.has_method("graphics_params"):
-		return s.call("graphics_params")
-	return GraphicsPresets.params("high")
+		p = s.call("graphics_params")
+	var px := _window_size()
+	return GraphicsPresets.for_resolution(p, px.x * px.y, px.y)
+
+
+## Size of the window/viewport the valley renders into.
+func _window_size() -> Vector2i:
+	var vp := get_viewport()
+	if vp is Window:
+		return (vp as Window).size
+	if vp is SubViewport:
+		return (vp as SubViewport).size
+	return Vector2i(1920, 1080)
+
+
+func _render_pixels() -> int:
+	var px := _window_size()
+	var sc := float(base_quality.get("render_scale", 1.0))
+	return int(float(px.x * px.y) * sc * sc)
+
+
+## Settings -> base_quality -> GPU budget -> quality.
+func _refresh_quality() -> void:
+	base_quality = _settings_quality()
+	var s := get_node_or_null("/root/Settings")
+	var room := "off"
+	if s != null and s.has_method("gpu_room_mode"):
+		room = str(s.call("gpu_room_mode"))
+	gpu_budget.configure(room, float(base_quality.get("render_scale", 1.0)))
+	quality = gpu_budget.apply(base_quality)
+	_set_measuring(gpu_budget.enabled() or not perf_advisor.done)
+
+
+func _set_measuring(on: bool) -> void:
+	var vp := get_viewport()
+	if vp != null and on != _measuring:
+		_measuring = on
+		RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), on)
+
+
+func _on_viewport_resized() -> void:
+	# The render scale (render_height) and the resolution adjustments follow the window.
+	var sz := _window_size()
+	var key := sz.x * 100000 + sz.y
+	if key != _res_class:
+		_res_class = key
+		apply_settings()
+
+
+## Feeds the GPU budget with this frame's GPU time; applies its changes.
+func _update_gpu_budget(delta: float) -> void:
+	# The mode follows AI settings and the network role (a client never runs AI).
+	_room_check -= delta
+	if _room_check <= 0.0:
+		_room_check = 2.0
+		var s := get_node_or_null("/root/Settings")
+		if s != null and s.has_method("gpu_room_mode") and str(s.call("gpu_room_mode")) != gpu_budget.mode:
+			apply_settings()
+	if not _measuring:
+		return
+	var gpu_ms := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+	var cap := Engine.max_fps if Engine.max_fps > 0 else 60
+	if not perf_advisor.done:
+		_advise(delta, gpu_ms, cap)
+	if gpu_budget.enabled() and gpu_budget.update(gpu_ms, delta, 1000.0 / float(cap)):
+		var old := quality
+		quality = gpu_budget.apply(base_quality)
+		if _effects_differ(old, quality):
+			atmosphere.apply_quality(quality)
+		_apply_viewport_quality()
+
+
+## Sun shadows reach as far as the camera needs (graphics.md §2): close up
+## the cascades stay tight and crisp, zoomed out they reach the preset's
+## shadow_distance. Saves shadow casters at the default strategy view.
+const SHADOW_PER_CAM := 2.2
+const SHADOW_MIN := 80.0
+
+
+func _update_shadow_range() -> void:
+	var cap := float(quality.get("shadow_distance", 320.0))
+	var want := shadow_range(camera_rig.distance, cap)
+	var cur := atmosphere.sun.directional_shadow_max_distance
+	if absf(cur - want) > want * 0.04:
+		atmosphere.sun.directional_shadow_max_distance = want
+
+
+static func shadow_range(cam_distance: float, cap: float) -> float:
+	return clampf(cam_distance * SHADOW_PER_CAM + 20.0, minf(SHADOW_MIN, cap), cap)
+
+
+## Only while the game runs in front at normal speed with a live world.
+func _advise(delta: float, gpu_ms: float, cap: int) -> void:
+	var game := get_node_or_null("/root/Game")
+	var running := demo == null and game != null and int(game.get("speed")) > 0 and DisplayServer.window_is_focused()
+	var tip := perf_advisor.feed(delta, gpu_ms, cap, str(base_quality.get("name", "high")), running and not gpu_budget.enabled())
+	if perf_advisor.done:
+		_set_measuring(gpu_budget.enabled())
+	if tip == "":
+		return
+	performance_hint.emit(tip)
+	var shell := get_tree().get_first_node_in_group("app_shell") if is_inside_tree() else null
+	if shell != null and shell.has_method("toast"):
+		shell.call("toast", tr("The game runs below its frame rate here. The %s graphics preset (Settings > Graphics) would run smoother.") % tr(tip.capitalize()), "info")
+
+
+static func _effects_differ(a: Dictionary, b: Dictionary) -> bool:
+	for k in ["ssil", "ssao", "sdfgi", "volumetric_fog", "shadow_distance"]:
+		if a.get(k) != b.get(k):
+			return true
+	return false
 
 
 func _apply_viewport_quality() -> void:
@@ -126,6 +254,10 @@ func _apply_viewport_quality() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(int(quality.get("shadow_size", 4096)), true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(int(quality.get("soft_shadows", RenderingServer.SHADOW_QUALITY_SOFT_HIGH)) as RenderingServer.ShadowQuality)
 	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	RenderingServer.gi_set_use_half_resolution(bool(quality.get("gi_half_res", false)))
+	RenderingServer.environment_set_sdfgi_ray_count(int(quality.get("sdfgi_rays", RenderingServer.ENV_SDFGI_RAY_COUNT_8)) as RenderingServer.EnvironmentSDFGIRayCount)
+	RenderingServer.environment_set_sdfgi_frames_to_converge(int(quality.get("sdfgi_converge", RenderingServer.ENV_SDFGI_CONVERGE_IN_30_FRAMES)) as RenderingServer.EnvironmentSDFGIFramesToConverge)
+	RenderingServer.environment_set_sdfgi_frames_to_update_light(int(quality.get("sdfgi_light_frames", RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_4_FRAMES)) as RenderingServer.EnvironmentSDFGIFramesToUpdateLight)
 
 
 func _on_graphics_changed() -> void:
@@ -145,14 +277,17 @@ func apply_settings() -> void:
 func _apply_settings_now() -> void:
 	_settings_pending = false
 	var old := quality
-	quality = _settings_quality()
+	_refresh_quality()
 	atmosphere.apply_quality(quality)
 	_apply_viewport_quality()
 	if world == null or _content == null:
 		return
 	lights.set_max_lights(int(quality.get("night_lights", 24)))
-	var foliage_changed := float(old.get("foliage_density", 1.0)) != float(quality.get("foliage_density", 1.0))
-	if foliage_changed or float(old.get("grass_distance", 120.0)) != float(quality.get("grass_distance", 120.0)):
+	var nature_changed := false
+	for k in ["foliage_density", "grass_distance", "grass_near", "grass_far_blades", "tree_near", "tree_shadow_proxy"]:
+		if old.get(k) != quality.get(k):
+			nature_changed = true
+	if nature_changed:
 		nature.queue_free()
 		_build_nature(world)
 	if bool(old.get("smoke", true)) != bool(quality.get("smoke", true)):
@@ -165,6 +300,10 @@ func _build_nature(w: World) -> void:
 	nature.name = "Nature"
 	nature.density = float(quality.get("foliage_density", 1.0))
 	nature.grass_distance = float(quality.get("grass_distance", 120.0))
+	nature.grass_near = float(quality.get("grass_near", ValleyNature.GRASS_NEAR))
+	nature.far_blades = int(quality.get("grass_far_blades", 14))
+	nature.tree_near = float(quality.get("tree_near", ValleyNature.TREE_NEAR))
+	nature.tree_shadow_proxy = bool(quality.get("tree_shadow_proxy", false))
 	_content.add_child(nature)
 	nature.build(w, terrain)
 
@@ -255,6 +394,8 @@ func show_world(w: World, keep_camera := false) -> void:
 func _process(delta: float) -> void:
 	if world == null:
 		return
+	if profiling:
+		_prof_t = Time.get_ticks_usec()
 	var alpha := 1.0
 	if demo != null:
 		_demo_accum += delta
@@ -269,6 +410,7 @@ func _process(delta: float) -> void:
 	var h := time_override if time_override >= 0.0 else world.time_of_day()
 	atmosphere.set_hour(h)
 	ViewMaterials.set_night(atmosphere.night)
+	_pmark("atmosphere")
 	if world.terrain_revision != _terrain_rev:
 		_terrain_rev = world.terrain_revision
 		var hh := _terrain_hash(world)
@@ -276,32 +418,60 @@ func _process(delta: float) -> void:
 			show_world(world, true)
 			return
 		# Only fertility/ground changed (e.g. the rain miracle): repaint.
-		effects.on_fertility_changed(_fert_copy, world.fertility)
-		_fert_copy = world.fertility.duplicate()
-		terrain.update_ground()
+		if world.fertility != _fert_copy:
+			effects.on_fertility_changed(_fert_copy, world.fertility)
+			_fert_copy = world.fertility.duplicate()
+		terrain.request_ground_update()
 	if _nature_revision(world) != _nature_rev:
 		_nature_rev = _nature_revision(world)
 		nature.refresh_masks()
 	if world.structures_revision != _structures_rev:
 		_structures_rev = world.structures_revision
-		terrain.update_ground()
-		buildings.sync()
+		_pmark("world_sync")
+		terrain.request_ground_update()
+		_pmark("sync_ground")
+		buildings.sync(ValleyBuildings.SYNC_BUDGET_MS)
+		_pmark("sync_buildings")
 		props.sync()
+		_pmark("sync_props")
 		nature.refresh_masks()
+		_pmark("sync_nature")
 		_sync_site_loops()
+		_pmark("world_sync")
+	if terrain.process_ground():
+		_pmark("sync_ground")
+	if nature.process_trees():
+		_pmark("sync_nature")
+	if buildings.sync_pending(ValleyBuildings.SYNC_BUDGET_MS):
+		_pmark("sync_buildings")
 	_occ_timer -= delta
 	if _occ_timer <= 0.0:
 		_occ_timer = 1.0
 		buildings.update_occupancy(h)
+		_pmark("occupancy")
 	weather.update(delta, camera_rig.target, camera_rig.camera.global_position)
 	_apply_weather()
+	_pmark("weather")
 	people.update(alpha, delta, camera_rig.camera.global_position)
+	_pmark("people")
 	buildings.animate(delta)
 	lights.update(atmosphere.night, camera_rig.camera.global_position, buildings, delta)
 	ambient.update(delta, camera_rig.target, atmosphere.night, camera_rig.distance)
 	ViewMaterials.set_focus(camera_rig.target + Vector3(0, 1.0, 0))
+	_pmark("lights_ambient")
 	_update_audio(delta, h)
+	_pmark("audio")
+	_update_gpu_budget(delta)
+	_update_shadow_range()
 	buildings.set_smoke_tint(Color(0.9, 0.9, 0.92).lerp(Color(0.25, 0.27, 0.35), atmosphere.night).lerp(atmosphere.sun_color, 0.25 * (1.0 - atmosphere.night)))
+
+
+func _pmark(key: String) -> void:
+	if not profiling:
+		return
+	var now := Time.get_ticks_usec()
+	profile[key] = int(profile.get(key, 0)) + (now - _prof_t)
+	_prof_t = now
 
 
 ## Fraction of the current tick elapsed, for interpolating prev_pos -> pos.

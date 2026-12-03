@@ -13,6 +13,10 @@ const GRASS_NEAR := 48.0
 
 var density := 1.0
 var grass_distance := 120.0
+## Full grass clumps up to this distance, then the sparse far LOD.
+var grass_near := GRASS_NEAR
+## Blades per clump in the sparse far LOD (the near clump has 14).
+var far_blades := 14
 var world: World
 var terrain: ValleyTerrain
 var _grass_mat: ShaderMaterial
@@ -27,6 +31,29 @@ var _tree_set: Dictionary = {}
 var _nature_rev := -1
 var _near_meshes: Dictionary = {}
 var _far_meshes: Dictionary = {}
+var _horizon_meshes: Dictionary = {}
+var _shadow_meshes: Dictionary = {}
+## Leaf-card trees up to this distance, blob trees beyond (preset tree_near).
+var tree_near := TREE_NEAR
+## Near trees cast their shadow from a lighter proxy mesh (preset tree_shadow_proxy).
+var tree_shadow_proxy := false
+## Tree cell Vector3i(cell x, cell y, kind*10+variant) -> {sig, nodes}.
+var _tree_cells: Dictionary = {}
+## Horizon trees closer than this to the valley edge use the blob mesh with shadows.
+const HORIZON_NEAR := 60.0
+## Trees bucketed per frame by a sliced rebuild (process_trees()).
+const TREES_PER_FRAME := 700
+var _tree_job_i := -1
+var _job_tiles := PackedVector2Array()
+var _job_kinds := PackedByteArray()
+var _job_buckets: Dictionary = {}
+var _tree_dirty := false
+## Per tree (Vector3(tile x, tile y, kind)): position, scale and cell, which never change.
+var _tree_info: Dictionary = {}
+## Tile -> crowded (7+ tree neighbours); dropped around felled/new trees.
+var _dense: Dictionary = {}
+## Cells (re)built by the last _build_trees() (tests, benchmarks).
+var rebuilt_cells := 0
 
 
 func build(w: World, t: ValleyTerrain) -> void:
@@ -47,12 +74,17 @@ func set_wind(factor: float) -> void:
 		m.set_shader_parameter("wind", factor)
 
 
+## Trees follow felling, planting and new buildings; the rebuild runs in
+## slices (process_trees()), so this is cheap to call on every change.
 func refresh_masks() -> void:
 	# Foliage density lives in the terrain's foliage texture (updated in place).
 	var nrev: int = int(world.get("nature_revision")) if world.get("nature_revision") != null else 0
 	if world.tree_tiles.size() != _tree_count or _structures_key() != _footprint_key or nrev != _nature_rev:
+		if tree_job_running():
+			_tree_dirty = true   # finish the running rebuild first, then catch up
+			return
 		_nature_rev = nrev
-		_build_trees()
+		_start_tree_job()
 
 
 func _grass_material(channel: int) -> ShaderMaterial:
@@ -96,11 +128,19 @@ func _build_grass() -> void:
 	var grass_mesh := TreeKit.grass_clump(14, 0.32, 0.26, 11)
 	var pattern := _pattern(grass_mesh, spacing, GRASS_CHUNK, 1)
 	var sparse := _subset(pattern, 3, 1.55)
+	if far_blades != 14:
+		sparse.mesh = TreeKit.grass_clump(far_blades, 0.32, 0.26, 11, 14.0 / float(far_blades))
+	# Beyond grass_mid (where the shader already fades the clumps) half as
+	# many again, a little larger.
+	var sparser := _subset(pattern, 6, 2.0)
+	sparser.mesh = sparse.mesh
+	var grass_mid := maxf(grass_near + 12.0, grass_distance * 0.62)
 	_grass_mat = _grass_material(0)
 	_grass_mat.set_shader_parameter("blade_height", 0.32)
 	# Flowers: (kind, spacing, patchiness, freq, seed)
 	var flower_defs := [[0, 1.35, 0.8, 0.05, 1.3], [1, 2.0, 0.9, 0.035, 7.1], [2, 1.7, 0.95, 0.03, 3.7], [3, 1.5, 0.75, 0.06, 9.2], [4, 2.5, 0.85, 0.05, 5.5]]
 	var flower_patterns: Array[MultiMesh] = []
+	var flower_far: Array[MultiMesh] = []
 	_flower_mats.clear()
 	for fd in flower_defs:
 		var fm := _grass_material(1)
@@ -113,7 +153,11 @@ func _build_grass() -> void:
 		fm.set_shader_parameter("blade_height", 0.5)
 		fm.set_shader_parameter("density_scale", 1.0)
 		_flower_mats.append(fm)
-		flower_patterns.append(_pattern(TreeKit.flower(int(fd[0])), float(fd[1]) / sqrt(maxf(density, 0.1)), GRASS_CHUNK, 100 + int(fd[0]), 0.8, 1.3))
+		var fspacing := float(fd[1]) / sqrt(maxf(density, 0.1))
+		flower_patterns.append(_pattern(TreeKit.flower(int(fd[0])), fspacing, GRASS_CHUNK, 100 + int(fd[0]), 0.8, 1.3))
+		# Same instances (same seed), the light far mesh beyond grass_near.
+		var ff := _pattern(TreeKit.flower(int(fd[0]), true), fspacing, GRASS_CHUNK, 100 + int(fd[0]), 0.8, 1.3)
+		flower_far.append(ff)
 	var root := Node3D.new()
 	root.name = "Grass"
 	add_child(root)
@@ -126,31 +170,39 @@ func _build_grass() -> void:
 				continue
 			var origin := Vector3(cx * GRASS_CHUNK, 0, cy * GRASS_CHUNK)
 			if g.x > 0.01:
-				for lod in 2:
+				for lod in 3:
 					var mi := MultiMeshInstance3D.new()
-					mi.multimesh = pattern if lod == 0 else sparse
+					mi.multimesh = [pattern, sparse, sparser][lod]
 					mi.material_override = _grass_mat
 					mi.position = origin
 					mi.custom_aabb = aabb
 					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 					if lod == 0:
-						mi.visibility_range_end = GRASS_NEAR
+						mi.visibility_range_end = grass_near
+					elif lod == 1:
+						mi.visibility_range_begin = grass_near
+						mi.visibility_range_end = grass_mid
 					else:
-						mi.visibility_range_begin = GRASS_NEAR
+						mi.visibility_range_begin = grass_mid
 						mi.visibility_range_end = grass_distance + 30.0
 					root.add_child(mi)
 			if g.y > 0.01:
 				for k in flower_patterns.size():
-					var fi := MultiMeshInstance3D.new()
-					fi.multimesh = flower_patterns[k]
-					fi.material_override = _flower_mats[k]
-					fi.position = origin
-					fi.custom_aabb = aabb
-					fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					fi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-					fi.visibility_range_end = grass_distance + 20.0
-					root.add_child(fi)
+					for lod in 2:
+						var fi := MultiMeshInstance3D.new()
+						fi.multimesh = flower_patterns[k] if lod == 0 else flower_far[k]
+						fi.material_override = _flower_mats[k]
+						fi.position = origin
+						fi.custom_aabb = aabb
+						fi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						fi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+						if lod == 0:
+							fi.visibility_range_end = grass_near
+						else:
+							fi.visibility_range_begin = grass_near
+							fi.visibility_range_end = grass_distance + 20.0
+						root.add_child(fi)
 
 
 ## Every `step`-th instance of a pattern, scaled up (sparser far LOD).
@@ -182,7 +234,7 @@ func _chunk_density(cx: int, cy: int) -> Vector2:
 
 func _tree_mesh(kind: int, variant: int, lod: int) -> ArrayMesh:
 	var key := Vector3i(kind, variant, lod)
-	var cache := _near_meshes if lod == 0 else _far_meshes
+	var cache: Dictionary = [_near_meshes, _far_meshes, _horizon_meshes, _shadow_meshes][lod]
 	if not cache.has(key):
 		cache[key] = TreeKit.tree(kind, variant, lod)
 	return cache[key]
@@ -193,49 +245,124 @@ static func _hash(x: float, y: float) -> float:
 	return h - floor(h)
 
 
+## (Re)builds the tree cells at once (first build).
 func _build_trees() -> void:
-	if _tree_root != null:
-		_tree_root.queue_free()
-	_tree_root = Node3D.new()
-	_tree_root.name = "Trees"
-	add_child(_tree_root)
+	_start_tree_job()
+	while _tree_job_i >= 0:
+		_step_tree_job(1 << 30)
+
+
+## Starts a tree rebuild that process_trees() advances in slices. Only cells
+## whose trees changed (felled, planted, cleared around a new building) get
+## new MultiMeshes, so a change in town never rebuilds the whole forest.
+func _start_tree_job() -> void:
+	if _tree_root == null:
+		_tree_root = Node3D.new()
+		_tree_root.name = "Trees"
+		add_child(_tree_root)
+	rebuilt_cells = 0
 	_tree_count = world.tree_tiles.size()
-	_footprint_key = _structures_key()
-	_tree_set.clear()
+	var skey := _structures_key()
+	var old_set := _tree_set
+	_tree_set = {}
 	for tt in world.tree_tiles:
 		_tree_set[Vector2i(int(tt.x + 0.5), int(tt.y + 0.5))] = true
-	_build_clearance()
-	# Bucket by cell and kind/variant.
-	var buckets: Dictionary = {}   # Vector3i(cell x, cell y, kind*10+variant) -> Array[Transform3D]
-	for i in world.tree_tiles.size():
-		var t := world.tree_tiles[i]
-		var kind := int(world.tree_kinds[i]) if i < world.tree_kinds.size() else 0
-		var hx := _hash(t.x, t.y)
-		var hz := _hash(t.y + 3.1, t.x)
-		var x := t.x * World.TILE_SIZE + 1.0 + (hx - 0.5) * 0.8
-		var z := t.y * World.TILE_SIZE + 1.0 + (hz - 0.5) * 0.8
-		var y := terrain.height_at(x, z) - 0.15
-		var variant := int(hx * 1000.0) % TreeKit.VARIANTS
-		var s := 0.8 + 0.45 * _hash(t.x * 1.7, t.y * 2.3)
-		var tile := Vector2i(int(t.x + 0.5), int(t.y + 0.5))
+	# Density (crowded forest thinning) only changes around felled/new trees.
+	if old_set.is_empty():
+		_dense.clear()
+	else:
+		for t in old_set:
+			if not _tree_set.has(t):
+				_forget_dense(t)
+		for t in _tree_set:
+			if not old_set.has(t):
+				_forget_dense(t)
+	if skey != _footprint_key or _clearance.is_empty():
+		_build_clearance()
+	_footprint_key = skey
+	_job_tiles = world.tree_tiles.duplicate()
+	_job_kinds = world.tree_kinds.duplicate()
+	_job_buckets = {}
+	_tree_job_i = 0
+
+
+## Advances a pending tree rebuild; true while one is running.
+func process_trees() -> bool:
+	if _tree_job_i < 0:
+		return false
+	_step_tree_job(TREES_PER_FRAME)
+	if _tree_job_i < 0 and _tree_dirty:
+		_tree_dirty = false
+		refresh_masks()
+	return true
+
+
+func _step_tree_job(budget: int) -> void:
+	var scales := [0.0, 0.5, 0.72, 1.0]
+	var end := mini(_tree_job_i + budget, _job_tiles.size())
+	# Bucket by cell and kind/variant: Vector3i(cell x, cell y, kind*10+variant) -> Array[Transform3D].
+	var buckets := _job_buckets
+	for i in range(_tree_job_i, end):
+		var t := _job_tiles[i]
+		var kind := int(_job_kinds[i]) if i < _job_kinds.size() else 0
+		var ck := Vector3(t.x, t.y, kind)
+		var info: Array = _tree_info.get(ck, [])
+		if info.is_empty():
+			var hx := _hash(t.x, t.y)
+			var hz := _hash(t.y + 3.1, t.x)
+			var x := t.x * World.TILE_SIZE + 1.0 + (hx - 0.5) * 0.8
+			var z := t.y * World.TILE_SIZE + 1.0 + (hz - 0.5) * 0.8
+			var variant := int(hx * 1000.0) % TreeKit.VARIANTS
+			info = [Vector3(x, terrain.height_at(x, z) - 0.15, z), 0.8 + 0.45 * _hash(t.x * 1.7, t.y * 2.3), hx, hz,
+				Vector3i(int(x / CELL), int(z / CELL), kind * 10 + variant), Vector2i(int(t.x + 0.5), int(t.y + 0.5)),
+				_hash(t.x * 3.1, t.y * 1.7) > 0.42]
+			_tree_info[ck] = info
+		var tile: Vector2i = info[5]
 		var clear: int = _clearance.get(tile, 3)
 		if clear == 0:
 			continue
+		var s: float = info[1]
 		# Very dense forest (a tree on nearly every tile): draw roughly every
 		# second or third one, a little larger, so crowns don't form a wall.
-		if _tree_set.size() > 0 and _neighbours(tile) >= 7:
-			if _hash(t.x * 3.1, t.y * 1.7) > 0.42:
+		var dense: Variant = _dense.get(tile)
+		if dense == null:
+			dense = _neighbours(tile) >= 7
+			_dense[tile] = dense
+		if dense:
+			if info[6]:
 				continue
 			s *= 1.12
-		s *= [0.0, 0.5, 0.72, 1.0][clear]
-		var basis := Basis(Vector3.UP, hz * TAU).scaled(Vector3(s, s * (0.9 + 0.2 * hx), s))
-		var key := Vector3i(int(x / CELL), int(z / CELL), kind * 10 + variant)
+		s *= scales[clear]
+		var hx2: float = info[2]
+		var basis := Basis(Vector3.UP, float(info[3]) * TAU).scaled(Vector3(s, s * (0.9 + 0.2 * hx2), s))
+		var key: Vector3i = info[4]
 		if not buckets.has(key):
 			buckets[key] = []
-		(buckets[key] as Array).append(Transform3D(basis, Vector3(x, y, z)))
+		(buckets[key] as Array).append(Transform3D(basis, info[0]))
+	_tree_job_i = end
+	if end < _job_tiles.size():
+		return
+	_tree_job_i = -1
 	for key in buckets:
+		var sig := hash(buckets[key])
+		var cell: Variant = _tree_cells.get(key)
+		if cell != null and int(cell["sig"]) == sig:
+			continue
+		if cell != null:
+			for n in cell["nodes"]:
+				(n as Node).queue_free()
 		var k: Vector3i = key
-		_add_tree_cell(buckets[key], k.z / 10, k.z % 10, true)
+		_tree_cells[key] = {"sig": sig, "nodes": _add_tree_cell(buckets[key], k.z / 10, k.z % 10, true)}
+	for key in _tree_cells.keys():
+		if not buckets.has(key):
+			for n in _tree_cells[key]["nodes"]:
+				(n as Node).queue_free()
+			_tree_cells.erase(key)
+	_job_buckets = {}
+
+
+func tree_job_running() -> bool:
+	return _tree_job_i >= 0
 
 
 func _tint(xf: Transform3D) -> Color:
@@ -247,29 +374,54 @@ func _tint(xf: Transform3D) -> Color:
 	return c
 
 
-func _add_tree_cell(xforms: Array, kind: int, variant: int, near: bool, far_only := false) -> void:
-	for lod in 2:
-		if lod == 0 and (far_only or not near):
-			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = _tree_mesh(kind, variant, lod)
-		mm.instance_count = xforms.size()
-		for i in xforms.size():
-			var xf: Transform3D = xforms[i]
-			mm.set_instance_transform(i, xf)
-			mm.set_instance_custom_data(i, _tint(xf))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		if not far_only:
-			if lod == 0:
-				mi.visibility_range_end = TREE_NEAR
-			else:
-				mi.visibility_range_begin = TREE_NEAR
-		_tree_root.add_child(mi)
+## One cell of trees: near leaf-card trees up to tree_near (their shadows
+## from a lighter proxy with fewer, larger cards when tree_shadow_proxy),
+## blob trees beyond; horizon cells (far_only) use the lightest mesh and cast
+## no shadows (they lie outside every shadow cascade's useful range).
+func _add_tree_cell(xforms: Array, kind: int, variant: int, near: bool, far_only := false, parent: Node = null) -> Array[Node]:
+	var made: Array[Node] = []
+	rebuilt_cells += 1
+	var host: Node = parent if parent != null else _tree_root
+	if far_only:
+		var hi := _tree_instance(xforms, _tree_mesh(kind, variant, 2), GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		host.add_child(hi)
+		made.append(hi)
+		return made
+	if near:
+		var proxy := tree_shadow_proxy
+		var mi := _tree_instance(xforms, _tree_mesh(kind, variant, 0),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if proxy else GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+		mi.visibility_range_end = tree_near
+		host.add_child(mi)
+		made.append(mi)
+		if proxy:
+			var si := _tree_instance(xforms, _tree_mesh(kind, variant, 3), GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+			si.visibility_range_end = tree_near
+			host.add_child(si)
+			made.append(si)
+	var fi := _tree_instance(xforms, _tree_mesh(kind, variant, 1), GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	if near:
+		fi.visibility_range_begin = tree_near
+	host.add_child(fi)
+	made.append(fi)
+	return made
+
+
+func _tree_instance(xforms: Array, mesh: Mesh, shadow: GeometryInstance3D.ShadowCastingSetting) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		var xf: Transform3D = xforms[i]
+		mm.set_instance_transform(i, xf)
+		mm.set_instance_custom_data(i, _tint(xf))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = shadow
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	return mi
 
 
 func _build_bushes_rocks() -> void:
@@ -401,13 +553,20 @@ func _build_horizon_forest() -> void:
 			var variant := rng.randi_range(0, TreeKit.VARIANTS - 1)
 			var s := rng.randf_range(0.9, 1.4) * (1.0 + off / 600.0)
 			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(q.x, p.y - 0.3, q.z))
-			var key := Vector3i(int(q.x / 256.0), int(q.z / 256.0), kind * 10 + variant)
+			# The first rows outside the valley can be seen up close from its edge:
+			# blob trees with shadows there, the lightest mesh further out.
+			var row := 100 if off < HORIZON_NEAR else 0
+			var key := Vector3i(int(q.x / 256.0), int(q.z / 256.0), row + kind * 10 + variant)
 			if not buckets.has(key):
 				buckets[key] = []
 			(buckets[key] as Array).append(xf)
+	var horizon := Node3D.new()
+	horizon.name = "HorizonForest"
+	add_child(horizon)
 	for key in buckets:
 		var kk: Vector3i = key
-		_add_tree_cell(buckets[key], kk.z / 10, kk.z % 10, false, true)
+		var kv := kk.z % 100
+		_add_tree_cell(buckets[key], kv / 10, kv % 10, false, kk.z < 100, horizon)
 
 
 
@@ -436,6 +595,12 @@ func _build_clearance() -> void:
 				var k := Vector2i(x, y)
 				_clearance[k] = mini(int(_clearance.get(k, 3)), c)
 
+
+
+func _forget_dense(t: Vector2i) -> void:
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			_dense.erase(t + Vector2i(x, y))
 
 
 func _neighbours(t: Vector2i) -> int:

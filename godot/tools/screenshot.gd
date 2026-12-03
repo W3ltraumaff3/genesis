@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ##   godot --path godot -s res://tools/screenshot.gd -- [shots=wide,golden,night,street]
 ##         [preset=high] [size=1920x1080] [frames=120] [out=res://docs/screenshots]
-##         [bench=20] [prefix=] [format=png|jpg] [world=demo|sim] [seed=1] [days=6] [town=wagon|big_valley]
+##         [bench=20] [prefix=] [format=png|jpg] [world=demo|sim|file:<SimCodec file>] [seed=1] [days=6] [town=wagon|big_valley]
 ##
 ## Shots are framed relative to the first town's centre (tile offsets, yaw in
 ## degrees, camera distance in metres, tilt in degrees, hour of day).
@@ -84,7 +84,11 @@ func _initialize() -> void:
 	var scene := load("res://src/view/valley.tscn") as PackedScene
 	_valley = scene.instantiate() as Node3D
 	_valley.set("force_demo", true)
-	if str(_args.get("world", "demo")) == "sim":
+	var world_arg := str(_args.get("world", "demo"))
+	if world_arg.begins_with("file:"):
+		# A cached SimCodec world (tools/screenshot_bench.py grows one).
+		_valley.set("preset_world", SimCodec.decode(FileAccess.get_file_as_bytes(world_arg.trim_prefix("file:"))))
+	elif world_arg == "sim":
 		_valley.set("preset_world", _sim_world(int(_args.get("seed", "1")), int(_args.get("days", "6")), str(_args.get("town", "wagon"))))
 	root.add_child(_valley)
 	_valley.set("clock_running", false)

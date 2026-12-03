@@ -25,6 +25,9 @@ const TOGGLES := [
 	["taa", "Temporal anti-aliasing", "Smoother edges, slightly softer image."],
 	["smoke", "Chimney smoke", "Smoke from chimneys and fires."],
 ]
+## "Leave GPU room for local AI" (VIEW, docs/specs/graphics.md §3).
+const GPU_ROOM := [["auto", "Auto"], ["off", "Off"], ["balanced", "Balanced"], ["strong", "Strong"]]
+const GPU_ROOM_TEXT := "Auto holds back only while a local AI model on this PC serves your game. Balanced and Strong lower the 3D resolution, then costly effects, so the model stays responsive."
 const WINDOW_MODES := [["windowed", "Windowed"], ["borderless", "Borderless"], ["fullscreen", "Fullscreen"]]
 const AUTOSAVE := [0, 2, 5, 10, 15]
 const PROVIDERS := [["ollama", "Ollama"], ["openai", "OpenAI-compatible"], ["disabled", "Off"]]
@@ -51,6 +54,11 @@ var fps_option: OptionButton
 var render_scale: UiSliderRow
 var foliage: UiSliderRow
 var toggles: Dictionary = {}   ## key -> CheckButton
+var recommend_label: Label
+var render_option: OptionButton
+var _render_heights: Array[int] = []
+var gpu_room_seg: UiSegmented
+var background_check: BaseButton
 # Audio.
 var volume_rows: Dictionary = {}   ## bus key -> UiSliderRow
 var mute_check: BaseButton
@@ -182,6 +190,21 @@ func _graphics_page() -> VBoxContainer:
 	foliage.changed.connect(func(val: float) -> void: set_override(val, "foliage_density"))
 	v.add_child(foliage)
 	v.add_child(UiKit.hbox(0, [UiKit.spacer(), UiKit.button(tr("Reset to preset"), "GhostButton", reset_overrides)]))
+	render_option = UiKit.option([], 0)
+	render_option.item_selected.connect(func(i: int) -> void: set_render_height(_render_heights[i]))
+	render_option.custom_minimum_size = Vector2(300, 44)
+	render_option.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(UiKit.row(tr("Render resolution"), UiKit.hbox(0, [render_option, UiKit.spacer()]),
+			tr("The 3D view renders at this resolution and is upscaled (FSR); the interface stays sharp."), 200))
+	recommend_label = UiKit.label("", "Caption", true)
+	recommend_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(UiKit.hbox(0, [recommend_label, UiKit.button(tr("Use recommended"), "GhostButton", use_recommended)]))
+	gpu_room_seg = UiSegmented.new().setup(_tr_pairs(GPU_ROOM), str(ShellApi.prop("Settings", "gpu_room", "auto")))
+	gpu_room_seg.changed.connect(set_gpu_room)
+	v.add_child(UiKit.row(tr("Leave GPU room for local AI"), UiKit.hbox(0, [gpu_room_seg, UiKit.spacer()]), tr(GPU_ROOM_TEXT), 200))
+	background_check = UiKit.check(tr("Lower frame rate in background"), bool(ShellApi.prop("Settings", "background_fps", true)))
+	background_check.toggled.connect(set_background_fps)
+	v.add_child(background_check)
 	v.add_child(UiKit.separator())
 	v.add_child(UiKit.section(tr("Display")))
 	window_seg = UiSegmented.new().setup(_tr_pairs(WINDOW_MODES), str(ShellPrefs.get_value("display", "window_mode")))
@@ -236,6 +259,9 @@ func _sync_graphics() -> void:
 	for k in toggles:
 		(toggles[k] as BaseButton).set_pressed_no_signal(bool(graphics_value(k, false)))
 	render_scale.set_value_no_signal(float(graphics_value("render_scale", 1.0)))
+	var rec := recommendation()
+	recommend_label.text = "" if rec.is_empty() else tr("Recommended for your %s: %s") % [str(rec.get("gpu", "")), str(rec.get("label", str(rec.get("preset", "")).capitalize()))]
+	_sync_render_option()
 	foliage.set_value_no_signal(float(graphics_value("foliage_density", 1.0)))
 
 
@@ -263,6 +289,62 @@ func set_override(value: Variant, key: String) -> void:
 	if s.has_method("save_settings"):
 		s.call("save_settings")
 	_graphics_changed()
+
+
+## {preset, gpu, ...} from Settings.recommendation() ({} without it).
+func recommendation() -> Dictionary:
+	var s := _settings()
+	if ShellApi.has(s, "recommendation"):
+		return s.call("recommendation")
+	return {}
+
+
+func use_recommended() -> void:
+	var rec := recommendation()
+	if not rec.is_empty():
+		set_render_height(int(rec.get("render_height", 0)))
+		set_preset(str(rec["preset"]))
+
+
+## Native plus the standard heights below the screen's: "1440p (upscaled to 4K)".
+func _sync_render_option() -> void:
+	var screen_h := DisplayServer.screen_get_size().y if DisplayServer.get_name() != "headless" else 1080
+	var current := int(ShellApi.prop("Settings", "render_height", 0))
+	render_option.clear()
+	_render_heights.clear()
+	for h: int in GraphicsPresets.RENDER_HEIGHTS:
+		if h > 0 and h >= screen_h:
+			continue
+		_render_heights.append(h)
+		if h == 0:
+			render_option.add_item(tr("Native (%s)") % GraphicsPresets.lines_name(screen_h))
+		else:
+			render_option.add_item(tr("%s (upscaled to %s)") % [GraphicsPresets.lines_name(h), GraphicsPresets.lines_name(screen_h)])
+	var idx := _render_heights.find(current)
+	render_option.select(maxi(idx, 0))
+
+
+func set_render_height(lines: int) -> void:
+	var s := _settings()
+	if ShellApi.has(s, "set_render_height"):
+		s.call("set_render_height", lines)
+	app_call("apply_graphics")
+	settings_changed.emit("graphics")
+
+
+func set_gpu_room(room: String) -> void:
+	var s := _settings()
+	if ShellApi.has(s, "set_gpu_room"):
+		s.call("set_gpu_room", room)
+	app_call("apply_graphics")
+	settings_changed.emit("graphics")
+
+
+func set_background_fps(on: bool) -> void:
+	var s := _settings()
+	if ShellApi.has(s, "set_background_fps"):
+		s.call("set_background_fps", on)
+	settings_changed.emit("graphics")
 
 
 func reset_overrides() -> void:

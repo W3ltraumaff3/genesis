@@ -30,6 +30,9 @@ var show_banners := true
 var _meshes: Dictionary = {}    ## id -> MeshInstance3D (main mesh)
 var _banners: Dictionary = {}   ## id -> {node, fill: MeshInstance3D}
 var _banner_mat: StandardMaterial3D
+var _pending := false
+## Script time per frame for structure rebuilds after the first build (ms).
+const SYNC_BUDGET_MS := 6.0
 ## Services that keep their lights on in the evening when finished.
 const EVENING_LIT := ["tavern", "chapel", "town_hall", "healer", "shrine"]
 
@@ -44,7 +47,14 @@ static func signature(st: Structure) -> String:
 	return "%s|%d|%d|%d|%d,%d|%d" % [st.type, st.stage, st.state, st.variant_seed, st.tile.x, st.tile.y, st.rotation]
 
 
-func sync() -> void:
+## Brings the nodes in line with world.structures. `budget_ms` >= 0 spreads
+## rebuilds over frames: at least one structure, then only while the budget
+## lasts; the rest waits for sync_pending() on the next frames (a stage
+## change appearing a frame later is invisible, a 60 ms frame is not).
+func sync(budget_ms := -1.0) -> void:
+	var t0 := Time.get_ticks_usec()
+	var built := 0
+	_pending = false
 	var seen: Dictionary = {}
 	for id in world.structures:
 		var st: Structure = world.structures[id]
@@ -52,6 +62,10 @@ func sync() -> void:
 		var sig := signature(st)
 		if _sigs.get(id, "") == sig:
 			continue
+		if budget_ms >= 0.0 and built > 0 and float(Time.get_ticks_usec() - t0) / 1000.0 >= budget_ms:
+			_pending = true
+			continue
+		built += 1
 		if _nodes.has(id):
 			(_nodes[id] as Node3D).queue_free()
 			_nodes.erase(id)
@@ -69,6 +83,14 @@ func sync() -> void:
 				_banners.erase(id)
 	_spinners = _spinners.filter(func(s: Dictionary) -> bool: return is_instance_valid(s["node"]))
 	_rebuild_light_lists()
+
+
+## Continues a budgeted sync(); true while structures were still waiting.
+func sync_pending(budget_ms: float) -> bool:
+	if not _pending:
+		return false
+	sync(budget_ms)
+	return true
 
 
 ## Drops every structure node and rebuilds them (e.g. smoke toggled).

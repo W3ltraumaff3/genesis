@@ -1,0 +1,24 @@
+{
+	"_comment": "Graphics adapter -> recommended preset and render resolution (docs/specs/graphics.md section 2a). Lowercase substrings of RenderingServer.get_video_adapter_name(); lists are checked in order low, medium, high, the first match wins; a high card also in top renders up to 2160 lines instead of 1440.",
+	"low": [
+		"llvmpipe", "swiftshader", "microsoft basic", "virtual", "intel(r) hd", "intel(r) uhd", "uhd graphics", "hd graphics",
+		"iris", "intel(r) graphics", "arc(tm) graphics", "arc graphics", "radeon(tm) graphics", "radeon graphics", "vega 3", "vega 6", "vega 8", "vega 10", "vega 11",
+		"610m", "660m", "680m", "740m", "760m", "780m", "880m", "890m", "8060s", "van gogh", "custom gpu 0405", "steam deck",
+		"gt 710", "gt 730", "gt 1030", "gtx 650", "gtx 660", "gtx 750", "gtx 950", "gtx 960", "gtx 1050",
+		"mx110", "mx130", "mx150", "mx230", "mx250", "mx330", "mx350", "mx450", "mx550", "mx570",
+		"r7 ", "r9 2", "rx 460", "rx 550", "rx 560", "rx 640", "adreno", "mali", "powervr", "apple m1"
+	],
+	"medium": [
+		"gtx 970", "gtx 980", "gtx 1060", "gtx 1070", "gtx 1080", "gtx 16", "rtx 2050", "rtx 3050", "rtx 4050", "rtx a2000",
+		"rx 470", "rx 480", "rx 570", "rx 580", "rx 590", "rx 5300", "rx 5500", "rx 6400", "rx 6500", "rx 6550", "rx vega",
+		"r9 3", "r9 fury", "arc(tm) a3", "arc a3", "arc(tm) a5", "arc a5", "apple m2", "apple m3"
+	],
+	"top": [
+		"rtx 3080", "rtx 3090", "rtx 4070 ti", "rtx 4080", "rtx 4090", "rtx 5070", "rtx 5080", "rtx 5090",
+		"rx 6800", "rx 6900", "rx 6950", "rx 7800", "rx 7900", "rx 9070", "radeon pro w7800", "radeon pro w7900"
+	],
+	"high": [
+		"rtx 20", "rtx 30", "rtx 40", "rtx 50", "titan", "rx 56", "rx 57", "rx 6", "rx 7", "rx 9", "radeon pro w6", "radeon pro w7",
+		"arc(tm) a7", "arc a7", "arc(tm) b", "arc b5", "arc b7", "apple m4"
+	]
+}

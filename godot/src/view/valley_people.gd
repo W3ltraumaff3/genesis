@@ -19,6 +19,8 @@ const LOD_FAR := 75.0
 ## Animation update rate by distance: [max distance, update every n frames].
 const ANIM_RATE := [[40.0, 1], [80.0, 2], [140.0, 3], [INF, 6]]
 const SOUND_RANGE := 40.0
+## New characters built per frame (the rest follow on the next frames).
+const MAX_NEW_PER_FRAME := 3
 
 var world: World
 var terrain: ValleyTerrain
@@ -38,6 +40,8 @@ var _time := 0.0
 var _frame := 0
 ## Counters of the last update (tests, benchmarks).
 var stats := {"visible": 0, "animated": 0, "lod": [0, 0, 0]}
+## Microseconds spent building new characters (benchmarks).
+var make_usec := 0
 
 
 func setup(w: World, t: ValleyTerrain) -> void:
@@ -87,13 +91,23 @@ func update(alpha: float, delta: float, cam: Vector3) -> void:
 		_alert_timer = 1.0
 	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	stats = {"visible": 0, "animated": 0, "lod": [0, 0, 0]}
+	var made := 0
+	# The first frame of a world builds everyone; later arrivals are spread.
+	var max_new := MAX_NEW_PER_FRAME if not _rigs.is_empty() else 1 << 30
 	for id in world.people:
 		var p: Person = world.people[id]
 		if _rigs.has(id) and str(_rigs[id]["key"]) != _look_key(p):
 			# Grew up or changed profession: rebuild the character.
 			_drop(id)
 		if not _rigs.has(id):
+			# A family of settlers arrives at once: build a few characters per
+			# frame, the rest appear on the next frames.
+			if made >= max_new:
+				continue
+			made += 1
+			var t0 := Time.get_ticks_usec()
 			_rigs[id] = _make_rig(p)
+			make_usec += Time.get_ticks_usec() - t0
 		_update_one(p, _rigs[id], alpha, delta, cam, camera)
 	if alerts_now:
 		_update_alerts()

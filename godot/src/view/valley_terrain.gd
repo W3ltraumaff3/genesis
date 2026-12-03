@@ -35,6 +35,19 @@ var ring_offsets := PackedFloat32Array()   ## distance outside the world per rin
 var surface := PackedFloat32Array()        ## water surface per tile (0 = dry), see ValleyWater
 var surface_tex: ImageTexture              ## shore surfaces for wet banks
 var _chunks: Array[MeshInstance3D] = []
+## Rows of the per-tile ground layer rebuilt per frame by process_ground().
+const BASE_ROWS_PER_FRAME := 12
+## Ground/fertility layer (before the structure overlay) and the key of the
+## ground + fertility it was built from; a sliced rebuild fills _job*.
+var _base0 := PackedByteArray()
+var _base1 := PackedByteArray()
+var _basef := PackedByteArray()
+var _base_key := 0
+var _base_job := -1
+var _job_key := 0
+var _job0 := PackedByteArray()
+var _job1 := PackedByteArray()
+var _jobf := PackedByteArray()
 
 
 func build(w: World) -> void:
@@ -148,16 +161,74 @@ func _build_material() -> void:
 
 
 ## Rebuilds splat and foliage textures from `ground`, `fertility` and the
-## structures (roads, fields, trampled earth around buildings).
+## structures (roads, fields, trampled earth around buildings), all at once.
 func update_ground() -> void:
+	_base_job = -1
+	_build_base_rows(_ground_key(), 0, world.size)
+	_compose_ground()
+
+
+## Same result as update_ground(), spread over frames so a structure change
+## never stalls one: the structure overlay is redrawn at once (cheap), the
+## per-tile ground/fertility layer only when `ground` or `fertility` changed,
+## then in slices of BASE_ROWS_PER_FRAME rows by process_ground().
+func request_ground_update() -> void:
+	var key := _ground_key()
+	if key != _base_key and key != _job_key:
+		_job_key = key
+		_base_job = 0
+		_job0 = PackedByteArray()
+		_job1 = PackedByteArray()
+		_jobf = PackedByteArray()
+		_job0.resize(world.size * world.size * 4)
+		_job1.resize(world.size * world.size * 4)
+		_jobf.resize(world.size * world.size * 2)
+	_compose_ground()
+
+
+## Advances a sliced ground rebuild (call once per frame). True while busy.
+func process_ground() -> bool:
+	if _base_job < 0:
+		return false
 	var s := world.size
-	var d0 := PackedByteArray()
-	var d1 := PackedByteArray()
-	var df := PackedByteArray()
-	d0.resize(s * s * 4)
-	d1.resize(s * s * 4)
-	df.resize(s * s * 2)
-	for i in s * s:
+	var end := mini(_base_job + BASE_ROWS_PER_FRAME, s)
+	_fill_base(_job0, _job1, _jobf, _base_job, end)
+	_base_job = end
+	if _base_job >= s:
+		_base_job = -1
+		_base0 = _job0
+		_base1 = _job1
+		_basef = _jobf
+		_base_key = _job_key
+		_job_key = 0
+		_compose_ground()
+	return true
+
+
+func ground_busy() -> bool:
+	return _base_job >= 0
+
+
+func _ground_key() -> int:
+	return hash(world.ground) ^ (hash(world.fertility) * 31)
+
+
+func _build_base_rows(key: int, y0: int, y1: int) -> void:
+	var s := world.size
+	_base0 = PackedByteArray()
+	_base1 = PackedByteArray()
+	_basef = PackedByteArray()
+	_base0.resize(s * s * 4)
+	_base1.resize(s * s * 4)
+	_basef.resize(s * s * 2)
+	_fill_base(_base0, _base1, _basef, y0, y1)
+	_base_key = key
+
+
+## Ground kinds and foliage density from `ground` and `fertility` for rows [y0, y1).
+func _fill_base(d0: PackedByteArray, d1: PackedByteArray, df: PackedByteArray, y0: int, y1: int) -> void:
+	var s := world.size
+	for i in range(y0 * s, y1 * s):
 		var g := world.ground[i]
 		var o := i * 4
 		match g:
@@ -189,7 +260,15 @@ func update_ground() -> void:
 				grass = 0.15
 		df[i * 2] = int(clampf(grass, 0.0, 1.0) * 255.0)
 		df[i * 2 + 1] = int(clampf(flowers, 0.0, 1.0) * 255.0)
-	# Structures override: roads, fields, plazas; worn earth around buildings.
+
+
+## Base layer + structures (roads, fields, plazas; worn earth around
+## buildings) -> splat and foliage textures.
+func _compose_ground() -> void:
+	var s := world.size
+	var d0 := _base0.duplicate()
+	var d1 := _base1.duplicate()
+	var df := _basef.duplicate()
 	for id in world.structures:
 		var st: Structure = world.structures[id]
 		var road := ViewCatalog.is_road(st.type)
