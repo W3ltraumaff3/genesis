@@ -57,3 +57,7 @@ licensed-audio/
 godot/assets/licensed/**
 !godot/assets/licensed/README.md
 !godot/assets/licensed/.gitignore
+
+# Python bytecode
+__pycache__/
+*.pyc
