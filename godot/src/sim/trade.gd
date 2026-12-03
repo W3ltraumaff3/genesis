@@ -173,15 +173,23 @@ static func fine(w: World) -> void:
 			continue
 		var src: Town = w.towns.get(int(c["from"]))
 		var dst: Town = w.towns.get(int(c["to"]))
-		if dst != null:
-			SimTowns.add_stock(dst, str(c["good"]), int(c["amount"]))
-			dst.stats["imported_" + str(c["good"])] = int(dst.stats.get("imported_" + str(c["good"]), 0)) + int(c["amount"])
-		var payee := src if src != null else dst
+		var kind := str(c.get("kind", "auto"))
+		var good := str(c["good"])
+		if dst != null and not good.is_empty() and int(c["amount"]) > 0:
+			if c.has("structure"):
+				SimContrib.arrive(w, c, dst)   # materials for a site (economy.md §6b.4)
+			else:
+				SimTowns.add_stock(dst, good, int(c["amount"]))
+			dst.stats["imported_" + good] = int(dst.stats.get("imported_" + good, 0)) + int(c["amount"])
+		# Coins go to `pay_to` (player deals), else to the seller (automatic trade).
+		var payee: Town = w.towns.get(int(c.get("pay_to", 0)))
+		if payee == null:
+			payee = src if src != null else dst
 		if payee != null:
 			payee.treasury += int(c["coins"])
-			SimEconomy.book(payee, "trade_in", int(c["coins"]))
-		if src != null:
-			src.stats["exported_" + str(c["good"])] = int(src.stats.get("exported_" + str(c["good"]), 0)) + int(c["amount"])
+			SimEconomy.book(payee, "trade_in" if kind == "auto" else "deal_earned", int(c["coins"]))
+		if src != null and kind == "auto":
+			src.stats["exported_" + good] = int(src.stats.get("exported_" + good, 0)) + int(c["amount"])
 	w.caravans = keep
 
 
@@ -255,6 +263,8 @@ static func check_founders(w: World, player: int, c: Dictionary) -> Dictionary:
 		return SimCommands.fail("no_site")
 	if SimSetup.is_reserved(w, site):
 		return SimCommands.fail("site_reserved")
+	if SimMerge.site_absorbed(w, site):
+		return SimCommands.fail("site_taken")
 	var tile: Vector2i = w.town_sites[site]["tile"]
 	for tid in w.towns:
 		var t: Town = w.towns[tid]

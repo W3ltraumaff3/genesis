@@ -557,7 +557,7 @@ static func set_pref(section: String, key: String, value: Variant) -> bool:
 ## True when the simulation knows a command type (SIM's own list, or one
 ## SimCommands hands to ECON: powers, petitions, trade, policies, founding).
 static func has_command(type: String) -> bool:
-	return type in SimCommands.TYPES or SimEconCommands.handles(type)
+	return type in SimCommands.TYPES or SimEconCommands.handles(type) or SimCoop.handles(type)
 
 
 ## The first command type of `candidates` the simulation knows ("" = none).

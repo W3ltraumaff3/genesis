@@ -27,6 +27,7 @@ static func step(w: World) -> void:
 	# Per-town hourly rules run staggered from Sim.step (town_hourly).
 	if hour == 9:
 		SimTrade.dispatch(w)
+	SimCoop.hourly(w, hour)
 	SimScenarios.check(w, false)
 
 
@@ -53,6 +54,7 @@ static func daily_late(w: World) -> void:
 		SimEconomy.daily(w, town)
 		SimGoals.daily(w, town)
 	SimRivals.daily(w)
+	SimCoop.daily(w)   # co-op: offers, visits, shared services (economy.md §6b.7)
 	SimScenarios.check(w, true)
 
 

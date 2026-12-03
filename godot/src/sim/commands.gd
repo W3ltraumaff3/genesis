@@ -148,6 +148,8 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 		return fail("unknown_player")
 	if SimEconCommands.handles(str(c["type"])):
 		return _econ_validate(w, player, cmd)
+	if SimCoop.handles(str(c["type"])):
+		return SimCoop.validate(w, player, cmd)   # co-op (economy.md §6b)
 	match str(c["type"]):
 		"found_town":
 			return _check_found(w, player, c)
@@ -230,6 +232,11 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 	var c := normalize(cmd)
 	if SimEconCommands.handles(str(c["type"])):
 		return _econ_execute(w, player, cmd)
+	if SimCoop.handles(str(c["type"])):
+		var co := SimCoop.execute(w, player, cmd)
+		if bool(co["ok"]):
+			w.command_log.append({"tick": w.tick, "player": player, "cmd": SimCoop.normalize(cmd)})
+		return co
 	var out := result(true)
 	match str(c["type"]):
 		"found_town":
@@ -297,7 +304,7 @@ static func _may_act(w: World, player: int, town: Town) -> bool:
 		return false
 	if w.mode == "rivals":
 		# Their own town, or the town they joined as a builder (world full).
-		return town.founder_player == player or int(w.player_homes.get(player, 0)) == town.id
+		return town.founder_player == player or int(w.player_homes.get(player, 0)) == town.id or town.co_gods.has(player)
 	return true
 
 
@@ -307,6 +314,8 @@ static func _check_found(w: World, player: int, c: Dictionary) -> Dictionary:
 		return fail("no_site")
 	if SimSetup.is_reserved(w, site):
 		return fail("site_reserved")
+	if SimMerge.site_absorbed(w, site):
+		return fail("site_taken")
 	for tid in w.towns:
 		var t: Town = w.towns[tid]
 		if t.site_id == site:
