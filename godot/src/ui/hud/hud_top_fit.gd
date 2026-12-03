@@ -8,11 +8,18 @@ extends RefCounted
 ##
 ## Fold levels:
 ##   1  tighter spacing, no separators, short tier text ("Hamlet · 40%"), AI icon only
-##   2  chip captions and the date go (the tooltips keep them)
-##   3  the Appeal chip goes (its value moves to the Happiness tooltip)
-##   4  the Beds chip goes (its value moves to the Villagers tooltip)
+##   2  compact speed group: narrower speed, lock and skip buttons (all stay)
+##   3  chip captions and the date go (the tooltips keep them)
+##   4  the Appeal chip goes (its value moves to the Happiness tooltip)
+##   5  the Beds chip goes (its value moves to the Villagers tooltip)
+##   6  the clock icon goes
+##   7  the AI chip goes (its status stays in Settings > AI); room for the
+##      players chip in multiplayer
 
-const MAX_FOLD := 4
+const MAX_FOLD := 7
+## Speed group widths: full and compact (speed buttons, lock/skip tools).
+const SPEED_W := [44.0, 34.0]
+const TOOL_W := [40.0, 30.0]
 ## Unfold only with this much room to spare (no flicker at the edge).
 const HYSTERESIS := 16.0
 
@@ -54,13 +61,27 @@ func _apply(top: HudTop, row: HBoxContainer, tier: Array) -> void:
 		top._tier_text.text = str(tier[1]) if fold >= 1 and str(tier[1]) != "" else str(tier[0])
 	if top._ai_label != null:
 		top._ai_label.visible = fold < 1
-	top._compact = fold >= 2
+	var compact := 1 if fold >= 2 else 0
+	for s in top._speed_btns:
+		var b: Button = top._speed_btns[s]
+		b.custom_minimum_size.x = SPEED_W[compact]
+		var box := b.get_parent() as BoxContainer
+		if box != null:
+			box.add_theme_constant_override("separation", 1 if compact == 1 else 3)
+	for b: Button in [top._lock_btn, top._skip_btn]:
+		if b != null:
+			b.custom_minimum_size.x = TOOL_W[compact]
+	top._compact = fold >= 3
 	for k in top._chips:
-		(top._chips[k]["caption"] as Label).visible = fold < 2
+		(top._chips[k]["caption"] as Label).visible = fold < 3
 	if top._date != null:
-		top._date.visible = fold < 2
-	(top._chips["attract"]["panel"] as Control).visible = fold < 3
-	(top._chips["beds"]["panel"] as Control).visible = fold < 4
+		top._date.visible = fold < 3
+	(top._chips["attract"]["panel"] as Control).visible = fold < 4
+	(top._chips["beds"]["panel"] as Control).visible = fold < 5
+	if top._clock_icon != null:
+		top._clock_icon.visible = fold < 6
+	if top._ai_chip != null:
+		top._ai_chip.visible = fold < 7
 
 
 ## "Hamlet · 40%" (the full text adds " to Village").
@@ -83,12 +104,12 @@ func _move_tooltips(top: HudTop) -> void:
 	if top.ui == null or top.ui.world() == null:
 		return
 	var s := top.ui.summary()
-	if fold >= 3:
+	if fold >= 4:
 		var hp := top._chips["happiness"]["panel"] as Control
 		var line := TranslationServer.translate("Appeal %d / 100: how much settlers want to come.") % int(s.get("attractiveness", 0))
 		if not hp.tooltip_text.contains(line):
 			hp.tooltip_text += "\n" + line
-	if fold >= 4:
+	if fold >= 5:
 		var pp := top._chips["people"]["panel"] as Control
 		var line2 := TranslationServer.translate("Beds: %d of %d taken") % [int(s.get("housed", 0)), int(s.get("beds", 0))]
 		if not pp.tooltip_text.contains(line2):
