@@ -63,9 +63,11 @@ func _run() -> void:
 			var node: Node = load("res://src/autoload/%s.gd" % n.to_lower()).new()
 			node.name = n
 			root.add_child(node)
-	game = load("res://src/autoload/game.gd").new()
-	game.name = "Game"
-	root.add_child(game)
+	game = root.get_node_or_null("Game")
+	if game == null:
+		game = load("res://src/autoload/game.gd").new()
+		game.name = "Game"
+		root.add_child(game)
 	var w: World = game.call("start_new_world", 192, 11, "solo", [1], "big_valley")
 	game.call("set_speed", 0)
 	var t: Town = w.towns[World.sorted_ids(w.towns)[0]]
