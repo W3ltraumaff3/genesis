@@ -18,6 +18,7 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 		mode = "solo"
 		preset = "big_valley"
 	var w := WorldGen.generate(size, seed_value)
+	SimWeather.ensure(w)
 	w.mode = mode if MODES.has(mode) else "solo"
 	for pl in players:
 		if pl is Dictionary:

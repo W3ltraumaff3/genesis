@@ -25,6 +25,8 @@ const TOWN_STAGGER := 3
 static func step(w: World) -> void:
 	var tick := w.tick
 	var in_hour := tick % World.TICKS_PER_HOUR
+	if in_hour == 0:
+		SimWeather.hourly(w)
 	if in_hour % TOWN_STAGGER == 0:
 		var ids := World.sorted_ids(w.towns)
 		var k := in_hour / TOWN_STAGGER

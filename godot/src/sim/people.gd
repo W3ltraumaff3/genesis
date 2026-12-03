@@ -326,7 +326,7 @@ static func _effect_tick(w: World, p: Person, st: Dictionary, fx: String, ticks:
 				else SimCatalog.balf("construction.helper_rate", 0.5)
 			if s.progress >= SimConstruction.material_fraction(s) - SimConstruction.EPS:
 				return false
-			SimConstruction.add_work(w, s, rate * hours)
+			SimConstruction.add_work(w, s, rate * hours * SimWeather.outdoor_factor(w))
 			p.stats["build_minutes"] = int(p.stats.get("build_minutes", 0)) + ticks
 			if s.state == Structure.State.DONE:
 				return false
@@ -482,6 +482,10 @@ static func _work_tick(w: World, p: Person, st: Dictionary, ticks: int) -> bool:
 	var skill := SimLife.skill_for(p.profession)
 	if not skill.is_empty():
 		rate *= 0.8 + float(p.skills.get(skill, 10.0)) / 200.0
+	if p.profession == "farmer" or p.profession == "woodcutter" or p.profession == "miner":
+		rate *= SimWeather.outdoor_factor(w)
+	if good == "food":
+		rate *= SimWeather.field_factor(w)
 	s.work_accum += rate * float(ticks) / float(HOUR)
 	while s.work_accum >= 1.0:
 		var inputs: Dictionary = SimCatalog.bal("production.%s.inputs" % good, {})

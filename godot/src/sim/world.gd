@@ -94,6 +94,8 @@ var next_event_id: int = 1
 var pending_settlers: Dictionary = {}
 ## Feuds between households: [{ id, a, b, cause, started, heat }].
 var feuds: Array[Dictionary] = []
+## The sky (SimWeather): { kind, intensity, wind, wet, until, local: [...] }.
+var weather: Dictionary = {}
 ## Per-player auto-accept of settlers: player id -> bool.
 var auto_accept: Dictionary = {}
 ## Generation time in milliseconds (informational, not hashed).
