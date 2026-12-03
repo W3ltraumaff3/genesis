@@ -33,6 +33,8 @@ const REASONS := {
 	"no_site": "There is no such town site",
 	"system_only": "Only the world itself can do that",
 	"site_taken": "A town already stands here",
+	"site_reserved": "This site is kept for a player who has not arrived yet",
+	"reserved_site": "This land is kept for a player who has not arrived yet",
 	"already_founded": "You already lead a town; founding more comes later",
 	"bad_name": "Town names need 1 to 32 characters",
 	"no_town": "There is no such town",
@@ -303,6 +305,8 @@ static func _check_found(w: World, player: int, c: Dictionary) -> Dictionary:
 	var site := int(c.get("site", -1))
 	if site < 0 or site >= w.town_sites.size():
 		return fail("no_site")
+	if SimSetup.is_reserved(w, site):
+		return fail("site_reserved")
 	for tid in w.towns:
 		var t: Town = w.towns[tid]
 		if t.site_id == site:
@@ -416,6 +420,9 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 			var d_other := Vector2(corner - other.center).length_squared()
 			if d_other <= float(other.radius * other.radius) and d_other < Vector2(corner - town.center).length_squared():
 				return fail("other_territory")
+		# Land kept for a player still to come (simulation.md §11a).
+		if not w.reserved_sites.is_empty() and SimSetup.reserved_at(w, corner, town) >= 0:
+			return fail("reserved_site")
 	var is_road := SimCatalog.is_road(b)
 	var is_field := SimCatalog.is_field(b)
 	var rocks := w.rock_mask()

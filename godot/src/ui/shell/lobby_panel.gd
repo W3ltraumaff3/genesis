@@ -1,10 +1,14 @@
 class_name LobbyPanel
 extends ShellDialog
-## "Players and invites": everyone in the world with colour, town, role and
-## permissions (Session), kick and ban (host only), plus how friends can join:
-## LAN and internet addresses with copy buttons and the UPnP status. While a
-## new multiplayer world waits for players (Game.waiting) a header shows
-## "Waiting for players (n/max)" and, for the host, Start (any time, even alone).
+## The Players panel (ui.md §2.8), for the host ("Players and invites") and
+## clients ("Players"): everyone in the world with colour, name, their town,
+## role, ping and connection state (Net.status_of), and "Go to their town"
+## (camera jump through Main.go_to_town). The host also gets roles,
+## permissions, kick and ban, plus how friends can join: LAN and internet
+## addresses with copy buttons and the UPnP status. While a new multiplayer
+## world waits for players (Game.waiting) a header shows "Waiting for players
+## (n/max)" and, for the host, Start (any time, even alone); while it runs the
+## host can pause and continue it here. Clients only read and jump.
 
 const ROLE_NAMES := {"host": "Host", "builder": "Builder", "visitor": "Visitor"}
 const PERM_NAMES := [["build", "Build"], ["demolish", "Demolish"], ["spend", "Spend stock"], ["powers", "Powers"]]
@@ -16,6 +20,12 @@ var waiting_box: PanelContainer
 var waiting_title: Label
 var waiting_caption: Label
 var start_button: Button
+var invite_panel: PanelContainer
+## Player id -> the Label with their state and ping (updated in place, so the
+## host's open pickers survive the 2 s status updates).
+var status_labels: Dictionary = {}
+## Player id -> their "Go to their town" button.
+var goto_buttons: Dictionary = {}
 var _hooked: Array = []
 var _confirm_kick := -1
 var _confirm_ban := false
@@ -24,7 +34,7 @@ var _confirm_ban := false
 func _init() -> void:
 	super._init()
 	dialog_width = UiTokens.DIALOG_WIDTH_L
-	title_text = TranslationServer.translate("Players and invites")
+	title_text = TranslationServer.translate("Players and invites") if is_host() else TranslationServer.translate("Players")
 
 
 func build() -> void:
@@ -58,14 +68,18 @@ func build() -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	invite_box = UiKit.vbox(UiTokens.SPACE_M)
 	right.add_child(invite_box)
+	right.visible = is_host()
+	invite_panel = right
 	cols.add_child(right)
 	add_footer_spacer()
 	add_footer_button(tr("Done"), "PrimaryButton", back, 140)
 	for pair in [["Session", "players_changed"], ["Net", "players_changed"], ["Net", "upnp_status_changed"],
-			["Game", "clock_changed"], ["Game", "command_applied"]]:
+			["Game", "clock_changed"], ["Game", "command_applied"], ["Net", "player_status_changed"]]:
 		var n := ShellApi.node(pair[0])
 		if n != null and n.has_signal(pair[1]):
 			var cb := func(_a: Variant = null, _b: Variant = null) -> void: refresh()
+			if pair[1] == "player_status_changed":
+				cb = func(_a: Variant = null, _b: Variant = null) -> void: refresh_status()
 			n.connect(pair[1], cb)
 			_hooked.append([n, pair[1], cb])
 	refresh()
@@ -83,8 +97,17 @@ func refresh() -> void:
 		return
 	_build_waiting()
 	_build_players()
-	_build_invites()
+	if is_host():
+		_build_invites()
 	refit()
+
+
+## Ping and connection state only (Net.player_status_changed, every 2 s).
+func refresh_status() -> void:
+	for id in status_labels:
+		var l: Label = status_labels[id]
+		if is_instance_valid(l):
+			_apply_status(l, int(id))
 
 
 ## True on the host (or solo/dedicated): role, permission and kick controls.
@@ -105,19 +128,44 @@ func connected_count() -> int:
 	return n
 
 
+## True while the world is paused (not waiting).
+static func is_paused() -> bool:
+	return not is_waiting() and int(ShellApi.prop("Game", "speed", 1)) == 0
+
+
 func _build_waiting() -> void:
-	waiting_box.visible = is_waiting()
+	if is_waiting():
+		waiting_box.visible = true
+		waiting_title.text = tr("Waiting for players (%d/%d)") % [connected_count(), int(ShellApi.prop("Net", "max_players", 8))]
+		waiting_caption.text = tr("Start whenever you like, alone or together. Players who join later get their own start too.") \
+				if is_host() else tr("The host starts the world. Look around meanwhile.")
+		start_button.text = tr("Start")
+		start_button.visible = is_host()
+		return
+	# Running: the host may pause and continue here; clients see who paused.
+	var paused := is_paused()
+	waiting_box.visible = (is_host() and ShellApi.has_world()) or paused
 	if not waiting_box.visible:
 		return
-	waiting_title.text = tr("Waiting for players (%d/%d)") % [connected_count(), int(ShellApi.prop("Net", "max_players", 8))]
-	waiting_caption.text = tr("Start whenever you like, alone or together. Players who join later get their own start too.") \
-			if is_host() else tr("The host starts the world. Look around meanwhile.")
+	var by := int(ShellApi.prop("Game", "paused_by", 0))
+	var who := str(ShellApi.call_on("Session", "player_name", [by], "")) if by != 0 else ""
+	if paused:
+		waiting_title.text = tr("Paused by %s") % who if who != "" else tr("The world is paused")
+		waiting_caption.text = tr("Continue when everyone is ready.") if is_host() else tr("The host continues the world.")
+	else:
+		waiting_title.text = tr("The world is running")
+		waiting_caption.text = tr("Pause it for everyone, for a break or a talk.")
+	start_button.text = tr("Continue") if paused else tr("Pause")
 	start_button.visible = is_host()
 
 
-## Host: ends waiting for players (any number of players) and closes the panel.
+## Host: ends waiting for players (any number of players) and closes the
+## panel; while running, pauses or continues the world for everyone.
 func start_world() -> void:
 	if not is_host():
+		return
+	if not is_waiting():
+		toggle_pause()
 		return
 	if ShellApi.has(ShellApi.game(), "start_play"):
 		ShellApi.call_on("Game", "start_play", [ShellApi.local_player_id()])
@@ -127,11 +175,30 @@ func start_world() -> void:
 	back()
 
 
-## Name of the town a player plays from ("" when none), for the player list.
-static func town_text(id: int) -> String:
+## Host: pause (by the local player) or continue the running world.
+func toggle_pause() -> void:
+	if not is_host() or is_waiting():
+		return
+	var me := ShellApi.local_player_id()
+	if is_paused():
+		if ShellApi.has(ShellApi.game(), "start_play"):
+			ShellApi.call_on("Game", "start_play", [me])
+		else:
+			ShellApi.call_on("Game", "set_speed", [1])
+	else:
+		var g := ShellApi.game()
+		if g != null and g.has_method("set_speed") and g.get_method_argument_count("set_speed") >= 2:
+			g.call("set_speed", 0, me)
+		else:
+			ShellApi.call_on("Game", "set_speed", [0])
+	refresh()
+
+
+## Id of the town a player plays from (0 when none yet).
+static func town_id_of(id: int) -> int:
 	var w: Object = ShellApi.world()
 	if w == null or not ("towns" in w):
-		return ""
+		return 0
 	var towns: Dictionary = w.get("towns")
 	var homes: Variant = w.get("player_homes") if "player_homes" in w else {}
 	var tid := int((homes as Dictionary).get(id, 0)) if homes is Dictionary else 0
@@ -140,9 +207,45 @@ static func town_text(id: int) -> String:
 			if int((towns[k] as Object).get("founder_player")) == id:
 				tid = int(k)
 				break
-	if tid == 0 or not towns.has(tid):
+	return tid if towns.has(tid) else 0
+
+
+## Ping and connection state of a player from Net ({ping, state}); without
+## Net from the Session's connected flag.
+static func status_of(p: Dictionary, is_me: bool) -> Dictionary:
+	var id := int(p.get("id", 0))
+	var st: Variant = ShellApi.call_on("Net", "status_of", [id], null)
+	if st is Dictionary and (st as Dictionary).has("state"):
+		return st
+	return {"ping": -1, "state": "connected" if bool(p.get("connected", false)) or is_me else "away"}
+
+
+## "Online  ·  42 ms" / "Reconnecting ..." / "Away".
+static func status_text(st: Dictionary) -> String:
+	var state := str(st.get("state", "away"))
+	var text := TranslationServer.translate(str({"connected": "Online", "reconnecting": "Reconnecting ...",
+			"away": "Away"}.get(state, "Away")))
+	var ping := int(st.get("ping", -1))
+	if state == "connected" and ping > 0:
+		text += "  ·  " + TranslationServer.translate("%d ms") % ping
+	return text
+
+
+static func status_color(st: Dictionary) -> Color:
+	match str(st.get("state", "away")):
+		"connected":
+			return UiTokens.LEAF
+		"reconnecting":
+			return UiTokens.GOLD_DEEP
+	return UiTokens.INK_FAINT
+
+
+## Name of the town a player plays from ("" when none), for the player list.
+static func town_text(id: int) -> String:
+	var tid := town_id_of(id)
+	if tid == 0:
 		return ""
-	var t: Object = towns[tid]
+	var t: Object = (ShellApi.world().get("towns") as Dictionary)[tid]
 	if int(t.get("founder_player")) == id:
 		return str(t.get("name"))
 	return TranslationServer.translate("builds in %s") % str(t.get("name"))
@@ -164,6 +267,8 @@ func players() -> Array:
 func _build_players() -> void:
 	for c in players_box.get_children():
 		c.queue_free()
+	status_labels.clear()
+	goto_buttons.clear()
 	var me := ShellApi.local_player_id()
 	var list := players()
 	if list.is_empty():
@@ -189,12 +294,25 @@ func _player_row(p: Dictionary, is_me: bool) -> Control:
 	var name_col := UiKit.vbox(0)
 	name_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_col.add_child(UiKit.label(str(p.get("name", "?")) + ("  " + tr("(you)") if is_me else ""), "HeaderSmall"))
-	var online := bool(p.get("connected", false)) or is_me
+	var info := UiKit.hbox(UiTokens.SPACE_S)
+	var st := UiKit.label("", "Caption")
+	status_labels[id] = st
+	_apply_status(st, id)
+	info.add_child(st)
 	var town := town_text(id)
-	var st := UiKit.label((tr("Online") if online else tr("Away")) + ("  ·  " + town if town != "" else ""), "Caption")
-	st.add_theme_color_override("font_color", UiTokens.LEAF if online else UiTokens.INK_FAINT)
-	name_col.add_child(st)
+	if town != "":
+		info.add_child(UiKit.label("·  " + town, "Caption"))
+	name_col.add_child(info)
 	top.add_child(name_col)
+	var tid := town_id_of(id)
+	if tid != 0:
+		var go := UiKit.button(tr("Go to my town") if is_me else tr("Go to their town"), "SecondaryButton",
+				go_to_town.bind(tid))
+		var tname := str(((ShellApi.world().get("towns") as Dictionary)[tid] as Object).get("name"))
+		go.tooltip_text = tr("Move the camera to %s") % tname
+		go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		goto_buttons[id] = go
+		top.add_child(go)
 	var role := str(p.get("role", "builder"))
 	if is_me or role == "host" or not is_host():
 		top.add_child(UiKit.label(tr(ROLE_NAMES.get(role, role)), "KeyHint"))
@@ -233,6 +351,22 @@ func _player_row(p: Dictionary, is_me: bool) -> Control:
 			perms.add_child(c)
 		v.add_child(UiKit.margin(perms, 34, 0, 0, 0))
 	return card
+
+
+func _apply_status(l: Label, id: int) -> void:
+	var me := id == ShellApi.local_player_id()
+	var p: Dictionary = {"id": id}
+	for q in players():
+		if int(q.get("id", 0)) == id:
+			p = q
+	var st := status_of(p, me)
+	l.text = status_text(st)
+	l.add_theme_color_override("font_color", status_color(st))
+
+
+## Closes the menus and looks at the town (Main.go_to_town).
+func go_to_town(town_id: int) -> void:
+	app_call("go_to_town", [town_id])
 
 
 func kick(id: int, ban: bool) -> void:

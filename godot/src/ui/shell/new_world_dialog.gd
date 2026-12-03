@@ -6,13 +6,16 @@ extends ShellDialog
 ##   {name, size, seed, seed_text, preset, mode, difficulty, player_name,
 ##    towns: "own" | "shared" (co-op; rival gods always "own"),
 ##    host: {port, password, max_players, upnp, lan}}   (host only when mode != solo)
+## With own towns the size must fit max players (SimSetup.PLAYER_CAPACITY,
+## a reserved site per player slot): the dialog picks a fitting size until the
+## player chooses one, else explains the fix and refuses to start.
 
 signal start_requested(options: Dictionary)
 
 const SIZES := [
-	{"id": "192", "size": 192, "title": "Valley", "text": "0.4 km across. Room for 3-4 towns.", "badge": "1 player", "players": 1},
-	{"id": "384", "size": 384, "title": "Region", "text": "0.8 km across. Room for 6-8 towns.", "badge": "2-4 players", "players": 4},
-	{"id": "512", "size": 512, "title": "Highlands", "text": "1 km across. Room for 10-12 towns.", "badge": "4-8 players", "players": 8},
+	{"id": "192", "size": 192, "title": "Valley", "text": "0.4 km across. Room for 3-4 towns.", "badge": "1-3 players", "players": 1},
+	{"id": "384", "size": 384, "title": "Region", "text": "0.8 km across. Room for 6-8 towns.", "badge": "up to 6 players", "players": 6},
+	{"id": "512", "size": 512, "title": "Highlands", "text": "1 km across. Room for 10-12 towns.", "badge": "up to 8 players", "players": 8},
 ]
 const MODES := [
 	{"id": "solo", "title": "Solo", "text": "The whole valley is yours. Plays offline, pause any time."},
@@ -120,7 +123,9 @@ func build() -> void:
 	towns_box = UiKit.vbox(UiTokens.SPACE_S)
 	towns_box.add_child(UiKit.label(tr("Towns"), "HeaderSmall"))
 	towns_seg = UiSegmented.new().setup(_tr_pairs(TOWNS), "own")
-	towns_seg.changed.connect(func(_id: String) -> void: _update_hints())
+	towns_seg.changed.connect(func(_id: String) -> void:
+		_fit_size()
+		_update_hints())
 	towns_box.add_child(towns_seg)
 	towns_caption = UiKit.label("", "Caption", true)
 	towns_caption.custom_minimum_size = Vector2(380, 0)
@@ -162,6 +167,9 @@ func build() -> void:
 	password_edit.secret = true
 	hv.add_child(UiKit.row(tr("Password"), password_edit, "", 170))
 	max_players = UiStepper.new().setup(int(ShellPrefs.get_value("host", "max_players")), 2, MAX_PLAYERS_COOP)
+	max_players.changed.connect(func(_v: int) -> void:
+		_fit_size()
+		_update_hints())
 	hv.add_child(UiKit.row(tr("Max players"), UiKit.hbox(0, [max_players, UiKit.spacer()]), "", 170))
 	upnp_check = UiKit.check(tr("Open the port on my router (UPnP)"), bool(ShellPrefs.get_value("host", "upnp")))
 	lan_check = UiKit.check(tr("Announce on my local network"), bool(ShellPrefs.get_value("host", "lan")))
@@ -253,7 +261,55 @@ static func validate(opts: Dictionary) -> String:
 		var cap := MAX_PLAYERS_RIVALS if str(opts["mode"]) == "rivals" else MAX_PLAYERS_COOP
 		if int(host.get("max_players", 0)) < 2 or int(host.get("max_players", 0)) > cap:
 			return TranslationServer.translate("Between 2 and %d players can play in this mode.") % cap
+		var room := size_problem(opts)
+		if room != "":
+			return room
 	return ""
+
+
+## True when every player gets their own town (rival gods, co-op own towns).
+static func own_towns(opts: Dictionary) -> bool:
+	var mode := str(opts.get("mode", "solo"))
+	return mode == "rivals" or (mode == "coop" and str(opts.get("towns", "own")) != "shared")
+
+
+## "" when the size fits max players' own towns (a reserved site each), else
+## the fix in words.
+static func size_problem(opts: Dictionary) -> String:
+	if not own_towns(opts):
+		return ""
+	var size := int(opts.get("size", 0))
+	var players := int((opts.get("host", {}) as Dictionary).get("max_players", 0))
+	var cap := SimSetup.player_capacity(size)
+	if players <= cap:
+		return ""
+	var fits: Array[String] = []
+	for s in SIZES:
+		if int(s["size"]) > size and SimSetup.player_capacity(int(s["size"])) >= players:
+			fits.append(TranslationServer.translate(str(s["title"])))
+	var here := TranslationServer.translate(str(_size_entry(size).get("title", "This world")))
+	if fits.is_empty():
+		return TranslationServer.translate("%s has room for %d own towns. Allow at most %d players.") % [here, cap, cap]
+	return TranslationServer.translate("%s has room for %d own towns. Choose %s for %d players, or allow fewer players.") 			% [here, cap, TranslationServer.translate(" or ").join(fits), players]
+
+
+static func _size_entry(size: int) -> Dictionary:
+	for s in SIZES:
+		if int(s["size"]) == size:
+			return s
+	return {}
+
+
+## Until the player picks a size: the mode's suggestion, or larger when the
+## own towns of max players need it.
+func _fit_size() -> void:
+	if _size_touched or size_cards == null:
+		return
+	var mode := mode_cards.value
+	var base := 192 if mode == "solo" else 384
+	var o := {"mode": mode, "towns": towns_seg.value}
+	var need := max_players.value if mode != "solo" and own_towns(o) else 1
+	size_cards.select(str(SimSetup.size_for_players(need, base)))
 
 
 func _on_mode(mode: String) -> void:
@@ -262,8 +318,7 @@ func _on_mode(mode: String) -> void:
 	max_players.set_range(2, MAX_PLAYERS_RIVALS if mode == "rivals" else MAX_PLAYERS_COOP)
 	if mode == "rivals" and max_players.value > MAX_PLAYERS_RIVALS:
 		max_players.set_value(MAX_PLAYERS_RIVALS)
-	if not _size_touched:
-		size_cards.select("192" if mode == "solo" else "384")
+	_fit_size()
 	_update_hints()
 	refit()
 
@@ -285,8 +340,15 @@ func _update_hints() -> void:
 		hint = tr("Highlands is a lot of land for one god: plenty of space for many towns, but a longer walk between them.")
 	elif mode != "solo" and size == 192:
 		hint = tr("A Valley is snug for several players. Region gives every god room for a town.")
+	var room := size_problem(options())
+	if room != "":
+		hint = room
 	size_hint.text = hint
 	size_hint.visible = hint != ""
+	if room != "":
+		size_hint.add_theme_color_override("font_color", UiTokens.BERRY)
+	else:
+		size_hint.remove_theme_color_override("font_color")
 
 
 func _on_start() -> void:

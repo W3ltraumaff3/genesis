@@ -44,10 +44,11 @@ func test_new_world_coop_and_rivals_options() -> void:
 	Fakes.mount(d)
 	d.mode_cards.select("coop", true)
 	assert_true(d.host_box.visible, "host settings shown for co-op")
-	assert_eq(int(d.size_cards.value), 384, "co-op suggests Region")
+	assert_eq(int(d.size_cards.value), 512, "co-op with 8 own towns suggests Highlands")
 	d.port_edit.text = "25000"
 	d.password_edit.text = "pw"
-	d.max_players.set_value(6)
+	d.max_players.step(-2)
+	assert_eq(int(d.size_cards.value), 384, "co-op with 6 suggests Region")
 	d.upnp_check.button_pressed = false
 	d.preset_seg.select("big_valley", true)
 	d.difficulty_seg.select("hard", true)

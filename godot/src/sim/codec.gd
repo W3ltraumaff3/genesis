@@ -14,7 +14,7 @@ const FORMAT := 1
 ## explicitly: entities, rng, caches).
 const WORLD_FIELDS: Array[String] = ["seed", "size", "tick", "water_level", "terrain_revision", "town_sites",
 	"structures_revision", "next_id", "mode", "players", "nature_revision", "weather", "start_preset", "own_towns",
-	"player_homes"]
+	"player_homes", "max_players", "reserved_sites"]
 ## ECON world fields (economy.md), kept apart so SIM and ECON edit different lines.
 const ECON_WORLD_FIELDS: Array[String] = ["difficulty", "scenario", "faith_pools", "faith_income", "faith_caps", "caravans", "rivals", "econ"]
 ## Life simulation world fields (simulation.md §10): saved and hashed too.

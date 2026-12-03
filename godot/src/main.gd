@@ -15,7 +15,8 @@ extends Node
 ##   /root/Main/OverlayLayer/OverlayRoot  loading screen, toasts, banners
 ##   signals game_entered / game_exited; group "app_shell" holds this node
 ##   Main.toast(text, kind), open_settings(tab), open_pause(), open_lobby(),
-##   push_screen(screen), save_game(), leave_to_menu(), is_menu_open()
+##   push_screen(screen), save_game(), leave_to_menu(), is_menu_open(),
+##   go_to_town(town_id) (Players panel: close the menus, look at a town)
 ##   Nodes in group "ui_cancel_handler" with consume_cancel() -> bool get Esc
 ##   first while in game (e.g. cancel a build tool before the pause menu opens).
 
@@ -325,6 +326,24 @@ func open_lobby() -> LobbyPanel:
 	return d
 
 
+## Players panel "Go to their town": closes the menus, selects the town in
+## the HUD and moves the camera there. False when not in game or no such town.
+func go_to_town(town_id: int) -> bool:
+	var w := ShellApi.world()
+	if state != State.GAME or w == null or not ("towns" in w) or not (w.get("towns") as Dictionary).has(town_id):
+		return false
+	close_all_screens()
+	var hud_node := hud_instance
+	if hud_node == null or not is_instance_valid(hud_node):
+		return false
+	if hud_node.has_method("set_town"):
+		hud_node.call("set_town", town_id)
+	if hud_node.has_method("focus_tile"):
+		var t: Object = (w.get("towns") as Dictionary)[town_id]
+		hud_node.call("focus_tile", Vector2(t.get("center") as Vector2i))
+	return true
+
+
 func open_pause() -> PauseMenu:
 	if state != State.GAME:
 		return null
@@ -557,8 +576,10 @@ func start_new_world(opts: Dictionary) -> void:
 	var players := [{"id": ShellApi.local_player_id(), "name": player}]
 	# Co-op: every player their own start unless the host chose one shared town.
 	var own := mode == "rivals" or (mode == "coop" and str(opts.get("towns", "own")) != "shared")
+	# Own towns: a site is kept for every player slot (simulation.md §11a).
+	var slots := int(host_opts.get("max_players", 0)) if own else 0
 	var w: Object = await generate_world(size, int(opts.get("seed", 1)), mode, players, str(opts.get("preset", "wagon")),
-			name, own)
+			name, own, slots)
 	if w == null:
 		ShellApi.call_on("Net", "leave", ["failed"])
 		_fail_to_menu(tr("The valley could not be created"), tr("World generation is not available in this build."))
@@ -599,7 +620,7 @@ static func start_when_arg(args: PackedStringArray) -> int:
 ## Generates the world on a worker thread when SIM's SimSetup is available
 ## (the loading screen keeps animating), else through Game.start_new_world.
 func generate_world(size: int, seed_value: int, mode: String, players: Array, preset: String, name: String,
-		own_towns: bool = false) -> Object:
+		own_towns: bool = false, max_players: int = 0) -> Object:
 	var game := ShellApi.game()
 	if game == null:
 		return null
@@ -609,7 +630,8 @@ func generate_world(size: int, seed_value: int, mode: String, players: Array, pr
 	if setup != null and game.has_method("set_world") and ShellSaves.script_has(setup, "start_new_world"):
 		var thread := Thread.new()
 		var t0 := Time.get_ticks_msec()
-		thread.start(Callable(setup, "start_new_world").bind(size, seed_value, mode, players, preset, "normal", own_towns))
+		thread.start(Callable(setup, "start_new_world").bind(size, seed_value, mode, players, preset, "normal", own_towns,
+				max_players))
 		var expect: float = GEN_MS.get(size, 5000.0)
 		while thread.is_alive():
 			var f := float(Time.get_ticks_msec() - t0) / expect
@@ -631,7 +653,9 @@ func generate_world(size: int, seed_value: int, mode: String, players: Array, pr
 		await _frames(2)
 		var argc := game.get_method_argument_count("start_new_world")
 		var res: Variant
-		if argc >= 8:
+		if argc >= 9:
+			res = game.call("start_new_world", size, seed_value, mode, players, preset, name, "normal", own_towns, max_players)
+		elif argc >= 8:
 			res = game.call("start_new_world", size, seed_value, mode, players, preset, name, "normal", own_towns)
 		elif argc >= 6:
 			res = game.call("start_new_world", size, seed_value, mode, players, preset, name)

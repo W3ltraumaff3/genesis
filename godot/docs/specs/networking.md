@@ -38,7 +38,7 @@ Dedicated server flags (user args after `--`, also accepted as plain args):
 | `--password=TEXT` | none | Join password |
 | `--mode=coop\|rivals` | `coop` | Session mode for a new world |
 | `--world=NAME` | `server` | World save name, passed to `Game` |
-| `--max-players=N` | 8 | 1..8 |
+| `--max-players=N` | 8 | 1..8; own-town worlds reserve a site per player slot, and a new one grows to a size that fits them (simulation.md §11a) |
 | `--start-when=N` (alias `--autostart=N`) | none | Wait for players until N are connected, then start; without it the server runs at once |
 | `--towns=own\|shared` | `own` | Co-op: every player their own start, or one town founded by the world |
 | `--preset=wagon\|big_valley` | `wagon` | Start preset of a new world |
@@ -63,7 +63,7 @@ Net then calls `Game.host_world(opts)` if Game has it (SIM loads or creates the 
 
 ## 4. Handshake
 
-`Net.PROTOCOL_VERSION` is 5 (1: first version; 2: `water_surface` as a terrain array, snapshot and delta format 2; 3: entity parts with cadences, `World.events` by id, snapshot and delta format 3, world name in LAN announcements, `_rpc_set_color`; 4: AI requests; 5: the world clock in the session state, clock commands). Bump it with every wire-format change.
+`Net.PROTOCOL_VERSION` is 6 (1: first version; 2: `water_surface` as a terrain array, snapshot and delta format 2; 3: entity parts with cadences, `World.events` by id, snapshot and delta format 3, world name in LAN announcements, `_rpc_set_color`; 4: AI requests; 5: the world clock in the session state, clock commands; 6: `World.max_players` / `reserved_sites` meta fields, `_rpc_player_status` with ping and connection state). Bump it with every wire-format change.
 
 RPCs whose names sort first (`_rpc_00_*`) keep stable RPC ids across versions (Godot numbers RPCs by sorted name), so an old client always gets a readable rejection. Never rename them or change their arguments.
 
@@ -194,6 +194,7 @@ A fifth permission, **found** (found new towns), is ✔ for hosts, solo and riva
 - Clients receive the player list without keys (`Session.public_state()`, with `clock`), on every change. Signals `players_changed`, `mode_changed`, `clock_changed`.
 - **Clock:** `Session.clock = {speed, waiting, by}` (waiting = the world waits for players; by = who paused, 0 = nobody/server). The host's Net copies `Game.clock_state()` into it on Game's `clock_changed`; it is broadcast like the player list; a client's Net hands it to `Game.apply_remote_clock` (after the welcome, every session state and after adopting a world), so the client's HUD shows "Waiting for players" or "Paused by <name>". Helpers `is_waiting()`, `is_paused()`.
 - Host controls: `Net.set_player_role(id, role)`, `Net.set_permission(id, perm, on)`, `Net.kick(id, ban)`.
+- **Player status (ping and connection state).** Every `STATUS_INTERVAL_S` (2 s) and whenever the player list changes, the host builds `{player id: {ping, state}}` for every Session player (`Net.player_status_all()`): `ping` = the ENet round-trip time of their peer in ms (0 for the host's own player, -1 unknown/away), `state` = `connected`, `reconnecting` (lost the connection less than `RECONNECT_S` ago and may still come back with its token) or `away`. It goes to every client on the lobby channel (`_rpc_player_status(dict)`, validated: a Dictionary of int ids to small dicts) and is kept in `Net.player_status`; signal `player_status_changed`. `Net.status_of(id) -> {ping, state}` works on host and client (a client that is reconnecting itself reports `reconnecting` for its own id). The Players panel (ui.md §2.8) shows it.
 
 ## 7. Commands
 
@@ -229,8 +230,9 @@ A fifth permission, **found** (found new towns), is ✔ for hosts, solo and riva
 
 ### 9a. Own starts and waiting for players
 
-- On admit (new or returning player, before the snapshot goes out) and when a listen host starts hosting a running world, Net calls `Game.player_joined(id, {name, role, connected})`. In own-town worlds (simulation.md §11a) Game places the player's start with the `join_player` command: at once while the world waits or is paused (so it is in the joiner's snapshot), else at the next tick (it arrives as a delta). Visitors get no start; returning keys keep their town; a full valley makes them a builder in the host's town (event `player_joined_town`). Then `player_joined(id)` is emitted as before.
-- A hosted new or loaded multiplayer world starts waiting (`Game.waiting`); the host presses Start any time (even alone); `--start-when=N` starts by itself at N connected players. A dedicated server without the flag starts at once.
+- **Reserved sites.** A new own-town world reserves a site per player slot up to `max_players` (simulation.md §11a), so every joiner up to the cap gets their own start; the host's town as a co-builder is only the last resort beyond the cap (Net already refuses joins above `max_players` connected players) or in shared-town worlds.
+- On admit (new or returning player, before the snapshot goes out) and when a listen host starts hosting a running world, Net calls `Game.player_joined(id, {name, role, connected})`. In own-town worlds (simulation.md §11a) Game places the player's start with the `join_player` command: at once while the world waits or is paused (so it is in the joiner's snapshot), else at the next tick (it arrives as a delta). Visitors get no start; returning keys keep their town; a full valley (only beyond `max_players` or in worlds without reservations) makes them a builder in the host's town (event `player_joined_town`). Then `player_joined(id)` is emitted as before.
+- A hosted new or loaded multiplayer world starts waiting (`Game.waiting`); the host presses Start any time (even alone); `--start-when=N` starts by itself at N connected players. A dedicated server without the flag starts at once. A new or loaded world always runs at 1x after Start (never at its saved speed).
 
 ## 10. Integration points
 
@@ -246,7 +248,7 @@ A fifth permission, **found** (found new towns), is ✔ for hosts, solo and riva
 - `test_net_handshake.gd`: version mismatch, password proof, full world, LAN announcement parse/ignore other protocol, server args, reason texts, solo command path.
 - `test_net_real_game.gd`: the real `Game` and simulation on the host (`SimSetup` world, 192 tiles, coop); a client joins, plans a `place_blueprint` with `SimSetup.find_spot` on its replica, sends it through `Net.submit_command`, sees it replicated with its owner; three checksums agree while people walk; positions match the host within 1/64 tile; bandwidth with 150 real people at 1x and 20x.
 - `test_net_loopback.gd`: two Net nodes in one process over real ENet on localhost (manual polling): join, snapshot, command round trip, deltas, checksum agreement, reconnect with token and backlog.
-- `test_net_mpstart.gd`: the real Game over loopback ENet: a co-op own-town world waits (no ticks), a client joins and its town exists on both sides, the host starts and both advance, the host pauses (the client sees "paused by" and its `set_speed` / `start_game` are refused with `PERM_ADMIN`), a mid-game joiner's wagon arrives, a leaving player's town stays and a returning one gets no second start.
+- `test_net_mpstart.gd`: player status (ping, connected / reconnecting / away) on the host and mirrored on a client; reserved sites in the snapshot; the real Game over loopback ENet: a co-op own-town world waits (no ticks), a client joins and its town exists on both sides, the host starts and both advance, the host pauses (the client sees "paused by" and its `set_speed` / `start_game` are refused with `PERM_ADMIN`), a mid-game joiner's wagon arrives, a leaving player's town stays and a returning one gets no second start.
 - `tools/net_smoke.py [--real]` runs `tools/net_smoke.gd` as separate headless processes (with `--real`: the real Game and simulation in every process, the dedicated server creating its world through `Game.host_world`): host + client (snapshot, command, matching checksums), a mid-game join, a wrong-version client, a client that drops and reconnects with its token; with `--real` also `host-wait` + `join-wait` (waiting with the joiner's own town at tick 0, Start, pause, the client's speed request refused).
 
 ## 12. Public API (what other streams call)
@@ -259,6 +261,7 @@ Net (autoload /root/Net)
   join(ip, port, name, password="")           -> connected | connection_failed(reason)
   leave(reason="")                            -> session_ended(reason)
   is_host() / is_client() / is_online() / is_reconnecting() / reconnect_time_left()
+  player_status {id: {ping, state}}, status_of(id), player_status_all() (host), player_status_changed
   local_player_id() -> int                    Session id of this machine's god (0 on a server)
   submit_command(cmd: Dictionary) -> int      -> command_result(request_id, {ok, reason, ...})
   set_camera_tile(tile: Vector2)              VIEW, every frame is fine

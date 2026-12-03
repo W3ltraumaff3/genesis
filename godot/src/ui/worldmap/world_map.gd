@@ -165,8 +165,13 @@ func _draw_map() -> void:
 				taken = true
 		if not taken:
 			var c := _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5))
+			var kept := w.reserved_sites.has(int(site["id"]))
 			_canvas.draw_arc(c, 7.0, 0, TAU, 20, Color(GameUiStyle.CREAM, 0.7), 1.5, true)
 			var label := tr("free site · click to found a town") if GameUi.has_command("send_founders") else tr("free site")
+			if kept:
+				# Kept for a player still to come (simulation.md §11a): its land is shown, nobody may build there.
+				_canvas.draw_arc(c, float(int(site["radius"])) * k, 0, TAU, 48, Color(GameUiStyle.CREAM, 0.35), 1.5, true)
+				label = tr("kept for a player who has not arrived yet")
 			_canvas.draw_string_outline(GameUiStyle.font("sans"), c + Vector2(10, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0.1, 0.05, 0.0, 0.6))
 			_canvas.draw_string(GameUiStyle.font("sans"), c + Vector2(10, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(GameUiStyle.CREAM, 0.9))
 	# Trade flows.
@@ -335,7 +340,7 @@ func _site_at(w: World, pos: Vector2) -> int:
 		for tid in w.towns:
 			if (w.towns[tid] as Town).site_id == int(site["id"]):
 				taken = true
-		if not taken and _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5)).distance_to(pos) < 14.0:
+		if not taken and not w.reserved_sites.has(int(site["id"])) 				and _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5)).distance_to(pos) < 14.0:
 			return int(site["id"])
 	return -1
 

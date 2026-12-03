@@ -164,6 +164,53 @@ func test_waiting_start_pause_and_late_joiner() -> void:
 	assert_eq(SimSetup.home_town_id(hw, 2), mine, "his old town")
 
 
+func test_reserved_sites_and_player_status() -> void:
+	var host := _side("Host", "44444444444444444444444444444444")
+	var hg: Node = host["game"]
+	var hn: Node = host["net"]
+	hg.set_world(SimSetup.start_new_world(384, 4244, "coop", [{"id": 1, "name": "Host"}], "wagon", "normal", true, 4), true)
+	hg.begin_waiting()
+	var hw: World = hg.world
+	var kept: Array = Array(hw.reserved_sites).duplicate()
+	assert_eq(kept.size(), 3, "3 slots kept besides the host's")
+	assert_eq(hn.host("Host", {"port": port, "upnp": false, "lan": false, "mode": "coop", "max_players": 4}), OK, "host")
+	assert_eq(hn.status_of(1), {"ping": 0, "state": "connected"}, "the host itself")
+	var c := _side("Client", "55555555555555555555555555555555")
+	var cn: Node = c["net"]
+	cn.join("127.0.0.1", port, "Ben")
+	assert_true(_pump(func() -> bool: return _synced(host, c), 400, hg), "client synced")
+	var mine := SimSetup.home_town_id(hw, 2)
+	assert_eq((hw.towns[mine] as Town).site_id, int(kept[0]), "the joiner starts at the first reserved site")
+	var rw: World = cn.replica.world
+	assert_true(_pump(func() -> bool: return Array(rw.reserved_sites) == Array(hw.reserved_sites), 100, hg),
+			"reserved sites reach the client")
+	assert_eq(rw.reserved_sites.size(), 2, "two still kept")
+	assert_eq(rw.max_players, 4, "slots on the client")
+	# Ping and state reach the client.
+	assert_true(_pump(func() -> bool:
+		var st: Dictionary = cn.player_status
+		return st.has(1) and st.has(2) and str(st[2]["state"]) == "connected", 200, hg), "status on the client")
+	assert_eq(int(cn.status_of(1)["ping"]), 0, "host ping 0")
+	assert_true(int(hn.status_of(2)["ping"]) >= 0, "the host measures the client's ping")
+	assert_eq(str(cn.status_of(2)["state"]), "connected")
+	# The client loses the connection: reconnecting on both sides, then back.
+	var old_peer: int = hn.peer_for_player(2)
+	cn.debug_drop_connection()
+	assert_eq(str(cn.status_of(2)["state"]), "reconnecting", "the client knows it is reconnecting")
+	# ENet reports the dead peer to the host (after its timeout in real play).
+	hn._on_peer_disconnected(old_peer)
+	assert_false(bool((host["session"] as Node).players[2]["connected"]), "host noticed")
+	assert_eq(str(hn.status_of(2)["state"]), "reconnecting", "host: may still come back")
+	assert_true(_pump(func() -> bool: return cn.mode == NetScript.Mode.CLIENT and str(hn.status_of(2)["state"]) == "connected",
+			400, hg), "reconnected")
+	# Leaving deliberately: away.
+	cn.leave()
+	assert_true(_pump(func() -> bool: return str(hn.status_of(2)["state"]) == "away", 200, hg), "away after leaving")
+	# Garbage from a host is cleaned.
+	assert_eq(NetScript.clean_status({1: {"ping": 99999999, "state": "hacked"}, "x": {}}), {1: {"ping": 60000, "state": "away"}})
+	assert_eq(NetScript.clean_status("nope"), {})
+
+
 func test_session_clock_saved_and_public() -> void:
 	var s: Node = SessionScript.new()
 	s.reset("coop")
