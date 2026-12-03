@@ -33,6 +33,12 @@ const COMMAND_PERMS := {
 	"place_blueprint": "build", "cancel_blueprint": "build", "prioritize_blueprint": "build",
 	"assign_job": "build",
 	"demolish": "demolish",
+	# Settlers: builders decide (in rivals SIM and check_command also require the town's founder).
+	"accept_settlers": "build", "decline_settlers": "build",
+	# A player's own setting: any player, never a visitor.
+	"set_auto_accept": "player",
+	# Festivals spend the town's food and coins.
+	"hold_festival": "spend",
 	"place": "build", "place_structure": "build", "build": "build", "plan": "build",
 	"build_road": "build", "road": "build", "upgrade": "build", "move_structure": "build",
 	"cancel": "build", "cancel_structure": "build", "set_priority": "build",
@@ -106,7 +112,8 @@ static func valid_key(key: Variant) -> bool:
 
 ## Host: the player for `key` (returning gods keep id, colour, role,
 ## permissions and data); a new player otherwise. `role` "" = default for the mode.
-func register(key: String, player_name: String, wanted_role: String = "") -> int:
+## `color_index`: preferred entry of COLORS (-1 = none); used when free.
+func register(key: String, player_name: String, wanted_role: String = "", color_index: int = -1) -> int:
 	var id := id_for_key(key)
 	if id != 0:
 		var p: Dictionary = players[id]
@@ -120,7 +127,8 @@ func register(key: String, player_name: String, wanted_role: String = "") -> int
 	id = next_id
 	next_id += 1
 	var r := wanted_role if ROLES.has(wanted_role) else _default_role()
-	players[id] = {"id": id, "name": clean_name(player_name), "key": key, "color": _free_color(),
+	var col := COLORS[color_index] if _color_free(color_index, id) else _free_color()
+	players[id] = {"id": id, "name": clean_name(player_name), "key": key, "color": col,
 			"role": r, "connected": true, "perms": default_perms(mode, r), "data": {}}
 	players_changed.emit()
 	return id
@@ -134,6 +142,26 @@ func _default_role() -> String:
 				gods += 1
 		return "builder" if gods < RIVALS_MAX_GODS else "visitor"
 	return "builder"
+
+
+func _color_free(index: int, for_id: int) -> bool:
+	if index < 0 or index >= COLORS.size():
+		return false
+	for id in players:
+		if int(id) != for_id and (players[id]["color"] as Color).is_equal_approx(COLORS[index]):
+			return false
+	return true
+
+
+## A player picks one of the COLORS (from their settings); refused when another
+## player already has it. Returns true when the colour is now theirs.
+func set_color(id: int, index: int) -> bool:
+	if not players.has(id) or not _color_free(index, id):
+		return false
+	if not (players[id]["color"] as Color).is_equal_approx(COLORS[index]):
+		players[id]["color"] = COLORS[index]
+		players_changed.emit()
+	return true
 
 
 func _free_color() -> Color:
@@ -218,6 +246,8 @@ func can(id: int, perm: String) -> bool:
 		return true
 	if perm == "admin" or perm == "":
 		return perm == ""
+	if perm == "player":
+		return p["role"] != "visitor"
 	return bool((p["perms"] as Dictionary).get(perm, false))
 
 
@@ -245,13 +275,24 @@ static func permissions_for(cmd: Dictionary) -> Array[String]:
 	return out
 
 
-## "" when `id` may issue `cmd`, else a reason key.
-func check_command(id: int, cmd: Dictionary) -> String:
+## Commands that decide for one town; in rivals only its founding god may.
+const FOUNDER_ONLY_IN_RIVALS: Array[String] = ["accept_settlers", "decline_settlers"]
+
+
+## "" when `id` may issue `cmd`, else a reason key. With `world` (host), town
+## ownership rules that are about players rather than the simulation are
+## checked too (SIM validates the rest).
+func check_command(id: int, cmd: Dictionary, world: Object = null) -> String:
 	if not players.has(id):
 		return "NET_ERR_NO_PLAYER"
 	for perm in permissions_for(cmd):
 		if not can(id, perm):
 			return "PERM_" + perm.to_upper()
+	if mode == "rivals" and world != null and FOUNDER_ONLY_IN_RIVALS.has(str(cmd.get("type", ""))):
+		var towns: Variant = world.get("towns")
+		var t: Variant = towns.get(int(cmd.get("town", -1))) if towns is Dictionary and typeof(cmd.get("town")) in [TYPE_INT, TYPE_FLOAT] else null
+		if t is Object and int(t.get("founder_player")) != id:
+			return "PERM_TOWN"
 	return ""
 
 

@@ -122,3 +122,17 @@ func test_apply_shifts_prev_pos() -> void:
 	assert_eq(p.pos, Vector2(2, 3), "pos")
 	assert_eq(p.anim, "carry", "anim")
 	assert_near(p.facing, 0.25, TAU / 512.0, "facing")
+
+
+func test_packets_stay_under_the_mtu() -> void:
+	var w := World.new()
+	w.tick = 9
+	for i in 600:
+		var p := _person(i + 1, Vector2(100 + i % 30, 100 + i / 30), ["walk", "carry", "work_axe", "sleep"][i % 4])
+		w.people[p.id] = p
+	var pkts := NetPositions.build_packets(w, Vector2(110, 110), true, 0, {})
+	var total := 0
+	for pkt in pkts:
+		assert_true(pkt.size() < 1300, "packet of %d bytes" % pkt.size())
+		total += (NetPositions.decode(pkt)["entries"] as Array).size()
+	assert_eq(total, 600, "everyone near the camera, split over %d packets" % pkts.size())

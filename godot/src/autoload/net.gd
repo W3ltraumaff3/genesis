@@ -8,7 +8,9 @@ extends Node
 ## Player ids are Session ids (stable per world through the player key); Net
 ## maps them to the current ENet peer ids.
 
-const PROTOCOL_VERSION := 2   # 2: water_surface as a terrain array (snapshot v2, delta v2)
+## 3: entity parts with cadences, World.events by id (snapshot v3, delta v3),
+##    world name in LAN announcements; 2: water_surface as a terrain array.
+const PROTOCOL_VERSION := 3
 const PORT := 24713
 const LAN_PORT := 24714
 const MAX_PLAYERS := 8
@@ -69,6 +71,8 @@ const REASONS := {
 	"PERM_SPEND": "You are not allowed to spend the shared stock.",
 	"PERM_POWERS": "You are not allowed to use powers on people.",
 	"PERM_FOUND": "You are not allowed to found new towns in this world.",
+	"PERM_PLAYER": "Visitors can't change that.",
+	"PERM_TOWN": "This town belongs to another god.",
 	"PERM_ADMIN": "Only the host can do that.",
 }
 
@@ -94,6 +98,8 @@ signal server_empty_changed(empty: bool)       # dedicated server: nobody / some
 var mode: int = Mode.NONE
 var max_players: int = MAX_PLAYERS
 var server_name: String = ""
+## Announced on the LAN; "" = Game.world_name.
+var world_name: String = ""
 var dedicated: bool = false
 var active_port: int = PORT
 var upnp_status: String = ""
@@ -232,7 +238,7 @@ func start_solo(player_name: String, session_mode: String = "solo", reset_sessio
 	mode = Mode.SOLO
 	_local_name = _clean_name(player_name, "Player")
 	_begin_session(session_mode, reset_session)
-	_local_player = _session().register(_identity_key(), _local_name, "host")
+	_local_player = _session().register(_identity_key(), _local_name, "host", preferred_color())
 	_hook_game()
 	players_changed.emit()
 
@@ -252,7 +258,8 @@ func host(player_name: String, opts: Dictionary = {}) -> Error:
 	_password = str(opts.get("password", ""))
 	_announce_lan = bool(opts.get("lan", true))
 	_begin_session(str(opts.get("mode", "coop")), bool(opts.get("reset_session", true)))
-	_local_player = _session().register(_identity_key(), _local_name, "host")
+	world_name = str(opts.get("world_name", ""))
+	_local_player = _session().register(_identity_key(), _local_name, "host", preferred_color())
 	_hook_game()
 	if _announce_lan:
 		_start_lan_broadcast()
@@ -274,6 +281,7 @@ func start_dedicated(opts: Dictionary = {}) -> Error:
 	mode = Mode.SERVER
 	dedicated = true
 	server_name = str(opts.get("name", "GENESIS server"))
+	world_name = str(opts.get("world", ""))
 	_password = str(opts.get("password", ""))
 	_announce_lan = bool(opts.get("lan", true))
 	_begin_session(str(opts.get("mode", "coop")), bool(opts.get("reset_session", true)))
@@ -336,6 +344,7 @@ func leave(reason: String = "") -> void:
 	upnp_status = ""
 	external_ip = ""
 	_password = ""
+	world_name = ""
 	_local_player = 0
 	_pending.clear()
 	_peer_player.clear()
@@ -578,7 +587,30 @@ static func password_proof(nonce: String, password: String) -> String:
 func lan_announcement() -> String:
 	var players := _connected_remote_count() + (1 if _local_player != 0 else 0)
 	return NetLan.announcement(PROTOCOL_VERSION, server_name, active_port, players, max_players,
-			_session().mode, _password != "")
+			_session().mode, _password != "", announced_world_name())
+
+
+## The world name for the LAN browser: set by host()/start_dedicated(), else Game.world_name.
+func announced_world_name() -> String:
+	if world_name != "":
+		return world_name
+	var game := _game()
+	if game != null and "world_name" in game:
+		return str(game.get("world_name"))
+	return ""
+
+
+## The player's colour choice from the shell settings (index into
+## Session.COLORS), -1 when the shell isn't there.
+static func preferred_color() -> int:
+	for c in ProjectSettings.get_global_class_list():
+		if str(c.get("class", "")) == "ShellPrefs":
+			var script: Script = load(str(c.get("path", "")))
+			if script == null:
+				return -1
+			var v: Variant = script.call("get_value", "player", "color")
+			return int(v) if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT else -1
+	return -1
 
 
 func start_lan_discovery() -> void:
@@ -916,9 +948,9 @@ func _tick_host(now: float) -> void:
 			var c: Dictionary = _clients[peer]
 			if not c["synced"]:
 				continue
-			var pkt := NetPositions.build_packet(world, c["camera"], c["has_camera"], c["slot"], c["last_sent"])
+			var pkts := NetPositions.build_packets(world, c["camera"], c["has_camera"], c["slot"], c["last_sent"])
 			c["slot"] = (int(c["slot"]) + 1) % NetPositions.SLOTS
-			if not pkt.is_empty():
+			for pkt in pkts:
 				_count(int(peer), "live", pkt.size())
 				_rpc_positions.rpc_id(int(peer), pkt)
 
@@ -986,7 +1018,7 @@ func _execute_command(pid: int, cmd: Variant) -> Dictionary:
 		return _fail("NET_ERR_BAD_COMMAND")
 	if var_to_bytes(cmd).size() > CMD_MAX_BYTES:
 		return _fail("NET_ERR_BAD_COMMAND")
-	var reason: String = _session().check_command(pid, cmd)
+	var reason: String = _session().check_command(pid, cmd, _current_world())
 	if reason != "":
 		return _fail(reason)
 	var game := _game()
@@ -1342,6 +1374,9 @@ func _rpc_00_welcome(player_id: Variant, token: Variant, session_state: Variant,
 		_hook_session(s)
 		s.apply_public_state(session_state)
 	_save_last_server()
+	var pc := preferred_color()
+	if pc >= 0:
+		_rpc_set_color.rpc_id(1, pc)
 	_camera_sent_at = -1000.0
 	_camera_dirty = _camera_set   # the host forgot it with the old connection
 	if was == Mode.RECONNECTING:
@@ -1356,6 +1391,16 @@ func _rpc_00_welcome(player_id: Variant, token: Variant, session_state: Variant,
 func _rpc_session_state(state: Variant) -> void:
 	if mode == Mode.CLIENT and state is Dictionary:
 		_session().apply_public_state(state)
+
+
+## Client -> host: my colour wish (index into Session.COLORS); kept if free.
+@rpc("any_peer", "call_remote", "reliable", CH_LOBBY)
+func _rpc_set_color(index: Variant) -> void:
+	if not _is_hosting() or typeof(index) != TYPE_INT:
+		return
+	var pid := player_for_peer(multiplayer.get_remote_sender_id())
+	if pid != 0:
+		_session().set_color(pid, int(index))
 
 
 ## Client -> host: leaving deliberately.
