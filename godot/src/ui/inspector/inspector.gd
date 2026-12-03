@@ -795,6 +795,7 @@ func _build_town(w: World, t: Town) -> void:
 		f.add_child(chip)
 	st.add_child(f)
 	_festival_section(w, t)
+	_trader_section(w, t)
 	var terms: Variant = GameUiData.field(t, "attractiveness_terms")
 	if terms is Array and not (terms as Array).is_empty():
 		var ap := _section(tr("Why settlers come"))
@@ -928,3 +929,48 @@ func _festival_section(w: World, t: Town) -> void:
 	b.disabled = running
 	b.tooltip_text = tr("A festival is going on right now") if running else tr("Costs food from the stores and coins from the treasury")
 	sec.add_child(b)
+
+
+## ECON's travelling trader (Town.trader {until, sells, buys, stock}): buy and sell.
+func _trader_section(w: World, t: Town) -> void:
+	var trader: Variant = GameUiData.field(t, "trader")
+	if not (trader is Dictionary) or (trader as Dictionary).is_empty() or int((trader as Dictionary).get("until", 0)) <= w.tick:
+		return
+	if not GameUi.has_command("trade"):
+		return
+	var d: Dictionary = trader
+	var sec := _section(tr("Trader in town"))
+	sec.add_child(GameUiStyle.label(tr("A travelling merchant stays until %s. Buying costs more than selling earns.") % GameUiData.clock_text(int(d["until"])), "Caption", true))
+	var sells: Dictionary = d.get("sells", {})
+	var buys: Dictionary = d.get("buys", {})
+	var stock: Dictionary = d.get("stock", {})
+	for g in SimCatalog.GOODS:
+		if not sells.has(g) and not buys.has(g):
+			continue
+		var row := GameUiStyle.hbox(6)
+		var ic := TextureRect.new()
+		ic.texture = UiIcons.icon(g, 32)
+		ic.custom_minimum_size = Vector2(20, 20)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		row.add_child(ic)
+		var l := GameUiStyle.label(tr(g).capitalize(), "Small")
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var good := g
+		if sells.has(g):
+			var b := GameUiStyle.button(tr("Buy 10 · %d") % int(round(float(sells[g]) * 10.0)), "SecondaryButton", func() -> void:
+				ui.submit({"type": "trade", "town": t.id, "good": good, "amount": 10}, func(r: Dictionary) -> void:
+					if bool(r.get("ok", false)):
+						ui.toast(tr("Bought 10 %s") % tr(good), "ok")),
+				tr("The trader has %d") % int(stock.get(g, 0)))
+			b.add_theme_font_size_override("font_size", GameUiStyle.FONT_CAPTION)
+			row.add_child(b)
+		if buys.has(g):
+			var b2 := GameUiStyle.button(tr("Sell 10 · %d") % int(round(float(buys[g]) * 10.0)), "SecondaryButton", func() -> void:
+				ui.submit({"type": "trade", "town": t.id, "good": good, "amount": -10}, func(r: Dictionary) -> void:
+					if bool(r.get("ok", false)):
+						ui.toast(tr("Sold 10 %s") % tr(good), "ok")))
+			b2.add_theme_font_size_override("font_size", GameUiStyle.FONT_CAPTION)
+			row.add_child(b2)
+		sec.add_child(row)

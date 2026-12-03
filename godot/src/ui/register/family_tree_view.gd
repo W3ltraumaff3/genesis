@@ -333,5 +333,5 @@ func _draw_card(w: World, pid: int, n: Dictionary) -> void:
 		_canvas.draw_string(GameUiStyle.font("sans_bold"), pos + Vector2(64, 60), from + " ›", HORIZONTAL_ALIGNMENT_LEFT, CARD.x - 70, 12, GameUiStyle.SKY)
 	else:
 		_canvas.draw_string(GameUiStyle.font("sans"), pos + Vector2(64, 60), sub, HORIZONTAL_ALIGNMENT_LEFT, CARD.x - 70, 12, GameUiStyle.INK_FAINT)
-	var dot := GameUiStyle.LEAF_LIGHT if p.alive else GameUiStyle.INK_FAINT
-	_canvas.draw_circle(pos + Vector2(CARD.x - 12, 12), 4.0, Color(dot, 0.9) if p.sex == Person.Sex.FEMALE else Color(GameUiStyle.SKY_LIGHT, 0.9 if p.alive else 0.4))
+	var dot := Color("#d98aa0") if p.sex == Person.Sex.FEMALE else GameUiStyle.SKY_LIGHT
+	_canvas.draw_circle(pos + Vector2(CARD.x - 12, 12), 4.0, Color(dot, 0.9 if p.alive else 0.4))

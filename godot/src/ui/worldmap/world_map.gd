@@ -166,7 +166,9 @@ func _draw_map() -> void:
 		if not taken:
 			var c := _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5))
 			_canvas.draw_arc(c, 7.0, 0, TAU, 20, Color(GameUiStyle.CREAM, 0.7), 1.5, true)
-			_canvas.draw_string(GameUiStyle.font("sans"), c + Vector2(10, 5), tr("free site"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(GameUiStyle.CREAM, 0.85))
+			var label := tr("free site · click to found a town") if GameUi.has_command("send_founders") else tr("free site")
+			_canvas.draw_string_outline(GameUiStyle.font("sans"), c + Vector2(10, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0.1, 0.05, 0.0, 0.6))
+			_canvas.draw_string(GameUiStyle.font("sans"), c + Vector2(10, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(GameUiStyle.CREAM, 0.9))
 	# Trade flows.
 	var routes := trade_routes(w)
 	for rt in routes:
@@ -246,6 +248,10 @@ func _input_map(e: InputEvent) -> void:
 			ui.focus_tile(Vector2((w.towns[t] as Town).center))
 			close()
 			return
+		var site := _site_at(w, pos)
+		if site >= 0 and GameUi.has_command("send_founders"):
+			_found_dialog(w, site)
+			return
 		var tile := _to_tile(w, pos)
 		if tile.x >= 0 and tile.y >= 0 and tile.x < w.size and tile.y < w.size:
 			ui.focus_tile(tile)
@@ -320,3 +326,57 @@ func _fill_side(w: World) -> void:
 				_side.add_child(GameUiStyle.label("%s → %s: %d %s" % [a.name, b2.name, int(rt.get("amount", 0)), tr(str(rt.get("good", "")))], "Small", true))
 	_side.add_child(HSeparator.new())
 	_side.add_child(GameUiStyle.label(tr("Click a town to go there, or anywhere to move the camera."), "Caption", true))
+
+
+## Free town site under the cursor (-1 = none).
+func _site_at(w: World, pos: Vector2) -> int:
+	for site in w.town_sites:
+		var taken := false
+		for tid in w.towns:
+			if (w.towns[tid] as Town).site_id == int(site["id"]):
+				taken = true
+		if not taken and _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5)).distance_to(pos) < 14.0:
+			return int(site["id"])
+	return -1
+
+
+## ECON send_founders: a household and a cart set out from the selected town.
+func _found_dialog(w: World, site: int) -> void:
+	var t := ui.town()
+	if t == null:
+		return
+	var dlg := ConfirmationDialog.new()
+	dlg.title = tr("Found a new town")
+	dlg.ok_button_text = tr("Send them")
+	dlg.cancel_button_text = tr("Not now")
+	var v := GameUiStyle.vbox(8)
+	v.custom_minimum_size = Vector2(460, 0)
+	v.add_child(GameUiStyle.label(tr("Settlers from %s set out with a cart to found a town here. They take their household; the cart comes from the stores.") % t.name, "Small", true))
+	var opt := OptionButton.new()
+	for hid in World.sorted_ids(w.households):
+		var hh: Household = w.households[hid]
+		var n := SimTowns.members(w, hh).size()
+		if hh.town_id == t.id and n > 0:
+			opt.add_item(tr("The %s household (%d)") % [hh.name, n], int(hid))
+	v.add_child(GameUiStyle.label(tr("Who goes"), "SectionTitle"))
+	v.add_child(opt)
+	var cart := {"food": 30, "wood": 30, "stone": 10, "tools": 2}
+	v.add_child(GameUiStyle.label(tr("Cart: %d food, %d wood, %d stone, %d tools") % [cart["food"], cart["wood"], cart["stone"], cart["tools"]], "Caption"))
+	var name_edit := LineEdit.new()
+	name_edit.placeholder_text = tr("Name of the new town (optional)")
+	v.add_child(name_edit)
+	dlg.add_child(v)
+	dlg.confirmed.connect(func() -> void:
+		if opt.item_count == 0:
+			return
+		var cmd := {"type": "send_founders", "town": t.id, "site": site, "households": [opt.get_item_id(opt.selected)], "cart": cart}
+		if name_edit.text.strip_edges() != "":
+			cmd["name"] = name_edit.text.strip_edges()
+		ui.submit(cmd, func(r: Dictionary) -> void:
+			if bool(r.get("ok", false)):
+				ui.toast(tr("The founders are on their way"), "ok")
+				close())
+		dlg.queue_free())
+	dlg.canceled.connect(dlg.queue_free)
+	ui.add_child(dlg)
+	dlg.popup_centered()

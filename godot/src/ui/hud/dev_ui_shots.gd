@@ -27,7 +27,7 @@ func _frames(n: int) -> void:
 func _shot(name: String) -> void:
 	await _frames(6)
 	var img := root.get_texture().get_image()
-	var path := out_dir.path_join(name + suffix + ".png")
+	var path := out_dir.path_join("game_" + name + suffix + ".png")
 	img.save_png(path)
 	print("shot ", path)
 
