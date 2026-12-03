@@ -1,0 +1,299 @@
+class_name NewWorldDialog
+extends ShellDialog
+## "A new valley": world name, size, mode, start preset, difficulty, seed and
+## (for Co-op valley / Rival gods) host settings. `start_requested(options)`
+## carries the dictionary the app starts the world with (docs/specs/ui.md §2.3):
+##   {name, size, seed, seed_text, preset, mode, difficulty, player_name,
+##    host: {port, password, max_players, upnp, lan}}   (host only when mode != solo)
+
+signal start_requested(options: Dictionary)
+
+const SIZES := [
+	{"id": "192", "size": 192, "title": "Valley", "text": "0.4 km across. Room for 3-4 towns.", "badge": "1 player", "players": 1},
+	{"id": "384", "size": 384, "title": "Region", "text": "0.8 km across. Room for 6-8 towns.", "badge": "2-4 players", "players": 4},
+	{"id": "512", "size": 512, "title": "Highlands", "text": "1 km across. Room for 10-12 towns.", "badge": "4-8 players", "players": 8},
+]
+const MODES := [
+	{"id": "solo", "title": "Solo", "text": "The whole valley is yours. Plays offline, pause any time."},
+	{"id": "coop", "title": "Co-op valley", "text": "Friends build one village together. Shared stock, a faith pool each."},
+	{"id": "rivals", "title": "Rival gods", "text": "Up to 4 gods compete for the hearts of one valley."},
+]
+const PRESETS := [
+	["wagon", "Wagon start", "Two families arrive with a cart of wood, stone, tools and food."],
+	["big_valley", "Big valley", "Start with an established hamlet of about 30 people."],
+]
+const DIFFICULTIES := [
+	["gentle", "Gentle", "Hearty harvests, cheap buildings, generous faith. For relaxed building."],
+	["normal", "Normal", "The valley as intended: needs matter, help is always within reach."],
+	["hard", "Hard", "Hungry mouths, dear materials, scarce faith. Every choice counts."],
+]
+const NAME_PARTS_A := ["Willow", "Amber", "Hollow", "Bright", "Elder", "Thistle", "Mill", "Fern", "Oak", "Lark",
+		"Rose", "Silver", "Honey", "Moss", "Bramble", "Clover", "Ash", "Heather", "Wren", "Meadow"]
+const NAME_PARTS_B := ["mere", "brook", "dale", "ford", "vale", "haven", "wick", "field", "stead", "combe", "hollow",
+		"bourne", "glen", "lea", "thorpe"]
+const MAX_PLAYERS_COOP := 8
+const MAX_PLAYERS_RIVALS := 4
+
+var name_edit: LineEdit
+var size_cards: UiChoiceCards
+var mode_cards: UiChoiceCards
+var preset_seg: UiSegmented
+var difficulty_seg: UiSegmented
+var difficulty_caption: Label
+var preset_caption: Label
+var seed_edit: LineEdit
+var host_box: PanelContainer
+var player_edit: LineEdit
+var port_edit: LineEdit
+var password_edit: LineEdit
+var max_players: UiStepper
+var upnp_check: BaseButton
+var lan_check: BaseButton
+var error_label: Label
+var size_hint: Label
+var start_button: Button
+var _size_touched := false
+var _rng := RandomNumberGenerator.new()
+
+
+func _init() -> void:
+	super._init()
+	dialog_width = UiTokens.DIALOG_WIDTH_L
+	title_text = TranslationServer.translate("A new valley")
+	subtitle_text = TranslationServer.translate("Choose where your people settle and who builds with you.")
+
+
+func build() -> void:
+	_rng.randomize()
+	# Name.
+	name_edit = UiKit.line_edit(random_name(_rng), tr("Name your world"), 40)
+	var dice_name := UiKit.button(tr("Another"), "SecondaryButton", func() -> void: name_edit.text = random_name(_rng))
+	dice_name.tooltip_text = tr("Suggest another name")
+	var name_row := UiKit.hbox(UiTokens.SPACE_M, [name_edit, dice_name])
+	body.add_child(UiKit.row(tr("World name"), name_row, "", 170))
+
+	# Mode.
+	body.add_child(UiKit.section(tr("How do you play?")))
+	mode_cards = UiChoiceCards.new().setup(_tr_cards(MODES), "solo", 112)
+	mode_cards.changed.connect(_on_mode)
+	body.add_child(mode_cards)
+
+	# Size.
+	body.add_child(UiKit.section(tr("World size")))
+	var size_opts: Array = []
+	for s in SIZES:
+		var o: Dictionary = (s as Dictionary).duplicate()
+		o["title"] = tr(o["title"])
+		o["text"] = tr(o["text"])
+		o["badge"] = tr(o["badge"])
+		size_opts.append(o)
+	size_cards = UiChoiceCards.new().setup(size_opts, "192", 124)
+	size_cards.changed.connect(func(_id: String) -> void:
+		_size_touched = true
+		_update_hints())
+	body.add_child(size_cards)
+	size_hint = UiKit.label("", "Caption", true)
+	body.add_child(size_hint)
+
+	# Start and difficulty side by side.
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", UiTokens.SPACE_XXL)
+	grid.add_theme_constant_override("v_separation", UiTokens.SPACE_S)
+	var start_col := UiKit.vbox(UiTokens.SPACE_S)
+	start_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start_col.add_child(UiKit.label(tr("Start"), "HeaderSmall"))
+	preset_seg = UiSegmented.new().setup(_tr_pairs(PRESETS), "wagon")
+	preset_seg.changed.connect(func(_id: String) -> void: _update_hints())
+	start_col.add_child(preset_seg)
+	preset_caption = UiKit.label("", "Caption", true)
+	preset_caption.custom_minimum_size = Vector2(380, 0)
+	start_col.add_child(preset_caption)
+	var diff_col := UiKit.vbox(UiTokens.SPACE_S)
+	diff_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	diff_col.add_child(UiKit.label(tr("Difficulty"), "HeaderSmall"))
+	difficulty_seg = UiSegmented.new().setup(_tr_pairs(DIFFICULTIES), "normal")
+	difficulty_seg.changed.connect(func(_id: String) -> void: _update_hints())
+	diff_col.add_child(difficulty_seg)
+	difficulty_caption = UiKit.label("", "Caption", true)
+	difficulty_caption.custom_minimum_size = Vector2(380, 0)
+	diff_col.add_child(difficulty_caption)
+	grid.add_child(start_col)
+	grid.add_child(diff_col)
+	body.add_child(grid)
+
+	# Seed.
+	seed_edit = UiKit.line_edit(str(random_seed(_rng)), tr("Any number or word"), 32)
+	var dice := UiKit.button(tr("Random"), "SecondaryButton", func() -> void: seed_edit.text = str(random_seed(_rng)))
+	var seed_row := UiKit.hbox(UiTokens.SPACE_M, [seed_edit, dice])
+	body.add_child(UiKit.row(tr("Seed"), seed_row, tr("Same seed, same valley."), 170))
+
+	# Host settings.
+	host_box = PanelContainer.new()
+	host_box.theme_type_variation = "InsetPanel"
+	var hv := UiKit.vbox(UiTokens.SPACE_M)
+	host_box.add_child(hv)
+	hv.add_child(UiKit.section(tr("Hosting"), tr("Friends join from Join game, on your network or over the internet.")))
+	player_edit = UiKit.line_edit(ShellApi.player_name(), tr("How others see you"), 24)
+	hv.add_child(UiKit.row(tr("Your name"), player_edit, "", 170))
+	port_edit = UiKit.line_edit(str(ShellPrefs.get_value("host", "port")), "24713", 5)
+	port_edit.custom_minimum_size = Vector2(140, 44)
+	port_edit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var port_row := UiKit.hbox(UiTokens.SPACE_M, [port_edit, UiKit.label(tr("UDP, default 24713"), "Caption")])
+	hv.add_child(UiKit.row(tr("Port"), port_row, "", 170))
+	password_edit = UiKit.line_edit("", tr("Optional"), 64)
+	password_edit.secret = true
+	hv.add_child(UiKit.row(tr("Password"), password_edit, "", 170))
+	max_players = UiStepper.new().setup(int(ShellPrefs.get_value("host", "max_players")), 2, MAX_PLAYERS_COOP)
+	hv.add_child(UiKit.row(tr("Max players"), UiKit.hbox(0, [max_players, UiKit.spacer()]), "", 170))
+	upnp_check = UiKit.check(tr("Open the port on my router (UPnP)"), bool(ShellPrefs.get_value("host", "upnp")))
+	lan_check = UiKit.check(tr("Announce on my local network"), bool(ShellPrefs.get_value("host", "lan")))
+	hv.add_child(upnp_check)
+	hv.add_child(lan_check)
+	body.add_child(host_box)
+
+	error_label = UiKit.label("", "ErrorLabel", true)
+	error_label.visible = false
+	body.add_child(error_label)
+
+	add_footer_button(tr("Cancel"), "GhostButton", back, 120)
+	start_button = add_footer_button(tr("Found the valley"), "PrimaryButton", _on_start, 240)
+	_on_mode("solo")
+
+
+func focus_default() -> void:
+	if name_edit != null and is_inside_tree():
+		name_edit.grab_focus()
+
+
+static func random_name(rng: RandomNumberGenerator) -> String:
+	return NAME_PARTS_A[rng.randi_range(0, NAME_PARTS_A.size() - 1)] + NAME_PARTS_B[rng.randi_range(0, NAME_PARTS_B.size() - 1)]
+
+
+static func random_seed(rng: RandomNumberGenerator) -> int:
+	return rng.randi_range(1, 999_999_999)
+
+
+## A seed from what the player typed: numbers as is, words hashed.
+static func seed_from_text(text: String) -> int:
+	var t := text.strip_edges()
+	if t == "":
+		return 1
+	if t.is_valid_int():
+		return absi(int(t)) % 2_147_483_647
+	return absi(t.hash()) % 2_147_483_647
+
+
+## Port from text; -1 when invalid (1024..65535).
+static func parse_port(text: String) -> int:
+	var t := text.strip_edges()
+	if not t.is_valid_int():
+		return -1
+	var p := int(t)
+	return p if p >= 1024 and p <= 65535 else -1
+
+
+## The options dictionary from the current choices.
+func options() -> Dictionary:
+	var mode := mode_cards.value
+	var opts := {
+		"name": name_edit.text.strip_edges(),
+		"size": int(size_cards.value),
+		"seed": seed_from_text(seed_edit.text),
+		"seed_text": seed_edit.text.strip_edges(),
+		"preset": preset_seg.value,
+		"mode": mode,
+		"difficulty": difficulty_seg.value,
+		"player_name": player_edit.text.strip_edges() if mode != "solo" else ShellApi.player_name(),
+	}
+	if mode != "solo":
+		opts["host"] = {
+			"port": parse_port(port_edit.text),
+			"password": password_edit.text,
+			"max_players": max_players.value,
+			"upnp": upnp_check.button_pressed,
+			"lan": lan_check.button_pressed,
+		}
+	return opts
+
+
+## "" when the options can start a world, else a player-facing reason.
+static func validate(opts: Dictionary) -> String:
+	if str(opts.get("name", "")).strip_edges() == "":
+		return TranslationServer.translate("Give your world a name.")
+	if not [192, 384, 512].has(int(opts.get("size", 0))):
+		return TranslationServer.translate("Choose a world size.")
+	if str(opts.get("mode", "")) != "solo":
+		var host: Dictionary = opts.get("host", {})
+		if str(opts.get("player_name", "")).strip_edges() == "":
+			return TranslationServer.translate("Choose the name other players will see.")
+		if int(host.get("port", -1)) < 0:
+			return TranslationServer.translate("The port must be a number between 1024 and 65535.")
+		var cap := MAX_PLAYERS_RIVALS if str(opts["mode"]) == "rivals" else MAX_PLAYERS_COOP
+		if int(host.get("max_players", 0)) < 2 or int(host.get("max_players", 0)) > cap:
+			return TranslationServer.translate("Between 2 and %d players can play in this mode.") % cap
+	return ""
+
+
+func _on_mode(mode: String) -> void:
+	host_box.visible = mode != "solo"
+	max_players.set_range(2, MAX_PLAYERS_RIVALS if mode == "rivals" else MAX_PLAYERS_COOP)
+	if mode == "rivals" and max_players.value > MAX_PLAYERS_RIVALS:
+		max_players.set_value(MAX_PLAYERS_RIVALS)
+	if not _size_touched:
+		size_cards.select("192" if mode == "solo" else "384")
+	_update_hints()
+	refit()
+
+
+func _update_hints() -> void:
+	for d in DIFFICULTIES:
+		if d[0] == difficulty_seg.value:
+			difficulty_caption.text = tr(d[2])
+	for p in PRESETS:
+		if p[0] == preset_seg.value:
+			preset_caption.text = tr(p[2])
+	var size := int(size_cards.value)
+	var mode := mode_cards.value
+	var hint := ""
+	if mode == "solo" and size == 512:
+		hint = tr("Highlands is a lot of land for one god: plenty of space for many towns, but a longer walk between them.")
+	elif mode != "solo" and size == 192:
+		hint = tr("A Valley is snug for several players. Region gives every god room for a town.")
+	size_hint.text = hint
+	size_hint.visible = hint != ""
+
+
+func _on_start() -> void:
+	var opts := options()
+	var err := validate(opts)
+	error_label.text = err
+	error_label.visible = err != ""
+	if err != "":
+		return
+	if opts.has("host"):
+		var h: Dictionary = opts["host"]
+		ShellPrefs.set_value("host", "port", int(h["port"]), false)
+		ShellPrefs.set_value("host", "max_players", int(h["max_players"]), false)
+		ShellPrefs.set_value("host", "upnp", bool(h["upnp"]), false)
+		ShellPrefs.set_value("host", "lan", bool(h["lan"]))
+		if str(opts["player_name"]) != ShellApi.player_name():
+			ShellApi.set_player_name(str(opts["player_name"]))
+	start_requested.emit(opts)
+
+
+func _tr_cards(list: Array) -> Array:
+	var out: Array = []
+	for o in list:
+		var d: Dictionary = (o as Dictionary).duplicate()
+		d["title"] = tr(d["title"])
+		d["text"] = tr(d["text"])
+		out.append(d)
+	return out
+
+
+func _tr_pairs(list: Array) -> Array:
+	var out: Array = []
+	for o in list:
+		out.append([o[0], tr(o[1]), tr(o[2])])
+	return out
