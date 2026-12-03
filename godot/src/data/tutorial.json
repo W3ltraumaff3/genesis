@@ -276,6 +276,7 @@
       "steps": [
         {"id": "pause", "kind": "do", "title": "Pause",
           "text": "Press Space or click the pause button. Nothing moves, but you can still look around and place blueprints.",
+          "pre": {"do": "speed", "arg": 1},
           "check": {"type": "speed", "speed": "paused"}, "speed": -1,
           "target": "speed:pause", "show": {"do": "speed", "arg": 0}, "guide": "time"},
         {"id": "faster", "kind": "do", "title": "Faster",

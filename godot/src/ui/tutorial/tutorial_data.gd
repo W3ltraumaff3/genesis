@@ -15,7 +15,7 @@ const CHECK_TYPES: Array[String] = ["camera_moved", "camera_turned", "camera_zoo
 	"saved", "menu_open", "tier"]
 const SHOW_ACTIONS: Array[String] = ["category", "pick", "focus", "focus_town", "open", "select_town", "select_person",
 	"select_structure", "prayers", "power", "speed", "camera_move", "camera_turn", "camera_zoom"]
-const PRE_ACTIONS: Array[String] = ["camera_away", "category"]
+const PRE_ACTIONS: Array[String] = ["camera_away", "category", "speed"]
 const MARKER_TYPES: Array[String] = ["spot", "structure", "person", "town"]
 const SETUPS: Array[String] = ["wagon", "village"]
 const PREPARE: Array[String] = ["settlers", "petition", "faith", "trader"]

@@ -620,6 +620,8 @@ func _pre(a: Dictionary) -> void:
 					rig.set("target", Vector3(c.x + 46.0, tg.y, c.z + 34.0))
 		"category":
 			ui.build_bar.set_category(str(a.get("arg", "homes")))
+		"speed":
+			_set_speed(int(a.get("arg", 1)))
 
 
 func _focus_marker() -> void:

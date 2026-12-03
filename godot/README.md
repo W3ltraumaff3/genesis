@@ -63,6 +63,8 @@ Each effect can also be switched on its own (GI, indirect light, AO, fog, glow, 
 
 ## 3. Your first valley (wagon start)
 
+**New to GENESIS?** **Main menu -> Tutorial** teaches the game in ten short chapters (camera, building and roads, food and production, your people, newcomers, faith and miracles, coins and traders, goals and tiers, time and saving, playing together) in a calm practice valley. Play them in order or pick one; finished chapters are ticked off. In every game, short **tips** explain things the first time they happen (Settings -> Gameplay -> Show tips), and **F1** opens the searchable **Guide**.
+
 1. **Main menu -> New world.** Pick **Solo**, the **Valley** size and the **Wagon start** (default). Difficulty **Gentle** is a relaxed first game; **Normal** is the intended balance; **Hard** is for veterans. Click **Found the valley**.
 2. A wagon arrives with **two families**, a cart of wood, stone, tools and food, and a small **shrine**. The **goal cards** tell you what the hamlet needs next.
 3. **Give everyone a roof:** open the build bar (**B**), pick a **Cottage** and place it near the stockpile. You only place a *blueprint*: villagers haul the materials and build it over about half a game day. Roads (dirt paths) make hauling faster.
@@ -75,7 +77,7 @@ The game autosaves every 5 minutes (adjustable) and when you close the window. *
 
 ## 4. Controls
 
-Press **F1** in game for the full, current list.
+Press **F1** in game for the Guide: search any topic, building or key (its Controls page has the full, current list).
 
 | Camera | |
 |---|---|
