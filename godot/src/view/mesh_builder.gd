@@ -271,6 +271,25 @@ func blob(key: String, c: Vector3, r: Vector3, col: Color, rng: RandomNumberGene
 		tri_idx(key, ids[0], ids[2], ids[1])
 
 
+## Drops every triangle that lies entirely above `y` (construction sites
+## that reveal a finished building bottom-up). Vertices stay, unreferenced.
+func clip_above(y: float) -> void:
+	for k in _order:
+		var s: Dictionary = _surfaces[k]
+		var verts: PackedVector3Array = s["v"]
+		var idx: PackedInt32Array = s["i"]
+		var kept := PackedInt32Array()
+		for t in range(0, idx.size(), 3):
+			var ya := verts[idx[t]].y
+			var yb := verts[idx[t + 1]].y
+			var yc := verts[idx[t + 2]].y
+			if minf(ya, minf(yb, yc)) <= y:
+				kept.append(idx[t])
+				kept.append(idx[t + 1])
+				kept.append(idx[t + 2])
+		s["i"] = kept
+
+
 ## Surface keys that need tangents (normal-mapped materials).
 const TANGENT_KEYS := ["roof", "stone", "plaster", "timber", "planks", "thatch", "cobble",
 	"brick", "ashlar", "concrete", "steel", "slate", "copper", "paving", "asphalt", "ballast",

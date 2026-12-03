@@ -6,7 +6,7 @@ extends Node3D
 ## markets) are draped over the terrain. Collects night-light anchors and
 ## spawns chimney smoke and spinning parts (waterwheel, sails).
 
-const HUG := ["farm_field", "garden", "road_dirt", "road_paved", "market", "stockpile", "cemetery"]
+const HUG := ["farm_field", "garden", "road_dirt", "road_paved", "market", "stockpile", "cemetery", "rail", "road_avenue", "park_plaza"]
 
 var world: World
 var terrain: ValleyTerrain
@@ -43,6 +43,10 @@ const SYNC_BUDGET_MS := 6.0
 ## Near-only building detail (sills, balconies, rooftop clutter; the kit's
 ## "detail" mesh) is hidden beyond this distance (graphics.md §7).
 const DETAIL_RANGE := 120.0
+## Landmark models switch to their `_lod` model beyond this distance.
+const LANDMARK_LOD := 220.0
+## Landmark sites whose GLB model rises bottom-up: id -> [MeshInstance3D, model height].
+var _reveals: Dictionary = {}
 ## Services that keep their lights on in the evening when finished.
 const EVENING_LIT := ["tavern", "chapel", "town_hall", "healer", "shrine"]
 
@@ -91,16 +95,34 @@ static func signature(st: Structure) -> String:
 	var lots := lots_of(st)
 	if not lots.is_empty():
 		sig += "|" + str(lots)
+	if st.state == Structure.State.BUILDING and ViewCatalog.category_of(st.type) == "landmarks":
+		sig += "|R%d" % int(st.progress * 10.0)   # scaffolding steps around a rising model
 	return sig
 
 
-## Original lots of a joined home (Array of Rect2i in local tiles): the SIM
-## field `lots` when it exists, else the metadata tools set; [] for others.
+## Original lots of a joined home as Rect2i in the kit's local (unrotated)
+## tiles: from the SIM field `lots` ([[x, y, w, h], ...] in world tiles), or
+## Rect2i metadata set by tools; [] for a single lot.
 static func lots_of(st: Structure) -> Array:
-	var lots: Variant = st.get("lots")
-	if lots is Array:
-		return lots
-	return st.get_meta("lots", [])
+	var raw: Array = st.lots if not st.lots.is_empty() else st.get_meta("lots", [])
+	if raw.size() <= 1:
+		return []
+	var size := kit_size(st)
+	var c := Vector2(st.tile) + Vector2(st.footprint) * 0.5
+	var inv := Basis(Vector3.UP, -float(st.rotation) * PI * 0.5).inverse()
+	var out: Array = []
+	for l in raw:
+		if l is Rect2i:
+			out.append(l)
+			continue
+		if not (l is Array) or (l as Array).size() < 4:
+			continue
+		var a: Vector3 = inv * Vector3(float(l[0]) - c.x, 0.0, float(l[1]) - c.y)
+		var e: Vector3 = inv * Vector3(float(l[0]) + float(l[2]) - c.x, 0.0, float(l[1]) + float(l[3]) - c.y)
+		var mn := Vector2(minf(a.x, e.x), minf(a.z, e.z)) + Vector2(size) * 0.5
+		var mx := Vector2(maxf(a.x, e.x), maxf(a.z, e.z)) + Vector2(size) * 0.5
+		out.append(Rect2i(roundi(mn.x), roundi(mn.y), roundi(mx.x - mn.x), roundi(mx.y - mn.y)))
+	return out
 
 
 ## Unrotated size in tiles the kit draws: the catalog size, except for homes
@@ -458,7 +480,9 @@ func _build(st: Structure) -> Node3D:
 	var xf := _structure_transform(st)
 	node.transform = xf
 	var kit: Dictionary
-	var road := ViewCatalog.is_road(st.type)
+	# Network tiles (avenues too) are drawn like buildings: their look depends
+	# on the neighbours and they stay visible at any distance.
+	var road := ViewCatalog.is_road(st.type) and not ViewCatalog.LINKED.has(st.type)
 	if road:
 		var key := "%s|%d" % [st.type, st.variant_seed & 7]
 		if not _road_cache.has(key):
@@ -476,6 +500,10 @@ func _build(st: Structure) -> Node3D:
 			opts["lots"] = lots
 		if ViewCatalog.LINKED.has(st.type):
 			opts["links"] = links_of(st)
+		var lm := _landmark_model(st)
+		if not lm.is_empty():
+			opts["model_height"] = lm["height"]
+			opts["progress"] = st.progress
 		var model := _model_for(st)
 		if model != "":
 			kit = _model_kit(st, model)
@@ -507,7 +535,8 @@ func _build(st: Structure) -> Node3D:
 	mi.set_instance_shader_parameter("lit", float(lit_state.get(st.id, 1.0)))
 	if show_banners and st.state == Structure.State.BUILDING and not road:
 		_add_banner(st, node, kit)
-	if merge_enabled and st.state != Structure.State.BUILDING:
+	var landmark := _add_landmark_model(st, node)
+	if merge_enabled and st.state != Structure.State.BUILDING and not landmark:
 		_add_parts(st, node, mi, xf, road)
 	var wl := PackedVector3Array()
 	for p in (kit["lights"] as PackedVector3Array):
@@ -526,6 +555,60 @@ func _build(st: Structure) -> Node3D:
 		node.add_child(sp)
 		_spinners.append({"node": sp, "axis": s["axis"], "speed": s["speed"]})
 	return node
+
+
+## The GLB model of a landmark id ({} when there is none: the KitLandmarks
+## stand-in draws it).
+func _landmark_model(st: Structure) -> Dictionary:
+	if not (ViewCatalog.category_of(st.type) == "landmarks") and not KitLandmarks.IDS.has(st.type):
+		return {}
+	if st.state == Structure.State.RUIN or not LandmarkModels.has_model(st.type):
+		return {}
+	return LandmarkModels.get_model(st.type, kit_size(st))
+
+
+## Adds the landmark's model under `node`: the finished model (and its far
+## LOD), or while it is built the reveal variant rising with the progress.
+## True when a model was added (the node stays out of the merged blocks).
+func _add_landmark_model(st: Structure, node: Node3D) -> bool:
+	_reveals.erase(st.id)
+	var lm := _landmark_model(st)
+	if lm.is_empty() or st.stage < 1:
+		return false
+	var mi := MeshInstance3D.new()
+	mi.name = "Model"
+	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+	if st.state == Structure.State.BUILDING:
+		mi.mesh = LandmarkModels.reveal_mesh(st.type, kit_size(st))
+		node.add_child(mi)
+		var h := float(lm["height"])
+		mi.set_instance_shader_parameter("reveal_y", h * KitLandmarks.reveal_share(st.progress))
+		_reveals[st.id] = [mi, h]
+		return true
+	mi.mesh = lm["mesh"]
+	node.add_child(mi)
+	var lod: Variant = lm.get("lod")
+	if lod is ArrayMesh:
+		mi.visibility_range_end = LANDMARK_LOD
+		var far := MeshInstance3D.new()
+		far.name = "ModelLod"
+		far.mesh = lod
+		far.visibility_range_begin = LANDMARK_LOD
+		far.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		node.add_child(far)
+	return true
+
+
+## Moves the cut of rising landmark models to the current progress.
+func _update_reveals() -> void:
+	for id in _reveals.keys():
+		var r: Array = _reveals[id]
+		var st: Structure = world.structures.get(id)
+		var mi: MeshInstance3D = r[0]
+		if st == null or not is_instance_valid(mi):
+			_reveals.erase(id)
+			continue
+		mi.set_instance_shader_parameter("reveal_y", float(r[1]) * KitLandmarks.reveal_share(st.progress))
 
 
 ## Offsets every vertex so the mesh follows the terrain under it.
@@ -676,7 +759,7 @@ func update_occupancy(hour: float) -> void:
 			var cat := ViewCatalog.category_of(st.type)
 			if cat == "homes":
 				v = 1.0 if (home_awake.has(id) or (home_any.has(id) and not late)) else 0.0
-			elif EVENING_LIT.has(st.type):
+			elif EVENING_LIT.has(st.type) or cat == "landmarks":
 				v = 1.0 if (not late or busy.has(id)) else 0.0
 			else:
 				v = 1.0 if busy.has(id) else 0.0
@@ -689,6 +772,7 @@ func update_occupancy(hour: float) -> void:
 			_set_state(id, 0, v)
 	if changed:
 		_rebuild_light_lists()
+	_update_reveals()
 	_update_banners()
 	_flush_state()
 
@@ -1197,6 +1281,6 @@ func _flush_state() -> void:
 func instance_count() -> int:
 	var n := 0
 	for c in find_children("*", "GeometryInstance3D", true, false):
-		if not c.is_queued_for_deletion():
+		if not c.is_queued_for_deletion() and not c.get_parent().is_queued_for_deletion():
 			n += 1
 	return n
