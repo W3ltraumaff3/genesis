@@ -10,6 +10,8 @@ Art target: `references/02-settlement-art-direction.png`.
 | `valley_golden.jpg` | Golden hour, side-lit village with chimney smoke |
 | `valley_hero.jpg` | Low "hero" angle along the river at sunset |
 | `valley_night.jpg` | Moonlit night: lit windows, lantern pools, fireflies |
+| `valley_night_top.jpg` | Night at the default gameplay zoom: every building, road and villager stays readable |
+| `valley_dusk.jpg` | Late dusk (20:48) |
 | `valley_street.jpg` | Close-up of the plaza: market stalls, fountain, shrine, villagers |
 | `valley_market.jpg` | Close-up of the market stalls |
 | `valley_rain.jpg` / `valley_rain_street.jpg` | Rain: streaks, wet ground, grey sky, denser air |
