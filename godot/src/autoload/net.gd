@@ -8,7 +8,7 @@ extends Node
 ## Player ids are Session ids (stable per world through the player key); Net
 ## maps them to the current ENet peer ids.
 
-const PROTOCOL_VERSION := 1
+const PROTOCOL_VERSION := 2   # 2: water_surface as a terrain array (snapshot v2, delta v2)
 const PORT := 24713
 const LAN_PORT := 24714
 const MAX_PLAYERS := 8
@@ -68,6 +68,7 @@ const REASONS := {
 	"PERM_DEMOLISH": "You are not allowed to demolish here.",
 	"PERM_SPEND": "You are not allowed to spend the shared stock.",
 	"PERM_POWERS": "You are not allowed to use powers on people.",
+	"PERM_FOUND": "You are not allowed to found new towns in this world.",
 	"PERM_ADMIN": "Only the host can do that.",
 }
 
@@ -458,12 +459,14 @@ func last_server() -> Dictionary:
 			"name": str(cfg.get_value("last_server", "name", ""))}
 
 
-## Bandwidth per connected player: {player_id: {"world_bps", "live_bps"}}.
+## Bandwidth per connected player: {player_id: {"world_bps", "live_bps", "total_world", "total_live"}}
+## (bytes per second over the last second, and bytes since the join; 28 B UDP/IP overhead per message).
 func stats() -> Dictionary:
 	var out := {}
 	for peer in _stats:
 		out[player_for_peer(int(peer))] = {"world_bps": _stats[peer].get("world_bps", 0.0),
-				"live_bps": _stats[peer].get("live_bps", 0.0)}
+				"live_bps": _stats[peer].get("live_bps", 0.0), "total_world": _stats[peer].get("total_world", 0),
+				"total_live": _stats[peer].get("total_live", 0)}
 	return out
 
 
@@ -975,6 +978,7 @@ func _send_world(peer: int, what: String, bytes: PackedByteArray) -> void:
 func _count(peer: int, channel: String, n: int) -> void:
 	if _stats.has(peer):
 		_stats[peer][channel] = int(_stats[peer][channel]) + n + 28
+		_stats[peer]["total_" + channel] = int(_stats[peer].get("total_" + channel, 0)) + n + 28
 
 
 func _execute_command(pid: int, cmd: Variant) -> Dictionary:

@@ -16,6 +16,8 @@ const WORLD_FIELDS: Array[String] = ["seed", "size", "tick", "water_level", "ter
 	"structures_revision", "next_id", "mode", "players", "nature_revision"]
 ## ECON world fields (economy.md), kept apart so SIM and ECON edit different lines.
 const ECON_WORLD_FIELDS: Array[String] = ["difficulty", "scenario", "faith_pools", "caravans", "rivals", "econ"]
+## Life simulation world fields (simulation.md §10): saved and hashed too.
+const LIFE_WORLD_FIELDS: Array[String] = ["events", "next_event_id", "pending_settlers", "feuds", "auto_accept"]
 const TERRAIN_FIELDS: Array[String] = ["height", "ground", "fertility", "water_surface"]
 const NATURE_FIELDS: Array[String] = ["tree_tiles", "tree_kinds", "rock_tiles"]
 
@@ -56,7 +58,7 @@ static func dict_to_obj(o: Object, d: Dictionary) -> void:
 ## Full world state. `terrain` false skips the big per-tile arrays.
 static func to_dict(w: World, terrain: bool = true, with_log: bool = true) -> Dictionary:
 	var d := {"format": FORMAT}
-	for f in WORLD_FIELDS + ECON_WORLD_FIELDS:
+	for f in WORLD_FIELDS + ECON_WORLD_FIELDS + LIFE_WORLD_FIELDS:
 		var v: Variant = w.get(f)
 		d[f] = v.duplicate(true) if (v is Array or v is Dictionary) else v
 	if terrain:
@@ -76,7 +78,7 @@ static func to_dict(w: World, terrain: bool = true, with_log: bool = true) -> Di
 
 static func from_dict(d: Dictionary) -> World:
 	var w := World.new()
-	for f in WORLD_FIELDS + ECON_WORLD_FIELDS:
+	for f in WORLD_FIELDS + ECON_WORLD_FIELDS + LIFE_WORLD_FIELDS:
 		if d.has(f):
 			if w.get(f) is Array:
 				(w.get(f) as Array).assign(d[f])

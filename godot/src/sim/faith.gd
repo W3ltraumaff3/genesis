@@ -198,10 +198,38 @@ static func daily(w: World) -> void:
 				change(p, "devotion", g, served)
 			elif not covered:
 				change(p, "devotion", g, -neglect)
+		_gossip(w, p, all_gods)
 		for k in p.fear.keys():
 			p.fear[k] = maxf(0.0, float(p.fear[k]) - fear_decay)
 		for k in p.god_resentment.keys():
 			p.god_resentment[k] = maxf(0.0, float(p.god_resentment[k]) - res_decay)
+
+
+## Opinions about the gods spread among friends: devotion drifts toward the
+## friends' mean by `faith.gossip` per day.
+static func _gossip(w: World, p: Person, all_gods: Array[int]) -> void:
+	var k := fv("gossip", 0.05)
+	if k <= 0.0 or p.relations.is_empty():
+		return
+	var friend := SimCatalog.balf("social.friend_affection", 60.0)
+	var sums := {}
+	var n := 0
+	var ids: Array = p.relations.keys()
+	ids.sort()
+	for oid in ids:
+		if float((p.relations[oid] as Dictionary).get("affection", 0.0)) < friend:
+			continue
+		var q: Person = w.people.get(int(oid))
+		if q == null or not q.alive:
+			continue
+		n += 1
+		for g in all_gods:
+			sums[g] = float(sums.get(g, 0.0)) + devotion(q, g)
+	if n == 0:
+		return
+	for g in all_gods:
+		var mean := float(sums[g]) / float(n)
+		change(p, "devotion", g, (mean - devotion(p, g)) * k)
 
 
 # --- Witnesses ----------------------------------------------------------------

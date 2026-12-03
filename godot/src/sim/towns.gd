@@ -13,7 +13,7 @@ static func index(w: World, town_id: int) -> Dictionary:
 	if not cached.is_empty() and int(cached["rev"]) == w.structures_revision:
 		return cached
 	var out := {"rev": w.structures_revision, "sites": [], "homes": [], "workplaces": [], "storages": [],
-		"shrines": [], "roads": [], "all": []}
+		"shrines": [], "roads": [], "schools": [], "cemeteries": [], "social": [], "all": []}
 	for sid in World.sorted_ids(w.structures):
 		var s: Structure = w.structures[sid]
 		if s.town_id != town_id or s.state == Structure.State.RUIN:
@@ -33,6 +33,12 @@ static func index(w: World, town_id: int) -> Dictionary:
 			out["storages"].append(sid)
 		if (b.get("coverage", {}) as Dictionary).has("faith"):
 			out["shrines"].append(sid)
+		if (b.get("coverage", {}) as Dictionary).has("school"):
+			out["schools"].append(sid)
+		if b.has("graves"):
+			out["cemeteries"].append(sid)
+		if s.type == "tavern" or s.type == "market":
+			out["social"].append(sid)
 	w.cache[key] = out
 	return out
 
@@ -62,13 +68,14 @@ static func socializers(w: World, town_id: int) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	for pid in residents(w, town_id):
 		var p: Person = w.people[pid]
-		if p.action == "socialize" or p.action == "play":
+		if p.action == "socialize" or p.action == "play" or p.action == "festival":
 			out.append(pid)
 	w.cache[key] = [w.tick, out]
 	return out
 
 
-## Builders and haulers in the town (cached per tick).
+## Builders in the town (cached per tick). Haulers only carry materials, so
+## they don't count: without builders, workers take turns on the sites.
 static func builder_count(w: World, town_id: int) -> int:
 	var key := "builders_%d" % town_id
 	var cached: Array = w.cache.get(key, [])
@@ -77,7 +84,7 @@ static func builder_count(w: World, town_id: int) -> int:
 	var n := 0
 	for pid in residents(w, town_id):
 		var prof := (w.people[pid] as Person).profession
-		if prof == "builder" or prof == "hauler":
+		if prof == "builder":
 			n += 1
 	w.cache[key] = [w.tick, n]
 	return n
@@ -144,6 +151,55 @@ static func home_load(w: World, home_id: int) -> Vector2i:
 	return Vector2i(beds, hhs)
 
 
+## Beds in use and households per home of a town: home id -> Vector2i(beds, households).
+static func home_loads(w: World, town_id: int) -> Dictionary:
+	var loads: Dictionary = {}
+	for hid in World.sorted_ids(w.households):
+		var hh: Household = w.households[hid]
+		if hh.town_id == town_id and hh.home_id != 0:
+			loads[hh.home_id] = (loads.get(hh.home_id, Vector2i.ZERO) as Vector2i) + Vector2i(members(w, hh).size(), 1)
+	return loads
+
+
+## A finished home with a free household slot and `beds` free beds (lowest
+## id), or 0.
+static func free_home(w: World, town: Town, beds: int) -> int:
+	if town == null:
+		return 0
+	var loads := home_loads(w, town.id)
+	for sid in index(w, town.id)["homes"]:
+		var b := SimCatalog.building((w.structures[sid] as Structure).type)
+		var load: Vector2i = loads.get(sid, Vector2i.ZERO)
+		if load.y < int(b.get("households", 0)) and load.x + beds <= int(b.get("beds", 0)):
+			return sid
+	return 0
+
+
+## Free beds in homes with a free household slot (immigration).
+static func free_beds(w: World, town: Town) -> int:
+	var loads := home_loads(w, town.id)
+	var n := 0
+	for sid in index(w, town.id)["homes"]:
+		var b := SimCatalog.building((w.structures[sid] as Structure).type)
+		var load: Vector2i = loads.get(sid, Vector2i.ZERO)
+		if load.y < int(b.get("households", 0)):
+			n += maxi(0, int(b.get("beds", 0)) - load.x)
+	return n
+
+
+## Unfilled job slots in finished workplaces.
+static func open_jobs(w: World, town: Town) -> int:
+	var used: Dictionary = {}
+	for pid in residents(w, town.id):
+		var p: Person = w.people[pid]
+		if p.workplace_id != 0:
+			used[p.workplace_id] = int(used.get(p.workplace_id, 0)) + 1
+	var n := 0
+	for sid in index(w, town.id)["workplaces"]:
+		n += maxi(0, SimCatalog.job_slots(SimCatalog.building((w.structures[sid] as Structure).type)) - int(used.get(sid, 0)))
+	return n
+
+
 static func workers_of(w: World, workplace_id: int) -> int:
 	var n := 0
 	var s: Structure = w.structures.get(workplace_id)
@@ -157,7 +213,7 @@ static func workers_of(w: World, workplace_id: int) -> int:
 
 
 static func can_work(p: Person) -> bool:
-	return p.alive and (p.stage == Person.Stage.ADULT or p.stage == Person.Stage.TEEN or p.stage == Person.Stage.ELDER)
+	return p.alive and not p.leaving and (p.stage == Person.Stage.ADULT or p.stage == Person.Stage.TEEN or p.stage == Person.Stage.ELDER)
 
 
 ## Moves homeless households into finished homes with free household slots
@@ -178,7 +234,7 @@ static func assign_homes(w: World, town: Town) -> int:
 	var waiting: Array = []
 	for hid in World.sorted_ids(w.households):
 		var hh: Household = w.households[hid]
-		if hh.town_id == town.id and hh.home_id == 0:
+		if hh.town_id == town.id and hh.home_id == 0 and not (hh.leaving_tick >= 0 and w.tick >= hh.leaving_tick):
 			var n := members(w, hh).size()
 			if n > 0:
 				waiting.append([n, hid])
@@ -200,6 +256,7 @@ static func assign_homes(w: World, town: Town) -> int:
 				best = sid
 		if best != 0:
 			hh.home_id = best
+			hh.tent = false
 			loads[best] = (loads.get(best, Vector2i.ZERO) as Vector2i) + Vector2i(size, 1)
 			moved += 1
 	return moved
@@ -223,13 +280,17 @@ static func assign_jobs(w: World, town: Town) -> int:
 		if f > 0:
 			free[sid] = f
 	var assigned := 0
-	for pid in residents(w, town.id):
+	# Adults and elders first; teens fill what is left as apprentices.
+	var order: Array[int] = []
+	for teen_pass in [false, true]:
+		for pid in residents(w, town.id):
+			if ((w.people[pid] as Person).stage == Person.Stage.TEEN) == teen_pass:
+				order.append(pid)
+	for pid in order:
 		if free.is_empty():
 			break
 		var p: Person = w.people[pid]
 		if p.town_id != town.id or not can_work(p) or p.workplace_id != 0 or p.profession == "builder":
-			continue
-		if p.stage == Person.Stage.TEEN:
 			continue
 		var origin := _home_tile(w, p, town)
 		var best := 0

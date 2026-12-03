@@ -21,7 +21,8 @@
     "petition_household": 6.0,
     "petition_ignored": 5.0,
     "mediate_trust": 45.0,
-    "miracle_days": 2
+    "miracle_days": 2,
+    "gossip": 0.05
   },
   "powers": {
     "power_hasten": { "name": "Hasten construction", "per_hour": 1.0, "min": 1 },

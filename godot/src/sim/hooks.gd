@@ -117,8 +117,11 @@ static func may_work_on(world: World, person: Person, structure: Structure) -> b
 	return SimRivals.may_work_on(world, person, structure)
 
 
-## Household mood below which emigration starts (difficulty: 15/25/35).
+## Household mood below which emigration starts (difficulty: 15/25/35;
+## Normal follows balance.json migration.emigration_mood).
 static func emigration_mood(world: World) -> float:
+	if world.difficulty == "normal" or not SimDifficulty.is_valid(world.difficulty):
+		return SimCatalog.balf("migration.emigration_mood", 25.0)
 	return SimDifficulty.mult(world, "emigration_mood")
 
 

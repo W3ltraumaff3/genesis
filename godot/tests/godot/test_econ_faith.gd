@@ -140,7 +140,11 @@ func test_bless_rain_heal_provide_inspire() -> void:
 	p.happiness = 40.0
 	r = _cmd({"type": "power_inspire", "person": p.id})
 	assert_true(bool(r["ok"]) and int(r["cost"]) == 15, "inspire for 15")
-	assert_near(p.happiness, 65.0, 0.001, "mood +25")
+	var inspired := false
+	for e in p.mood_effects:
+		if str(e["label"]) == "Inspired by the god" and float(e["value"]) == 25.0 and int(e["until"]) == w.tick + 24 * 60:
+			inspired = true
+	assert_true(inspired, "mood +25 for a day (%s)" % [p.mood_effects])
 	assert_near(SimFaith.pool(w, 1), 500.0 - 15 - 20 - 10 - 10 - 15, 0.001, "every cost paid")
 
 

@@ -294,30 +294,7 @@ static func send_founders(w: World, player: int, c: Dictionary) -> Town:
 		SimTowns.add_stock(town, str(g), SimTowns.take_stock(from, str(g), int(cart[g])))
 	SimSetup.place_done(w, town, "stockpile", town.center, 8)
 	for hid in c["households"]:
-		var hh: Household = w.households[int(hid)]
-		hh.town_id = town.id
-		hh.home_id = 0
-		for pid in hh.member_ids:
-			var p: Person = w.people.get(pid)
-			if p == null:
-				continue
-			_drop_errand(w, from, p)
-			p.town_id = town.id
-			SimTowns.take_job(w, p, 0)
-			if p.profession == "builder" or p.profession == "hauler":
-				p.profession = "builder"
-			var t := SimSetup.camp_tile(w, town)
-			p.pos = Vector2(t)
-			p.prev_pos = p.pos
-			p.camp_tile = t
-			p.steps.clear()
-			p.path = PackedVector2Array()
-			p.action = "idle"
-			p.inside = 0
-			p.target_id = 0
-			p.carry_amount = 0
-			p.carry_good = ""
-	w.mark_people_changed()
+		relocate(w, w.households[int(hid)], town)
 	# At least one builder in the new town.
 	var has_builder := false
 	for pid in SimTowns.residents(w, town.id):
@@ -335,15 +312,53 @@ static func send_founders(w: World, player: int, c: Dictionary) -> Town:
 	return town
 
 
-## Returns carried goods to the stock and releases a hauling reservation.
-static func _drop_errand(w: World, town: Town, p: Person) -> void:
-	for st in p.steps:
-		if str(st.get("fx", "")) == "deliver":
-			var s: Structure = w.structures.get(int(st.get("id", 0)))
-			if s != null:
-				var g := str(st["good"])
-				s.incoming[g] = maxi(0, int(s.incoming.get(g, 0)) - int(st["n"]))
-				if int(s.incoming[g]) == 0:
-					s.incoming.erase(g)
-	if p.carry_amount > 0:
-		SimTowns.add_stock(town, p.carry_good, p.carry_amount)
+## Moves a household to another town at once: jobs and home are left
+## behind (builders stay builders), members camp at the new town.
+static func relocate(w: World, hh: Household, to: Town) -> void:
+	hh.town_id = to.id
+	hh.home_id = 0
+	hh.tent = false
+	hh.leaving_tick = -1
+	hh.low_mood_days = 0
+	hh.leave_reasons.clear()
+	for pid in hh.member_ids:
+		var p: Person = w.people.get(pid)
+		if p == null or not p.alive:
+			continue
+		SimPeople.abort_action(w, p)
+		var builder := p.profession == "builder" or p.profession == "hauler"
+		SimTowns.take_job(w, p, 0)
+		p.profession = "builder" if builder else ""
+		p.town_id = to.id
+		var t := SimSetup.camp_tile(w, to)
+		p.pos = Vector2(t)
+		p.prev_pos = p.pos
+		p.camp_tile = t
+		p.target_id = 0
+		p.leaving = false
+		p.status_note = ""
+	SimSocial.end_feuds_of(w, hh.id)
+	w.mark_people_changed()
+
+
+## Instead of leaving the valley, an unhappy household moves to a clearly
+## better town connected by road. Returns true when it moved.
+static func try_move_instead_of_leaving(w: World, hh: Household) -> bool:
+	var from: Town = w.towns.get(hh.town_id)
+	if from == null:
+		return false
+	var dest := migration_target(w, from, hh)
+	if dest == 0:
+		return false
+	var to: Town = w.towns[dest]
+	var ids: Array = []
+	for pid in hh.member_ids:
+		ids.append(pid)
+	relocate(w, hh, to)
+	from.stats["moved_out"] = int(from.stats.get("moved_out", 0)) + ids.size()
+	to.stats["moved_in"] = int(to.stats.get("moved_in", 0)) + ids.size()
+	SimTowns.hourly(w, from)
+	SimTowns.hourly(w, to)
+	SimEcon.event(w, "moved_town", to.id, "The %s family moved from %s to %s" % [hh.name, from.name, to.name], ids, [hh.id],
+		{"from": from.id, "to": to.id})
+	return true

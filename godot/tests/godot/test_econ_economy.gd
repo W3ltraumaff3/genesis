@@ -44,7 +44,7 @@ func _purses(w: World, town: Town) -> int:
 func test_start_money_and_ledger_balance() -> void:
 	var w := _world("big_valley")
 	var town := _town(w)
-	assert_eq(town.treasury, SimEconData.i("economy.start.treasury"), "start treasury")
+	assert_eq(town.treasury, SimCatalog.bali("big_valley.treasury", SimEconData.i("economy.start.treasury")), "start treasury")
 	for hh in SimEconomy.households_of(w, town.id):
 		assert_eq(hh.purse, SimEconData.i("economy.start.purse"), "start purse")
 	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "books balance at the start")

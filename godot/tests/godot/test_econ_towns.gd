@@ -183,3 +183,46 @@ func test_standings_and_win_conditions() -> void:
 	SimRivals.daily(w2)
 	assert_eq(int(w2.rivals["winner"]), t2.founder_player, "most devotees after a year")
 	assert_true(str(w2.rivals["reason"]).contains("devotees"), "reason text")
+
+
+func test_unhappy_family_moves_to_a_better_town_instead_of_leaving() -> void:
+	var w := _rivals(37)
+	var ts := _towns(w)
+	var a := ts[0]
+	var b := ts[1]
+	for k in 4:
+		SimSetup.place_done(w, b, "cottage", b.center, b.radius)
+	b.stock["food"] = 500
+	SimTowns.hourly(w, a)
+	SimTowns.hourly(w, b)
+	var hh: Household = SimEconomy.households_of(w, a.id)[0]
+	var n := SimTowns.members(w, hh).size()
+	var pop_b := b.population
+	SimMigration.depart(w, hh, ["test"])
+	assert_eq(hh.town_id, b.id, "moved to the better town")
+	for p in SimTowns.members(w, hh):
+		assert_eq(p.town_id, b.id, "%s lives in %s" % [p.first_name, b.name])
+		assert_false(p.leaving, "not walking out of the valley")
+	assert_eq(b.population, pop_b + n, "b grew")
+	assert_eq(SimEcon.events_since(w, 0, "moved_town").size(), 1, "an event tells the story")
+	Sim.run(w, 200)
+	assert_true(w.households.has(hh.id), "the household still exists")
+	# Difficulty sets the emigration threshold used by the life simulation.
+	w.difficulty = "hard"
+	assert_eq(SimHooks.emigration_mood(w), 35.0, "hard")
+	w.difficulty = "normal"
+	assert_eq(SimHooks.emigration_mood(w), SimCatalog.balf("migration.emigration_mood"), "normal follows balance.json")
+
+
+func test_friends_gossip_about_the_gods() -> void:
+	var w := SimSetup.start_new_world(192, 38, "solo", [1], "wagon")
+	Sim.step(w)
+	var ids := w.person_ids()
+	var a: Person = w.people[ids[0]]
+	var b: Person = w.people[ids[1]]
+	a.devotion[1] = 20.0
+	b.devotion[1] = 90.0
+	SimEcon.add_affection(w, a, b, 80.0)
+	var before := SimFaith.devotion(a, 1)
+	SimFaith._gossip(w, a, SimFaith.gods(w))
+	assert_true(SimFaith.devotion(a, 1) > before, "a devout friend raises devotion (%.1f -> %.1f)" % [before, SimFaith.devotion(a, 1)])

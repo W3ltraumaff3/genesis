@@ -2,16 +2,10 @@ class_name SimEcon
 extends RefCounted
 ## ECON orchestrator (economy.md §1): `SimEcon.step(w)` runs once per tick
 ## from `Sim.step`, after the hourly town bookkeeping and before people.
-## Also small helpers that use SIM-LIFE's systems (events, mood effects,
-## memories, relations, feuds) when they exist and fall back otherwise, so
-## ECON works on its own and with the life simulation.
+## Also thin helpers over SIM-LIFE's systems (events, mood effects,
+## memories, relations, feuds) used by the ECON systems.
 
 const FINE := 10
-const EVENTS_PATH := "res://src/sim/events.gd"
-const MAX_OWN_EVENTS := 100
-
-static var _events_script: Variant = null
-static var _events_checked := false
 
 
 static func step(w: World) -> void:
@@ -57,150 +51,73 @@ static func next_id(w: World) -> int:
 	return n
 
 
-static func _events() -> Variant:
-	if not _events_checked:
-		_events_checked = true
-		if ResourceLoader.exists(EVENTS_PATH):
-			_events_script = load(EVENTS_PATH)
-	return _events_script
-
-
-## An event for UI cards and the chronicle: SIM-LIFE's World.events when the
-## life simulation is present, else ECON's own list in World.econ.events.
+## An event for UI cards and the chronicle (World.events via SimEvents).
 static func event(w: World, kind: String, town_id: int, text: String, people: Array = [], households: Array = [],
 		data: Dictionary = {}) -> void:
-	var ev: Variant = _events()
-	if ev != null and w.get("events") is Array:
-		ev.call("add", w, kind, town_id, text, people, households, data)
-		return
-	var list: Array = w.econ.get("events", [])
-	var id := int(w.econ.get("next_event", 1))
-	w.econ["next_event"] = id + 1
-	list.append({"id": id, "tick": w.tick, "kind": kind, "town": town_id, "text": text, "people": people.duplicate(),
-		"households": households.duplicate(), "data": data.duplicate(true)})
-	if list.size() > MAX_OWN_EVENTS:
-		list = list.slice(list.size() - MAX_OWN_EVENTS)
-	w.econ["events"] = list
+	SimEvents.add(w, kind, town_id, text, people, households, data)
 
 
-## Events after `since_id` (both sources), for tests and UI.
-static func events_since(w: World, since_id: int = 0, kind: String = "") -> Array:
-	var src: Variant = w.get("events")
-	var list: Array = src if src is Array else w.econ.get("events", [])
-	var out: Array = []
-	for e in list:
-		if int(e["id"]) > since_id and (kind.is_empty() or str(e["kind"]) == kind):
-			out.append(e)
-	return out
+static func events_since(w: World, since_id: int = 0, kind: String = "") -> Array[Dictionary]:
+	return SimEvents.since(w, since_id, kind)
 
 
-## A temporary happiness modifier: SIM-LIFE's `mood_effects` when present
-## (same label refreshes), else an immediate change of `happiness`.
+## A temporary happiness modifier (same label refreshes), applied by
+## SIM-LIFE's hourly happiness.
 static func add_mood(w: World, p: Person, label: String, value: float, hours: int) -> void:
-	var until := w.tick + hours * World.TICKS_PER_HOUR
-	var fx: Variant = p.get("mood_effects")
-	if fx is Array:
-		for e in fx:
-			if str(e["label"]) == label:
-				e["value"] = value
-				e["until"] = maxi(int(e["until"]), until)
-				return
-		(fx as Array).append({"label": label, "value": value, "until": until})
-		return
-	p.happiness = clampf(p.happiness + value, 0.0, 100.0)
+	SimEvents.mood(p, label, value, w.tick + hours * World.TICKS_PER_HOUR)
 
 
-## A memory line on a person (SIM-LIFE stores strings, the base contract
-## dictionaries; both are bounded to 12).
 static func remember(w: World, p: Person, text: String) -> void:
-	var mem: Array = p.memories
-	if mem.is_typed() and mem.get_typed_builtin() == TYPE_STRING:
-		mem.append("Day %d: %s" % [w.day() + 1, text])
-	else:
-		mem.append({"tick": w.tick, "kind": "god", "text": text, "who": 0})
-	while mem.size() > 12:
-		mem.pop_front()
+	SimEvents.remember(w, p, text)
 
 
-## A 0..100 temperament value (SIM-LIFE `temperament`, else `traits`).
+## A 0..100 temperament value.
 static func temper(p: Person, key: String) -> float:
-	var t: Variant = p.get("temperament")
-	if t is Dictionary and (t as Dictionary).has(key):
-		return float(t[key])
-	var tr: Variant = p.get("traits")
-	if tr is Dictionary and (tr as Dictionary).has(key):
-		return float(tr[key])
-	return 50.0
+	return float(p.temperament.get(key, 50))
 
 
-## Adds affection between two people (SIM-LIFE `relations`; fallback in
-## World.econ.bonds so the effect is still visible and testable).
-static func add_affection(w: World, a: Person, b: Person, amount: float) -> void:
+## Adds affection both ways (SIM-LIFE relations).
+static func add_affection(_w: World, a: Person, b: Person, amount: float) -> void:
 	for pair: Array in [[a, b], [b, a]]:
-		var me: Person = pair[0]
-		var other: Person = pair[1]
-		var rel: Variant = me.get("relations")
-		if rel is Dictionary:
-			var e: Dictionary = (rel as Dictionary).get(other.id, {})
-			if e.is_empty():
-				e = {"affection": 0.0, "trust": 0.0, "respect": 0.0, "resentment": 0.0, "courtship": 0.0}
-				(rel as Dictionary)[other.id] = e
-			e["affection"] = clampf(float(e.get("affection", 0.0)) + amount, -100.0, 100.0)
-		else:
-			var bonds: Dictionary = w.econ.get("bonds", {})
-			var key := "%d_%d" % [me.id, other.id]
-			bonds[key] = clampf(float(bonds.get(key, 0.0)) + amount, -100.0, 100.0)
-			w.econ["bonds"] = bonds
+		var e := SimSocial.rel(pair[0], (pair[1] as Person).id)
+		e["affection"] = clampf(float(e.get("affection", 0.0)) + amount, -100.0, 100.0)
 
 
-static func affection(w: World, a: Person, b: Person) -> float:
-	var rel: Variant = a.get("relations")
-	if rel is Dictionary:
-		return float(((rel as Dictionary).get(b.id, {}) as Dictionary).get("affection", 0.0))
-	return float((w.econ.get("bonds", {}) as Dictionary).get("%d_%d" % [a.id, b.id], 0.0))
+static func affection(_w: World, a: Person, b: Person) -> float:
+	return SimSocial.affection(a, b.id)
 
 
-## Feuds between households: SIM-LIFE's World.feuds, else World.econ.feuds.
-## Entries { id, a, b, cause, started, heat }.
-static func feuds(w: World) -> Array:
-	var f: Variant = w.get("feuds")
-	if f is Array:
-		return f
-	return w.econ.get("feuds", [])
+## Feuds between households (World.feuds): { id, a, b, cause, started, heat, town }.
+static func feuds(w: World) -> Array[Dictionary]:
+	return w.feuds
 
 
 static func start_feud(w: World, a: int, b: int, cause: String, heat: float) -> int:
-	if not (w.get("feuds") is Array) and not w.econ.has("feuds"):
-		w.econ["feuds"] = []
-	var list := feuds(w)
-	var id := next_id(w)
-	list.append({"id": id, "a": mini(a, b), "b": maxi(a, b), "cause": cause, "started": w.tick, "heat": heat})
-	return id
+	SimSocial.start_feud(w, a, b, cause)
+	var f := SimSocial.feud_between(w, a, b)
+	if f.is_empty():
+		return 0
+	f["heat"] = heat
+	return int(f["id"])
 
 
 static func find_feud(w: World, hh_a: int, hh_b: int) -> Dictionary:
-	for f in feuds(w):
-		if (int(f["a"]) == hh_a and int(f["b"]) == hh_b) or (int(f["a"]) == hh_b and int(f["b"]) == hh_a):
-			return f
-	return {}
+	return SimSocial.feud_between(w, hh_a, hh_b)
 
 
 static func end_feud(w: World, feud_id: int, how: String) -> bool:
-	var list := feuds(w)
-	for k in list.size():
-		var f: Dictionary = list[k]
-		if int(f["id"]) == feud_id:
-			list.remove_at(k)
-			var hh: Household = w.households.get(int(f["a"]))
-			var town_id := hh.town_id if hh != null else 0
-			var town: Town = w.towns.get(town_id)
-			if town != null:
-				town.stats["feuds_resolved"] = int(town.stats.get("feuds_resolved", 0)) + 1
-			var names: Array[String] = []
-			for key in ["a", "b"]:
-				var h: Household = w.households.get(int(f[key]))
-				names.append(h.name if h != null else "?")
-			event(w, "feud_ended", town_id, "The %s and %s families made peace (%s)" % [names[0], names[1], how], [],
-				[int(f["a"]), int(f["b"])])
-			return true
+	for k in w.feuds.size():
+		var f: Dictionary = w.feuds[k]
+		if int(f["id"]) != feud_id:
+			continue
+		w.feuds.remove_at(k)
+		var ha: Household = w.households.get(int(f["a"]))
+		var hb: Household = w.households.get(int(f["b"]))
+		var town_id := int(f.get("town", ha.town_id if ha != null else 0))
+		var town: Town = w.towns.get(town_id)
+		if town != null:
+			town.stats["feuds_resolved"] = int(town.stats.get("feuds_resolved", 0)) + 1
+		event(w, "feud_ended", town_id, "The %s and %s families made peace (%s)" % [ha.name if ha != null else "?",
+			hb.name if hb != null else "?", how], [], [int(f["a"]), int(f["b"])])
+		return true
 	return false

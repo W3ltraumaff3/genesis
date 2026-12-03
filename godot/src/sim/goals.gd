@@ -120,7 +120,7 @@ static func metric(w: World, town: Town, m: String) -> float:
 				best = maxi(best, SimTowns.members(w, hh).size())
 			return float(best)
 		"feuds_resolved":
-			return float(town.stats.get("feuds_resolved", 0))
+			return float(maxi(int(town.stats.get("feuds_resolved", 0)), _count_events(w, "feud_ended", town.id)))
 		"water_homes":
 			var share := SimCoverage.homes_share(w, town.id, "water")
 			return float(share.x) / float(share.y) if share.y > 0 else 0.0
