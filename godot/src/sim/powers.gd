@@ -6,7 +6,9 @@ extends RefCounted
 
 const TYPES: Array[String] = ["power_hasten", "power_bless_field", "power_rain", "power_heal", "power_provide",
 	"power_inspire", "power_nudge_hearts", "power_mediate", "power_move_structure", "power_move_person",
-	"power_command", "power_smite", "answer_petition"]
+	"power_command", "power_smite", "answer_petition", "power_bless_town", "power_consecrate", "power_convert"]
+## Decorations that can be consecrated as a holy site (Town tier).
+const HOLY_SITE_TYPES: Array[String] = ["garden", "fountain"]
 
 
 static func pv(power: String, key: String, fallback: float = 0.0) -> float:
@@ -41,7 +43,45 @@ static func cost(w: World, c: Dictionary) -> int:
 		"answer_petition":
 			var pe := SimFaith.find_petition(w, int(c.get("petition", 0)))
 			return 0 if pe.is_empty() or bool(c.get("decline", false)) else int(pe["cost"])
-	return int(pv(t, "cost", 0.0))
+		"power_bless_town", "power_convert":
+			var town: Town = w.towns.get(int(c.get("town", 0)))
+			if town == null:
+				return -1
+			return maxi(int(pv(t, "min", 80.0)), int(pv(t, "per_person", 6.0)) * town.population)
+		"power_consecrate":
+			var s: Structure = w.structures.get(int(c.get("structure", 0)))
+			if s == null:
+				return -1
+			if s.type == "shrine" or s.type == "chapel":
+				return int(pv(t, "cost_" + s.type, 150.0))
+			return int(pv(t, "cost_holy_site", 400.0))
+	var price := int(pv(t, "cost", 0.0))
+	if bool(SimEconData.get_value("powers.powers.%s.tier_scale" % t, false)):
+		var town: Town = w.towns.get(target_town(w, c))
+		if town != null:
+			var scale: Array = SimEconData.get_value("powers.tier_cost", [1.0])
+			price = roundi(float(price) * float(scale[clampi(town.tier, 0, scale.size() - 1)]))
+	return price
+
+
+## The town a command acts on (for tier-scaled costs), 0 when unknown.
+static func target_town(w: World, c: Dictionary) -> int:
+	if c.has("structure"):
+		var s: Structure = w.structures.get(int(c["structure"]))
+		if s != null:
+			return s.town_id
+	if c.has("feud") or c.has("other"):
+		var f := _feud_of(w, c)
+		var hh: Household = w.households.get(int(f.get("a", 0))) if not f.is_empty() else null
+		if hh != null:
+			return hh.town_id
+	if c.has("person"):
+		var p: Person = w.people.get(int(c["person"]))
+		if p != null:
+			return p.town_id
+	if c.has("tile"):
+		return _town_at(w, SimCommands.to_tile(c["tile"]))
+	return int(c.get("town", 0))
 
 
 static func validate(w: World, player: int, c: Dictionary) -> Dictionary:
@@ -153,6 +193,42 @@ static func _check(w: World, player: int, c: Dictionary) -> Dictionary:
 				return _fail("not_workplace")
 			if s.state != Structure.State.DONE:
 				return _fail("not_finished")
+		"power_bless_town":
+			var town: Town = w.towns.get(int(c.get("town", 0)))
+			if town == null or town.population == 0:
+				return _fail("no_town")
+			if town.tier < int(pv(t, "min_tier", 2.0)):
+				return _fail("tier_too_low_power", SimCatalog.TIER_IDS[int(pv(t, "min_tier", 2.0))].capitalize())
+			if int(town.stats.get("blessed_until", 0)) > w.tick:
+				return _fail("already_blessed")
+		"power_consecrate":
+			var s: Structure = w.structures.get(int(c.get("structure", 0)))
+			if s == null:
+				return _fail("no_structure")
+			if s.state != Structure.State.DONE:
+				return _fail("not_finished")
+			if s.consecrated:
+				return _fail("already_consecrated")
+			var town: Town = w.towns.get(s.town_id)
+			var holy := s.type == "shrine" or s.type == "chapel"
+			if not holy and not HOLY_SITE_TYPES.has(s.type):
+				return _fail("not_holy")
+			var need := int(pv(t, "min_tier", 2.0)) if holy else int(pv(t, "holy_site_tier", 3.0))
+			if town == null or town.tier < need:
+				return _fail("tier_too_low_power", SimCatalog.TIER_IDS[need].capitalize())
+			if w.mode == "rivals" and town.founder_player != player:
+				return _fail("not_your_town")
+		"power_convert":
+			if w.mode != "rivals":
+				return _fail("not_rivals")
+			var town: Town = w.towns.get(int(c.get("town", 0)))
+			if town == null or town.population == 0:
+				return _fail("no_town")
+			if town.founder_player == player:
+				return _fail("own_town")
+			var last := int(town.stats.get("sermon_%d" % player, -1000000))
+			if w.tick - last < int(pv(t, "cooldown_days", 2.0)) * World.TICKS_PER_DAY:
+				return _fail("too_soon")
 		"answer_petition":
 			var pe := SimFaith.find_petition(w, int(c.get("petition", 0)))
 			if pe.is_empty():
@@ -274,6 +350,18 @@ static func execute(w: World, player: int, c: Dictionary) -> Dictionary:
 			SimFaith.witness(w, Vector2i(roundi(p.pos.x), roundi(p.pos.y)), player, "fearful", 1.0,
 				"Saw the god strike down %s" % p.first_name)
 			SimEcon.event(w, "smite", p.town_id, "The god struck %s %s" % [p.first_name, p.family_name], [p.id])
+		"power_bless_town":
+			var town: Town = w.towns[int(c["town"])]
+			town_id = town.id
+			bless_town(w, player, town)
+		"power_consecrate":
+			var s: Structure = w.structures[int(c["structure"])]
+			town_id = s.town_id
+			consecrate(w, player, s)
+		"power_convert":
+			var town: Town = w.towns[int(c["town"])]
+			town_id = town.id
+			out["moved"] = convert_town(w, player, town)
 		"answer_petition":
 			var pe := SimFaith.find_petition(w, int(c["petition"]))
 			var town: Town = _town_of_petition(w, int(c["petition"]))
@@ -419,6 +507,64 @@ static func _grant(w: World, player: int, town: Town, pe: Dictionary) -> void:
 			var p: Person = w.people.get(int(data.get("target", pe["person"])))
 			if p != null and p.alive:
 				inspire(w, player, p)
+
+
+## A blessed season: every finished field of the town yields +50 % for
+## `days`, and everyone feels it.
+static func bless_town(w: World, player: int, town: Town) -> void:
+	var days := int(pv("power_bless_town", "days", 3.0))
+	var until := w.tick + days * World.TICKS_PER_DAY
+	town.stats["blessed_until"] = until
+	for sid in SimTowns.index(w, town.id)["workplaces"]:
+		var s: Structure = w.structures[sid]
+		if SimCatalog.is_field(SimCatalog.building(s.type)):
+			s.blessed_until = maxi(s.blessed_until, until)
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		SimEcon.add_mood(w, p, "A blessed season", pv("power_bless_town", "mood", 8.0), days * 24)
+		SimFaith.change(p, "devotion", player, 2.0)
+	SimFaith.witness(w, town.center, player, "benevolent", 1.0, "Saw the whole valley blessed")
+	SimEcon.event(w, "miracle", town.id, "A blessed season came over %s" % town.name, [], [],
+		{"power": "power_bless_town", "tile": town.center, "radius": town.radius, "until": until})
+
+
+## Consecrates a shrine or chapel (prayers there count double, more cap) or
+## makes a garden/fountain a holy site (faith coverage, beauty, cap).
+static func consecrate(w: World, player: int, s: Structure) -> void:
+	s.consecrated = true
+	w.structures_revision += 1
+	for pid in SimTowns.residents(w, s.town_id):
+		SimFaith.change(w.people[pid], "devotion", player, pv("power_consecrate", "devotion", 8.0))
+	var town: Town = w.towns.get(s.town_id)
+	if town != null:
+		town.stats["consecrated"] = int(town.stats.get("consecrated", 0)) + 1
+	var name := str(SimCatalog.building(s.type).get("name", s.type)).to_lower()
+	var holy := s.type == "shrine" or s.type == "chapel"
+	SimFaith.witness(w, s.entrance, player, "benevolent", 1.0, "Saw the %s consecrated" % name)
+	SimEcon.event(w, "miracle", s.town_id, ("The %s was consecrated" % name) if holy else ("The %s became a holy site" % name), [], [],
+		{"power": "power_consecrate", "structure": s.id, "tile": s.tile + s.footprint / 2})
+
+
+## A sermon in a rival god's town: people in reach turn toward the preacher.
+## Returns how many listened.
+static func convert_town(w: World, player: int, town: Town) -> int:
+	var r := pv("power_convert", "radius", 14.0)
+	var gain := pv("power_convert", "devotion", 10.0)
+	var loss := pv("power_convert", "rival_loss", 5.0)
+	var n := 0
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		if p.pos.distance_to(Vector2(town.center)) > r:
+			continue
+		var was := SimFaith.congregation(w, p)
+		SimFaith.change(p, "devotion", player, gain)
+		if was != 0 and was != player:
+			SimFaith.change(p, "devotion", was, -loss)
+		n += 1
+	town.stats["sermon_%d" % player] = w.tick
+	SimEcon.event(w, "miracle", town.id, "A rival god preached in %s (%d listened)" % [town.name, n], [], [],
+		{"power": "power_convert", "tile": town.center, "player": player})
+	return n
 
 
 # --- Helpers ----------------------------------------------------------------------
