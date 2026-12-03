@@ -58,7 +58,7 @@ func test_wagon_and_village_setups() -> void:
 	assert_true(int(t.stock.get("wood", 0)) >= 160, "wood for every lesson: %s" % t.stock)
 	var v := TutorialWorld.build("village")
 	var vt := _town(v)
-	assert_eq(vt.tier, Town.Tier.VILLAGE, "the village chapters run at the Village tier")
+	assert_eq(vt.tier, Town.Tier.MARKET_TOWN, "the village chapters run at the market town stage")
 	assert_true(SimTowns.residents(v, vt.id).size() >= 25, "a working village")
 	assert_true(vt.radius > SimTowns.base_radius(v, vt), "territory grew with the tier")
 

@@ -14,7 +14,7 @@ var footprint: Vector2i = Vector2i.ONE  ## in tiles, after rotation
 var state: int = State.PLANNED
 var progress: float = 0.0       ## 0..1 construction progress while BUILDING
 var stage: int = 0              ## visual stage: 0 stakes, 1 foundation, 2 frame, 3 done
-var level: int = 1              ## upgrades (cottage -> house)
+var level: int = 1              ## home level 1..8 (simulation.md §14); 1 for other buildings
 var variant_seed: int = 0       ## look variation for VIEW
 var condition: float = 100.0    ## 0..100 wear
 var delivered: Dictionary = {}  ## good id -> int delivered to the site
@@ -40,3 +40,14 @@ var graves: PackedInt32Array = PackedInt32Array()
 ## While an upgrade is being built: the type it was before ("" otherwise).
 ## Cancelling the upgrade restores it; residents stay throughout.
 var upgrade_from: String = ""  ## cemetery: buried person ids in plot order
+## --- Progression (simulation.md §14) -----------------------------------------
+## Landmarks: the phase being built (0-based; buildings.json `phases`).
+var phase: int = 0
+## Joined homes: the original lots [[x, y, w, h], ...] (tiles, after
+## rotation) that make up `footprint`; empty for a single lot.
+var lots: Array = []
+## Coins paid at placement (refunded when the blueprint is cancelled).
+var fee_paid: int = 0
+## Dense homes (level 5+, stream 5): tenants counted by number, not as
+## Person objects. Always 0 until that stream lands.
+var tenants: int = 0

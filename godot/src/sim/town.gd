@@ -2,7 +2,8 @@ class_name Town
 extends RefCounted
 ## A settlement. Several per world (plan §4.8).
 
-enum Tier { CAMP, HAMLET, VILLAGE, TOWN }
+## Stages (plans/PROGRESSION_PLAN.md §2); ids in SimCatalog.TIER_IDS.
+enum Tier { CAMP, HAMLET, VILLAGE, MARKET_TOWN, TOWN, CITY, INDUSTRIAL_CITY, ELECTRIC_CITY, METROPOLIS, MEGACITY }
 
 var id: int = 0
 var name: String = ""
@@ -30,7 +31,7 @@ var petitions: Array[Dictionary] = []
 ## Milestone goals: { active: [ids], done: [ids], progress: { id: value } }.
 var goals: Dictionary = {}
 ## Policies: { tax: "low"|"normal"|"high", auto_trade: bool, trade_open: bool }.
-var policies: Dictionary = {"tax": "normal", "auto_trade": true, "trade_open": true}
+var policies: Dictionary = {"tax": "normal", "auto_trade": true, "trade_open": true, "auto_upgrade_homes": false}
 ## Cumulative coin flows of this town (wages, rent, tax, market, trader_in, trader_out, ...).
 var ledger: Dictionary = {}
 ## Traveling trader while present: { until, sells: {good: price}, buys: {good: price}, stock: {good: n} }.
@@ -54,3 +55,12 @@ var attractiveness_terms: Array[Dictionary] = []
 var immigration_progress: float = 0.0   ## settler groups owed (arrive at >= 1)
 var festival_until: int = -1
 var last_festival_tick: int = -100000
+## --- Progression (plans/PROGRESSION_PLAN.md, simulation.md §14) ---------------
+## Intermediate goods inside production chains (clay, ore, sand, wool):
+## good id -> int. Never in costs, the materials bar, traders or trade.
+var chain: Dictionary = {}
+## Research: { done: [tech ids], current: String, progress: { tech: float },
+## bank: float (knowledge not yet spent), rev: int (bumped on changes) }.
+var research: Dictionary = {}
+## Chosen landmark bonuses: landmark id -> bonus id.
+var landmark_bonus: Dictionary = {}

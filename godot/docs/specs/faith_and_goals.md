@@ -1,4 +1,4 @@
-# Faith, powers, petitions, goals, tiers, scenarios and rival gods (stream SIM-ECON)
+# Faith, powers, petitions, goals, stages, scenarios and rival gods (stream SIM-ECON)
 
 Source of truth for `src/sim/{faith,powers,goals,scenarios,rivals}.gd` and `src/data/{powers,goals,scenarios}.json`.
 Plan: `plans/CITY_BUILDER_PLAN.md` §4.5, §4.6, §6.5. Economy part: [`economy.md`](economy.md).
@@ -51,7 +51,7 @@ All powers: `town` is derived from the target; the acting god pays from its pool
 
 Codes: `not_enough_faith, no_materials, not_field, not_site, bad_amount, same_person, no_feud, low_trust, cannot_move, bad_target, no_person, no_household, no_structure` plus placement codes.
 
-**Costs grow with the town where it makes sense:** `power_bless_field`, `power_rain` and `power_mediate` cost x1 / x1 / x1.25 / x1.5 at Camp / Hamlet / Village / Town (`powers.json tier_cost`, flag `tier_scale`; the target's town). Powers on one person (heal, inspire, nudge, smite, command) keep their price; hasten already scales with the work left.
+**Costs grow with the town where it makes sense:** `power_bless_field`, `power_rain` and `power_mediate` cost x1 / x1 / x1.25 / x1.4 / x1.5 / x1.75 at Camp / Hamlet / Village / Market town / Town / City (later stages up to x2.75; `powers.json tier_cost`, flag `tier_scale`; the target's town). Landmark bonuses may lower every miracle's price (`power_cost` effect). Bless the town and consecrate need a village (stage 3, `min_tier` 2); gardens and fountains become holy sites at the town stage (5, `holy_site_tier` 4). Powers on one person (heal, inspire, nudge, smite, command) keep their price; hasten already scales with the work left.
 
 ### 3b. Late-game sinks (big works)
 
@@ -72,7 +72,7 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 
 ## 4. Petitions
 
-`Town.petitions: Array[Dictionary]` `{id, kind, text, person, household, god, created, expires, state ("open"|"answered"|"fulfilled"|"expired"|"declined"), cost, power}`. At most `faith.max_petitions` open per town; new ones at 07:00 daily (stream `faith`) from real needs:
+`Town.petitions: Array[Dictionary]` `{id, kind, text, person, household, god, created, expires, state ("open"|"answered"|"fulfilled"|"expired"|"declined"), cost, power}`. At most `faith.max_petitions` open per town; new ones once a day at the town's petition hour (stream `faith`; `SimFaith.petition_hour`: 08:00-17:00, from the town id and the day, so prayers and their expiry two days later do not all land in one morning hour; 07:00 on the day an old save is loaded on and on a new world's first day) from real needs:
 
 | kind | condition | text | answer |
 |---|---|---|---|
@@ -87,25 +87,37 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 
 `answer_petition {petition, decline?}`: grant pays the cost and applies the effect; decline closes it (devotion -3). Fulfilled-by-deed petitions close automatically when the condition is met before expiry. Answered or fulfilled: petitioner devotion +`faith.petition_devotion` (15), household +6, and a memory. Expired (after `faith.petition_days`): petitioner and household devotion -5, god_resentment +3.
 
-## 5. Tiers, unlocks and milestone goals
+## 5. Stages, landmarks and milestone goals
 
-**Tiers** (plan §4.6; SIM's `SimTowns.update_tier` checks people, food days, happiness, buildings; ECON adds `tier_extra_ok`): Town tier also needs 3 families with 3 living generations. `SimGoals.tier_progress(w, town) -> {tier, next, requirements: [{id, text, have, need, ok}]}` for the HUD; `SimGoals.unlocks(tier) -> {buildings: [...], features: [...]}` from the catalog (`tier`) and `goals.json` (`features`: hamlet: village teaser; village: market economy, festivals, trade policy; town: town hall policies). A tier-up books `Town.stats.tier_up_tick_N` (SIM) and ECON raises an event with the unlocks and the `goals.json tier_reward` faith.
+**Ten stages** (plans/PROGRESSION_PLAN.md §2; `Town.tier` is the stage index, ids in `SimCatalog.TIER_IDS`: camp, hamlet, village, market_town, town, city, industrial_city, electric_city, metropolis, megacity). Requirements and the rules are SIM's (simulation.md §14); the generations rule is **no longer a gate**. `SimGoals.tier_progress(w, town) -> {tier, next, top, requirements: [{id, kind, text, have, need, ok}]}` for the HUD (`next` -1 at the highest stage of this version, `balance.json stages_open` = 6); `SimGoals.unlocks(stage) -> {buildings, techs, features}` (buildings of later updates are left out). A stage-up books `Town.stats.tier_up_tick_N` and ECON raises a `tier_up` event "Willowbrook is now a market town! Unlocked: ... (+N faith)" with `data {tier, stage, era, unlocks}` and the `goals.json tier_reward[stage]` faith (0, 20, 30, 45, 60, 80, 100, 120, 150, 200).
 
-**Milestone goals** (`goals.json`): `{id, text, metric, target, reward, min_tier}`. `Town.goals = {active: [ids], done: [ids], progress: {id: value}}`; 3 active at a time (first incomplete ones whose `min_tier` <= tier). Metrics: `homes_for_all`, `harvest`, `food_days`, `population`, `weddings`, `births`, `fed_days`, `household_size`, `feuds_resolved`, `water_homes` (share 0..1), `beautiful_tiles`, `petitions_answered`, `treasury`, `built`, `market_open`, `tier`. Completion pays `reward` faith to the town's gods (split by devotion share in co-op, the founder in solo/rivals).
+**Landmarks** (one per stage, `landmarks.json`; building data in `buildings.json` with `landmark: true` and `phases`): stage N's landmark is a requirement of stage N+1. When it is finished (event `landmark_done`) the town chooses **one of three permanent bonuses** (economy / people / faith) with `choose_landmark_bonus {town, landmark, bonus}`: any god who may act in the town (in co-op the first one to choose); the first choice is free, a change later costs `change_cost` (300) faith from the acting god's pool (`not_enough_faith`). `Town.landmark_bonus` (landmark -> bonus) is saved and synced; the bonus effects add to `SimProgress.effect` (simulation.md §14).
+
+| Stage | Landmark | Economy | People | Faith |
+|---|---|---|---|---|
+| 1 | Founders' Totem | +15 % wood and stone | +4 happiness | +15 % prayer faith |
+| 2 | Stone Circle | +15 % food | festivals half price, +50 % joy | faith coverage +30 % reach |
+| 3 | Bell Tower | +8 % output everywhere | +30 % births | +20 % prayer faith |
+| 4 | Clock Tower | +25 % rent and tax income | workers tire 20 % slower | miracles -10 % |
+| 5 | Cathedral | +10 attractiveness, traders pay 10 % more | 30 % less sickness and early death | +30 % prayer faith |
+| 6 | Observatory | +30 % knowledge | skills grow 50 % faster | miracles -15 % |
+| 7-10 (data) | Crystal Palace, Radio Tower, Grand Opera, Sky Spire (the Great Work; its phases also ask for faith) | trade prices, coverage reach, market income, +20 % output | happiness, attractiveness | faith, global sermons, cheaper miracles |
+
+**Milestone goals** (`goals.json`): `{id, text, metric, target, reward, min_tier}` (`min_tier` is the stage index). `Town.goals = {active: [ids], done: [ids], progress: {id: value}}`; 3 active at a time (first incomplete ones whose `min_tier` <= stage). Metrics: `homes_for_all`, `harvest`, `food_days`, `population`, `weddings`, `births`, `fed_days`, `household_size`, `feuds_resolved`, `water_homes` (share 0..1), `beautiful_tiles`, `petitions_answered`, `treasury`, `built`, `market_open`, `tier`, `generations` (families with 3 living generations: the old Town gate is now the milestones "A family with 3 living generations" and "Three families with 3 living generations"), `techs`, `home_upgrades`, `joined_homes`. Completion pays `reward` faith to the town's gods (split by devotion share in co-op, the founder in solo/rivals).
 
 ## 6. Scenarios (`scenarios.json`, `configure_world {scenario}` at tick 0)
 
-`World.scenario = {id, state: "running"|"won"|"lost", day_limit, text, result}`; checked daily at 06:00 and hourly for wins. Sandbox (no scenario) never ends.
+`World.scenario = {id, state: "running"|"won"|"lost", day_limit, text, result}`; checked daily with ECON's late rules (12:49, simulation.md §2) and hourly for wins. Sandbox (no scenario) never ends.
 
 | id | start | win | fail |
 |---|---|---|---|
 | `refugees` | wagon + 20 hungry refugees in 5 households camping, with their cart (60 food, 45 wood, 25 stone, 3 tools) | everyone housed and 3 days of food | day 14 passes |
-| `old_grudge` | wagon start; the two founding households feud (`World.feuds`, heat 95, cools 4/day) and their members resent each other (`relations`) | the feud ends (mediation or cooling) and Hamlet tier is reached | day 24 passes or a founding family leaves |
+| `old_grudge` | wagon start; the two founding households feud (`World.feuds`, heat 95, cools 4/day) and their members resent each other (`relations`) | the feud ends (mediation or cooling) and the hamlet stage is reached | day 24 passes or a founding family leaves |
 | `faithless` | no shrine, faith 0, devotion 10 | a shrine and average devotion 30 | day 25 passes |
 
 ## 7. Rival gods (`World.mode == "rivals"`)
 
 - Congregation per person (§1). `SimRivals.standings(w) -> [{player, name, devotees, towns, best_tier, faith, share}]` sorted by devotees.
 - **Builders:** `SimHooks.may_work_on(w, person, structure)` is false in rival gods when the structure belongs to a god (`owner_player != 0`) other than the person's congregation; roads, markets and the town's own starting buildings (owner 0) are shared. `SimConstruction.plan_task` skips such sites.
-- **Win conditions:** `World.rivals = {win: "tier"|"devotees"|"open", years, winner, reason}` (set with `configure_world {rivals_win, rivals_years}`): first god whose town reaches Town tier, or the most devotees after `years` years. `winner` stays 0 in open play.
+- **Win conditions:** `World.rivals = {win: "tier"|"devotees"|"open", years, winner, reason}` (set with `configure_world {rivals_win, rivals_years}`): first god whose town reaches the town stage (stage 5), or the most devotees after `years` years. `winner` stays 0 in open play.
 - Powers on people work in any town (poaching believers); building commands stay limited to the god's own towns (SIM).

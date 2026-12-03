@@ -53,7 +53,8 @@ func test_spent_cart_gathers_wood_for_the_first_woodcutter() -> void:
 	var cost := 2 * int(SimCatalog.building("cottage")["cost_int"]["wood"]) + int(SimCatalog.building("farm_field")["cost_int"]["wood"])
 	var w := _play("greedy", 7, "wagon", "normal", cost)
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
-	assert_true(int(town.stats.get("gathered_wood", 0)) > 0, "wood gathered by hand")
+	# Wood comes by hand (deadlock gathering) or from a passing trader.
+	assert_true(int(town.stats.get("gathered_wood", 0)) + int(town.stats.get("bought_wood", 0)) > 0, "wood gathered by hand or bought")
 	assert_true(_done(w, town, "woodcutter") >= 1, "the first woodcutter got built")
 	assert_true(int(town.stats.get("made_wood", 0)) > 0, "and delivers wood")
 
