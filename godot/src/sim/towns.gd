@@ -118,13 +118,19 @@ static func assign_homes(w: World, town: Town) -> int:
 	var homes: Array = index(w, town.id)["homes"]
 	if homes.is_empty():
 		return 0
+	# Bigger families first (children shouldn't camp while singles have
+	# cottages), then by id.
+	var waiting: Array = []
 	for hid in World.sorted_ids(w.households):
 		var hh: Household = w.households[hid]
-		if hh.town_id != town.id or hh.home_id != 0:
-			continue
-		var size := members(w, hh).size()
-		if size == 0:
-			continue
+		if hh.town_id == town.id and hh.home_id == 0:
+			var n := members(w, hh).size()
+			if n > 0:
+				waiting.append([n, hid])
+	waiting.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0] if a[0] != b[0] else a[1] < b[1])
+	for item: Array in waiting:
+		var hh: Household = w.households[item[1]]
+		var size: int = item[0]
 		var best := 0
 		var best_d := INF
 		for sid in homes:

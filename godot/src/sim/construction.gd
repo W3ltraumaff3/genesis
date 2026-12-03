@@ -1,5 +1,9 @@
 class_name SimConstruction
 extends RefCounted
+
+## Progress closer than this to its cap counts as reaching it.
+const EPS := 0.0001
+
 ## Blueprints and construction sites (plan §4.1): materials are hauled from
 ## the town stock to the site, then builders work. Progress can never run
 ## ahead of the delivered share of materials. Visual stages: 0 stakes,
@@ -92,7 +96,7 @@ static func status_text(w: World, s: Structure) -> String:
 		var need := int(cost_of(s).get(g, 0)) - int(s.delivered.get(g, 0)) - int(s.incoming.get(g, 0))
 		if need > 0 and town != null and SimTowns.stock(town, g) < need:
 			short.append("%d %s" % [need - SimTowns.stock(town, g), g])
-	if not short.is_empty() and s.progress >= material_fraction(s) - 0.0001:
+	if not short.is_empty() and s.progress >= material_fraction(s) - EPS:
 		return "Waiting for " + ", ".join(short)
 	return "Building (%d%%)" % int(s.progress * 100.0)
 
@@ -102,7 +106,7 @@ static func has_work(w: World, town: Town, s: Structure) -> bool:
 	for g in SimCatalog.GOODS:
 		if missing(s, g) > 0 and SimTowns.stock(town, g) > 0:
 			return true
-	return s.progress < material_fraction(s) - 0.0001
+	return s.progress < material_fraction(s) - EPS
 
 
 static func _workers_on(w: World, sid: int) -> int:
@@ -144,7 +148,7 @@ static func plan_task(w: World, town: Town, p: Person) -> Array[Dictionary]:
 		if p.profession == "hauler":
 			continue
 		# Build when materials allow.
-		if s.progress < material_fraction(s) - 0.0001:
+		if s.progress < material_fraction(s) - EPS:
 			var max_workers := maxi(1, (s.footprint.x * s.footprint.y + 1) / 2)
 			if _workers_on(w, sid) >= mini(max_workers, 4):
 				continue
@@ -212,13 +216,15 @@ static func add_work(w: World, s: Structure, hours: float) -> bool:
 	if s.state == Structure.State.PLANNED:
 		_start(w, s)
 	s.progress = minf(cap, s.progress + hours / wh)
+	if s.progress >= cap - EPS:
+		s.progress = cap
 	var stage := 1 if s.progress > 0.0 else 0
 	if s.progress >= SimCatalog.balf("construction.stage_frame_at", 0.45):
 		stage = 2
 	if stage != s.stage:
 		s.stage = stage
 		w.structures_revision += 1
-	if s.progress >= 1.0 - 0.00001 and cap >= 1.0:
+	if cap >= 1.0 and s.progress >= 1.0:
 		_complete(w, s)
 		return true
 	return false

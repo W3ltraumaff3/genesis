@@ -279,8 +279,7 @@ static func _effect_tick(w: World, p: Person, st: Dictionary, fx: String, ticks:
 				return false
 			var rate := SimCatalog.balf("construction.builder_rate", 1.0) if p.profession == "builder" \
 				else SimCatalog.balf("construction.helper_rate", 0.5)
-			var cap := SimConstruction.material_fraction(s)
-			if s.progress >= cap - 0.0001:
+			if s.progress >= SimConstruction.material_fraction(s) - SimConstruction.EPS:
 				return false
 			SimConstruction.add_work(w, s, rate * hours)
 			p.stats["build_minutes"] = int(p.stats.get("build_minutes", 0)) + ticks
