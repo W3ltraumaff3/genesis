@@ -120,7 +120,7 @@ func test_configure_world_rules() -> void:
 	assert_eq(str(SimCommands.validate(w, 1, {"type": "configure_world", "scenario": "dragons"})["code"]), "unknown_scenario", "unknown")
 	assert_true(bool(SimCommands.execute(w, 1, {"type": "configure_world", "difficulty": "hard"})["ok"]), "host sets difficulty")
 	assert_eq(w.difficulty, "hard", "set")
-	assert_eq(int(w.command_log[w.command_log.size() - 1]["tick"]), 0, "logged for replays")
+	assert_eq(int(w.command_log[w.command_log.size() - 1]["tick"]), SimSetup.start_tick(w), "logged for replays")
 	Sim.step(w)
 	assert_eq(str(SimCommands.validate(w, 1, {"type": "configure_world", "scenario": "refugees"})["code"]), "too_late", "scenarios only at the start")
 	assert_true(bool(SimCommands.validate(w, 1, {"type": "configure_world", "difficulty": "gentle"})["ok"]), "difficulty any time")
@@ -154,7 +154,7 @@ func test_refugees_win_and_fail() -> void:
 	SimScenarios.check(w, false)
 	assert_eq(str(w.scenario["state"]), "won", "won: %s homeless" % town.homeless)
 	# The copy runs out of time.
-	copy.tick = 14 * World.TICKS_PER_DAY + 5
+	copy.tick = SimSetup.start_tick(w) + 14 * World.TICKS_PER_DAY + 5
 	SimScenarios.check(copy, true)
 	assert_eq(str(copy.scenario["state"]), "lost", "lost after 14 days")
 	assert_true(str(copy.scenario["result"]).contains("Time ran out"), "readable result")

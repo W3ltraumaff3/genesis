@@ -127,6 +127,10 @@ func test_tent_settlers_leave_after_two_days() -> void:
 	var hh := SimMigration.accept(w, town, int(g["id"]))
 	assert_true(hh.tent, "camping in tents")
 	var ids := Array(hh.member_ids)
+	# Checked each morning (06:21). The world begins at 07:00: count the tent
+	# days from midnight, so the check on the morning they are up sees them
+	# (an extra day lets a home free up in this crowded valley).
+	hh.arrived_tick -= SimSetup.start_tick(w)
 	Sim.run(w, (SimCatalog.bali("migration.tent_days") + 1) * World.TICKS_PER_DAY)
 	assert_true(int(_kinds().get("left_town", 0)) >= 1, "they gave up and left")
 	Sim.run(w, World.TICKS_PER_DAY)

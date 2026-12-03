@@ -205,7 +205,8 @@ func test_tools_wear_and_boost_production() -> void:
 				p.profession = ""
 		town.stock["tools"] = 20 if with_tools else 0
 		SimTowns.hourly(w, town)
-		Sim.run(w, 3 * World.TICKS_PER_DAY)
+		# Three working days and the fourth's morning (the world begins at 07:00).
+		Sim.run(w, 3 * World.TICKS_PER_DAY + 6 * World.TICKS_PER_HOUR)
 		made[with_tools] = int(town.stats.get("made_food", 0))
 		if with_tools:
 			var worn := int(town.stats.get("tools_worn", 0))

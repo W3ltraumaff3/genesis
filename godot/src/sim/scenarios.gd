@@ -15,7 +15,7 @@ static func running(w: World) -> bool:
 	return not w.scenario.is_empty() and str(w.scenario.get("state", "")) == "running"
 
 
-## Sets a scenario up on a fresh world (tick 0, after the towns exist).
+## Sets a scenario up on a fresh world (its start tick, after the towns exist).
 static func setup(w: World, id: String) -> bool:
 	var d := def(id)
 	if d.is_empty() or w.towns.is_empty():

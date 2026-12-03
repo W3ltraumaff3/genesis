@@ -253,9 +253,10 @@ func test_petition_lifecycle() -> void:
 		kinds.append(c[0])
 	assert_has(kinds, "heal", "a sick person prays")
 	assert_has(kinds, "home", "the homeless pray for a roof")
+	var open0 := SimFaith.open_petitions(town).size()   # 07:00 of day 1 may bring one already
 	var pe := SimFaith.add_petition(w, town, "heal", p.id, p.household_id, "Please heal me", {"target": p.id})
 	assert_eq(int(pe["cost"]), 10, "priced like the power")
-	assert_eq(SimFaith.open_petitions(town).size(), 1, "open")
+	assert_eq(SimFaith.open_petitions(town).size(), open0 + 1, "open")
 	var d0 := SimFaith.devotion(p, 1)
 	var r := _cmd({"type": "answer_petition", "petition": int(pe["id"])})
 	assert_true(bool(r["ok"]) and int(r["cost"]) == 10, "answered: %s" % r)

@@ -143,13 +143,14 @@ func test_200_ticks_with_ui_attached() -> void:
 	ui.overlay_bar.set_overlay("happiness")
 	var pid := int(w.person_ids()[0])
 	ui.select_person(pid, false)
+	var t0 := w.tick
 	for i in 200:
 		game.call("step_tick")
 		if i % 10 == 0:
 			ui.refresh_all()
 	ui.select_structure(int(SimTowns.index(w, t.id)["all"][0]), false)
 	ui.refresh_all()
-	assert_eq(w.tick, 200)
+	assert_eq(w.tick, t0 + 200)
 	assert_true((SimTowns.index(w, t.id)["all"] as Array).size() >= 2, "blueprints placed through the UI")
 
 

@@ -92,7 +92,7 @@ Money lives in `Town.treasury` and `Household.purse` (ints) plus coins carried b
 
 | type | fields | effect |
 |---|---|---|
-| `configure_world` | `difficulty`? (`gentle`/`normal`/`hard`), `scenario`?, `rivals_win`?, `rivals_years`? | Host only (player 0 or the first player; NET permission `admin`). Difficulty any time; scenario only at tick 0; starting materials scale at the first tick. `SimSetup/Game.start_new_world(..., difficulty)` and a `World.difficulty` set before the first tick are logged as this command at tick 0, so replays reproduce them |
+| `configure_world` | `difficulty`? (`gentle`/`normal`/`hard`), `scenario`?, `rivals_win`?, `rivals_years`? | Host only (player 0 or the first player; NET permission `admin`). Difficulty any time; scenario only on the world's start tick (`SimSetup.start_tick`, 07:00 of day 1); starting materials scale at the first tick. `SimSetup/Game.start_new_world(..., difficulty)` and a `World.difficulty` set before the first tick are logged as this command at the start tick, so replays reproduce them |
 | `set_policy` | `town`, `policy` (`tax`/`auto_trade`/`trade_open`), `value` | Town policy |
 | `trade` | `town`, `good`, `amount` (> 0 buy, < 0 sell) | With the trader present; prices as in §4 |
 | `send_founders` | `town`, `site`, `households` [ids], `cart` {good: n}, `name`? | §6 |

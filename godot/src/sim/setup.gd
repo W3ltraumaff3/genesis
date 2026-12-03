@@ -28,6 +28,10 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 		mode = "solo"
 		preset = "big_valley"
 	var w := WorldGen.generate(size, seed_value)
+	# Day 1 begins in the morning (balance.json time.start_hour), so the
+	# first look at a new valley is in daylight.
+	w.tick = new_world_tick()
+	w.econ["start_tick"] = w.tick
 	SimWeather.ensure(w)
 	w.mode = mode if MODES.has(mode) else "solo"
 	w.start_preset = preset if PRESETS.has(preset) else "wagon"
@@ -64,6 +68,17 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 	# After the start buildings, so they keep catalog costs (like a replay).
 	w.difficulty = difficulty if SimDifficulty.is_valid(difficulty) else "normal"
 	return w
+
+
+## The tick new worlds begin on: 07:00 of day 1 (balance.json time.start_hour).
+static func new_world_tick() -> int:
+	return SimCatalog.bali("time.start_hour", 7) * World.TICKS_PER_HOUR
+
+
+## The tick a world created by start_new_world began on (host-side, kept in
+## World.econ); 0 for worlds made otherwise (tests, saves from before).
+static func start_tick(w: World) -> int:
+	return int(w.econ.get("start_tick", 0))
 
 
 ## True when players get their own start towns (rival gods always).

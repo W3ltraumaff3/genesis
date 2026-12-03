@@ -28,6 +28,13 @@ func test_trade_between_two_towns() -> void:
 	var r := SimTrade.route(w, a, b)
 	assert_true(bool(r["ok"]), "the old trails connect the towns")
 	assert_true(int(r["length"]) > 10 and (r["path"] as PackedVector2Array).size() >= 2, "a route with a path")
+	# Just past the daily 09:00 dispatch, so only this caravan is on the road
+	# until it arrives (new worlds begin at 07:00).
+	Sim.run(w, posmod(9 * World.TICKS_PER_HOUR + 1 - w.tick, World.TICKS_PER_DAY))
+	while not w.caravans.is_empty():
+		Sim.step(w)
+	a.ledger.erase("trade_in")
+	b.ledger.erase("trade_out")
 	a.stock["wood"] = 400
 	b.stock["wood"] = 0
 	b.treasury = 300

@@ -24,6 +24,7 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §3, §4, §6.3.
 ## 2. Time and the tick
 
 1 tick = 1 game minute, 1440 per day, 6 days per year. `Game` runs 5 ticks per real second at 1x (speeds 0, 1, 2, 5, 20; at most 40 steps per frame).
+**New worlds begin at 07:00 of day 1** (`balance.json time.start_hour`; `SimSetup.new_world_tick()` = 420), so the first look at a valley is in morning light: solo, co-op, rival gods, dedicated servers, wagon and big_valley starts alike (all go through `SimSetup.start_new_world`). Day numbers stay `tick / 1440`, so day 1 is 17 hours long. The world's first tick is kept host-side in `World.econ.start_tick` (`SimSetup.start_tick(w)`; 0 for worlds made without `start_new_world` and saves from before): the difficulty's starting materials apply, the start difficulty is logged for replays and scenarios may be chosen on that tick. Tests and tools measure time from it, never from tick 0.
 Order inside `Sim.step`: per-town hourly bookkeeping, the daily schedule, ECON's tick (`SimEcon.step`), then every person by ascending id, then `tick += 1`. Commands are applied by `Game` before the step.
 
 **No spikes (wave 3).** Work that used to land on one tick is spread, always on the same minutes (deterministic):

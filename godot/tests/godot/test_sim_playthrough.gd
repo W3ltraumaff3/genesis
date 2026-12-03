@@ -28,7 +28,7 @@ func test_wagon_start_reaches_first_harvest() -> void:
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
 	for hid in World.sorted_ids(w.households):
 		var hh: Household = w.households[hid]
-		if hh.founded_tick == 0 and not hh.tent:
+		if hh.founded_tick == SimSetup.start_tick(w) and not hh.tent:
 			assert_true(hh.home_id != 0, "the founding %s family has a roof" % hh.name)
 	assert_true(town.homeless <= 4, "newcomers at most camp briefly (%d)" % town.homeless)
 	assert_true(int(town.stats.get("made_food", 0)) > 0, "first harvest landed")
@@ -90,7 +90,7 @@ func test_first_twenty_minutes() -> void:
 	var w := SimSetup.start_new_world(192, 72, "solo", [1], "wagon")
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
 	var housed_tick := -1
-	while w.tick < 6000:
+	while w.tick < SimSetup.start_tick(w) + 6000:
 		for cmd in SimAutoPlayer.think(w, town, "greedy"):
 			SimCommands.execute(w, 1, cmd)
 		Sim.run(w, World.TICKS_PER_HOUR)
@@ -100,7 +100,7 @@ func test_first_twenty_minutes() -> void:
 	var kinds := {}
 	for e in w.events:
 		kinds[e["kind"]] = true
-	assert_true(housed_tick >= 0 and housed_tick < 2 * World.TICKS_PER_DAY, "a roof for everyone within two days (tick %d)" % housed_tick)
+	assert_true(housed_tick >= 0 and housed_tick < SimSetup.start_tick(w) + 2 * World.TICKS_PER_DAY, "a roof for everyone within two days (tick %d)" % housed_tick)
 	assert_true(int(town.stats.get("made_food", 0)) > 0, "the first harvest")
 	assert_true(kinds.has("settlers_waiting"), "the first settler family asks to join: %s" % [kinds.keys()])
 	assert_true(kinds.has("petition"), "the first prayer arrives")

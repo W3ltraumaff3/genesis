@@ -106,7 +106,7 @@ func test_waiting_start_pause_and_late_joiner() -> void:
 	var cg: Node = c["game"]
 	cn.join("127.0.0.1", port, "Ben")
 	assert_true(_pump(func() -> bool: return _synced(host, c) and cg.world != null, 400, hg), "client has the world")
-	assert_eq(hw.tick, 0, "waiting: the host did not tick")
+	assert_eq(hw.tick, SimSetup.start_tick(hw), "waiting: the host did not tick")
 	assert_true(cg.waiting, "the client sees the waiting state")
 	var rw: World = cn.replica.world
 	var mine := SimSetup.home_town_id(hw, 2)

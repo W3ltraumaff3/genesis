@@ -11,9 +11,10 @@ func _session(seed_value: int, days: float) -> World:
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
 	var plan := [[0, "cottage"], [10, "cottage"], [200, "farm_field"], [400, "woodcutter"], [900, "well"]]
 	var k := 0
-	var end := int(days * World.TICKS_PER_DAY)
+	var t0 := w.tick   # new worlds begin at 07:00
+	var end := t0 + int(days * World.TICKS_PER_DAY)
 	while w.tick < end:
-		while k < plan.size() and int(plan[k][0]) == w.tick:
+		while k < plan.size() and t0 + int(plan[k][0]) == w.tick:
 			var spot := SimSetup.find_spot(w, town, str(plan[k][1]), town.center, 20)
 			if bool(spot["ok"]):
 				SimCommands.execute(w, 1, {"type": "place_blueprint", "building": plan[k][1], "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})

@@ -1,6 +1,7 @@
 {
   "version": 1,
   "time": {
+    "start_hour": 7,
     "ticks_per_second": 5,
     "speeds": [
       0,

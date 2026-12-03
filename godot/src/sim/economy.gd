@@ -44,7 +44,7 @@ static func ensure_town(w: World, town: Town) -> void:
 		# The founders' cart: Hard keeps it whole (its costs are higher
 		# already), so the first woodcutter stays affordable (economy.md §8).
 		var mg := SimDifficulty.mult(w, "start_goods")
-		if not is_equal_approx(mg, 1.0) and w.tick == 0:
+		if not is_equal_approx(mg, 1.0) and w.tick == SimSetup.start_tick(w):
 			for g in GOODS:
 				town.stock[g] = roundi(float(SimTowns.stock(town, g)) * mg)
 	_money(w)["start"] = int(_money(w).get("start", 0)) + added
