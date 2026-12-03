@@ -28,6 +28,13 @@ def remove_white(im):
             ny, nx = y + dy, x + dx
             if 0 <= ny < h and 0 <= nx < w and near[ny, nx] and not bg[ny, nx]:
                 bg[ny, nx] = True; dq.append((ny, nx))
+    # enclosed white holes (basket handle, well opening): drop near-white components over 250 px
+    from scipy import ndimage
+    lab, n = ndimage.label(near & ~bg)
+    if n:
+        sizes = ndimage.sum(near & ~bg, lab, range(1, n + 1))
+        for i, sz in enumerate(sizes, 1):
+            if sz > 250: bg |= lab == i
     alpha = Image.fromarray(((~bg) * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(1.0))
     out = im.convert("RGBA"); out.putalpha(alpha)
     return out
