@@ -36,6 +36,7 @@ var fog_base_density := 0.00045
 var volumetric := true
 var _cloud_time := 0.0
 var _applied_hour := -100.0
+var _luts: Array[ImageTexture3D] = []
 
 
 func _ready() -> void:
@@ -112,7 +113,9 @@ func setup() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.22
 	env.adjustment_contrast = 1.1
-	env.adjustment_color_correction = make_lut()
+	for i in 5:
+		_luts.append(make_lut(float(i) / 4.0))
+	env.adjustment_color_correction = _luts[0]
 	world_env = WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
@@ -137,7 +140,9 @@ func setup() -> void:
 
 
 ## Warm highlights / teal shadows split toning with a gentle S-curve.
-static func make_lut() -> ImageTexture3D:
+## `night` 0..1 additionally pulls dark tones towards moonlit blue while bright
+## (lamp-lit) tones keep their warmth.
+static func make_lut(night_amount := 0.0) -> ImageTexture3D:
 	var s := 17
 	var images: Array[Image] = []
 	for b in s:
@@ -153,6 +158,10 @@ static func make_lut() -> ImageTexture3D:
 				var wh := pow(l, 1.6) * 0.5
 				c = c.lerp(c * shadow, ws)
 				c = c.lerp(c * high, wh)
+				if night_amount > 0.0:
+					var keep := smoothstep(0.3, 0.65, l)
+					var moon := Vector3(0.5, 0.68, 1.0) * l * 1.15
+					c = c.lerp(moon.lerp(c, keep), night_amount)
 				# S-curve.
 				c = Vector3(_s(c.x), _s(c.y), _s(c.z))
 				var i := (g * s + r) * 3
@@ -251,7 +260,9 @@ func set_hour(h: float) -> void:
 	env.volumetric_fog_density = 0.0009 * haze if volumetric else 0.0
 	env.volumetric_fog_albedo = (k["fog"] as Color).lerp(Color.WHITE, 0.4)
 	# Moonlight drains colour: less saturation at night.
-	env.adjustment_saturation = lerpf(1.22, 0.78, night)
+	env.adjustment_saturation = lerpf(1.22, 1.0, night)
+	if not _luts.is_empty():
+		env.adjustment_color_correction = _luts[clampi(roundi(night * 4.0), 0, 4)]
 
 
 func _process(delta: float) -> void:

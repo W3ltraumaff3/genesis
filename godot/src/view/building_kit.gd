@@ -1459,13 +1459,14 @@ static func _flower_bed(c: Ctx, w: float, d: float, stage: int) -> void:
 
 static func _road(c: Ctx, w: float, d: float, paved: bool) -> void:
 	# Roads are painted into the terrain; add a few pebbles or kerb stones.
-	var n := c.rng.randi_range(1, 3)
+	# A stray pebble on some dirt tiles; paved tiles are all terrain texture.
+	var n := 0 if paved else c.rng.randi_range(0, 1)
 	for i in n:
 		var p := Vector3(c.rng.randf_range(0.1, w - 0.1), 0.0, c.rng.randf_range(0.1, d - 0.1))
-		if paved:
-			p.x = 0.08 if c.rng.randf() < 0.5 else w - 0.08
-		var s := c.rng.randf_range(0.05, 0.12)
-		c.b.blob("rock", p, Vector3(s * 1.3, s * 0.6, s), Color(0.62, 0.6, 0.55))
+		var s := c.rng.randf_range(0.05, 0.1)
+		c.b.blob("rock", p, Vector3(s * 1.3, s * 0.6, s), Color(0.46, 0.44, 0.4))
+	if paved:
+		c.b.box("plain", Vector3(w * 0.5 - 0.01, -0.2, d * 0.5 - 0.01), Vector3(w * 0.5 + 0.01, -0.19, d * 0.5 + 0.01), Color(0.3, 0.3, 0.3))
 
 
 static func _generic(c: Ctx, w: float, d: float, stage: int) -> void:
