@@ -101,16 +101,20 @@ All features keep the AI rules in `godot/docs/specs/ai.md`: host only, bounded s
 5. **Shared services.** A hospital, university, aqueduct, power plant or rail station serves connected neighbour towns (coverage over roads and rail), with upkeep shared.
 6. **Growing together.** Territory grows with each stage; when two towns' territories touch and they are connected, the players may merge them into one city (agreement of both; shared register, the merged town keeps both founders' gods). Rival gods keep these systems as competition.
 
-## 8. Work streams (order)
+## 8. Work streams and release
+
+Everything in this plan ships in **0.3.0** (owner, 2026-12-03): all ten stages playable, landmarks with chosen bonuses, research, home levels and joining, the goods budget, coins, living villagers and all co-op features. The unreleased 0.2.1-beta content (Ko-fi entry, bridges, register-targeted miracles, pacing, windmill sails) is folded into 0.3.0. Integration branch: `release/0.3.0`; streams merge into it in dependency order after a green suite.
 
 | # | Stream | Branch | Owns | Depends on |
 |---|---|---|---|---|
-| 1 | Register-targeted miracles | `godot/targeting` | `src/ui/register`, `src/ui/hud/powers_panel.gd`, inspector chat-free parts | - |
-| 2 | Stages, research, home levels, chains (stages 1-6 content, data for 7-10) | `godot/progression` | `src/sim`, `src/data`, HUD stage/research UI, build bar | - |
-| 3 | Era buildings in `BuildingKit` (all new ids, home levels, modern materials, LOD; Flux facade textures; landmark scaffolding + model loading) | `godot/eras` | `src/view` | building ids in §2 |
-| 3b | Landmark models: Flux concept art → Pixal3D GLB, cleanup, LODs | `godot/landmarks` | `godot/assets/models/landmarks/` | §5 list |
-| 4 | Living villagers (prayers, life goals, bubbles) | `godot/ailife` | `src/ai`, `src/autoload/ai.gd`, prayer cards, bubbles | 1, 2 |
-| 5 | Stages 7-10: tenants, power, rail, Great Work | `godot/modern` | `src/sim`, `src/data` | 2, 3 |
-| 6 | Co-op: resource sites, player trade, cross-town families, shared services, merging | `godot/coopplay` | `src/sim/trade.gd`, worldgen deposits, trade UI, `src/net` codec | 2 |
+| 1 | Register-targeted miracles (merged) | `godot/targeting` | `src/ui/register`, `src/ui/hud/powers_panel.gd`, `miracle_targets.gd` | - |
+| 1b | Daily rules spread over the day, paced cards/toasts | `godot/pacing` | `src/sim/sim.gd` schedule, `src/ui/cards`, toasts | - |
+| 2 | Stages, research, home levels and joining, chains, coins, landmarks + bonuses (stages 1-6 content, data for 7-10) | `godot/progression` | `src/sim`, `src/data`, HUD stage/research UI, build bar | - |
+| 3 | Era buildings in `BuildingKit` (all ids, home levels, joined homes, modern materials, LOD, landmark scaffolding + model loading, windmill sails) | `godot/eras` | `src/view` | ids in §2 |
+| 3b | Landmark models (Flux → Pixal3D) | `godot/landmarks` | `godot/assets/models/landmarks/` | §5 |
+| 3c | Textures, icons, cards, loading art, era portraits | `godot/gpuassets` | `godot/assets/` (except landmarks) | §2 |
+| 4 | Living villagers (prayers, life goals, bubbles) | `godot/ailife` | `src/ai`, `src/autoload/ai.gd`, petitions, goals module, bubbles | 1 |
+| 5 | Stages 7-10 playable: tenants, power, rail, transport, safety, the Great Work phases, *Book of the Valley*, levels 5-8 | `godot/modern` | `src/sim`, `src/data` (after 2 lands) | 2, 3 |
+| 6 | Co-op: resource sites, player trade, cross-town families, shared services, growing together and merging towns | `godot/coopplay` | `src/sim/trade.gd`, worldgen deposits, social cross-town, trade UI, `src/net` codec | 2 for services/merging |
 
-Every stream updates its spec in `godot/docs/specs/`, adds headless tests and merges into `release/*` only after the full suite is green.
+GPU work is coordinated through the shared queue `wt/GPU_QUEUE.md` (one GPU job at a time under the lock). Every stream updates its spec in `godot/docs/specs/`, adds headless tests and is merged by the coordinator.

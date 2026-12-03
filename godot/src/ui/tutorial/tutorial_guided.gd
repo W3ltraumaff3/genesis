@@ -667,7 +667,7 @@ func do_action(a: Dictionary) -> void:
 			if tab2 is Button:
 				(tab2 as Button).button_pressed = true
 				(tab2 as Button).pressed.emit()
-			ui.powers.use(str(arg))
+			ui.powers.use(str(arg), false)   # show the map pick, even with someone selected
 		"speed":
 			if str(arg) == "fastest":
 				_set_speed(TutorialChecks.fastest(speeds()))
