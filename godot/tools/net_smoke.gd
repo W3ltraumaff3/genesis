@@ -17,6 +17,9 @@ extends SceneTree
 ##   server          like host, but as a dedicated server started from the same
 ##                   flags a real one uses (--server --port=N --name=... --mode=...),
 ##                   no local player.
+## --real (all roles): use the real Game autoload and simulation (SimSetup
+## world, people walking, place_blueprint planned with SimSetup.find_spot on the
+## client's replica) instead of the stub Game and demo world.
 ## host/server take --expect=2,3,4 (player ids that must join) and
 ## --returning=4 (player that must come back with the same id).
 
@@ -28,7 +31,9 @@ var role := ""
 var port := DEFAULT_PORT
 var stop_file := ""
 var net: Node
-var game: NetStubGame
+var game: Node
+var real := false
+var planned := {}                     # real mode: the blueprint we asked for
 var elapsed := 0.0
 var tick_left := 0.0
 var done := false
@@ -68,6 +73,8 @@ func _initialize() -> void:
 				expect.append(int(v))
 		elif a.begins_with("--returning="):
 			returning = int(a.get_slice("=", 1))
+		elif a == "--real":
+			real = true
 	call_deferred("_start")
 
 
@@ -88,19 +95,29 @@ func _start() -> void:
 	if key == "":
 		key = ("smoke-%s-%d" % [role, OS.get_process_id()]).md5_text()
 	net.player_key = key
-	game = NetStubGame.new()
-	game.name = "SmokeGame"
-	root.add_child(game)
+	if real:
+		game = root.get_node_or_null("Game")
+		if game == null:
+			game = (load("res://src/autoload/game.gd") as GDScript).new()
+			game.name = "Game"
+			root.add_child(game)
+	else:
+		game = NetStubGame.new()
+		game.name = "SmokeGame"
+		root.add_child(game)
 	net.game_override = game
 	match role:
 		"host", "server":
-			game.start_world(NetDemoWorld.make(96, 2, 40, 40, 7))
+			if not real:
+				game.call("start_world", NetDemoWorld.make(96, 2, 40, 40, 7))
+			elif role == "host":
+				game.call("start_new_world", 192, 4242, "coop", [{"id": 1, "name": "SmokeHost"}], "wagon")
 			var err: Error
 			if role == "host":
 				err = net.host("SmokeHost", {"port": port, "upnp": false, "lan": false, "mode": "coop"})
 			else:
 				var opts: Dictionary = net.parse_server_args(OS.get_cmdline_user_args())
-				err = net.start_dedicated(opts)
+				err = net.start_dedicated(opts)   # real mode: Game.host_world(opts) creates the world
 				if err == OK and (not net.dedicated or net.local_player_id() != 0 or net.server_name != "Smoke Server"
 						or net.active_port != port):
 					_finish(1, "dedicated flags not applied (%s)" % opts)
@@ -114,7 +131,9 @@ func _start() -> void:
 			net.player_left.connect(func(pid: int, reason: String) -> void:
 				lost_players[pid] = reason
 				print("[smoke host] player %d out (%s)" % [pid, reason]))
-			print("[smoke host] listening on %d" % port)
+			var gw0: Variant = game.get("world")
+			print("[smoke host] listening on %d (%s game, %d people)" % [port, "real" if real else "stub",
+					(gw0 as World).people.size() if gw0 is World else 0])
 		"join", "join-late", "join-reconnect", "join-badversion":
 			if role == "join-badversion":
 				net.test_protocol = 999
@@ -145,8 +164,10 @@ func _process(delta: float) -> bool:
 	match role:
 		"join":
 			if command_rid < 0:
-				command_rid = net.submit_command({"type": "place", "tile": Vector2i(20, 21), "structure": "chapel"})
-			if placed_id != 0 and not placed_seen and net.replica.world.structures.has(placed_id):
+				var cmd := _make_command()
+				if not cmd.is_empty():
+					command_rid = net.submit_command(cmd)
+			if not placed_seen and _placed_visible():
 				placed_seen = true
 				print("[smoke join] structure %d replicated" % placed_id)
 			if placed_seen and checks_ok >= 2:
@@ -169,11 +190,44 @@ func _process(delta: float) -> bool:
 	return false
 
 
+## The command the join role sends: a blueprint at a free spot (real) or the stub's "place".
+func _make_command() -> Dictionary:
+	if not real:
+		return {"type": "place", "tile": Vector2i(20, 21), "structure": "chapel"}
+	var w: World = net.replica.world
+	if w.towns.is_empty():
+		return {}
+	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	for b in ["cottage", "well", "shrine", "stockpile", "farm_field"]:
+		var spot := SimSetup.find_spot(w, town, b, town.center, town.radius)
+		if bool(spot.get("ok", false)):
+			planned = {"type": "place_blueprint", "building": b, "tile": spot["tile"], "rotation": spot["rotation"],
+					"town": town.id}
+			return planned
+	errors.append("no free spot for a blueprint")
+	return {}
+
+
+func _placed_visible() -> bool:
+	var w: World = net.replica.world
+	if not real:
+		return placed_id != 0 and w.structures.has(placed_id)
+	if planned.is_empty() or command_rid < 0:
+		return false
+	for sid in w.structures:
+		var st: Structure = w.structures[sid]
+		if st.owner_player == player_id and st.type == str(planned["building"]) and st.tile == planned["tile"]:
+			placed_id = int(sid)
+			return true
+	return false
+
+
 func _host_tick(delta: float) -> void:
 	tick_left -= delta
 	while tick_left <= 0.0:
 		tick_left += TICK_S
-		game.step()
+		if not real:
+			game.call("step")   # the real Game ticks itself in _process
 	if elapsed > 600.0:
 		_finish(1, "host timeout")
 		return
@@ -193,8 +247,13 @@ func _host_tick(delta: float) -> void:
 			ok = false
 			notes.append("expected %d players in the session, got %d (a reconnect made a new god?)"
 					% [want, s.players.size()])
-		_finish(0 if ok else 1, "stop requested at tick %d, joins %s, leaves %s %s"
-				% [game.world.tick, joined_players, lost_players, notes])
+		var gw: Variant = game.get("world")
+		if not (gw is World):
+			ok = false
+			notes.append("no world")
+		_finish(0 if ok else 1, "stop requested at tick %d (%d people), joins %s, leaves %s %s"
+				% [(gw as World).tick if gw is World else -1, (gw as World).people.size() if gw is World else 0,
+				joined_players, lost_players, notes])
 
 
 func _on_connected() -> void:
@@ -239,7 +298,7 @@ func _on_result(rid: int, res: Dictionary) -> void:
 		errors.append("command refused: %s" % res)
 		return
 	placed_id = int(res.get("id", 0))
-	print("[smoke join] command ok, structure %d" % placed_id)
+	print("[smoke join] command ok (%s)" % (str(planned.get("building", "")) if real else "structure %d" % placed_id))
 
 
 func _finish(code: int, msg: String) -> void:

@@ -12,7 +12,9 @@ reconnect kept the player id.
      joins, matches checksums, drops and reconnects as the same player.
 
 Usage:
-  python godot/tools/net_smoke.py [--godot PATH] [--port N]
+  python godot/tools/net_smoke.py [--godot PATH] [--port N] [--real]
+--real runs every process with the real Game and simulation (generated world,
+people walking, blueprints planned with the simulation's own spot finder).
 The Godot binary comes from --godot, $GODOT, or the default download path.
 Run `godot --headless --path godot --import` once before.
 Exit code 0 when every process passed.
@@ -73,15 +75,17 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--godot")
     ap.add_argument("--port", type=int, default=24913)
+    ap.add_argument("--real", action="store_true", help="use the real Game and simulation")
     args = ap.parse_args()
     godot = find_godot(args.godot)
-    port = [f"--port={args.port}"]
+    real = ["--real"] if args.real else []
+    port = [f"--port={args.port}"] + real
     stop = Path(tempfile.gettempdir()) / f"genesis_net_smoke_{os.getpid()}.stop"
     stop.unlink(missing_ok=True)
     results: dict[str, int] = {}
     errors: dict[str, list[str]] = {}
 
-    print(f"net_smoke: {godot} on UDP {args.port}")
+    print(f"net_smoke: {godot} on UDP {args.port}{' with the real simulation' if args.real else ''}")
     host = Proc(godot, "host", port + [f"--stop-file={stop}", "--player-key=" + "1" * 32])
     try:
         time.sleep(2.0)
@@ -107,10 +111,10 @@ def main() -> int:
         stop.unlink(missing_ok=True)
 
     # Dedicated server: no local player, so the first client is player 1.
-    sport = [f"--port={args.port + 2}"]
+    sport = [f"--port={args.port + 2}"] + real
     server = Proc(godot, "server", sport + [f"--stop-file={stop}", "--server", "--name=Smoke Server",
                                             "--mode=coop", "--no-upnp", "--no-lan", "--expect=1",
-                                            "--returning=1", "--player-key=" + "5" * 32])
+                                            "--returning=1", "--world=net_smoke", "--player-key=" + "5" * 32])
     try:
         time.sleep(2.0)
         sc = Proc(godot, "join-reconnect", sport + ["--player-key=" + "6" * 32])

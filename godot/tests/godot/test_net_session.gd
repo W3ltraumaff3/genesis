@@ -37,13 +37,14 @@ func test_register_and_return_by_key() -> void:
 
 
 func test_default_permissions_per_mode() -> void:
+	# build, demolish, spend, powers, found
 	var cases := {
-		["solo", "host"]: [true, true, true, true],
-		["coop", "host"]: [true, true, true, true],
-		["coop", "builder"]: [true, false, true, true],
-		["rivals", "builder"]: [true, true, true, true],
-		["coop", "visitor"]: [false, false, false, false],
-		["rivals", "visitor"]: [false, false, false, false],
+		["solo", "host"]: [true, true, true, true, true],
+		["coop", "host"]: [true, true, true, true, true],
+		["coop", "builder"]: [true, false, true, true, false],
+		["rivals", "builder"]: [true, true, true, true, true],
+		["coop", "visitor"]: [false, false, false, false, false],
+		["rivals", "visitor"]: [false, false, false, false, false],
 	}
 	for k in cases:
 		var p: Dictionary = SessionScript.default_perms(k[0], k[1])
@@ -155,3 +156,29 @@ func test_valid_key() -> void:
 	assert_false(SessionScript.valid_key("short"))
 	assert_false(SessionScript.valid_key("zzzzzzzzzzzzzzzzzzzz"))
 	assert_false(SessionScript.valid_key(12345))
+
+
+func test_sim_command_types() -> void:
+	# The exact SIM command set (src/sim/commands.gd TYPES).
+	assert_eq(SessionScript.permissions_for({"type": "found_town"}), ["build", "found"] as Array[String])
+	for t in ["place_blueprint", "cancel_blueprint", "prioritize_blueprint", "assign_job"]:
+		assert_eq(SessionScript.permission_for({"type": t}), "build", t)
+	assert_eq(SessionScript.permission_for({"type": "demolish"}), "demolish")
+	for t in SimCommands.TYPES:
+		assert_true(SessionScript.permission_for({"type": t}) != "", "%s is mapped" % t)
+	# Founding: coop builders only with the host's permission, rival gods always.
+	s.reset("coop")
+	var host: int = s.register(KEY_A, "Host", "host")
+	var b: int = s.register(KEY_B, "B")
+	var found := {"type": "found_town", "site": 1}
+	assert_eq(s.check_command(host, found), "", "host founds")
+	assert_eq(s.check_command(b, found), "PERM_FOUND", "coop builder may not found")
+	assert_eq(s.check_command(b, {"type": "place_blueprint", "building": "cottage"}), "", "but builds")
+	assert_eq(s.check_command(b, {"type": "assign_job", "person": 1}), "", "and assigns jobs")
+	s.set_permission(b, "found", true)
+	assert_eq(s.check_command(b, found), "", "granted")
+	s.set_mode("rivals")
+	var c: int = s.register(KEY_C, "C")
+	assert_eq(s.check_command(c, found), "", "rival gods found towns")
+	s.set_role(c, "visitor")
+	assert_eq(s.check_command(c, found), "PERM_BUILD", "visitors don't")

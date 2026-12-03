@@ -7,8 +7,8 @@ extends RefCounted
 ## so host and client produce byte-identical encodings and the same hash.
 
 const SNAPSHOT_MAGIC := "GNS"
-const SNAPSHOT_VERSION := 1
-const DELTA_VERSION := 1
+const SNAPSHOT_VERSION := 2
+const DELTA_VERSION := 2
 const DELTA_FLAG_ZSTD := 1
 const DELTA_COMPRESS_MIN := 512
 ## Decompression guard: never allocate more than this for one snapshot/delta.
@@ -17,7 +17,7 @@ const MAX_RAW_SIZE := 256 * 1024 * 1024
 const KINDS: Array[String] = ["towns", "households", "people", "structures"]
 
 ## World fields with their own encoding (terrain, nature, entity maps, tick).
-const WORLD_SPECIAL: Array[String] = ["height", "ground", "fertility", "tree_tiles", "tree_kinds",
+const WORLD_SPECIAL: Array[String] = ["height", "ground", "fertility", "water_surface", "tree_tiles", "tree_kinds",
 		"rock_tiles", "towns", "households", "people", "structures", "tick"]
 ## Person fields that travel on the positions channel instead (§5.4).
 const PERSON_VOLATILE: Array[String] = ["pos", "prev_pos", "facing", "anim"]
@@ -34,7 +34,10 @@ const QUANT := {
 
 ## Terrain arrays are diffed in chunks of this many elements.
 const TERRAIN_CHUNK := 2048
-const TERRAIN_ARRAYS: Array[String] = ["height", "ground", "fertility"]
+## Per-tile arrays (size * size), synced exactly, diffed in chunks. Order is part of the format.
+const TERRAIN_ARRAYS: Array[String] = ["height", "ground", "fertility", "water_surface"]
+## Sanity cap for one terrain array (1024 x 1024 tiles).
+const MAX_TERRAIN_LEN := 1024 * 1024
 
 static var _schemas: Dictionary = {}   # kind -> Array[String]
 static var _plans: Dictionary = {}     # kind -> [names, steps]
@@ -274,9 +277,8 @@ static func sorted_keys(multiset: Dictionary) -> Array:
 # --- Hash ----------------------------------------------------------------------------
 
 ## MD5 over the canonical net state. `entities` = {kind: {id: bytes}}.
-static func hash_parts(tick: int, meta: Dictionary, size: int, height: PackedFloat32Array,
-		ground: PackedByteArray, fertility: PackedByteArray, trees: Dictionary, rocks: Dictionary,
-		entities: Dictionary) -> String:
+static func hash_parts(tick: int, meta: Dictionary, size: int, terrain: Array, trees: Dictionary,
+		rocks: Dictionary, entities: Dictionary) -> String:
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_MD5)
 	ctx.update(var_to_bytes([tick, size]))
@@ -285,9 +287,8 @@ static func hash_parts(tick: int, meta: Dictionary, size: int, height: PackedFlo
 	for n in names:
 		ctx.update(str(n).to_utf8_buffer())
 		ctx.update(meta[n])
-	_update(ctx, height.to_byte_array())
-	_update(ctx, ground)
-	_update(ctx, fertility)
+	for arr in terrain:
+		_update(ctx, arr if arr is PackedByteArray else arr.to_byte_array())
 	ctx.update(var_to_bytes(sorted_keys(trees)))
 	ctx.update(var_to_bytes(sorted_keys(rocks)))
 	for kind in KINDS:
@@ -319,9 +320,16 @@ static func encode_entities(world: World) -> Dictionary:
 
 ## Hash of a world as the net sees it (what a replica must match).
 static func world_hash(world: World) -> String:
-	return hash_parts(world.tick, encode_meta(world), world.size, world.height, world.ground,
-			world.fertility, tree_set(world.tree_tiles, world.tree_kinds), rock_set(world.rock_tiles),
-			encode_entities(world))
+	return hash_parts(world.tick, encode_meta(world), world.size, terrain_of(world),
+			tree_set(world.tree_tiles, world.tree_kinds), rock_set(world.rock_tiles), encode_entities(world))
+
+
+## The terrain arrays of a world in TERRAIN_ARRAYS order (shared, not copied).
+static func terrain_of(world: World) -> Array:
+	var out: Array = []
+	for n in TERRAIN_ARRAYS:
+		out.append(world.get(n))
+	return out
 
 
 # --- Compression ---------------------------------------------------------------------
@@ -351,10 +359,9 @@ static func unpack(bytes: PackedByteArray, offset: int = 0) -> Variant:
 # --- Snapshot ------------------------------------------------------------------------
 
 ## Full snapshot from baseline parts (see NetDeltaTracker.snapshot()).
-static func encode_snapshot(seq: int, tick: int, meta: Dictionary, size: int, height: PackedFloat32Array,
-		ground: PackedByteArray, fertility: PackedByteArray, tree_tiles: PackedVector2Array,
-		tree_kinds: PackedByteArray, rock_tiles: PackedVector2Array, entities: Dictionary,
-		positions: PackedByteArray) -> PackedByteArray:
+static func encode_snapshot(seq: int, tick: int, meta: Dictionary, size: int, terrain: Array,
+		tree_tiles: PackedVector2Array, tree_kinds: PackedByteArray, rock_tiles: PackedVector2Array,
+		entities: Dictionary, positions: PackedByteArray) -> PackedByteArray:
 	var ents := {}
 	for kind in KINDS:
 		var m: Dictionary = entities.get(kind, {})
@@ -364,7 +371,7 @@ static func encode_snapshot(seq: int, tick: int, meta: Dictionary, size: int, he
 		for id in ids:
 			list.append(m[id])
 		ents[kind] = list
-	var payload: Array = [seq, tick, schemas(), meta, [size, height, ground, fertility],
+	var payload: Array = [seq, tick, schemas(), meta, [size] + terrain,
 			[tree_tiles, tree_kinds, rock_tiles], ents, positions]
 	var out := SNAPSHOT_MAGIC.to_ascii_buffer()
 	out.append(SNAPSHOT_VERSION)
@@ -374,8 +381,8 @@ static func encode_snapshot(seq: int, tick: int, meta: Dictionary, size: int, he
 
 ## Convenience: snapshot of a world as it is now.
 static func snapshot_of(world: World, seq: int = 0) -> PackedByteArray:
-	return encode_snapshot(seq, world.tick, encode_meta(world), world.size, world.height, world.ground,
-			world.fertility, world.tree_tiles, world.tree_kinds, world.rock_tiles, encode_entities(world),
+	return encode_snapshot(seq, world.tick, encode_meta(world), world.size, terrain_of(world),
+			world.tree_tiles, world.tree_kinds, world.rock_tiles, encode_entities(world),
 			NetPositions.encode_all(world))
 
 
@@ -399,12 +406,14 @@ static func decode_snapshot(bytes: PackedByteArray) -> Dictionary:
 	var world := World.new()
 	apply_meta(world, p[3])
 	var terrain: Array = p[4]
-	if terrain.size() != 4:
+	if terrain.size() != 1 + TERRAIN_ARRAYS.size():
 		return {"error": "corrupt terrain"}
 	world.size = int(terrain[0])
-	world.height = terrain[1]
-	world.ground = terrain[2]
-	world.fertility = terrain[3]
+	for i in TERRAIN_ARRAYS.size():
+		var n := TERRAIN_ARRAYS[i]
+		if typeof(terrain[i + 1]) != typeof(world.get(n)):
+			return {"error": "corrupt terrain %s" % n}
+		world.set(n, terrain[i + 1])
 	var nature: Array = p[5]
 	if nature.size() != 3:
 		return {"error": "corrupt nature"}
