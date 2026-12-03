@@ -108,7 +108,7 @@ static func create(w: World, town: Town, hh: Household, sex: int, age: float, at
 	p.household_id = hh.id
 	p.appearance_seed = r.randi() & 0x7FFFFFFF
 	p.temperament = SimLife.random_temperament(r)
-	p.traits.assign(SimLife.trait_words(p.temperament))
+	p.traits.assign(SimLife.traits_for(p.temperament, p.stage))
 	p.skills = SimLife.random_skills(r, age)
 	p.arrived_tick = w.tick
 	p.needs = {"hunger": r.randf_range(65.0, 85.0), "energy": r.randf_range(70.0, 90.0), "health": 100.0,

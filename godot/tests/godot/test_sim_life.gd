@@ -51,6 +51,51 @@ func test_coming_of_age() -> void:
 	assert_true(teen.memories.size() > 0 and teen.memories[teen.memories.size() - 1].contains("came of age"), "memory")
 
 
+func test_traits_show_as_people_grow() -> void:
+	assert_eq(SimLife.traits_shown(Person.Stage.BABY), 0, "babies: none")
+	assert_eq(SimLife.traits_shown(Person.Stage.CHILD), 1, "children: one")
+	assert_eq(SimLife.traits_shown(Person.Stage.TEEN), 2, "teens: two")
+	assert_eq(SimLife.traits_shown(Person.Stage.ADULT), 3, "adults: three")
+	var temp := {"sociable": 90, "kind": 20, "pious": 75, "diligent": 50, "curious": 50, "temper": 50}
+	var full := SimLife.trait_words(temp)
+	assert_eq(full, ["talkative", "gruff", "devout"] as Array[String], "strongest leanings first")
+	assert_eq(SimLife.traits_for(temp, Person.Stage.CHILD), ["talkative"] as Array[String], "a child: the strongest")
+	assert_true(SimLife.traits_for({}, Person.Stage.BABY).is_empty(), "no 'cheerful' filler for babies")
+	# Nobody in a new valley under three shows traits; everyone older does.
+	for pid in w.person_ids():
+		var p: Person = w.people[pid]
+		assert_eq(p.traits.is_empty(), p.stage == Person.Stage.BABY, "%s (stage %d): %s" % [p.first_name, p.stage, p.traits])
+	# A baby grows into a child and shows its strongest leaning; an old save's
+	# baby with adult traits is corrected the next morning.
+	var hh := SimPeople.create_household(w, town, "Cradle")
+	var baby := SimPeople.create(w, town, hh, Person.Sex.FEMALE, 0.5, town.center)
+	baby.temperament = temp.duplicate()
+	baby.traits.assign(full)
+	_set_age(baby, 1.0)
+	_next_day()
+	SimLife.daily(w)
+	assert_true(baby.traits.is_empty(), "old-save baby loses adult traits")
+	_set_age(baby, 2.99)
+	baby.stage = Person.Stage.BABY
+	w.tick += World.TICKS_PER_DAY * World.DAYS_PER_YEAR / 50
+	SimLife.daily(w)
+	assert_eq(baby.stage, Person.Stage.CHILD, "a child now")
+	assert_eq(baby.traits, ["talkative"] as Array[String], "first trait revealed")
+	_set_age(baby, 12.99)
+	baby.stage = Person.Stage.CHILD
+	w.tick += World.TICKS_PER_DAY * World.DAYS_PER_YEAR / 50
+	SimLife.daily(w)
+	assert_eq(baby.traits, ["talkative", "gruff"] as Array[String], "a teen shows more")
+	# Settler cards follow the same rule.
+	var r := RandomNumberGenerator.new()
+	for k in 40:
+		r.seed = k
+		var g := SimMigration.make_group(w, town, r)
+		for m: Dictionary in g["members"]:
+			var stage := SimPeople.stage_for_age(float(m["age"]))
+			assert_eq((m["traits"] as Array).size() == 0, stage == Person.Stage.BABY, "card member aged %.1f: %s" % [float(m["age"]), m["traits"]])
+
+
 func test_death_hazard_rises_with_age() -> void:
 	assert_eq(SimLife.yearly_hazard(40.0), 0.0, "no natural death at 40")
 	assert_true(SimLife.yearly_hazard(70.0) > SimLife.yearly_hazard(63.0), "70 > 63")
@@ -153,7 +198,7 @@ func test_birth_needs_room_and_blends_parents() -> void:
 	for k in SimLife.TEMPERAMENT:
 		var mid := (float(mother.temperament[k]) + float(father.temperament[k])) / 2.0
 		assert_true(absf(float(baby.temperament[k]) - mid) <= 15.0, "%s inherited" % k)
-	assert_false(baby.traits.is_empty(), "trait words")
+	assert_true(baby.traits.is_empty(), "a baby shows no character yet")
 	assert_eq(SimEvents.count(w, "birth"), 1, "birth event")
 
 

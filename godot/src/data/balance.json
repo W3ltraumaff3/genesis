@@ -253,7 +253,8 @@
     "birth_joy_days": 2,
     "elder_work_end_hour": 12.0,
     "learn_per_hour": 1.5,
-    "skill_per_work_hour": 0.4
+    "skill_per_work_hour": 0.4,
+    "traits_shown": [0, 1, 2, 3, 3]
   },
   "migration": {
     "tier_caps": [
