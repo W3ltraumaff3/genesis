@@ -66,6 +66,8 @@ static func generate(size: int, seed_value: int) -> World:
 	for b: Array in bridges:
 		_bridge(w, b[0], b[1])
 	w.rebuild_occupancy()
+	# Resource sites last, on their own random stream (economy.md §6b.1).
+	SimDeposits.generate(w)
 	return w
 
 

@@ -40,3 +40,7 @@ var graves: PackedInt32Array = PackedInt32Array()
 ## While an upgrade is being built: the type it was before ("" otherwise).
 ## Cancelling the upgrade restores it; residents stay throughout.
 var upgrade_from: String = ""  ## cemetery: buried person ids in plot order
+## CO-OP (economy.md §6b): a service building serves linked neighbour towns
+## too while true (set_sharing); materials other towns sent: { town id: { good: n } }.
+var shared: bool = true
+var contributions: Dictionary = {}

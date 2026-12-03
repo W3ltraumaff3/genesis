@@ -114,6 +114,16 @@ var feuds: Array[Dictionary] = []
 var weather: Dictionary = {}
 ## Per-player auto-accept of settlers: player id -> bool.
 var auto_accept: Dictionary = {}
+
+## --- CO-OP additions (economy.md §6b) -----------------------------------------
+## Resource sites: [{ id, kind, tile: Vector2i, radius, grade (1 poor, 2 rich), site (-1 wild) }] (SimDeposits).
+var deposits: Array[Dictionary] = []
+## Open trade offers between towns (SimDeals): [{ id, from, to, by, give, give_amount, want, want_amount, created, expires }].
+var deals: Array[Dictionary] = []
+## Standing contracts (SimDeals): [{ id, from, to, by, good, amount, coins, every, deliveries, done, missed, next, state }].
+var contracts: Array[Dictionary] = []
+## Merge proposals (SimMerge): [{ id, town, other, by, name, created, expires }].
+var merges: Array[Dictionary] = []
 ## Generation time in milliseconds (informational, not hashed).
 var gen_ms: int = 0
 
