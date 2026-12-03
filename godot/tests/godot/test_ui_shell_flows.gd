@@ -424,6 +424,44 @@ func test_lan_addresses_rank_real_adapters_first() -> void:
 	assert_true(only.size() == 1 and str(only[0]["ip"]) == "172.20.16.1", "a virtual adapter still shows when it is all there is")
 
 
+## The game reopens on the monitor the player last used (owner: two
+## 2560x1440 screens), with the last windowed size and position, fitted to
+## screens that still exist.
+func test_window_placement_prefs() -> void:
+	ShellPrefs.configure(false)
+	assert_eq(ShellPrefs.pick_screen(1, 2, 0), 1, "the saved second screen")
+	assert_eq(ShellPrefs.pick_screen(2, 2, 0), 0, "a screen that is gone: the primary")
+	assert_eq(ShellPrefs.pick_screen(-1, 2, 1), 1, "nothing saved: the primary")
+	assert_eq(ShellPrefs.pick_screen(3, 1, 0), 0, "one screen left")
+	assert_eq(ShellPrefs.pick_screen(0, 0, 0), 0, "no screen info")
+	var right := Rect2i(2560, 0, 2560, 1400)   # usable area of the second screen
+	assert_eq(ShellPrefs.fit_window_rect(Vector2i(2700, 100), Vector2i(1600, 900), right), Rect2i(2700, 100, 1600, 900), "kept as saved")
+	assert_eq(ShellPrefs.fit_window_rect(Vector2i(100, 100), Vector2i(1600, 900), right).position, Vector2i(2560, 100), "moved onto the screen")
+	assert_eq(ShellPrefs.fit_window_rect(Vector2i(4000, 1000), Vector2i(1600, 900), right), Rect2i(3520, 500, 1600, 900), "pulled back inside")
+	assert_eq(ShellPrefs.fit_window_rect(Vector2i(2600, 0), Vector2i(4000, 3000), right).size, Vector2i(2560, 1400), "never larger than the screen")
+	assert_eq(ShellPrefs.fit_window_rect(Vector2i(2600, 0), Vector2i(300, 200), right).size, ShellPrefs.MIN_WINDOW, "not uselessly small")
+	assert_eq(ShellPrefs.fit_window_rect(Vector2i.ZERO, Vector2i.ZERO, right), Rect2i(), "nothing saved")
+	var small := Rect2i(0, 0, 800, 600)
+	assert_eq(ShellPrefs.fit_window_rect(Vector2i(0, 0), Vector2i(1600, 900), small).size, Vector2i(800, 600), "a small screen")
+	# Defaults and a stored placement round trip (memory only in tests).
+	assert_eq(int(ShellPrefs.get_value("display", "screen")), -1, "no screen saved yet")
+	ShellPrefs.set_value("display", "screen", 1)
+	ShellPrefs.set_value("display", "window_position", Vector2i(2700, 80))
+	ShellPrefs.set_value("display", "window_size", Vector2i(1600, 900))
+	assert_eq(ShellPrefs._vec(ShellPrefs.get_value("display", "window_size")), Vector2i(1600, 900))
+	assert_eq(ShellPrefs._vec("garbage"), Vector2i.ZERO, "a broken value is ignored")
+	# Headless: nothing is moved, nothing crashes; one screen means no Monitor option.
+	ShellPrefs.restore_window()
+	ShellPrefs.remember_window()
+	ShellPrefs.move_to_screen(5)
+	assert_true(ShellPrefs.screen_names().size() < 2, "no monitor list headless")
+	var d := SettingsDialog.new()
+	Fakes.mount(d)
+	assert_true(d.monitor_option == null, "no Monitor row with one screen")
+	Fakes.unmount(d)
+	ShellPrefs.configure(false)
+
+
 # --- app flow ----------------------------------------------------------------------------
 
 func _main() -> Node:
