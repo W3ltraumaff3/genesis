@@ -91,7 +91,7 @@ func _short_tier(top: HudTop) -> String:
 		return ""
 	var w := top.ui.world()
 	var text := GameUiData.tier_name(t.tier)
-	if t.tier < Town.Tier.TOWN:
+	if not SimProgress.at_top(t):
 		var prog := GameUiData.tier_progress(GameUiData.tier_checklist(w, t, top.ui.summary()))
 		text = TranslationServer.translate("%s · %d%%") % [text, int(prog * 100.0)]
 	if GameUiData.blessing_left(w, t) > 0:

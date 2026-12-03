@@ -4,10 +4,10 @@ extends PanelContainer
 ## badges, locked items greyed with their unlock hint, the demolish and
 ## upgrade tools and the construction queue (prioritize / cancel sites).
 
-const CATEGORIES: Array[String] = ["homes", "food", "industry", "services", "faith", "decoration", "roads"]
+const CATEGORIES: Array[String] = ["homes", "food", "industry", "services", "faith", "decoration", "roads", "landmarks"]
 const CATEGORY_NAMES := {
 	"homes": "Homes", "food": "Food", "industry": "Industry", "services": "Services", "faith": "Faith",
-	"decoration": "Decoration", "roads": "Roads",
+	"decoration": "Decoration", "roads": "Roads", "landmarks": "Landmarks",
 }
 
 var ui: GameUi
@@ -133,15 +133,40 @@ func set_category(cat: String) -> void:
 	_rebuild_items()
 
 
+## Items of the category grouped by stage (plan §2): a small stage header
+## before each group; buildings of later updates (coming_later) stay hidden.
 func _rebuild_items() -> void:
 	GameUiStyle.clear(_items)
 	_item_btns.clear()
+	var by_stage: Dictionary = {}
 	for id in SimCatalog.building_ids():
 		var b := SimCatalog.building(id)
-		if str(b.get("category", "")) != category:
+		if str(b.get("category", "")) != category or SimCatalog.is_coming_later(b):
 			continue
-		_items.add_child(_item(id, b))
+		var st := int(b.get("tier_index", 0))
+		if not by_stage.has(st):
+			by_stage[st] = []
+		(by_stage[st] as Array).append(id)
+	var stages: Array = by_stage.keys()
+	stages.sort()
+	for st in stages:
+		_items.add_child(_stage_header(int(st)))
+		for id in by_stage[st]:
+			_items.add_child(_item(str(id), SimCatalog.building(str(id))))
 	refresh()
+
+
+func _stage_header(st: int) -> Control:
+	var l := GameUiStyle.label(GameUiData.tier_name(st), "Hint")
+	l.add_theme_font_size_override("font_size", GameUiStyle.FONT_MIN)
+	l.add_theme_color_override("font_color", GameUiStyle.GOLD)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(54, 0)
+	l.tooltip_text = tr("Stage %d: %s") % [st + 1, GameUiData.tier_name(st)]
+	l.mouse_filter = Control.MOUSE_FILTER_STOP
+	return l
 
 
 func _item(id: String, b: Dictionary) -> Button:
@@ -213,9 +238,7 @@ func _item(id: String, b: Dictionary) -> Button:
 func _pick(id: String) -> void:
 	var t := ui.town()
 	if t != null and is_locked(id, t):
-		var b := SimCatalog.building(id)
-		ui.toast(tr("%s unlocks when %s becomes a %s") % [GameUiData.building_name(id), t.name,
-			GameUiData.tier_name(int(b["tier_index"])).to_lower()], "info")
+		ui.toast(lock_text(id, t), "info")
 		(_item_btns[id]["button"] as Button).set_pressed_no_signal(false)
 		return
 	if (ui.tool == "place" or ui.tool == "road") and ui.build_tool.building == id:
@@ -225,8 +248,20 @@ func _pick(id: String) -> void:
 
 
 static func is_locked(id: String, t: Town) -> bool:
+	return not SimProgress.is_unlocked(t, SimCatalog.building(id))
+
+
+## What unlocks a locked building: its stage or its research.
+static func lock_text(id: String, t: Town) -> String:
 	var b := SimCatalog.building(id)
-	return int(b.get("tier_index", 0)) > maxi(t.tier, Town.Tier.HAMLET)
+	var why := SimProgress.unlock_fail(t, b)
+	match str(why.get("code", "")):
+		"needs_tech":
+			return GameUiData.t("%s needs research: %s (open Research, T)") % [GameUiData.building_name(id), str(why["detail"])]
+		"coming_later":
+			return GameUiData.t("%s comes with a later update") % GameUiData.building_name(id)
+	return GameUiData.t("%s unlocks when %s becomes a %s") % [GameUiData.building_name(id), t.name,
+		GameUiData.tier_name(int(b["tier_index"])).to_lower()]
 
 
 ## Tooltip text for a catalog entry.
@@ -236,7 +271,10 @@ static func describe(id: String) -> String:
 	lines.append("%s  (%d×%d)" % [GameUiData.building_name(id), int(b.get("w", 1)), int(b.get("h", 1))])
 	var what: Array[String] = []
 	if int(b.get("households", 0)) > 0:
-		what.append(GameUiData.t("Home for %d household(s), %d beds") % [int(b["households"]), int(b.get("beds", 0))])
+		var cap := SimHomes.catalog_capacity(id)
+		what.append(GameUiData.t("Home level %d for %d household(s), %d beds; grows in place when upgraded") % [SimHomes.start_level(b), cap.y, cap.x])
+	if SimCatalog.is_landmark(b):
+		what.append(GameUiData.t("Landmark built in %d phases; needed for the next stage; choose a lasting bonus when finished") % (b.get("phases", []) as Array).size())
 	var jobs: Dictionary = b.get("jobs_int", {})
 	for k in jobs:
 		what.append(GameUiData.t("%d %s jobs") % [int(jobs[k]), GameUiData.t(str(GameUiData.PROFESSION_NAMES.get(k, str(k).capitalize()))).to_lower()])
@@ -277,7 +315,7 @@ func refresh() -> void:
 		var b := SimCatalog.building(id)
 		var tip := describe(id)
 		if locked:
-			tip += "\n\n" + tr("Locked: unlocks at the %s tier") % GameUiData.tier_name(int(b["tier_index"])).to_lower()
+			tip += "\n\n" + tr("Locked: %s") % lock_text(id, t)
 			var checks := GameUiData.tier_checklist(ui.world(), t, ui.summary())
 			if int(b["tier_index"]) == t.tier + 1:
 				for c in checks:

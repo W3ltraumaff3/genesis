@@ -9,7 +9,7 @@ extends Control
 ## camera rig. Panels read the world through GameUiData and refresh at a few
 ## Hz from `_process`, so they work the same on hosts and network clients.
 ##
-## Hotkeys: Space pause, 1-4 speed, P register, M world map, G goals,
+## Hotkeys: Space pause, 1-4 speed, P register, M world map, G goals, T research,
 ## F faith powers, O overlays, B build bar, X demolish, U upgrade, R rotate,
 ## [ and ] switch town, Home jump to town, Esc cancel/close, F1 help.
 
@@ -52,6 +52,10 @@ var cards: EventCards
 var feed: EventFeed
 var overlay_bar: OverlayBar
 var world_map: WorldMapWindow
+var research: ResearchWindow
+var landmark_choice: LandmarkChoice
+## Landmarks whose bonus popup was shown this session: "town:landmark" -> true.
+var _choice_shown: Dictionary = {}
 var tutorial: TutorialCards
 var help: HelpOverlay
 var session_banner: SessionBanner
@@ -158,11 +162,13 @@ func _build() -> void:
 	hud_top = HudTop.new()
 	register = RegisterWindow.new()
 	world_map = WorldMapWindow.new()
+	research = ResearchWindow.new()
+	landmark_choice = LandmarkChoice.new()
 	help = GuideWindow.new()   # F1: the searchable guide (tutorial.md §4)
 	toasts = UiToasts.new()
 	session_banner = SessionBanner.new()
 	for panel: Control in [overlay_bar, build_bar, inspector, alerts, goals_panel, cards, tutorial, powers, hud_top,
-			register, world_map, help, toasts, session_banner]:
+			register, world_map, research, landmark_choice, help, toasts, session_banner]:
 		panel.set("ui", self)
 	# Left column: alerts over the inspector.
 	left_column = VBoxContainer.new()
@@ -197,7 +203,7 @@ func _build() -> void:
 	right_column.add_child(cards)
 	for c: Control in [alerts, tutorial, goals_panel, cards]:
 		c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	for panel: Control in [powers, hud_top, session_banner, register, world_map, help, toasts]:
+	for panel: Control in [powers, hud_top, session_banner, register, world_map, research, landmark_choice, help, toasts]:
 		add_child(panel)
 	add_child(powers.quick_panel)
 	move_child(powers.quick_panel, powers.get_index())
@@ -405,6 +411,23 @@ func _refresh(force: bool) -> void:
 			register.refresh()
 		if world_map.visible:
 			world_map.refresh()
+		if research.visible:
+			research.refresh()
+		_offer_landmark_choice(w)
+
+
+## A finished landmark of the town in view whose bonus is still open: the
+## choice pops up once per session (it stays reachable from its panel).
+func _offer_landmark_choice(w: World) -> void:
+	var t := town()
+	if t == null or landmark_choice.visible or register.visible or world_map.visible or research.visible:
+		return
+	for lm in SimProgress.pending_choices(w, t):
+		var key := "%d:%s" % [t.id, lm]
+		if not _choice_shown.has(key):
+			_choice_shown[key] = true
+			landmark_choice.show_for(t.id, lm)
+			return
 
 
 ## Every panel at once (tests and screenshots).
@@ -667,6 +690,8 @@ func _hotkey(k: InputEventKey) -> bool:
 			toggle_world_map()
 		KEY_G:
 			goals_panel.toggle_collapsed()
+		KEY_T:
+			toggle_research()
 		KEY_F:
 			powers.toggle()
 		KEY_O:
@@ -716,6 +741,10 @@ func close_top() -> bool:
 func _close_top(ask_menu: bool) -> bool:
 	if help.visible:
 		help.visible = false
+	elif landmark_choice.visible:
+		landmark_choice.close()
+	elif research.visible:
+		research.close()
 	elif world_map.visible:
 		world_map.close()
 	elif register.visible:
@@ -742,6 +771,15 @@ func toggle_register(tab: int = -1) -> void:
 	else:
 		world_map.close()
 		register.open(tab)
+
+
+func toggle_research() -> void:
+	if research.visible:
+		research.close()
+	else:
+		register.close()
+		world_map.close()
+		research.open()
 
 
 func toggle_world_map() -> void:

@@ -19,12 +19,12 @@ static var _cache: Dictionary = {}
 ## Representative building icon per build category.
 const CATEGORY_ICON := {
 	"homes": "cottage", "food": "farm_field", "industry": "woodcutter", "services": "well",
-	"faith": "shrine", "decoration": "garden", "roads": "road_dirt",
+	"faith": "shrine", "decoration": "garden", "roads": "road_dirt", "landmarks": "founders_totem",
 }
 ## Glyph per category when no painted icon exists.
 const CATEGORY_GLYPH := {
 	"homes": "house", "food": "wheat", "industry": "hammer", "services": "drop",
-	"faith": "flame", "decoration": "flower", "roads": "road",
+	"faith": "flame", "decoration": "flower", "roads": "road", "landmarks": "star",
 }
 ## Glyph for buildings without a painted icon.
 const BUILDING_GLYPH := {
@@ -33,6 +33,17 @@ const BUILDING_GLYPH := {
 	"shrine": "flame", "chapel": "flame", "quarry": "stone", "workshop": "hammer", "mill_bakery": "bread",
 	"market": "stall", "tavern": "mug", "healer": "cross", "school": "book", "town_hall": "crown",
 	"garden": "flower", "fountain": "drop", "lantern": "sun", "bench": "bench", "flower_bed": "flower",
+	# Progression (stages 5-6, landmarks, goods, research): painted icons come
+	# from the GPU queue (I1-I4); these glyphs stand in until then.
+	"rowhouse": "house", "clay_pit": "stone", "brickworks": "flame", "iron_mine": "stone", "smithy": "hammer",
+	"sand_pit": "stone", "glassworks": "flame", "sheep_farm": "wheat", "weaver": "crate", "aqueduct": "drop",
+	"guild_hall": "coins", "library": "book", "founders_totem": "flame", "stone_circle": "star", "bell_tower": "crown",
+	"clock_tower": "hourglass", "cathedral": "flame", "observatory": "star", "crystal_palace": "star",
+	"radio_tower": "bolt", "grand_opera": "star", "sky_spire": "sparkle",
+	"goods": "crate", "bricks": "stone", "steel": "hammer", "concrete": "stone", "clay": "stone", "ore": "stone",
+	"sand": "stone", "wool": "crate", "coal": "stone", "knowledge": "book", "knowledge_book": "book", "research": "book",
+	"upgrade_home": "up", "join_homes": "house", "auto_upgrade": "up",
+	"landmark_bonus_economy": "coins", "landmark_bonus_people": "smile", "landmark_bonus_faith": "faith",
 }
 
 # Colour keys used by glyph shapes.

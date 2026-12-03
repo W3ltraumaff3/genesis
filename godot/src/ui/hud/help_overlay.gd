@@ -9,7 +9,7 @@ const KEYS: Array = [
 	["Building", ""], ["Click a card", "Pick a building"], ["R", "Rotate (roads: flip the corner)"], ["Shift + click", "Place several"],
 	["Drag", "Lay a road"], ["X", "Demolish / cancel"], ["U", "Upgrade"], ["Delete", "Demolish the selected building"],
 	["Right click / Esc", "Cancel"],
-	["Panels", ""], ["P", "Village register"], ["M", "World map"], ["G", "Goals"], ["F", "Miracles and prayers"],
+	["Panels", ""], ["P", "Village register"], ["M", "World map"], ["G", "Goals"], ["T", "Research"], ["F", "Miracles and prayers"],
 	["O", "Overlays"], ["B", "Fold the build bar"], ["[ ]", "Switch town"], ["Double-click", "Follow a villager"], ["F1", "This help"],
 ]
 const TIPS: Array[String] = [

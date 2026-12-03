@@ -15,8 +15,12 @@ const NEED_NAMES := {
 	"comfort": "Comfort", "faith": "Faith",
 }
 const STAGE_NAMES: Array[String] = ["Baby", "Child", "Teen", "Adult", "Elder"]
-const TIER_NAMES: Array[String] = ["Camp", "Hamlet", "Village", "Town"]
-const GOOD_NAMES := {"food": "Food", "wood": "Wood", "stone": "Stone", "tools": "Tools", "coins": "Coins", "faith": "Faith"}
+## Stage names (index == Town.tier; SimProgress.STAGE_NAMES).
+const TIER_NAMES: Array[String] = ["Camp", "Hamlet", "Village", "Market town", "Town", "City", "Industrial city",
+	"Electric city", "Metropolis", "Megacity"]
+const GOOD_NAMES := {"food": "Food", "wood": "Wood", "stone": "Stone", "tools": "Tools", "goods": "Goods", "bricks": "Bricks",
+	"steel": "Steel", "concrete": "Concrete", "coins": "Coins", "faith": "Faith", "clay": "Clay", "ore": "Iron ore",
+	"sand": "Sand", "wool": "Wool", "coal": "Coal"}
 const PROFESSION_NAMES := {
 	"": "No job", "farmer": "Farmer", "woodcutter": "Woodcutter", "builder": "Builder", "miner": "Miner",
 	"craftsman": "Craftsman", "merchant": "Merchant", "baker": "Baker", "healer": "Healer", "priest": "Priest",
@@ -256,7 +260,7 @@ static func summary(w: World, town: Town, player: int = 1) -> Dictionary:
 	var idx := SimTowns.index(w, town.id)
 	var beds := 0
 	for sid in idx["homes"]:
-		beds += int(SimCatalog.building((w.structures[sid] as Structure).type).get("beds", 0))
+		beds += SimHomes.beds(w.structures[sid])
 	var jobs := 0
 	for sid in idx["workplaces"]:
 		jobs += SimCatalog.job_slots(SimCatalog.building((w.structures[sid] as Structure).type))
@@ -323,7 +327,7 @@ static func summary(w: World, town: Town, player: int = 1) -> Dictionary:
 ## [{ "label", "done", "value", "target", "fraction" }].
 static func tier_checklist(w: World, town: Town, sm: Dictionary = {}) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if w == null or town == null or town.tier >= Town.Tier.TOWN:
+	if w == null or town == null or SimProgress.at_top(town):
 		return out
 	var tp: Variant = sim_call("SimGoals", "tier_progress", [w, town])
 	if tp is Dictionary and (tp as Dictionary).get("requirements") is Array:
@@ -333,14 +337,20 @@ static func tier_checklist(w: World, town: Town, sm: Dictionary = {}) -> Array[D
 				var need := float(r.get("need", 1))
 				var hv: Variant = r.get("have", 0)
 				var text := ("%.1f / %d" % [have, int(need)]) if hv is float else ("%d / %d" % [int(have), int(need)])
-				if need == 1.0 and str(r.get("id", "")).begins_with("building_"):
+				var kind := str(r.get("kind", ""))
+				var rid := str(r.get("id", ""))
+				if need == 1.0 and (rid.begins_with("building_") or kind == "landmark"):
 					text = t("Built") if bool(r.get("ok", false)) else t("Missing")
+				elif kind == "tech":
+					text = t("Known") if bool(r.get("ok", false)) else t("Not yet")
+				elif kind == "coverage":
+					text = "%d%% / %d%%" % [int(have), int(need)]
 				out.append({"label": t(str(r.get("text", ""))), "done": bool(r.get("ok", false)), "value": text,
-					"fraction": clampf(have / need, 0.0, 1.0) if need > 0.0 else 1.0})
+					"fraction": clampf(have / need, 0.0, 1.0) if need > 0.0 else 1.0, "kind": kind, "id": rid})
 		return out
 	var s := sm if not sm.is_empty() else summary(w, town)
 	var next := town.tier + 1
-	var req: Dictionary = SimCatalog.bal("tiers." + SimCatalog.TIER_IDS[next], {})
+	var req: Dictionary = SimProgress.stage_req(next)
 	if req.has("people"):
 		var target := int(req["people"])
 		out.append(_check(t("%d villagers") % target, float(s["people"]), float(target), "%d / %d" % [int(s["people"]), target]))
@@ -361,9 +371,6 @@ static func tier_checklist(w: World, town: Town, sm: Dictionary = {}) -> Array[D
 	for b in req.get("buildings", []):
 		var ok := have.has(str(b))
 		out.append(_check(building_name(str(b)), 1.0 if ok else 0.0, 1.0, t("Built") if ok else t("Missing")))
-	if next == Town.Tier.TOWN:
-		var gens := three_generation_families(w, town.id)
-		out.append(_check(t("3 families with 3 generations"), float(gens), 3.0, "%d / 3" % gens))
 	return out
 
 
