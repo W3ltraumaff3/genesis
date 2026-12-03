@@ -181,8 +181,12 @@ static func _limb(b: MeshBuilder, p0: Vector3, p1: Vector3, r0: float, r1: float
 
 # --- trees -------------------------------------------------------------------
 
-## Builds a tree mesh. lod 0 = leaf cards, lod 1 = blob canopy (far).
+## Builds a tree mesh. lod 0 = leaf cards, lod 1 = blob canopy (far),
+## lod 2 = horizon tree (three blobs: ~1/3 of lod 1), lod 3 =
+## shadow proxy of lod 0 (same crown, a third of the leaf cards, larger).
 static func tree(kind: int, variant: int, lod := 0) -> ArrayMesh:
+	if lod == 3 and kind == PINE:
+		lod = 1   # pines are light already; their far mesh is the proxy
 	var rng := RandomNumberGenerator.new()
 	rng.seed = kind * 1000 + variant * 17 + 3
 	var b := MeshBuilder.new()
@@ -237,7 +241,12 @@ static func _broadleaf(b: MeshBuilder, rng: RandomNumberGenerator, lod: int, kin
 	var top := Vector3(rng.randf_range(-0.25, 0.25), trunk_h, rng.randf_range(-0.25, 0.25))
 	_limb(b, Vector3(0, -0.4, 0), top, trunk_r * 1.25, trunk_r * 0.7, bark_col)
 	# Root flare.
-	for i in (4 if lod == 0 else 0):
+	var proxy := lod == 3
+	if proxy:
+		lod = 0
+		cards = int(cards / 3.0)
+		card *= 1.6
+	for i in (4 if lod == 0 and not proxy else 0):
 		var a := TAU * float(i) / 4.0 + rng.randf()
 		_limb(b, Vector3(cos(a) * trunk_r * 0.3, 0.5, sin(a) * trunk_r * 0.3), Vector3(cos(a) * trunk_r * 1.8, -0.2, sin(a) * trunk_r * 1.8), trunk_r * 0.45, trunk_r * 0.2, bark_col)
 	var canopy_c := top + Vector3(0, crown_h * 0.75, 0)
@@ -251,13 +260,13 @@ static func _broadleaf(b: MeshBuilder, rng: RandomNumberGenerator, lod: int, kin
 			yy = crown_h * 0.55
 		var c := canopy_c + Vector3(cos(a) * rr, yy, sin(a) * rr)
 		centers.append(c)
-		if i > 0 and lod == 0:
+		if i > 0 and lod == 0 and not proxy:
 			_limb(b, top + Vector3(0, -0.2, 0), c.lerp(top, 0.25), trunk_r * 0.5, trunk_r * 0.18, bark_col)
 	if lod == 0:
 		for c in centers:
 			var r := Vector3(crown_r * 0.55, crown_h * 0.5, crown_r * 0.55) * rng.randf_range(0.85, 1.15)
 			_cluster(b, c, r, cards, card, canopy_c, dark, light, rng, droop)
-		if kind == 3:
+		if kind == 3 and not proxy:
 			# Apples on the outside of the crown.
 			for i in 26:
 				var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.6, 1), rng.randf_range(-1, 1)).normalized()
@@ -265,12 +274,16 @@ static func _broadleaf(b: MeshBuilder, rng: RandomNumberGenerator, lod: int, kin
 				b.blob("plain", p, Vector3(0.09, 0.09, 0.09), Color(0.78, 0.12, 0.08, 1.0))
 	else:
 		for ci in centers.size():
-			if ci > 4:
+			if ci > (4 if lod == 1 else 2):
 				break
 			var c := centers[ci].lerp(canopy_c, 0.25)
 			var r := Vector3(crown_r * 0.75, crown_h * 0.62, crown_r * 0.75)
 			var col := dark.lerp(light, 0.35)
-			b.blob("blob", c, r, col, rng, 0.12, 1)
+			if lod == 2:
+				# Lower the crown onto the missing trunk's place a little less.
+				b.blob("blob", c, r * (1.05 if ci == 0 else 0.95), col, rng, 0.12, 1 if ci == 0 else 0)
+			else:
+				b.blob("blob", c, r, col, rng, 0.12, 1)
 
 
 static func _pine(b: MeshBuilder, rng: RandomNumberGenerator, lod: int) -> void:
@@ -278,10 +291,10 @@ static func _pine(b: MeshBuilder, rng: RandomNumberGenerator, lod: int) -> void:
 	var height := rng.randf_range(8.0, 11.0)
 	var base_r := rng.randf_range(2.0, 2.6)
 	_limb(b, Vector3(0, -0.4, 0), Vector3(0, height * 0.92, 0), 0.3, 0.08, bark_col)
-	var tiers := 6 if lod == 0 else 4
+	var tiers := 6 if lod == 0 else (4 if lod == 1 else 3)
 	var dark := Color(0.04, 0.13, 0.06)
 	var light := Color(0.14, 0.3, 0.12)
-	var segs := 11 if lod == 0 else 7
+	var segs := 11 if lod == 0 else (7 if lod == 1 else 5)
 	for t in tiers:
 		var f := float(t) / float(tiers)
 		var y0 := lerpf(1.6, height * 0.78, f)
@@ -362,7 +375,8 @@ static func rock(variant: int) -> ArrayMesh:
 
 
 ## Grass clump: `blades` tapered, slightly curved blades in a small radius.
-static func grass_clump(blades: int, height: float, radius: float, seed_i := 1) -> ArrayMesh:
+## `widen` scales the blade width (fewer, wider blades for the far LOD keep the cover).
+static func grass_clump(blades: int, height: float, radius: float, seed_i := 1, widen := 1.0) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_i
 	var st := MeshBuilder.new()
@@ -371,7 +385,7 @@ static func grass_clump(blades: int, height: float, radius: float, seed_i := 1) 
 		var r := sqrt(rng.randf()) * radius
 		var base := Vector3(cos(a) * r, 0, sin(a) * r)
 		var h := height * rng.randf_range(0.6, 1.15)
-		var w := rng.randf_range(0.035, 0.06)
+		var w := rng.randf_range(0.035, 0.06) * widen
 		var lean_dir := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.0, 0.12) + Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
 		var face := rng.randf_range(0.0, TAU)
 		var side := Vector3(cos(face), 0, sin(face)) * w * 0.5
@@ -391,7 +405,9 @@ static func grass_clump(blades: int, height: float, radius: float, seed_i := 1) 
 
 
 ## Flowers: 0 daisy, 1 poppy, 2 lavender, 3 buttercup, 4 cornflower.
-static func flower(kind: int) -> ArrayMesh:
+## `far`: the distant LOD (same heads and colours, a few flat petals
+## instead of a petal fan and a round centre: ~1/6 of the triangles).
+static func flower(kind: int, far := false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7000 + kind
 	var b := MeshBuilder.new()
@@ -431,6 +447,18 @@ static func flower(kind: int) -> ArrayMesh:
 		var top := base + Vector3(0, hh, 0) + lean
 		var side := Vector3(0.012, 0, 0.012)
 		b.quad("f", base - side + Vector3(0, 0, 0), base + side, top + side * 0.5, top - side * 0.5, stem)
+		if far:
+			if kind == 2:
+				var sp := base.lerp(top, 0.75)
+				var lc := Color(0.48, 0.31, 0.8)
+				b.quad("f", sp + Vector3(-0.045, 0.16, 0), sp + Vector3(0.045, 0.16, 0), sp + Vector3(0.045, -0.16, 0), sp + Vector3(-0.045, -0.16, 0), lc)
+				b.quad("f", sp + Vector3(0, 0.16, -0.045), sp + Vector3(0, 0.16, 0.045), sp + Vector3(0, -0.16, 0.045), sp + Vector3(0, -0.16, -0.045), lc)
+			else:
+				var pr := size * 1.3
+				var up := Vector3(0, size * 0.25, 0)
+				b.quad("f", top + Vector3(-pr, 0, -pr) + up, top + Vector3(pr, 0, -pr) + up, top + Vector3(pr, 0, pr) + up, top + Vector3(-pr, 0, pr) + up, petal)
+				b.tri("f", top + up * 1.4 + Vector3(-pr * 0.3, 0, -pr * 0.2), top + up * 1.4 + Vector3(pr * 0.3, 0, -pr * 0.2), top + up * 1.4 + Vector3(0, 0, pr * 0.35), center)
+			continue
 		if kind == 2:
 			# Lavender spike: stacked purple tufts.
 			for k in 6:

@@ -25,16 +25,18 @@ obvious toggles:
 | Key | Meaning |
 |---|---|
 | `render_scale`, `scaling_mode` | 3D resolution scale and upscaler (the preset's maximum when the GPU budget is on) |
-| `soft_shadows`, `shadow_size`, `shadow_distance`, `shadow_splits`, `shadow_blur` | sun shadows |
+| `soft_shadows`, `shadow_size`, `shadow_distance`, `shadow_splits`, `shadow_blur` | sun shadows; `shadow_distance` is the maximum: the shadows reach `2.2 x camera distance + 20 m` (at least 80 m), so close-ups get tight, crisp cascades and the strategy view draws fewer casters |
 | `gi_half_res` | resolve GI (SDFGI) at half resolution |
 | `sdfgi_cascades`, `sdfgi_rays`, `sdfgi_converge`, `sdfgi_light_frames` | SDFGI cost |
-| `grass_distance`, `grass_near`, `grass_far_blades`, `foliage_density` | grass and flowers: full clumps and full flowers up to `grass_near`, then a sparse far LOD with `grass_far_blades` wider blades per clump and light far flowers |
+| `grass_distance`, `grass_near`, `grass_far_blades`, `foliage_density` | grass and flowers: full clumps and full flowers up to `grass_near`, then a third of the clumps with `grass_far_blades` wider blades and light far flowers, beyond ~60 % of `grass_distance` (where the shader already fades them) a sixth, larger |
+| `tree_near`, `tree_shadow_proxy` | leaf-card trees up to `tree_near`, blob trees beyond; near trees cast their shadow from a proxy with a third of the cards (larger), horizon trees beyond the first 60 m outside the valley are three blobs and a trunk without shadows |
+| `sky_radiance` | sky reflection/ambient cubemap size |
 
 **Resolution-aware adjustment** (`GraphicsPresets.for_resolution(params,
-pixels)`): above 2560×1440 worth of 3D pixels (> 4.2 MP, e.g. 4K) the
-pixel-bound effects get cheaper where the extra resolution hides it: GI at
-half resolution and the soft-shadow filter one step lower (never below
-Low). Below that the preset applies unchanged.
+pixels)`): above 1920x1080 GI (SDFGI) resolves at half resolution (soft light,
+the difference is not visible); above 2560x1440 (e.g. 4K) also the soft-shadow
+filter one step lower (never below Low), hidden by the extra pixels. At 1080p
+and below the preset applies unchanged.
 
 ## 2a. Recommended preset for this PC
 

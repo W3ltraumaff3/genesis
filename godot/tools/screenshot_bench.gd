@@ -9,12 +9,18 @@ extends SceneTree
 ## takes the GPU lock and gives Godot a temporary user data dir (the player's
 ## settings and saves are never read or written; AI disabled). By hand:
 ##   godot --path godot -s res://tools/screenshot_bench.gd -- cache=<file> [people=119]
-##         [preset=high] [size=3840x2054] [phases=1x,10x,10x_wide,night_10x] [secs=10]
+##         [preset=high] [size=WxH] [phases=1x,10x,10x_wide,night_10x] [secs=10]
+## Without size= it runs borderless fullscreen at the desktop resolution (as
+## players do) and the 3D render resolution is Settings.render_height.
 ##         [shots=<dir>] [days=160]
 ## `grow_only=1` (works headless) only grows and caches the town.
+## `load=N` renders N copies of the view per frame (still capped at 60 fps) so
+## the GPU runs at full clocks; then it also prints the estimated fps on the
+## reference cards (weak-GPU estimate, docs/specs/graphics.md §2a).
 ## The town is grown headless on the first run (SimAutoPlayer "greedy", big
 ## valley start) and cached in `cache` (SimCodec bytes).
-## Phases: <speed>x[_wide|_close][_night|_golden], e.g. 10x_wide_night.
+## Phases: <speed>x[_wide|_close][_night|_golden][_hide-Layer-Layer], e.g.
+## 10x_wide_night or 1x_hide-Grass-Trees (node names under the valley).
 
 const SETTLE := 2.0
 
@@ -48,6 +54,8 @@ var _objects := 0.0
 var _prims := 0.0
 var _structs_rev := 0
 var _frame_start_us := 0
+var _hidden: Array[Node] = []
+var _copies: Array[SubViewport] = []
 var _proc_ms := 0.0   ## main-thread time from this script's _process to frame_pre_draw (all node processing)
 
 
@@ -61,11 +69,21 @@ func _initialize() -> void:
 		_phase = 1 << 20
 		quit()
 		return
-	var dims := str(_args.get("size", "3840x2054")).split("x")
-	var res := Vector2i(int(dims[0]), int(dims[1]))
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	DisplayServer.window_set_size(res)
-	root.size = res
+	var res := DisplayServer.screen_get_size()
+	if _args.has("size"):
+		# A borderless window of exactly this size at the screen's corner.
+		var dims := str(_args["size"]).split("x")
+		res = Vector2i(int(dims[0]), int(dims[1]))
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+		DisplayServer.window_set_position(DisplayServer.screen_get_position())
+		DisplayServer.window_set_size(res)
+		root.size = res
+	else:
+		# As players run it: borderless fullscreen at the desktop resolution;
+		# the 3D render resolution comes from Settings.render_height (FSR
+		# upscaling, the interface at native), see graphics.md §2a.
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	# Never render above 60 fps (owner rule): frame times are capped at 16.7 ms,
 	# the headroom shows in the GPU/CPU render times.
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -90,8 +108,20 @@ func _initialize() -> void:
 	_valley.set("profiling", true)
 	_rid = root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_rid, true)
+	# load=N: N-1 extra copies of the 3D view per frame keep the GPU at full
+	# clocks (an idle GPU downclocks and every frame looks slower than it is);
+	# the cost of one view is the root viewport's GPU time.
+	for i in int(_args.get("load", "1")) - 1:
+		var sv := SubViewport.new()
+		sv.size = res
+		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		var cam := Camera3D.new()
+		sv.add_child(cam)
+		root.add_child(sv)
+		cam.make_current()
+		_copies.append(sv)
 	RenderingServer.frame_pre_draw.connect(func() -> void: _proc_ms = float(Time.get_ticks_usec() - _frame_start_us) / 1000.0)
-	print("BENCH world: %d people, %d structures, preset %s, %s, adapter %s" % [w.people.size(), w.structures.size(),
+	print("BENCH world: %d people, %d structures, preset %s, window %s, adapter %s" % [w.people.size(), w.structures.size(),
 		str(_args.get("preset", "high")), res, RenderingServer.get_video_adapter_name()])
 
 
@@ -161,6 +191,18 @@ func _start_phase(i: int) -> void:
 	elif ph.contains("golden"):
 		hour = 19.0
 	_valley.set("time_override", hour)
+	# "<phase>_hide-Grass-Trees": layers hidden for a cost breakdown.
+	for n in _hidden:
+		if is_instance_valid(n):
+			(n as Node3D).visible = true
+	_hidden.clear()
+	var at := ph.find("hide-")
+	if at >= 0:
+		for layer in ph.substr(at + 5).split("-", false):
+			var node := _valley.find_child(layer, true, false)
+			if node is Node3D:
+				(node as Node3D).visible = false
+				_hidden.append(node)
 
 
 func _process(delta: float) -> bool:
@@ -178,6 +220,7 @@ func _process(delta: float) -> bool:
 	_phase_t += delta
 	var rig: CameraRig = _valley.get("camera_rig")
 	rig.yaw += delta * 0.05
+	_sync_copies(rig.camera)
 	if _shot_pending != "":
 		_shot_wait -= 1
 		if _shot_wait <= 0:
@@ -203,6 +246,22 @@ func _process(delta: float) -> bool:
 			return false
 		return _next_phase()
 	return false
+
+
+func _sync_copies(src: Camera3D) -> void:
+	for sv in _copies:
+		sv.msaa_3d = root.msaa_3d
+		sv.screen_space_aa = root.screen_space_aa
+		sv.use_taa = root.use_taa
+		sv.scaling_3d_mode = root.scaling_3d_mode
+		sv.scaling_3d_scale = root.scaling_3d_scale
+		sv.mesh_lod_threshold = root.mesh_lod_threshold
+		var cam := sv.get_child(0) as Camera3D
+		cam.global_transform = src.global_transform
+		cam.fov = src.fov
+		cam.near = src.near
+		cam.far = src.far
+		cam.attributes = src.attributes
 
 
 ## Starts the next phase; true (quit) after the last one.
@@ -283,12 +342,14 @@ func _report_phase() -> void:
 	for x in _dt:
 		if x > 50.0:
 			over50 += 1
-	var row := "BENCH %-6s %-18s fps %5.1f | frame avg %5.1f p99 %5.1f max %6.1f >50ms %d | gpu avg %5.1f p99 %5.1f | cpu-render avg %4.1f p99 %4.1f | process avg %4.1f p99 %5.1f max %6.1f | view avg %4.1f max %5.1f | draws %d objs %d prims %dk | ticks %d" % [
-		str(_args.get("preset", "high")), _phases[_phase], 1000.0 / maxf(float(d[0]), 0.001), d[0], d[2], d[3], over50,
+	var row := "BENCH %-6s %-5s %-14s fps %5.1f | frame avg %5.1f p99 %5.1f max %6.1f >50ms %d | gpu avg %5.1f p99 %5.1f | cpu-render avg %4.1f p99 %4.1f | process avg %4.1f p99 %5.1f max %6.1f | view avg %4.1f max %5.1f | draws %d objs %d prims %dk | ticks %d" % [
+		str(_args.get("preset", "high")), "%dp" % int(round(float(root.size.y) * root.scaling_3d_scale)), _phases[_phase],
+		1000.0 / maxf(float(d[0]), 0.001), d[0], d[2], d[3], over50,
 		g[0], g[2], c[0], c[2], p[0], p[2], p[3], v[0], v[3],
 		int(_draws / n), int(_objects / n), int(_prims / n / 1000.0), w.tick - _ticks_start]
 	print(row)
 	_rows.append(row)
+	_estimate(float(g[0]))
 	var parts: Array[String] = []
 	var keys := _prof_sum.keys()
 	keys.sort()
@@ -302,6 +363,21 @@ func _report_phase() -> void:
 	var budget: GpuBudget = _valley.get("gpu_budget")
 	print("BENCH   gpu budget: ", budget.stats())
 	print("BENCH end ", _phases[_phase])
+
+
+## Reference cards relative to the card measured here (RX 9070 XT), see
+## docs/specs/graphics.md §2a: estimated fps when this view runs there.
+const REFERENCE := [["Steam Deck", 20.0], ["GTX 1060 / RX 580", 6.0], ["RTX 3060 / RX 7600", 2.75], ["RX 9070 XT", 1.0]]
+
+
+func _estimate(gpu_ms: float) -> void:
+	if _copies.is_empty():
+		return
+	var parts: Array[String] = []
+	for r in REFERENCE:
+		parts.append("%s %.0f fps" % [r[0], minf(1000.0 / maxf(gpu_ms * float(r[1]), 0.01), 60.0)])
+	var render := "%dp" % int(round(float(root.size.y) * root.scaling_3d_scale))
+	print("BENCH   estimate (%s %s render, %.2f ms here at full clocks): %s" % [str(_args.get("preset", "high")), render, gpu_ms, ", ".join(parts)])
 
 
 func _finish() -> void:
