@@ -44,8 +44,15 @@ func _run() -> void:
 			"profile": _arg("profile", "sameMachinePlayerFirst"), "allow_background_headless": true})
 	print("== AI live smoke: %s @ %s" % [model, endpoint])
 
-	var models: Array[String] = await ai.list_models()
-	print("models: %s" % ", ".join(models))
+	var conn: Dictionary = await ai.check_connection()
+	var models: Array[String] = []
+	models.assign(conn["models"])
+	print("connection: %s in %d ms; models: %s" % ["ok" if conn["ok"] else str(conn["error"]), conn["latency_ms"], ", ".join(models)])
+	if not conn["ok"]:
+		printerr("FAIL endpoint unreachable: %s" % conn["error"])
+		ai.queue_free()
+		quit(1)
+		return
 	if not models.has(model):
 		failures.append("model %s not listed" % model)
 
@@ -100,7 +107,7 @@ func _run() -> void:
 	else:
 		for f in failures:
 			printerr("FAIL ", f)
-	ai.free()
+	ai.queue_free()
 	quit(0 if failures.is_empty() else 1)
 
 

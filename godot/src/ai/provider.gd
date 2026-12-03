@@ -8,6 +8,11 @@ extends RefCounted
 ## json_format, json_schema (Dictionary, empty = none).
 ## Result keys: ok, text, input_tokens, output_tokens, latency_ms, error.
 
+## The one error text for "no server answers" (refused, unresolvable, no
+## answer within the probe timeout). The Ai autoload keys its probing on it.
+const UNREACHABLE := "Cannot reach the model server."
+const PROBE_TIMEOUT_S := 3.0
+
 var kind: String = "disabled"
 var model: String = ""
 var endpoint: String = ""
@@ -30,10 +35,61 @@ func poll() -> void:
 	pass
 
 
-## Calls `done.call(models: Array[String])` once.
-func list_models(done: Callable) -> void:
+## URL for model discovery and reachability probes ("" = no HTTP).
+func discovery_url() -> String:
+	return ""
+
+
+## Model names from a discovery answer body.
+func parse_model_list(_body: String) -> Array[String]:
 	var none: Array[String] = []
-	done.call(none)
+	return none
+
+
+## Cheap reachability check (model discovery, never inference). Calls
+## `done.call({"ok": bool, "models": Array[String], "error": String,
+## "latency_ms": int})` once. A short timeout keeps a dead endpoint from
+## stalling anyone: Godot's own TCP connect timeout is 30 s.
+func probe(done: Callable, timeout_s := PROBE_TIMEOUT_S) -> void:
+	var none: Array[String] = []
+	var url := discovery_url()
+	if url == "":
+		var enabled := kind != "disabled"
+		done.call({"ok": enabled, "models": none, "error": "" if enabled else "AI is disabled.", "latency_ms": 0})
+		return
+	var started := Time.get_ticks_msec()
+	var on_http := func(result: int, code: int, body: String) -> void:
+		done.call(probe_result(result, code, parse_model_list(body), Time.get_ticks_msec() - started))
+	if not http_call(url, HTTPClient.METHOD_GET, json_headers(_api_key()), "", timeout_s, on_http, false):
+		done.call({"ok": false, "models": none, "error": "Cannot start the HTTP request.", "latency_ms": 0})
+
+
+static func probe_result(result: int, code: int, models: Array[String], latency: int) -> Dictionary:
+	var out := {"ok": false, "models": models, "error": "", "latency_ms": latency}
+	if result == HTTPRequest.RESULT_TIMEOUT:
+		out["error"] = UNREACHABLE
+	elif result != HTTPRequest.RESULT_SUCCESS:
+		out["error"] = http_error(result)
+	elif code == 401 or code == 403:
+		out["error"] = "The model server refused access (HTTP %d)." % code
+	elif code < 200 or code >= 300:
+		out["error"] = "Model server HTTP %d." % code
+	else:
+		out["ok"] = true
+	return out
+
+
+## Calls `done.call(models: Array[String])` once ([] when unreachable).
+func list_models(done: Callable) -> void:
+	var forward := func(r: Dictionary) -> void:
+		var models: Array[String] = []
+		models.assign(r["models"])
+		done.call(models)
+	probe(forward, 8.0)
+
+
+func _api_key() -> String:
+	return ""
 
 
 ## The HTTPRequest of the running completion (HTTP providers only).
@@ -83,7 +139,7 @@ static func http_error(result: int) -> String:
 		HTTPRequest.RESULT_TIMEOUT:
 			return "timeout"
 		HTTPRequest.RESULT_CANT_CONNECT, HTTPRequest.RESULT_CANT_RESOLVE, HTTPRequest.RESULT_CONNECTION_ERROR:
-			return "Cannot reach the model server."
+			return UNREACHABLE
 		HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR:
 			return "TLS handshake with the model server failed."
 		HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:

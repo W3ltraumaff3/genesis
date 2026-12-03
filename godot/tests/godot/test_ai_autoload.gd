@@ -195,3 +195,61 @@ func test_two_players_can_ask_the_same_villager() -> void:
 	assert_true(a.done and b.done and c.done and again.done)
 	assert_eq(again.text, a.text)
 	assert_eq(a.source, "ai")
+
+
+func test_unreachable_endpoint_falls_back_at_once_and_recovers() -> void:
+	ai.configure({"mock": {"unreachable": true, "response": "{\"reply\":\"Back again.\"}"}})
+	ai._process(0.016) # first probe
+	var s: Dictionary = ai.status()
+	assert_eq(s["reachable"], false)
+	assert_eq(s["last_error"], AiProvider.UNREACHABLE)
+	assert_false(s["healthy"])
+	var t: AiTicket = ai.dialogue(world, mara.id, "Hello", 1)
+	assert_true(t.done, "no waiting on a dead endpoint")
+	assert_eq(t.source, "fallback")
+	assert_eq(ai.scheduler.provider.calls, 0, "nothing was sent")
+	(ai.scheduler.provider as AiMockProvider).unreachable = false
+	clock.ms += 14_999
+	ai._process(0.016)
+	assert_eq(ai.status()["reachable"], false, "next probe only after 15 s")
+	clock.ms += 1
+	ai._process(0.016)
+	assert_eq(ai.status()["reachable"], true)
+	assert_true(ai.status()["healthy"], "circuit closed by the successful probe")
+	var u: AiTicket = ai.dialogue(world, mara.id, "Hello again", 1)
+	assert_eq(u.source, "ai")
+	assert_eq(u.text, "Back again.")
+
+
+func test_probe_backoff_doubles() -> void:
+	ai.configure({"mock": {"unreachable": true}})
+	ai._process(0.016)
+	assert_eq(ai._next_probe_ms - clock.ms, 15_000)
+	clock.ms += 15_000
+	ai._process(0.016)
+	assert_eq(ai._next_probe_ms - clock.ms, 30_000)
+	clock.ms += 30_000
+	ai._process(0.016)
+	assert_eq(ai._next_probe_ms - clock.ms, 60_000)
+	for i in 4:
+		clock.ms = ai._next_probe_ms
+		ai._process(0.016)
+	assert_eq(ai._next_probe_ms - clock.ms, 120_000, "capped at 2 minutes")
+
+
+func test_connection_loss_during_play_triggers_a_probe() -> void:
+	ai._process(0.016)
+	assert_eq(ai.status()["reachable"], true)
+	ai.scheduler.mark_unavailable(AiProvider.UNREACHABLE, clock.ms + 60_000) # as if a request failed to connect
+	(ai.scheduler.provider as AiMockProvider).unreachable = true
+	ai._process(0.016)
+	assert_eq(ai.status()["reachable"], false, "re-probed at once")
+
+
+func test_check_connection_reports_models() -> void:
+	var r: Dictionary = ai.check_connection()
+	assert_true(r["ok"])
+	assert_eq(r["models"], ["mock-model"] as Array[String])
+	ai.configure({"provider": "disabled"})
+	var d: Dictionary = ai.check_connection()
+	assert_false(d["ok"])

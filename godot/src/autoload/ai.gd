@@ -28,17 +28,27 @@ var game_speed: float = 1.0
 var clock: Callable = Callable(Time, "get_ticks_msec")
 ## -1 = ask the MultiplayerAPI, 0 = force client, 1 = force host (tests, tools).
 var host_override: int = -1
+## Endpoint reachability from the last probe: -1 unknown, 0 no, 1 yes.
+var reachable: int = -1
+
+const PROBE_RETRY_MS := 15_000
+const PROBE_RETRY_MAX_MS := 120_000
+
+var _probing: bool = false
+var _probe_gen: int = 0
+var _next_probe_ms: int = 0
+var _probe_failures: int = 0
 
 
 class _Waiter extends RefCounted:
 	signal finished
 	var done: bool = false
-	var value: Array[String] = []
+	var value: Variant = null
 
-	func resolve(models: Array[String]) -> void:
+	func resolve(v: Variant) -> void:
 		if done:
 			return
-		value = models
+		value = v
 		done = true
 		finished.emit()
 
@@ -56,7 +66,76 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if scheduler != null:
+		_maybe_probe()
 		scheduler.pump()
+
+
+# --- reachability -------------------------------------------------------------
+# A dead endpoint must not stall players: Godot reports a refused TCP
+# connection only after its 30 s connect timeout. A cheap discovery call
+# (never inference) with a 3 s timeout checks the endpoint first; while it
+# is unreachable the scheduler holds its circuit open, so chats fall back at
+# once. Probes repeat with backoff (15 s doubling to 2 min) until it answers.
+
+func _maybe_probe() -> void:
+	if _probing or not is_host() or scheduler.provider.kind == "disabled":
+		return
+	var t: int = clock.call()
+	if reachable == 1:
+		if scheduler.last_error() != AiProvider.UNREACHABLE:
+			return
+		reachable = 0 # a real request just failed to connect
+		_next_probe_ms = t
+	if t < _next_probe_ms:
+		return
+	_start_probe(Callable())
+
+
+func _start_probe(extra: Callable) -> void:
+	_probing = true
+	var gen := _probe_gen
+	var on_result := func(r: Dictionary) -> void:
+		if gen != _probe_gen:
+			return # provider changed meanwhile
+		_probing = false
+		var t: int = clock.call()
+		if bool(r.get("ok", false)):
+			reachable = 1
+			_probe_failures = 0
+			scheduler.mark_available()
+		else:
+			reachable = 0
+			_probe_failures += 1
+			var wait := mini(PROBE_RETRY_MAX_MS, PROBE_RETRY_MS * (1 << mini(_probe_failures - 1, 4)))
+			_next_probe_ms = t + wait
+			scheduler.mark_unavailable(str(r.get("error", AiProvider.UNREACHABLE)), _next_probe_ms + 5_000)
+		if extra.is_valid():
+			extra.call(r)
+	scheduler.provider.probe(on_result)
+
+
+func _reset_probe() -> void:
+	_probe_gen += 1
+	_probing = false
+	reachable = -1
+	_probe_failures = 0
+	_next_probe_ms = 0
+
+
+## Explicit connection test for Settings: `var r: Dictionary = await Ai.check_connection()`
+## -> {ok, models, error, latency_ms}. Resets the probe backoff.
+func check_connection() -> Dictionary:
+	if not is_host():
+		var none: Array[String] = []
+		return {"ok": false, "models": none, "error": CLIENT_MESSAGE, "latency_ms": 0}
+	if scheduler == null:
+		configure({})
+	_reset_probe()
+	var w := _Waiter.new()
+	_start_probe(w.resolve)
+	if not w.done:
+		await w.finished
+	return w.value
 
 
 func is_host() -> bool:
@@ -85,6 +164,7 @@ func configure(new_settings: Dictionary) -> void:
 		scheduler.world_id = str(settings["world_id"])
 	if provider_changed:
 		scheduler.set_provider(make_provider(settings, profile))
+		_reset_probe()
 	elif scheduler.provider is AiOllamaProvider:
 		(scheduler.provider as AiOllamaProvider).keep_alive = str(profile["keep_alive"])
 	scheduler.provider.attach(self)
@@ -97,6 +177,7 @@ func use_provider(provider: AiProvider) -> void:
 		configure({})
 	provider.attach(self)
 	scheduler.set_provider(provider)
+	_reset_probe()
 
 
 func make_provider(s: Dictionary, profile: Dictionary) -> AiProvider:
@@ -181,6 +262,7 @@ func status() -> Dictionary:
 		configure({})
 	var s := scheduler.status()
 	s["role"] = "host"
+	s["reachable"] = null if reachable < 0 else reachable == 1
 	var why := background_block_reason()
 	s["background_blocked"] = null if why == "" else why
 	return s
@@ -207,7 +289,9 @@ func list_models(probe: Dictionary = {}) -> Array[String]:
 	provider.list_models(w.resolve)
 	if not w.done:
 		await w.finished
-	return w.value
+	var models: Array[String] = []
+	models.assign(w.value)
+	return models
 
 
 # --- feature helpers (always end with usable text) --------------------------

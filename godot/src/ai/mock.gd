@@ -9,6 +9,8 @@ var latency_ms: int = 0
 var fail: bool = false
 var malformed: bool = false
 var hang: bool = false
+## Probe answers like a dead endpoint (for reachability tests).
+var unreachable: bool = false
 var response: String = ""
 var responder: Callable = Callable()
 var now: Callable = Callable(Time, "get_ticks_msec")
@@ -30,6 +32,7 @@ func _init(options: Dictionary = {}) -> void:
 	fail = bool(options.get("fail", false))
 	malformed = bool(options.get("malformed", false))
 	hang = bool(options.get("hang", false))
+	unreachable = bool(options.get("unreachable", false))
 	response = str(options.get("response", ""))
 	if options.get("responder") is Callable:
 		responder = options["responder"]
@@ -74,8 +77,19 @@ func abort() -> void:
 
 
 func list_models(done: Callable) -> void:
-	var models: Array[String] = [model]
-	done.call(models)
+	done.call(_models())
+
+
+func probe(done: Callable, _timeout_s := PROBE_TIMEOUT_S) -> void:
+	var models := _models()
+	done.call({"ok": not unreachable, "models": models, "error": UNREACHABLE if unreachable else "", "latency_ms": 0})
+
+
+func _models() -> Array[String]:
+	var models: Array[String] = []
+	if not unreachable:
+		models.append(model)
+	return models
 
 
 func _complete(p: Dictionary) -> void:

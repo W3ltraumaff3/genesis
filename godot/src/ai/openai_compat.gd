@@ -92,12 +92,13 @@ func begin(request: Dictionary, done: Callable) -> void:
 		done.call(failure("Cannot start the HTTP request."))
 
 
-func list_models(done: Callable) -> void:
-	var on_http := func(result: int, code: int, body: String) -> void:
-		var models: Array[String] = []
-		if result == HTTPRequest.RESULT_SUCCESS and code >= 200 and code < 300:
-			models = parse_models(body)
-		done.call(models)
-	if not http_call(models_url(), HTTPClient.METHOD_GET, json_headers(api_key), "", 8.0, on_http, false):
-		var none: Array[String] = []
-		done.call(none)
+func discovery_url() -> String:
+	return models_url()
+
+
+func parse_model_list(body: String) -> Array[String]:
+	return parse_models(body)
+
+
+func _api_key() -> String:
+	return api_key

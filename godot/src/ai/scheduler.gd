@@ -124,6 +124,25 @@ func set_provider(p: AiProvider) -> void:
 	_last_error = ""
 
 
+## Holds the circuit open while the endpoint is known to be unreachable
+## (reachability probe failed), so players fall back at once.
+func mark_unavailable(error: String, until_ms: int) -> void:
+	_circuit_open_until_ms = maxi(_circuit_open_until_ms, until_ms)
+	_last_error = error.left(200)
+
+
+## A probe reached the endpoint again: close a circuit that was open only
+## because the server could not be reached.
+func mark_available() -> void:
+	if _last_error == AiProvider.UNREACHABLE:
+		_circuit_open_until_ms = 0
+		_last_error = ""
+
+
+func last_error() -> String:
+	return _last_error
+
+
 # --- control ----------------------------------------------------------------
 
 func pause() -> void:

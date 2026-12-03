@@ -95,7 +95,7 @@ Checked in this order; the first hit blocks (reported as `blocked_reason` in the
 ### 4.5 Status dictionary
 
 `Ai.status()` / `AiScheduler.status()` (snake_case of the TS `AiStatus`):
-`enabled, provider, model, endpoint, healthy, paused, queue_depth, in_flight_purpose (String or null), starts_last_hour, max_starts_per_hour, tokens_last_hour, max_tokens_per_hour, duty_fraction, target_duty_fraction, next_eligible_in_ms, last_latency_ms (int or null), last_error (String or null), circuit_open_until (int ms or null), rejected_last_hour, expired_last_hour`, plus `profile` (name), `blocked_reason` (String or null) and `queued_players` (P0 queue depth per player id). `Ai.status()` adds `role` (`"host"` or `"client"`).
+`enabled, provider, model, endpoint, healthy, paused, queue_depth, in_flight_purpose (String or null), starts_last_hour, max_starts_per_hour, tokens_last_hour, max_tokens_per_hour, duty_fraction, target_duty_fraction, next_eligible_in_ms, last_latency_ms (int or null), last_error (String or null), circuit_open_until (int ms or null), rejected_last_hour, expired_last_hour`, plus `profile` (name), `blocked_reason` (String or null) and `queued_players` (P0 queue depth per player id). `Ai.status()` adds `role` (`"host"` or `"client"`), `reachable` (null before the first probe, then bool) and `background_blocked` (reason or null).
 
 These values are for Settings → Local AI only. In-world surfaces never show provider, model, tokens or "AI/offline" badges (ADR 0005).
 
@@ -108,7 +108,8 @@ Result keys: `ok, text, input_tokens, output_tokens, latency_ms, error`.
 
 - **Ollama:** `POST {endpoint}/api/chat` with `model, stream:false, think:false, keep_alive (profile), format (JSON schema; "json" when json_format without schema), options {num_ctx, num_predict, temperature}, messages [system, user]`. Usage from `prompt_eval_count`/`eval_count`. Empty content → error (a thinking-only answer gets a specific message). Discovery `GET {endpoint}/api/tags` → `models[].name`.
 - **OpenAI-compatible:** `POST {endpoint}/v1/chat/completions` (`/v1` appended when missing) with `model` (if set), `stream:false, temperature, max_tokens`, `response_format {type: json_object}` when JSON is wanted, messages. Usage from `usage.prompt_tokens/completion_tokens`. Discovery `GET {endpoint}/v1/models` → `data[].id`. Optional bearer key, never logged.
-- Both: `HTTPRequest.timeout` = request timeout as a second line of defence, `abort()` cancels the request; connection errors and non-2xx answers become `ok:false` with a short error.
+- Both: `HTTPRequest.timeout` = request timeout as a second line of defence, `abort()` cancels the request; connection errors and non-2xx answers become `ok:false` with a short error (`"Cannot reach the model server."` for refused, unresolvable or silent endpoints).
+- **Reachability probe:** `probe(done)` is a model-discovery GET with a **3 s** timeout (never inference). Godot reports a refused TCP connection only after its 30 s connect timeout, so without the probe the first chat against a dead endpoint would stall for 30 s. The `Ai` autoload probes on the first frame after (re)configuration and whenever a request fails to connect; while the endpoint is unreachable it holds the scheduler's circuit open (`mark_unavailable`), so P0 requests fall back at once and nothing is sent. Probes repeat with backoff (15 s doubling to 2 min); a successful probe closes the circuit (`mark_available`). `Ai.check_connection()` runs one probe on demand for Settings and resets the backoff.
 - **Mock:** deterministic text (`response` override, a `responder` Callable, or a schema-shaped default), modes `fail`, `malformed`, `hang`; `latency_ms` measured on its own injectable clock and completed from `poll()` (`latency_ms` 0 = synchronous).
 - **Disabled:** `kind = "disabled"`; the scheduler rejects every request.
 
@@ -123,6 +124,7 @@ var r: Dictionary = await t.wait()                 # {ok, text, error, source}
 t.completed.connect(func(ok: bool, text: String, error: String) -> void: ...)
 Ai.status(); Ai.pause(); Ai.resume(); Ai.cancel_queued(player_id)
 var models: Array[String] = await Ai.list_models()
+var conn: Dictionary = await Ai.check_connection()  # {ok, models, error, latency_ms}
 Ai.set_game_speed(speed)                           # background off above the profile threshold
 
 # Feature helpers: the ticket always ends ok with usable text; source is "ai" or "fallback".

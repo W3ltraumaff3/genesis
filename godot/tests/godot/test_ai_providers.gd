@@ -156,3 +156,16 @@ func test_disabled_provider() -> void:
 	var box := {}
 	d.begin(_request(), func(r: Dictionary) -> void: box.merge(r))
 	assert_false(box["ok"])
+
+
+func test_probe_result_mapping() -> void:
+	var none: Array[String] = []
+	assert_eq(AiProvider.probe_result(HTTPRequest.RESULT_TIMEOUT, 0, none, 3000)["error"], AiProvider.UNREACHABLE)
+	assert_eq(AiProvider.probe_result(HTTPRequest.RESULT_CANT_CONNECT, 0, none, 5)["error"], AiProvider.UNREACHABLE)
+	assert_eq(AiProvider.probe_result(HTTPRequest.RESULT_SUCCESS, 401, none, 5)["error"], "The model server refused access (HTTP 401).")
+	assert_eq(AiProvider.probe_result(HTTPRequest.RESULT_SUCCESS, 500, none, 5)["error"], "Model server HTTP 500.")
+	var ok := AiProvider.probe_result(HTTPRequest.RESULT_SUCCESS, 200, ["m"] as Array[String], 5)
+	assert_true(ok["ok"])
+	assert_eq(ok["models"], ["m"] as Array[String])
+	assert_eq(AiOllamaProvider.new().discovery_url(), "http://127.0.0.1:11434/api/tags")
+	assert_eq(AiOpenAiCompatProvider.new("http://h:1").discovery_url(), "http://h:1/v1/models")
