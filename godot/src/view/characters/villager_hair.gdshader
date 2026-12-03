@@ -11,6 +11,7 @@ instance uniform float highlight = 0.0;
 uniform sampler2D strands : source_color, filter_linear_mipmap, repeat_disable;
 uniform float sway = 0.007;
 uniform float rim = 0.22;
+uniform float night = 0.0;   // ViewMaterials.night (0 day .. 1 night)
 
 varying flat int zone;
 
@@ -42,4 +43,6 @@ void fragment() {
 	SPECULAR = 0.45;
 	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	EMISSION = c * fr * rim + vec3(1.0, 0.82, 0.45) * (0.1 + fr * 1.4) * highlight;
+	// Cool moonlit rim so villagers read at night like the buildings do.
+	EMISSION += vec3(0.32, 0.42, 0.68) * ALBEDO * fr * 0.9 * night;
 }
