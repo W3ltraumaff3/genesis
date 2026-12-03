@@ -24,5 +24,5 @@ void fragment() {
 	float len = smoothstep(0.0, 0.55, along) * (1.0 - smoothstep(0.85, 1.0, along) * 0.6);
 	float on = smoothstep(0.15, 0.45, night);
 	float a = side * len * on * v_strength * (1.0 + wetness * 0.6);
-	ALBEDO = v_tone * a * 0.55;
+	ALBEDO = v_tone * a * 0.16;
 }

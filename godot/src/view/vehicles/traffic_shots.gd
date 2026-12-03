@@ -15,12 +15,13 @@ extends SceneTree
 ## pop=residents) and prints the traffic CPU update time and GPU frame times.
 
 const SHOTS := {
-	"street": {"follow": true, "dist": 13.0, "yaw": 145.0, "tilt": -16.0, "hour": 11.0},
-	"wide": {"off": Vector2(-2.0, 4.0), "dist": 70.0, "yaw": 25.0, "tilt": -24.0, "hour": 15.0},
-	"night": {"follow": true, "dist": 17.0, "yaw": 150.0, "tilt": -14.0, "hour": 22.3},
-	"night_wide": {"off": Vector2(-2.0, 4.0), "dist": 55.0, "yaw": 25.0, "tilt": -22.0, "hour": 22.3},
-	"lineup": {"lineup": true, "dist": 16.0, "yaw": 0.0, "tilt": -12.0, "hour": 10.5},
-	"train": {"train": true, "dist": 22.0, "yaw": 125.0, "tilt": -14.0, "hour": 16.0},
+	"street": {"follow": true, "dist": 16.0, "yaw": 35.0, "tilt": 0.0, "hour": 11.0},
+	"plaza": {"off": Vector2(2.0, 3.0), "dist": 26.0, "yaw": 15.0, "tilt": 3.0, "hour": 16.3},
+	"wide": {"off": Vector2(-3.0, -4.0), "dist": 100.0, "yaw": 62.0, "tilt": -31.0, "hour": 15.0},
+	"night": {"follow": true, "dist": 18.0, "yaw": 40.0, "tilt": 0.0, "hour": 22.3},
+	"night_wide": {"off": Vector2(0.0, -3.0), "dist": 78.0, "yaw": 30.0, "tilt": -18.0, "hour": 22.5},
+	"lineup": {"lineup": true, "dist": 11.0, "yaw": 0.0, "tilt": -4.0, "hour": 10.5},
+	"train": {"train": true, "dist": 24.0, "yaw": 40.0, "tilt": -8.0, "hour": 16.0},
 }
 
 ## Vehicles worth following per era (first found wins).
@@ -186,8 +187,8 @@ func _build_lineup() -> void:
 	var terrain: ValleyTerrain = _valley.get("terrain")
 	var town := _town()
 	var kinds: Array = VehicleKit.LINEUP[_era()]
-	var x := float(town.center.x) * 2.0 - 2.4 * float(kinds.size() - 1) * 0.5 * 1.15
-	var z := float(town.center.y) * 2.0 + 1.0
+	var x := float(town.center.x) * 2.0 - 2.2 * float(kinds.size() - 1) * 0.5
+	var z := float(town.center.y) * 2.0 + 5.0
 	for i in kinds.size():
 		var kind: String = kinds[i]
 		var mm := MultiMesh.new()
@@ -196,7 +197,7 @@ func _build_lineup() -> void:
 		mm.use_custom_data = true
 		mm.mesh = VehicleKit.mesh(kind, 0, 0)
 		mm.instance_count = 1
-		var px := x + float(i) * 2.4 * 1.15
+		var px := x + float(i) * 2.2
 		var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(-90.0)), Vector3(px, terrain.height_at(px, z), z))
 		mm.set_instance_transform(0, xf)
 		mm.set_instance_color(0, Color.WHITE)
@@ -241,7 +242,7 @@ func _place_camera() -> void:
 		rig.set_view(Vector3(p.x, terrain.height_at(p.x, p.y) + 1.0, p.y), atan2(d.x, d.y) + deg_to_rad(float(_shot["yaw"])), float(_shot["dist"]), deg_to_rad(float(_shot["tilt"])))
 	elif bool(_shot.get("lineup", false)):
 		var town := _town()
-		var p := Vector3(float(town.center.x) * 2.0, 0, float(town.center.y) * 2.0 + 1.0)
+		var p := Vector3(float(town.center.x) * 2.0, 0, float(town.center.y) * 2.0 + 5.0)
 		p.y = terrain.height_at(p.x, p.z) + 1.0
 		rig.set_view(p, deg_to_rad(float(_shot["yaw"])), float(_shot["dist"]), deg_to_rad(float(_shot["tilt"])))
 	else:

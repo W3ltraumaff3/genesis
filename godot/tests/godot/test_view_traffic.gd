@@ -134,7 +134,7 @@ func test_every_kind_builds_one_surface_meshes() -> void:
 				assert_true(verts.size() > 24, "%s/%d/%d has geometry" % [kind, v, lod])
 				var uv2: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV2]
 				for u in uv2:
-					if u.x < 0.0 or u.x > 16.0:
+					if u.x < 0.0 or u.x > 17.0:
 						fail("%s: surface kind %f out of range" % [kind, u.x])
 						break
 		var info := VehicleKit.info(kind)
@@ -365,6 +365,7 @@ func test_node_draws_within_caps() -> void:
 		vt.update(0.05, cam + Vector3(0, 2000, 0), 0.0)
 		assert_eq(vt.drawn_count(), 0, "nothing drawn from far away")
 		_free(vt)
+	town.population = 300
 	var low := _traffic(w, 9, "low")
 	var high := _traffic(w, 9, "high")
 	assert_true(low.sim.agents.size() < high.sim.agents.size(), "Low draws fewer vehicles")

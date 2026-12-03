@@ -21,6 +21,7 @@ const ACCEL := 1.6
 const DECEL := 4.0
 const GAP := 0.7                     ## metres kept to the vehicle ahead
 const JUNCTION_PATIENCE := 4.0       ## s waiting before a blocked junction is entered anyway
+const CROSS_PATIENCE := 6.0          ## s before a vehicle blocked by crossing traffic edges on
 const PARK_CHANCE := 0.07            ## per kerb tile passed
 const PARK_TIME := Vector2(8.0, 30.0)
 const KERB := 0.42                   ## extra lateral offset of a parked vehicle
@@ -61,7 +62,8 @@ class Agent:
 	var stride := 0.0
 	var lamps := 0
 	var glow := 0.0
-	var last_step := 0                ## the step that last moved it (drawing extrapolates from there)
+	var last_step := 0
+	var width := 1.2                ## the step that last moved it (drawing extrapolates from there)
 
 	func cur() -> Vector2i:
 		return tiles[tiles.size() - 2]
@@ -229,7 +231,9 @@ func _spawn(id: int, town_id: int, stage: int) -> Agent:
 	a.vmax = VehicleKit.speed(a.kind) * a.rng.randf_range(0.85, 1.1)
 	a.length = VehicleKit.length_of(a.kind)
 	var w := float(VehicleKit.info(a.kind)["width"])
-	a.lane = clampf(w * 0.5 - 0.25, 0.18, 0.5)
+	# Clear of oncoming traffic; wide vehicles overhang the kerb of a one-tile street.
+	a.lane = clampf(w * 0.5 + 0.03, 0.2, 0.62)
+	a.width = w
 	a.key = "%s/%d" % [a.kind, a.variant]
 	a.stride = VehicleKit.stride(a.kind)
 	a.lamps = 1 if VehicleKit.lights(a.kind) != "" else 0
@@ -467,16 +471,22 @@ func _follow(i: int, k: int, f: Vector2, h: Vector2, look: float, want: float) -
 		var b := agents[j]
 		if b.state == PARKED or (b.state != DRIVE and b.kerb > KERB * 0.6):
 			continue
-		if _heads[j].dot(h) < 0.2:
-			continue
+		var dot := _heads[j].dot(h)
+		var same := dot > 0.5
+		if dot < -0.5:
+			continue   # oncoming: the other lane
+		if not same and agents[i].waited > CROSS_PATIENCE:
+			continue   # a stand-off across a crossing: go
+		var reach := 0.75 if same else (agents[i].width + b.width) * 0.5 + 0.25
 		var r := _rears[j]
-		var q := (r + _fronts[j]) * 0.5
-		for pass_i in 2:
-			var rel := (r if pass_i == 0 else q) - f
+		var fj := _fronts[j]
+		for pass_i in 3:
+			var q := r if pass_i == 0 else ((r + fj) * 0.5 if pass_i == 1 else fj)
+			var rel := q - f
 			var along := rel.dot(h)
 			if along <= -0.2 or along > look:
 				continue
-			if absf(rel.cross(h)) > 0.75:
+			if absf(rel.cross(h)) > reach:
 				continue
 			want = minf(want, maxf(0.0, along - GAP) * 1.3)
 	return want

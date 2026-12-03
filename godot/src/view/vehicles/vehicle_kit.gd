@@ -14,8 +14,15 @@ extends RefCounted
 const KIND := {
 	"paint": 0, "trim": 1, "wood": 2, "metal": 3, "iron": 4, "glass": 5, "window": 6,
 	"lamp_f": 7, "lamp_r": 8, "lantern": 9, "cloth": 10, "tint": 11, "rubber": 12,
-	"hide": 13, "skin": 14, "leg_a": 15, "leg_b": 16,
+	"hide": 13, "skin": 14, "leg_a": 15, "leg_b": 16, "canvas": 17,
 }
+
+## Motor vehicles and rail cars are drawn a little under real size: the
+## valley's houses are compact and its streets one 2 m tile wide. Animals,
+## carts and their people keep villager scale.
+const SCALE := {"bicycle": 0.9, "early_car": 0.85, "early_lorry": 0.85, "car": 0.82, "van": 0.82, "bus": 0.78,
+	"lorry": 0.8, "steam_loco": 0.85, "tender": 0.85, "rail_coach": 0.85, "goods_wagon": 0.85, "emu_cab": 0.82,
+	"emu_car": 0.82, "tram": 0.82, "tram_modern": 0.8, "monorail_cab": 0.82, "monorail_car": 0.82}
 
 ## Per kind: variants (mesh shapes), top speed m/s, leg stride m (0 = no legs),
 ## lights ("" none, "lantern", "lamps": front and rear), paint palette.
@@ -193,7 +200,7 @@ static func mesh(kind: String, variant := 0, lod := 0) -> ArrayMesh:
 	c.variant = variant
 	c.rng.seed = hash(kind) ^ (variant * 7919)
 	_build(c, kind)
-	var m := _commit(c.b)
+	var m := _commit(c.b, float(SCALE.get(kind, 1.0)))
 	_meshes[key] = m
 	if variant == 0 and lod == 0:
 		var bb := m.get_aabb()
@@ -236,7 +243,7 @@ static func _build(c: Ctx, kind: String) -> void:
 
 
 ## One surface: UV2 = (kind, pivot); the footprint re-centred on the origin.
-static func _commit(b: MeshBuilder) -> ArrayMesh:
+static func _commit(b: MeshBuilder, scale := 1.0) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
@@ -264,7 +271,11 @@ static func _commit(b: MeshBuilder) -> ArrayMesh:
 			idx.append(base + i)
 	var shift := Vector3(-(mn.x + mx.x) * 0.5, 0.0, -(mn.z + mx.z) * 0.5)
 	for i in verts.size():
-		verts[i] += shift
+		verts[i] = (verts[i] + shift) * scale
+	for i in uv2s.size():
+		var u2 := uv2s[i]
+		u2.y *= scale
+		uv2s[i] = u2
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -609,10 +620,10 @@ static func _covered_wagon(c: Ctx) -> void:
 		var a1 := PI * float(i + 1) / float(segs)
 		var p0 := Vector2(cos(a0) * r, y0 + sin(a0) * r * 1.05)
 		var p1 := Vector2(cos(a1) * r, y0 + sin(a1) * r * 1.05)
-		b.quad_uv("tint", Vector3(p0.x, p0.y, z0), Vector3(p1.x, p1.y, z0), Vector3(p1.x, p1.y, z1), Vector3(p0.x, p0.y, z1),
+		b.quad_uv("canvas", Vector3(p0.x, p0.y, z0), Vector3(p1.x, p1.y, z0), Vector3(p1.x, p1.y, z1), Vector3(p0.x, p0.y, z1),
 				Vector2(0, 0), Vector2(0.4, 0), Vector2(0.4, 2.0), Vector2(0, 2.0), Color(1, 1, 1), Vector3(cos((a0 + a1) * 0.5), sin((a0 + a1) * 0.5), 0))
 		# Inner face (darker), seen from the open ends.
-		b.quad_uv("tint", Vector3(p0.x, p0.y, z1), Vector3(p1.x, p1.y, z1), Vector3(p1.x, p1.y, z0), Vector3(p0.x, p0.y, z0),
+		b.quad_uv("canvas", Vector3(p0.x, p0.y, z1), Vector3(p1.x, p1.y, z1), Vector3(p1.x, p1.y, z0), Vector3(p0.x, p0.y, z0),
 				Vector2(0, 0), Vector2(0.4, 0), Vector2(0.4, 2.0), Vector2(0, 2.0), Color(0.45, 0.45, 0.45), -Vector3(cos((a0 + a1) * 0.5), sin((a0 + a1) * 0.5), 0))
 	b.box("wood", Vector3(-0.6, 0.7, -1.38), Vector3(0.6, 0.86, -1.0), WOOD_D)
 	_sitter(c, Vector3(-0.15, 0.86, -1.18))

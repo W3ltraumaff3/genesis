@@ -66,7 +66,7 @@ const MIN_STAGE := {"horse_cart": 2, "covered_wagon": 3, "ox_cart": 1}
 ## megacity streets full of cars).
 const PER_CAPITA := [0.07, 0.09, 0.11, 0.15, 0.2]
 ## At most one vehicle per this many road tiles of the town.
-const TILES_PER_VEHICLE := [9.0, 7.0, 6.0, 5.0, 3.5]
+const TILES_PER_VEHICLE := [12.0, 10.0, 9.0, 8.0, 7.0]
 ## Per-town cap at quality 1.0 (High).
 const TOWN_CAP := [8, 14, 24, 48, 110]
 ## Share of vehicles that start parked at a kerb.

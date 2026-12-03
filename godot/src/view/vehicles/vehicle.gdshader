@@ -26,6 +26,7 @@ const int HIDE = 13;
 const int SKIN = 14;
 const int LEG_A = 15;
 const int LEG_B = 16;
+const int CANVAS = 17;
 
 // Clothes and canvas colours (VehicleKit.TINTS, same order).
 const vec3 TINTS[16] = vec3[16](
@@ -98,8 +99,8 @@ void fragment() {
 		spec = 0.9;
 		if (v_kind == WINDOW) {
 			// Lit interiors at night (trams, buses, coaches, trains).
-			emit = vec3(1.0, 0.82, 0.55) * 1.6 * on;
-			col = mix(col, vec3(0.6, 0.5, 0.35), 0.4 * on);
+			emit = vec3(1.0, 0.78, 0.5) * 0.45 * on;
+			col = mix(col, vec3(0.35, 0.28, 0.2), 0.5 * on);
 		}
 	} else if (v_kind == LAMP_F) {
 		col = vec3(0.85, 0.85, 0.8);
@@ -117,6 +118,11 @@ void fragment() {
 		col *= 0.9 + 0.15 * n_hi;
 		rough = 0.92;
 		BACKLIGHT = col * 0.3;
+	} else if (v_kind == CANVAS) {
+		col = v_paint * base;
+		col *= 0.88 + 0.18 * texture(noise_tex, UV * 0.8).r;
+		rough = 0.95;
+		BACKLIGHT = col * 0.45;
 	} else if (v_kind == TINT) {
 		col = v_tint * base;
 		col *= 0.9 + 0.15 * n_hi;
