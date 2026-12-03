@@ -6,8 +6,10 @@ extends Node3D
 ## splat shader (ground kinds), foliage density and a GPU heightmap that grass
 ## and flowers sample in their vertex shaders.
 ##
-## Height grid: vertices at tile centres, upsampled `sub` times with a
-## Catmull-Rom filter. Grid vertex (i, j) sits at world (1 + i*step, 1 + j*step)
+## Height grid: vertices at tile centres, upsampled `sub` times linearly, so
+## the rendered surface is exactly the bilinear interpolation of World.height
+## between tile centres. `height_at(x, z)` is the single height source for
+## everything placed on the ground (VIEW and UI). Grid vertex (i, j) sits at world (1 + i*step, 1 + j*step)
 ## with step = TILE_SIZE / sub.
 
 const G := World.Ground
@@ -30,6 +32,8 @@ var foliage_tex: ImageTexture
 var height_tex: ImageTexture
 var ring_points := PackedVector3Array()   ## outer ring vertices (for far trees)
 var ring_offsets := PackedFloat32Array()   ## distance outside the world per ring vertex
+var surface := PackedFloat32Array()        ## water surface per tile (0 = dry), see ValleyWater
+var surface_tex: ImageTexture              ## shore surfaces for wet banks
 var _chunks: Array[MeshInstance3D] = []
 
 
@@ -38,6 +42,7 @@ func build(w: World) -> void:
 	sub = 2 if w.size <= 256 else 1
 	step = World.TILE_SIZE / float(sub)
 	_build_grid()
+	surface = ValleyWater.surfaces(w)
 	_build_material()
 	update_ground()
 	_build_chunks()
@@ -68,7 +73,7 @@ func _build_grid() -> void:
 			var x0 := maxi(x1 - 1, 0)
 			var x2 := mini(x1 + 1, s - 1)
 			var x3 := mini(x1 + 2, s - 1)
-			rows[y * n + i] = _cr(world.height[base + x0], world.height[base + x1], world.height[base + x2], world.height[base + x3], t)
+			rows[y * n + i] = lerpf(world.height[base + x1], world.height[base + x2], t)
 	# Pass 2: along y.
 	grid.resize(n * n)
 	for j in n:
@@ -82,7 +87,7 @@ func _build_grid() -> void:
 			if t < 1e-5:
 				grid[j * n + i] = rows[y1 * n + i]
 			else:
-				grid[j * n + i] = _cr(rows[y0 * n + i], rows[y1 * n + i], rows[y2 * n + i], rows[y3 * n + i], t)
+				grid[j * n + i] = lerpf(rows[y1 * n + i], rows[y2 * n + i], t)
 	var img := Image.create_from_data(n, n, false, Image.FORMAT_RF, grid.to_byte_array())
 	height_tex = ImageTexture.create_from_image(img)
 
@@ -133,6 +138,9 @@ func _build_material() -> void:
 	material.set_shader_parameter("noise_tex", ViewMaterials.noise_texture())
 	material.set_shader_parameter("world_size_m", extent_m())
 	material.set_shader_parameter("water_level", world.water_level)
+	var shore := ValleyWater.shore_surfaces(world, surface)
+	surface_tex = ImageTexture.create_from_image(Image.create_from_data(world.size, world.size, false, Image.FORMAT_RF, shore.to_byte_array()))
+	material.set_shader_parameter("surface_tex", surface_tex)
 	var layers := TerrainLayers.build()
 	material.set_shader_parameter("albedo_arr", layers["albedo"])
 	material.set_shader_parameter("normal_arr", layers["normal"])
@@ -195,7 +203,7 @@ func update_ground() -> void:
 				var i := world.index(xx, yy)
 				var o := i * 4
 				var inside := xx >= st.tile.x and yy >= st.tile.y and xx < st.tile.x + st.footprint.x and yy < st.tile.y + st.footprint.y
-				if road and world.height[i] < world.water_level:
+				if road and surface[i] > 0.0:
 					continue
 				if road:
 					d1[o + 1] = 255 if st.type == "road_dirt" else d1[o + 1]

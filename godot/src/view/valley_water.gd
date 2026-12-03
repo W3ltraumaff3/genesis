@@ -1,12 +1,59 @@
 class_name ValleyWater
 extends Node3D
-## Water surface at world.water_level over every tile that is (or borders)
-## water, extended beyond the world edge where rivers leave it. Rendered with
-## the stylised water shader (depth tint, refraction, fresnel, scrolling
-## normals, shoreline foam).
+## Water surfaces. Rivers descend, so the surface height comes per tile from
+## `world.water_surface` (SIM; 0 on dry land), falling back to the global
+## `water_level` for tiles below it (older/demo worlds). The mesh is a tile
+## grid over water tiles (plus a one-tile skirt under the banks); corner
+## heights average the neighbouring surfaces. COLOR.rg carries the flow
+## direction (downhill along the surface), COLOR.b the steepness (rapids
+## foam), for the stylised water shader. Rivers that leave the map extend
+## beyond the edge.
+
+const EXTEND := 260.0
 
 var material: ShaderMaterial
 var mesh_instance: MeshInstance3D
+var surface := PackedFloat32Array()   ## per tile, 0 = dry
+
+
+## Surface height per tile (0 = no water).
+static func surfaces(w: World) -> PackedFloat32Array:
+	var s := w.size
+	var out := PackedFloat32Array()
+	out.resize(s * s)
+	var has_ws := w.water_surface.size() == s * s
+	for i in s * s:
+		var v := 0.0
+		if has_ws and w.water_surface[i] > 0.0:
+			v = w.water_surface[i]
+		elif w.ground.size() == s * s and w.ground[i] == World.Ground.WATER:
+			v = maxf(w.water_level, w.height[i] + 0.4)
+		elif w.height[i] < w.water_level:
+			v = w.water_level
+		out[i] = v
+	return out
+
+
+## Surfaces spread two tiles onto the land (max of the neighbours) so shore
+## shading knows the height of the nearby water. 0 = no water near.
+static func shore_surfaces(w: World, surf: PackedFloat32Array) -> PackedFloat32Array:
+	var s := w.size
+	var out := surf.duplicate()
+	for pass_i in 2:
+		var src := out.duplicate()
+		for y in s:
+			for x in s:
+				var i := y * s + x
+				if src[i] > 0.0:
+					continue
+				var m := 0.0
+				for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var xx: int = x + o.x
+					var yy: int = y + o.y
+					if xx >= 0 and yy >= 0 and xx < s and yy < s:
+						m = maxf(m, src[yy * s + xx])
+				out[i] = m
+	return out
 
 
 func build(w: World, terrain: ValleyTerrain) -> void:
@@ -14,44 +61,89 @@ func build(w: World, terrain: ValleyTerrain) -> void:
 	material.shader = ViewMaterials.shader("water")
 	material.set_shader_parameter("normal_tex", ViewMaterials.noise_normal_texture())
 	material.set_shader_parameter("noise_tex", ViewMaterials.noise_texture())
+	surface = surfaces(w)
 	var s := w.size
-	var wl := w.water_level
+	var ts := World.TILE_SIZE
+	# Wet tiles: water plus a one-tile skirt (so the surface tucks under banks).
 	var wet := PackedByteArray()
 	wet.resize(s * s)
-	# Tiles whose terrain dips below the surface, dilated by two tiles.
 	for y in s:
 		for x in s:
-			if w.height[w.index(x, y)] < wl + 0.15:
-				for yy in range(maxi(y - 2, 0), mini(y + 3, s)):
-					for xx in range(maxi(x - 2, 0), mini(x + 3, s)):
-						wet[yy * s + xx] = 1
-	var verts := PackedVector3Array()
-	var idx := PackedInt32Array()
-	var ts := World.TILE_SIZE
-	var ext := float(s) * ts
-	for y in s:
-		var x := 0
-		while x < s:
-			if wet[y * s + x] == 0:
-				x += 1
+			if surface[y * s + x] <= 0.0:
 				continue
-			var x0 := x
-			while x < s and wet[y * s + x] == 1:
-				x += 1
-			# Merge runs into one strip; extend edge strips outwards.
-			var ax := float(x0) * ts
-			var bx := float(x) * ts
-			if x0 == 0:
-				ax -= 260.0
-			if x == s:
-				bx += 260.0
+			for yy in range(maxi(y - 1, 0), mini(y + 2, s)):
+				for xx in range(maxi(x - 1, 0), mini(x + 2, s)):
+					wet[yy * s + xx] = 1
+	# Corner heights: mean surface of the water tiles touching the corner.
+	var n := s + 1
+	var corner := PackedFloat32Array()
+	corner.resize(n * n)
+	for cy in n:
+		for cx in n:
+			var sum := 0.0
+			var cnt := 0
+			for o in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
+				var tx: int = cx + o.x
+				var ty: int = cy + o.y
+				if tx >= 0 and ty >= 0 and tx < s and ty < s and surface[ty * s + tx] > 0.0:
+					sum += surface[ty * s + tx]
+					cnt += 1
+			corner[cy * n + cx] = sum / float(cnt) if cnt > 0 else -1.0
+	# Corners next to water only (skirt): borrow the nearest valid neighbour.
+	for pass_i in 2:
+		var src := corner.duplicate()
+		for cy in n:
+			for cx in n:
+				if src[cy * n + cx] >= 0.0:
+					continue
+				var best := -1.0
+				for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+					var xx: int = cx + o.x
+					var yy: int = cy + o.y
+					if xx >= 0 and yy >= 0 and xx < n and yy < n:
+						best = maxf(best, src[yy * n + xx])
+				corner[cy * n + cx] = best
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for y in s:
+		for x in s:
+			if wet[y * s + x] == 0:
+				continue
+			var h00 := corner[y * n + x]
+			var h10 := corner[y * n + x + 1]
+			var h01 := corner[(y + 1) * n + x]
+			var h11 := corner[(y + 1) * n + x + 1]
+			if h00 < 0.0 or h10 < 0.0 or h01 < 0.0 or h11 < 0.0:
+				continue
+			# Flow: downhill along the surface gradient (m per tile).
+			var gx := ((h10 + h11) - (h00 + h01)) * 0.5
+			var gz := ((h01 + h11) - (h00 + h10)) * 0.5
+			var flow := -Vector2(gx, gz)
+			var steep := clampf(flow.length() * 2.5, 0.0, 1.0)
+			var fd := flow.normalized() if flow.length() > 0.002 else Vector2.ZERO
+			var col := Color(fd.x * 0.5 + 0.5, fd.y * 0.5 + 0.5, steep, 1.0)
+			var ax := float(x) * ts
 			var az := float(y) * ts
+			var bx := ax + ts
 			var bz := az + ts
-			_quad(verts, idx, ax, az, bx, bz, wl)
+			# Extend rivers past the map edge.
+			if x == 0:
+				ax -= EXTEND
+			if x == s - 1:
+				bx += EXTEND
 			if y == 0:
-				_quad(verts, idx, ax, -260.0, bx, 0.0, wl)
+				az -= EXTEND
 			if y == s - 1:
-				_quad(verts, idx, ax, ext, bx, ext + 260.0, wl)
+				bz += EXTEND
+			var b := verts.size()
+			verts.append(Vector3(ax, h00, az))
+			verts.append(Vector3(bx, h10, az))
+			verts.append(Vector3(bx, h11, bz))
+			verts.append(Vector3(ax, h01, bz))
+			for k in 4:
+				cols.append(col)
+			idx.append_array([b, b + 1, b + 2, b, b + 2, b + 3])
 	if idx.is_empty():
 		return
 	var norms := PackedVector3Array()
@@ -61,6 +153,7 @@ func build(w: World, terrain: ValleyTerrain) -> void:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -72,10 +165,17 @@ func build(w: World, terrain: ValleyTerrain) -> void:
 	add_child(mesh_instance)
 
 
-static func _quad(verts: PackedVector3Array, idx: PackedInt32Array, ax: float, az: float, bx: float, bz: float, y: float) -> void:
-	var b := verts.size()
-	verts.append(Vector3(ax, y, az))
-	verts.append(Vector3(bx, y, az))
-	verts.append(Vector3(bx, y, bz))
-	verts.append(Vector3(ax, y, bz))
-	idx.append_array([b, b + 1, b + 2, b, b + 2, b + 3])
+## Water surface height at a tile (0 = dry).
+func surface_at(t: Vector2i) -> float:
+	if surface.is_empty():
+		return 0.0
+	var s := int(sqrt(float(surface.size())))
+	if t.x < 0 or t.y < 0 or t.x >= s or t.y >= s:
+		return 0.0
+	return surface[t.y * s + t.x]
+
+
+## Rain on the water (ripples) 0..1.
+func set_rain(v: float) -> void:
+	if material != null:
+		material.set_shader_parameter("rain", v)

@@ -533,7 +533,10 @@ func _people() -> void:
 		if not route.is_empty():
 			_routes[p.id] = {"route": route, "seg": 0, "t": rng.randf(), "speed": 0.065 if mode != "field" else 0.01, "mode": mode}
 			if mode == "walk":
-				_routes[p.id]["seg"] = rng.randi_range(0, route.size() - 2)
+				var seg := rng.randi_range(0, route.size() - 2)
+				_routes[p.id]["seg"] = seg
+				p.pos = route[seg].lerp(route[seg + 1], float(_routes[p.id]["t"]))
+				p.prev_pos = p.pos
 		var hh2: Household = world.households.get(p.household_id, null)
 		if hh2 != null:
 			hh2.member_ids.append(p.id)

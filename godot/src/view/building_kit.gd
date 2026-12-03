@@ -1592,3 +1592,27 @@ static func _cemetery(c: Ctx, w: float, d: float, stage: int) -> void:
 	# A dark yew in the corner.
 	b.cylinder("timber", Vector3(w - 0.8, -0.2, 0.8), 0.14, 0.1, 1.2, 6, Color(0.3, 0.22, 0.16))
 	b.blob("plain", Vector3(w - 0.8, 2.0, 0.8), Vector3(0.75, 1.3, 0.75), Color(0.08, 0.2, 0.1), c.rng, 0.15, 1)
+
+
+## Loose props for yard scatter (origin at the base centre).
+const PROPS := ["barrel", "crate", "cart", "haybale", "sack", "firewood"]
+
+
+static func prop_mesh(name: String) -> ArrayMesh:
+	var c := Ctx.new()
+	c.rng.seed = name.hash()
+	c.stone = STONES[0]
+	c.timber = TIMBERS[0]
+	match name:
+		"barrel": _barrel(c, Vector3.ZERO, 0.9)
+		"crate":
+			_crate(c, Vector3.ZERO, 0.55, 0.0)
+			_crate(c, Vector3(0.05, 0.55, 0.0), 0.42, 0.35)
+		"cart": _cart(c, Vector3.ZERO, 0.0)
+		"haybale": _haystack(c, Vector3.ZERO, 0.8)
+		"sack":
+			_sack(c, Vector3.ZERO)
+			_sack(c, Vector3(0.35, 0, 0.1))
+		"firewood": _woodpile(c, Vector3.ZERO, 0.0)
+		_: _crate(c, Vector3.ZERO, 0.5, 0.0)
+	return c.b.commit(ViewMaterials.building_materials())

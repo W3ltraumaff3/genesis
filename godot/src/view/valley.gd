@@ -2,7 +2,12 @@ extends Node3D
 ## The main 3D view. Renders a World purely from contract fields: Game.world
 ## when the SIM stream provides one (Game.world + signal world_started), else
 ## a scripted demo world. Owns terrain, water, nature, buildings, people,
-## lighting/atmosphere, night lights and the RTS camera.
+## lighting/atmosphere, weather, divine effects and the hand cursor, night
+## lights and the RTS camera.
+##
+## API for UI/tools: play_power_effect(kind, tile_or_pos), set_weather(kind),
+## set_selection(kind, id), set_hover(kind, id), pick(screen_pos),
+## set_overlay_texture(tex, alpha), hand_enabled, show_alerts, apply_settings().
 
 signal view_ready
 
@@ -21,8 +26,32 @@ var buildings: ValleyBuildings
 var people: ValleyPeople
 var lights: NightLights
 var ambient: ValleyAmbient
+var props: ValleyProps
 var camera_rig: CameraRig
+var weather: ValleyWeather
+var effects: ValleyEffects
+var hand: ValleyHand
 var quality: Dictionary = {}
+## The luminous hand cursor (the HUD enables it for god powers).
+var hand_enabled := false:
+	set(v):
+		hand_enabled = v
+		if hand != null:
+			hand.enabled = v
+## Floating alert icons over villagers and construction banners.
+var show_alerts := true:
+	set(v):
+		show_alerts = v
+		if people != null:
+			people.show_alerts = v
+		if buildings != null:
+			buildings.show_banners = v
+var _height_hash := 0
+var _fert_copy := PackedByteArray()
+var _nature_rev := -1
+var _occ_timer := 0.0
+var _selection := ["", 0]
+var _hover := ["", 0]
 ## Hour override for screenshots and menus (< 0 follows world.time_of_day()).
 var time_override := -1.0
 var clock_running := true
@@ -54,6 +83,15 @@ func _ready() -> void:
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
+	weather = ValleyWeather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	hand = ValleyHand.new()
+	hand.name = "Hand"
+	add_child(hand)
+	var game0 := get_node_or_null("/root/Game")
+	if game0 != null and game0.has_signal("command_applied"):
+		game0.connect("command_applied", _on_command_applied)
 	var w: World = preset_world
 	var game := get_node_or_null("/root/Game")
 	if w == null and game != null and not force_demo:
@@ -163,6 +201,10 @@ func show_world(w: World, keep_camera := false) -> void:
 	buildings.smoke_enabled = bool(quality.get("smoke", true))
 	_content.add_child(buildings)
 	buildings.setup(w, terrain)
+	props = ValleyProps.new()
+	props.name = "Props"
+	_content.add_child(props)
+	props.setup(w, terrain)
 	people = ValleyPeople.new()
 	people.name = "People"
 	_content.add_child(people)
@@ -175,11 +217,25 @@ func show_world(w: World, keep_camera := false) -> void:
 	ambient = ValleyAmbient.new()
 	ambient.name = "Ambient"
 	_content.add_child(ambient)
+	effects = ValleyEffects.new()
+	effects.name = "Effects"
+	_content.add_child(effects)
+	effects.attach(w, terrain, buildings)
+	effects.weather = weather
+	weather.world = w
+	hand.terrain = terrain
+	people.show_alerts = show_alerts
+	buildings.show_banners = show_alerts
 	_structures_rev = w.structures_revision
 	_terrain_rev = w.terrain_revision
+	_height_hash = _terrain_hash(w)
+	_fert_copy = w.fertility.duplicate()
+	_nature_rev = _nature_revision(w)
+	buildings.update_occupancy(w.time_of_day())
 	var ext := terrain.extent_m()
 	camera_rig.terrain = terrain
 	camera_rig.bounds = Rect2(0, 0, ext, ext)
+	camera_rig.person_position = person_world_position
 	var c := Vector3(ext * 0.5, 0, ext * 0.5)
 	if not w.towns.is_empty():
 		var t: Town = w.towns[w.towns.keys()[0]]
@@ -214,14 +270,31 @@ func _process(delta: float) -> void:
 	atmosphere.set_hour(h)
 	ViewMaterials.set_night(atmosphere.night)
 	if world.terrain_revision != _terrain_rev:
-		show_world(world, true)
-		return
+		_terrain_rev = world.terrain_revision
+		var hh := _terrain_hash(world)
+		if hh != _height_hash:
+			show_world(world, true)
+			return
+		# Only fertility/ground changed (e.g. the rain miracle): repaint.
+		effects.on_fertility_changed(_fert_copy, world.fertility)
+		_fert_copy = world.fertility.duplicate()
+		terrain.update_ground()
+	if _nature_revision(world) != _nature_rev:
+		_nature_rev = _nature_revision(world)
+		nature.refresh_masks()
 	if world.structures_revision != _structures_rev:
 		_structures_rev = world.structures_revision
 		terrain.update_ground()
 		buildings.sync()
+		props.sync()
 		nature.refresh_masks()
 		_sync_site_loops()
+	_occ_timer -= delta
+	if _occ_timer <= 0.0:
+		_occ_timer = 1.0
+		buildings.update_occupancy(h)
+	weather.update(delta, camera_rig.target, camera_rig.camera.global_position)
+	_apply_weather()
 	people.update(alpha, delta, camera_rig.camera.global_position)
 	buildings.animate(delta)
 	lights.update(atmosphere.night, camera_rig.camera.global_position, buildings, delta)
@@ -282,7 +355,7 @@ func ambience_at(focus: Vector3, cam_distance: float) -> Dictionary:
 			if not world.in_bounds(x, y):
 				continue
 			samples += 1
-			if world.height[world.index(x, y)] < world.water_level:
+			if terrain.surface[world.index(x, y)] > 0.0:
 				water += 1
 	var houses := 0
 	for id in world.structures:
@@ -302,7 +375,7 @@ func ambience_at(focus: Vector3, cam_distance: float) -> Dictionary:
 		"river": clampf(float(water) / maxf(float(samples) * 0.12, 1.0), 0.0, 1.0),
 		"village": clampf(float(houses) / 8.0, 0.0, 1.0),
 		"wind": clampf(0.25 + alt * 0.5 + cam_distance / 400.0, 0.0, 1.0),
-		"rain": clampf(rain, 0.0, 1.0),
+		"rain": clampf(maxf(rain, weather.rain if weather != null else 0.0), 0.0, 1.0),
 	}
 
 
@@ -333,3 +406,173 @@ func _exit_tree() -> void:
 		for id in _site_loops:
 			audio.call("stop_loop", _site_loops[id])
 	_site_loops.clear()
+
+
+
+# --- terrain / nature revisions --------------------------------------------------
+
+static func _terrain_hash(w: World) -> int:
+	return hash([w.height, w.water_surface])
+
+
+static func _nature_revision(w: World) -> int:
+	var v: Variant = w.get("nature_revision")
+	return int(v) if v != null else 0
+
+
+# --- weather ---------------------------------------------------------------------
+
+## Forces a weather kind: clear, cloudy, overcast, drizzle, rain, storm
+## ("" follows world.weather). `instant` skips the transition.
+func set_weather(kind: String, intensity := 1.0, instant := false) -> void:
+	weather.set_weather(kind, intensity)
+	if instant:
+		weather.settle()
+		_apply_weather()
+
+
+func _apply_weather() -> void:
+	atmosphere.set_weather_mix(weather.cloud, weather.rain)
+	terrain.material.set_shader_parameter("wetness", weather.wetness)
+	ViewMaterials.set_wetness(weather.wetness)
+	water.set_rain(weather.rain)
+	var wf := weather.wind_factor()
+	ViewMaterials.set_wind(wf)
+	nature.set_wind(wf)
+
+
+# --- divine effects ----------------------------------------------------------------
+
+## Plays a divine effect at a tile (Vector2/Vector2i) or world position
+## (Vector3). kind: bless, heal, rain, hasten, smite, inspire, provide, move,
+## miracle (also accepts power command types such as "power_bless_field").
+func play_power_effect(kind: String, tile_or_pos: Variant, extra: Dictionary = {}) -> void:
+	var k := kind.trim_prefix("power_").replace("bless_field", "bless").replace("move_structure", "move").replace("move_person", "move")
+	var pos := Vector3.INF
+	if tile_or_pos is Vector3:
+		pos = tile_or_pos
+	elif tile_or_pos is Vector2 or tile_or_pos is Vector2i:
+		pos = effects.tile_pos(Vector2(tile_or_pos))
+	effects.play(k, pos, extra)
+
+
+## Host/solo: power commands rescan state at once (clients see the same
+## effects from the synced state and events a moment later).
+func _on_command_applied(cmd: Variant = null, result: Variant = null) -> void:
+	if effects == null or not (cmd is Dictionary):
+		return
+	if str((cmd as Dictionary).get("type", "")).begins_with("power_"):
+		effects.scan()
+
+
+# --- selection, hover, picking, overlay ----------------------------------------------
+
+func set_selection(kind: String, id: int) -> void:
+	_set_glow(_selection, 0.0)
+	_selection = [kind, id]
+	_set_glow(_selection, 1.0)
+
+
+func set_hover(kind: String, id: int) -> void:
+	if _hover[0] == _selection[0] and _hover[1] == _selection[1]:
+		_hover = [kind, id]
+	else:
+		_set_glow(_hover, 0.0)
+		_hover = [kind, id]
+	if not (_hover[0] == _selection[0] and _hover[1] == _selection[1]):
+		_set_glow(_hover, 0.45)
+
+
+func _set_glow(sel: Array, v: float) -> void:
+	var kind: String = sel[0]
+	var id: int = sel[1]
+	if kind == "structure" and buildings != null:
+		buildings.set_highlight(id, v)
+	elif kind == "person" and people != null:
+		people.set_highlight(id, v)
+
+
+## What is under a screen position: {kind: "person"/"structure"/"tile"/"", id, tile}.
+func pick(screen_pos: Vector2) -> Dictionary:
+	var cam := camera_rig.camera
+	var from := cam.project_ray_origin(screen_pos)
+	var dir := cam.project_ray_normal(screen_pos)
+	var hit := Vector3.INF
+	var t := 0.0
+	var prev := from
+	for i in 200:
+		t += 1.0 + t * 0.02
+		var q := from + dir * t
+		if q.y <= terrain.height_at(q.x, q.z):
+			var a := prev
+			var b := q
+			for k in 8:
+				var m := (a + b) * 0.5
+				if m.y <= terrain.height_at(m.x, m.z):
+					b = m
+				else:
+					a = m
+			hit = b
+			break
+		prev = q
+	if hit == Vector3.INF:
+		return {"kind": "", "id": 0, "tile": Vector2i(-1, -1)}
+	var tile := Vector2i(int(hit.x / World.TILE_SIZE), int(hit.z / World.TILE_SIZE))
+	var tp := Vector2((hit.x - 1.0) / World.TILE_SIZE, (hit.z - 1.0) / World.TILE_SIZE)
+	var best := 0
+	var best_d := 1.1
+	for pid in world.people:
+		var p: Person = world.people[pid]
+		var inside: Variant = p.get("inside")
+		if not p.alive or (inside is int and int(inside) != 0):
+			continue
+		var d := p.pos.distance_to(tp)
+		if d < best_d:
+			best_d = d
+			best = pid
+	if best != 0:
+		return {"kind": "person", "id": best, "tile": tile}
+	var road_id := 0
+	for sid in world.structures:
+		var st: Structure = world.structures[sid]
+		if Rect2i(st.tile, st.footprint).has_point(tile):
+			if not ViewCatalog.is_road(st.type):
+				return {"kind": "structure", "id": sid, "tile": tile}
+			road_id = sid
+	if road_id != 0:
+		return {"kind": "structure", "id": road_id, "tile": tile}
+	return {"kind": "tile", "id": 0, "tile": tile}
+
+
+## Projects a world-sized texture (one texel per tile) on the terrain.
+func set_overlay_texture(tex: Texture2D, alpha := 0.6) -> void:
+	terrain.material.set_shader_parameter("overlay_tex", tex)
+	terrain.material.set_shader_parameter("overlay_alpha", alpha if tex != null else 0.0)
+
+
+
+# --- camera and ground helpers ----------------------------------------------------------
+
+## The rendered ground height (bilinear World.height between tile centres).
+func height_at(x: float, z: float) -> float:
+	return terrain.height_at(x, z)
+
+
+func focus_on(pos: Vector3, zoom := -1.0) -> void:
+	camera_rig.focus_on(pos, zoom)
+
+
+func follow(person_id: int) -> void:
+	camera_rig.follow(person_id)
+
+
+## Interpolated world position of a villager as drawn (INF if gone).
+func person_world_position(person_id: int) -> Vector3:
+	var p: Person = world.people.get(person_id) if world != null else null
+	if p == null or not p.alive:
+		return Vector3.INF
+	var a := _tick_alpha() if demo == null else 1.0
+	var t := p.prev_pos.lerp(p.pos, a)
+	var x := t.x * World.TILE_SIZE + 1.0
+	var z := t.y * World.TILE_SIZE + 1.0
+	return Vector3(x, terrain.height_at(x, z), z)

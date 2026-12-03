@@ -24,6 +24,14 @@ var _smoke_mesh: QuadMesh
 var smoke_tint := Color(0.85, 0.85, 0.85)
 ## Tile -> deck height (world metres) for road tiles drawn as bridges.
 var bridge_decks: Dictionary = {}
+## Night window light per structure id (0 dark .. 1 lit), see update_occupancy.
+var lit_state: Dictionary = {}
+var show_banners := true
+var _meshes: Dictionary = {}    ## id -> MeshInstance3D (main mesh)
+var _banners: Dictionary = {}   ## id -> {node, fill: MeshInstance3D}
+var _banner_mat: StandardMaterial3D
+## Services that keep their lights on in the evening when finished.
+const EVENING_LIT := ["tavern", "chapel", "town_hall", "healer", "shrine"]
 
 
 func setup(w: World, t: ValleyTerrain) -> void:
@@ -55,12 +63,12 @@ func sync() -> void:
 			_nodes.erase(id)
 			_sigs.erase(id)
 			_anchors.erase(id)
+			_meshes.erase(id)
+			if _banners.has(id):
+				(_banners[id]["node"] as Node).queue_free()
+				_banners.erase(id)
 	_spinners = _spinners.filter(func(s: Dictionary) -> bool: return is_instance_valid(s["node"]))
-	lights = PackedVector3Array()
-	glows = PackedVector3Array()
-	for id in _anchors:
-		lights.append_array(_anchors[id][0])
-		glows.append_array(_anchors[id][1])
+	_rebuild_light_lists()
 
 
 ## Drops every structure node and rebuilds them (e.g. smoke toggled).
@@ -72,6 +80,8 @@ func rebuild_all() -> void:
 	_anchors.clear()
 	_spinners.clear()
 	bridge_decks.clear()
+	_meshes.clear()
+	_banners.clear()
 	sync()
 
 
@@ -107,7 +117,7 @@ func _base_height(st: Structure, cx: float, cz: float, fp: Vector2i) -> float:
 
 
 func _is_water(t: Vector2i) -> bool:
-	return world.in_bounds(t.x, t.y) and world.height[world.index(t.x, t.y)] < world.water_level + 0.2
+	return world.in_bounds(t.x, t.y) and terrain.surface[world.index(t.x, t.y)] > 0.0
 
 
 func _is_road(t: Vector2i) -> bool:
@@ -131,7 +141,7 @@ func walk_height(x: float, z: float, ground: float) -> float:
 func _near_water(st: Structure) -> bool:
 	for y in range(st.tile.y - 3, st.tile.y + st.footprint.y + 3):
 		for x in range(st.tile.x - 3, st.tile.x + st.footprint.x + 4):
-			if world.in_bounds(x, y) and world.height[world.index(x, y)] < world.water_level:
+			if world.in_bounds(x, y) and terrain.surface[world.index(x, y)] > 0.0:
 				return true
 	return false
 
@@ -145,7 +155,7 @@ func _build(st: Structure) -> Node3D:
 	var kit: Dictionary
 	var road := ViewCatalog.is_road(st.type)
 	if road and _is_water(st.tile):
-		var deck := world.water_level + 1.5
+		var deck := maxf(terrain.surface[world.index(st.tile.x, st.tile.y)], world.water_level) + 1.5
 		var along_x := _is_road(st.tile + Vector2i(1, 0)) or _is_road(st.tile + Vector2i(-1, 0))
 		kit = BuildingKit.bridge(along_x, deck - xf.origin.y, world.height_at(st.tile.x, st.tile.y) - xf.origin.y, st.variant_seed)
 		bridge_decks[st.tile] = deck
@@ -173,6 +183,10 @@ func _build(st: Structure) -> Node3D:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 90.0
 	node.add_child(mi)
+	_meshes[st.id] = mi
+	mi.set_instance_shader_parameter("lit", float(lit_state.get(st.id, 1.0)))
+	if show_banners and st.state == Structure.State.BUILDING and not road:
+		_add_banner(st, node, kit)
 	var wl := PackedVector3Array()
 	for p in (kit["lights"] as PackedVector3Array):
 		wl.append(xf * p)
@@ -292,3 +306,124 @@ func animate(delta: float) -> void:
 		var n: Node3D = s["node"]
 		if is_instance_valid(n):
 			n.rotate_object_local(s["axis"], float(s["speed"]) * delta)
+
+
+
+func _rebuild_light_lists() -> void:
+	lights = PackedVector3Array()
+	glows = PackedVector3Array()
+	for id in _anchors:
+		if float(lit_state.get(id, 1.0)) > 0.5:
+			lights.append_array(_anchors[id][0])
+		glows.append_array(_anchors[id][1])
+
+
+## Which windows glow at night: homes with someone awake inside or at home,
+## workplaces with people working, evening services (tavern, chapel ...).
+## Lanterns and forges always glow. Call every second or so.
+func update_occupancy(hour: float) -> void:
+	var home_awake: Dictionary = {}   ## structure id -> awake residents
+	var home_any: Dictionary = {}     ## structure id -> living residents
+	var busy: Dictionary = {}         ## structure id -> people inside / working
+	for hid in world.households:
+		var hh: Household = world.households[hid]
+		if hh.home_id == 0:
+			continue
+		for pid in hh.member_ids:
+			var p: Person = world.people.get(pid)
+			if p == null or not p.alive:
+				continue
+			home_any[hh.home_id] = int(home_any.get(hh.home_id, 0)) + 1
+			if p.anim != "sleep":
+				home_awake[hh.home_id] = int(home_awake.get(hh.home_id, 0)) + 1
+	for pid in world.people:
+		var p: Person = world.people[pid]
+		if not p.alive:
+			continue
+		var inside: Variant = p.get("inside")
+		if inside is int and int(inside) != 0:
+			busy[int(inside)] = int(busy.get(int(inside), 0)) + 1
+	var late := hour >= 23.0 or hour < 5.0
+	var changed := false
+	for id in world.structures:
+		var st: Structure = world.structures[id]
+		var v := 0.0
+		if st.stage >= 3:
+			var cat := ViewCatalog.category_of(st.type)
+			if cat == "homes":
+				v = 1.0 if (home_awake.has(id) or (home_any.has(id) and not late)) else 0.0
+			elif EVENING_LIT.has(st.type):
+				v = 1.0 if (not late or busy.has(id)) else 0.0
+			else:
+				v = 1.0 if busy.has(id) else 0.0
+		if absf(float(lit_state.get(id, -1.0)) - v) > 0.01:
+			lit_state[id] = v
+			changed = true
+			var mi: MeshInstance3D = _meshes.get(id)
+			if mi != null and is_instance_valid(mi):
+				mi.set_instance_shader_parameter("lit", v)
+	if changed:
+		_rebuild_light_lists()
+	_update_banners()
+
+
+## Hover / selection glow on a structure (0 off .. 1 full).
+func set_highlight(id: int, v: float) -> void:
+	var mi: MeshInstance3D = _meshes.get(id)
+	if mi != null and is_instance_valid(mi):
+		mi.set_instance_shader_parameter("highlight", v)
+
+
+# --- construction banners -----------------------------------------------------
+
+func _add_banner(st: Structure, node: Node3D, kit: Dictionary) -> void:
+	if _banner_mat == null:
+		_banner_mat = StandardMaterial3D.new()
+		_banner_mat.vertex_color_use_as_albedo = true
+		_banner_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_banner_mat.roughness = 0.9
+	var size := ViewCatalog.size_of(st.type)
+	var root := Node3D.new()
+	root.name = "Banner"
+	# Front-left corner of the plot, a little taller than the site.
+	root.position = Vector3(0.25, 0.0, float(size.y) * World.TILE_SIZE - 0.25)
+	node.add_child(root)
+	var b := MeshBuilder.new()
+	var pole_h := 3.2
+	b.cylinder("p", Vector3(0, -0.3, 0), 0.05, 0.04, pole_h + 0.3, 6, Color(0.45, 0.32, 0.2))
+	b.blob("p", Vector3(0, pole_h + 0.02, 0), Vector3(0.08, 0.08, 0.08), Color(0.95, 0.78, 0.3))
+	# Flag background (pale) - the fill grows over it with progress.
+	b.quad_uv("p", Vector3(0.05, pole_h - 0.05, 0), Vector3(1.05, pole_h - 0.15, 0), Vector3(1.05, pole_h - 0.65, 0), Vector3(0.05, pole_h - 0.55, 0),
+			Vector2.ZERO, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Color(0.92, 0.88, 0.78))
+	var pole := MeshInstance3D.new()
+	pole.mesh = b.commit({"p": _banner_mat})
+	root.add_child(pole)
+	var fb := MeshBuilder.new()
+	fb.quad_uv("p", Vector3(0.0, pole_h - 0.05, 0.01), Vector3(1.0, pole_h - 0.15, 0.01), Vector3(1.0, pole_h - 0.65, 0.01), Vector3(0.0, pole_h - 0.55, 0.01),
+			Vector2.ZERO, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), Color(0.85, 0.6, 0.15))
+	var fill := MeshInstance3D.new()
+	fill.mesh = fb.commit({"p": _banner_mat})
+	fill.position = Vector3(0.05, 0, 0)
+	root.add_child(fill)
+	_banners[st.id] = {"node": root, "fill": fill}
+	_set_fill(fill, st.progress)
+
+
+func _set_fill(fill: MeshInstance3D, progress: float) -> void:
+	fill.scale = Vector3(clampf(progress, 0.02, 1.0), 1, 1)
+
+
+func _update_banners() -> void:
+	for id in _banners.keys():
+		if not is_instance_valid(_banners[id]["node"]):
+			_banners.erase(id)
+	for id in _banners:
+		var st: Structure = world.structures.get(id)
+		if st == null:
+			continue
+		var fill: MeshInstance3D = _banners[id]["fill"]
+		if is_instance_valid(fill):
+			_set_fill(fill, st.progress)
+		var node: Node3D = _banners[id]["node"]
+		if is_instance_valid(node):
+			node.visible = show_banners

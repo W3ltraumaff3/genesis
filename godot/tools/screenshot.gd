@@ -19,6 +19,15 @@ const SHOTS := {
 	"overview": {"off": Vector2(0.0, 0.0), "yaw": 15.0, "dist": 240.0, "tilt": 0.0, "hour": 13.0},
 	"dawn": {"off": Vector2(-6.0, 4.0), "yaw": -70.0, "dist": 85.0, "tilt": -8.0, "hour": 6.6},
 	"hero": {"off": Vector2(-3.0, -4.0), "yaw": 62.0, "dist": 100.0, "tilt": -31.0, "hour": 18.45},
+	"rain": {"off": Vector2(0.0, -3.0), "yaw": 30.0, "dist": 70.0, "tilt": -12.0, "hour": 14.0, "weather": "rain"},
+	"rain_street": {"off": Vector2(2.0, 3.0), "yaw": 15.0, "dist": 24.0, "tilt": 2.0, "hour": 15.0, "weather": "rain"},
+	"overcast": {"off": Vector2(-3.0, -7.0), "yaw": 40.0, "dist": 135.0, "tilt": -23.0, "hour": 12.0, "weather": "overcast"},
+	"miracles": {"off": Vector2(0.0, 2.0), "yaw": 20.0, "dist": 38.0, "tilt": 0.0, "hour": 17.5, "hand": true,
+		"fx": [["heal", Vector2(-3, -1)], ["bless", Vector2(-6, 13)], ["hasten", Vector2(2, -8)], ["inspire", Vector2(3, 2)], ["provide", Vector2(-3, 8)]]},
+	"smite": {"off": Vector2(0.0, 0.0), "yaw": 200.0, "dist": 30.0, "tilt": 0.0, "hour": 21.0, "fx": [["smite", Vector2(1, 1)], ["rain", Vector2(-6, 14)]], "fx_lead": 25},
+	"fx_row": {"off": Vector2(-14.0, 9.0), "yaw": 0.0, "dist": 34.0, "tilt": -4.0, "hour": 16.0, "hand": true, "fx_lead": 45,
+		"fx": [["heal", Vector2(-22, 7)], ["bless", Vector2(-18, 7)], ["hasten", Vector2(-14, 7)], ["inspire", Vector2(-10, 7)], ["provide", Vector2(-7, 7)], ["move", Vector2(-20, 12)], ["smite", Vector2(-12, 12)], ["rain", Vector2(-16, 4)]]},
+	"faces": {"off": Vector2(0.0, -1.0), "yaw": 165.0, "dist": 9.0, "tilt": 3.0, "hour": 11.0},
 	"top": {"off": Vector2(0.0, -2.0), "yaw": 10.0, "dist": 95.0, "tilt": 0.0, "hour": 10.5},
 }
 
@@ -34,6 +43,9 @@ var _bench_t := 0.0
 var _state := "warmup"
 var _last_us := 0
 var _prefix := ""
+var _fx: Array = []
+var _fx_lead := 60
+var _center := Vector2.ZERO
 
 
 func _initialize() -> void:
@@ -121,6 +133,13 @@ func _setup_shot(name: String) -> void:
 	rig.set_view(target, deg_to_rad(float(s["yaw"])), float(s["dist"]), deg_to_rad(float(s["tilt"])))
 	rig.snap()
 	_valley.set("time_override", float(s["hour"]))
+	_valley.call("set_weather", str(s.get("weather", _args.get("weather", ""))), 1.0, true)
+	_valley.set("hand_enabled", bool(s.get("hand", false)))
+	var hand: ValleyHand = _valley.get("hand")
+	hand.fixed_point = target + Vector3(9, 0, -3) if bool(s.get("hand", false)) else Vector3.INF
+	_fx = s.get("fx", [])
+	_fx_lead = int(s.get("fx_lead", 60))
+	_center = c
 	_frame = 0
 
 
@@ -136,6 +155,9 @@ func _process(delta: float) -> bool:
 				_state = "bench" if _bench > 0.0 else "done"
 				_last_us = Time.get_ticks_usec()
 			return false
+		if not _fx.is_empty() and _frame == maxi(_wait - _fx_lead, 1):
+			for f in _fx:
+				_valley.call("play_power_effect", str(f[0]), (_center + Vector2(f[1])))
 		if _frame >= _wait:
 			var name: String = _queue.pop_front()
 			var img := root.get_texture().get_image()

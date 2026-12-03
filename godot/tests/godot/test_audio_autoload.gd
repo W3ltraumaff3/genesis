@@ -24,6 +24,22 @@ func before_each() -> void:
 	(Engine.get_main_loop() as SceneTree).root.add_child(audio)
 	audio.clock = clock.now
 	audio.rng.seed = 7
+	audio.persist = false
+	# The licensed pack is absent in CI and present on the owner's PC: the shared
+	# tests run on the original score; pack behaviour has its own tests below.
+	audio.music_style = "original"
+
+
+## What the autoload should use for a bus: Settings field, ShellPrefs, default.
+func _expected_volume(key: String) -> float:
+	var settings := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Settings")
+	if settings and ("volume_" + key) in settings:
+		return float(settings.get("volume_" + key))
+	var prefs: Script = AudioScript._global_script("ShellPrefs")
+	var v: Variant = prefs.call("get_value", "audio", key) if prefs else null
+	if v is float or v is int:
+		return float(v)
+	return AudioScript.DEFAULT_VOLUME[key]
 
 
 func after_each() -> void:
@@ -43,16 +59,13 @@ func test_loads_headless_and_creates_buses() -> void:
 
 
 func test_bus_volumes_follow_defaults_or_settings() -> void:
-	var settings := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Settings")
 	for key in AudioScript.DEFAULT_VOLUME:
-		var expected: float = AudioScript.DEFAULT_VOLUME[key]
-		if settings and ("volume_" + str(key)) in settings:
-			expected = float(settings.get("volume_" + str(key)))
+		var expected := _expected_volume(key)
 		assert_near(audio.get_volume(key), expected, 0.0001, "%s slider" % key)
 		var idx := AudioServer.get_bus_index(AudioScript.BUS_OF[key])
 		assert_near(AudioServer.get_bus_volume_db(idx), AudioScript.slider_to_db(expected), 0.01, "%s dB" % key)
 	assert_near(AudioScript.slider_to_db(1.0), 0.0, 0.0001, "full slider is 0 dB")
-	assert_near(AudioScript.slider_to_db(0.5), -12.04, 0.01, "half slider is -12 dB")
+	assert_near(AudioScript.slider_to_db(0.5), -6.02, 0.01, "half slider is -6 dB (as ShellPrefs)")
 	assert_eq(AudioScript.slider_to_db(0.0), AudioScript.SILENT_DB, "zero slider is silent")
 
 
@@ -69,7 +82,7 @@ func test_settings_fields_override_defaults() -> void:
 	root.add_child(fake)
 	audio.apply_settings()
 	assert_near(audio.get_volume("music"), 0.25, 0.0001, "music from Settings")
-	assert_near(audio.get_volume("sfx"), AudioScript.DEFAULT_VOLUME["sfx"], 0.0001, "sfx default")
+	assert_near(audio.get_volume("sfx"), _expected_volume("sfx"), 0.0001, "sfx from prefs or default")
 	assert_true(AudioServer.is_bus_mute(AudioServer.get_bus_index("UI")), "ui muted at 0")
 	fake.free()
 	if real:
@@ -222,7 +235,9 @@ func test_music_follows_mood_with_crossfade() -> void:
 	audio.advance(5.0)
 	assert_near(audio._music_level[a], 1.0, 0.001, "faded in")
 	audio.set_time_of_day(18.0)
-	assert_eq(audio.current_track(), "evening", "evening crossfades in at once")
+	assert_eq(audio.current_track(), "day", "a young track is not cut off by the clock")
+	audio.advance(AudioScript.MIN_PLAY)
+	assert_eq(audio.current_track(), "evening", "evening crossfades in after MIN_PLAY")
 	var b: int = audio._active
 	assert_true(a != b, "the other player takes the new track")
 	audio.advance(AudioScript.MUSIC_FADE * 0.5)
@@ -282,7 +297,11 @@ func test_loops_start_move_cap_and_stop() -> void:
 func test_enter_and_leave_world() -> void:
 	audio.set_music_mood("menu")
 	audio.set_time_of_day(12.0)
-	assert_eq(audio.mood, "menu", "the clock does not override the menu")
+	assert_eq(audio.mood, "day", "the first hour of a world takes over from the menu")
+	assert_true(audio._first_in_world, "entering a world queues the main track")
+	audio.set_music_mood("menu")
+	audio.set_time_of_day(13.0)
+	assert_eq(audio.mood, "menu", "inside a world the clock leaves an explicit menu alone")
 	audio.enter_world()
 	audio.set_time_of_day(12.0)
 	assert_eq(audio.mood, "day", "after enter_world the clock drives the mood")
@@ -294,3 +313,112 @@ func test_enter_and_leave_world() -> void:
 	assert_eq(audio._loops.size(), 0, "loops stopped")
 	audio.advance(AudioScript.AMBIENCE_FADE + 0.1)
 	assert_near(audio.ambience_levels()["day"], 0.0, 0.001, "ambience faded out")
+
+
+func test_playlist_selection_and_fallback() -> void:
+	var none := {}
+	var day: Array = AudioScript.select_playlist("day", "medieval", none)
+	assert_eq(day.size(), 1, "no pack: one original day track")
+	assert_eq(str(day[0][0]), AudioScript.ROOT + "music/day.ogg", "falls back to the original score")
+	assert_true(AudioScript.select_playlist("celebration", "original", none).is_empty(), "no original celebration")
+	var all := {}
+	for m in AudioScript.MEDIEVAL:
+		for e in AudioScript.MEDIEVAL[m]:
+			all[e[0]] = true
+	var pack: Array = AudioScript.select_playlist("day", "medieval", all)
+	assert_eq(pack.size(), AudioScript.MEDIEVAL["day"].size(), "pack day list")
+	assert_eq(str(pack[0][0]), AudioScript.LICENSED_DIR + "july_loop.ogg", "July leads the day")
+	assert_eq(str(AudioScript.select_playlist("day", "original", all)[0][0]), AudioScript.ROOT + "music/day.ogg",
+		"style original ignores the pack")
+	var menu: Array = AudioScript.select_playlist("menu", "medieval", all)
+	assert_true(str(menu[0][0]).ends_with("_full.ogg"), "menu uses a full version")
+	for m in ["morning", "day", "evening", "night", "celebration"]:
+		for e in AudioScript.select_playlist(m, "medieval", all):
+			assert_true(str(e[0]).ends_with("_loop.ogg"), "%s uses loops (%s)" % [m, e[0]])
+	# the main track is the most likely pick of the day
+	var july := 0
+	for i in 100:
+		if AudioScript.pick_weighted(pack, "", i / 100.0).ends_with("july_loop.ogg"):
+			july += 1
+	assert_true(july > 45, "July is picked most often by day (%d/100)" % july)
+	assert_false(AudioScript.pick_weighted(pack, str(pack[0][0]), 0.0).ends_with("july_loop.ogg"),
+		"never the same track twice in a row")
+	assert_eq(AudioScript.pick_weighted([["a", 1.0]], "a", 0.5), "a", "a single track may repeat")
+
+
+func test_main_track_plays_first_in_a_world() -> void:
+	audio.music_style = "medieval"
+	for m in AudioScript.MEDIEVAL:
+		for e in AudioScript.MEDIEVAL[m]:
+			audio._licensed[e[0]] = true
+	audio._first_in_world = true
+	assert_eq(audio._pick_track("night"), AudioScript.LICENSED_DIR + "july_loop.ogg", "July first, whatever the hour")
+	assert_false(audio._first_in_world, "only once")
+	assert_eq(audio._pick_track("menu"), AudioScript.LICENSED_DIR + "howdy_full.ogg", "menu theme")
+
+
+func test_music_style_setting() -> void:
+	var ids: Array = []
+	for st in audio.music_styles():
+		ids.append(st["id"])
+		if st["id"] == "original":
+			assert_true(st["available"], "original is always available")
+		else:
+			assert_eq(st["available"], audio.licensed_available(), "pack availability")
+	assert_eq(ids, ["medieval", "original"], "both styles listed")
+	audio.set_music_style("nonsense", false)
+	assert_eq(audio.music_style, "original", "unknown style ignored")
+	audio.set_time_of_day(12.0)
+	audio.advance(AudioScript.FIRST_GAP + 0.1)
+	assert_eq(audio.current_track(), "day", "original day track")
+	audio.set_music_style("medieval", false)
+	assert_eq(audio.music_style, "medieval", "style switched")
+	var names: Array = []
+	for e in AudioScript.select_playlist("day", "medieval", audio._licensed):
+		names.append(str(e[0]).get_file().get_basename())
+	assert_has(names, audio.current_track(), "switch crossfades at once (pack if present, else original)")
+
+
+func test_loop_versions_fade_out_across_their_seam() -> void:
+	audio.set_time_of_day(12.0)
+	audio.advance(AudioScript.FIRST_GAP + 0.1)
+	var a: int = audio._active
+	# pretend the playing track is a 30 s seamless loop
+	audio._track_loop = true
+	audio._track_len = 30.0
+	audio.advance(30.0 - AudioScript.LOOP_TAIL - audio._track_time + 0.05)
+	assert_eq(audio._active, -1, "the pass is over")
+	assert_true(audio._gap_left >= AudioScript.MUSIC_GAP.x, "a gap follows")
+	audio.advance(AudioScript.LOOP_TAIL + 0.1)
+	assert_false(audio._music[a].playing, "faded out and stopped")
+
+
+func test_celebration_needs_the_pack() -> void:
+	audio.set_time_of_day(12.0)
+	audio.advance(AudioScript.FIRST_GAP + 0.1)
+	assert_false(audio.celebrate(), "original score: no celebration track")
+	clock.ms += 60_000
+	audio.on_event("festival", {})
+	assert_true(audio._stinger.playing, "original score: festival stinger instead")
+	if not audio.licensed_available():
+		return
+	audio._stinger.stop()
+	audio.set_music_style("medieval", false)
+	assert_true(audio.celebrate("newport_loop"), "pack: celebration starts")
+	assert_eq(audio.current_track(), "newport_loop", "preferred celebration track")
+	assert_eq(audio._effective_mood(), "celebration", "clock mood is overridden")
+
+
+func test_licensed_pack_when_present() -> void:
+	if not audio.licensed_available():
+		return   # CI and fresh clones: the pack is not in the repository
+	for m in AudioScript.MEDIEVAL:
+		for e in AudioScript.MEDIEVAL[m]:
+			assert_true(audio._licensed[e[0]], "pack track %s imported" % e[0])
+	audio.music_style = "medieval"
+	audio.set_time_of_day(9.0)
+	audio.advance(AudioScript.FIRST_GAP + 0.1)
+	assert_eq(audio.current_track(), "july_loop", "July opens the world")
+	var s: AudioStream = audio._music[audio._active].stream
+	assert_true(s != null and s.get_length() > 200.0, "loop stream loaded")
+	assert_true(bool(s.get("loop")), "loop versions loop seamlessly")

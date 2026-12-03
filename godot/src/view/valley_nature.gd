@@ -24,6 +24,7 @@ var _footprint_key := -1
 ## (roads count as 1). Trees on buildings are hidden, nearby ones shrink.
 var _clearance: Dictionary = {}
 var _tree_set: Dictionary = {}
+var _nature_rev := -1
 var _near_meshes: Dictionary = {}
 var _far_meshes: Dictionary = {}
 
@@ -38,9 +39,19 @@ func build(w: World, t: ValleyTerrain) -> void:
 	_build_horizon_forest()
 
 
+## Wind multiplier for grass and flowers (weather).
+func set_wind(factor: float) -> void:
+	if _grass_mat != null:
+		_grass_mat.set_shader_parameter("wind", factor)
+	for m in _flower_mats:
+		m.set_shader_parameter("wind", factor)
+
+
 func refresh_masks() -> void:
 	# Foliage density lives in the terrain's foliage texture (updated in place).
-	if world.tree_tiles.size() != _tree_count or _structures_key() != _footprint_key:
+	var nrev: int = int(world.get("nature_revision")) if world.get("nature_revision") != null else 0
+	if world.tree_tiles.size() != _tree_count or _structures_key() != _footprint_key or nrev != _nature_rev:
+		_nature_rev = nrev
 		_build_trees()
 
 
@@ -338,10 +349,14 @@ func _build_reeds() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world.seed + 41
 	var xforms: Array = []
-	var wl := world.water_level
+	var shore := ValleyWater.shore_surfaces(world, terrain.surface)
 	for y in world.size:
 		for x in world.size:
-			var h := world.height[world.index(x, y)]
+			var i := world.index(x, y)
+			var wl := shore[i]
+			if wl <= 0.0:
+				continue
+			var h := world.height[i]
 			if h > wl - 0.25 and h < wl + 0.35 and rng.randf() < 0.35:
 				for k in 2:
 					var px := x * 2.0 + 1.0 + rng.randf_range(-1.0, 1.0)

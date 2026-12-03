@@ -199,6 +199,13 @@ A fifth permission, **found** (found new towns), is ✔ for hosts, solo and riva
 - Without a Game exposing `submit_command`, the result is `{ok: false, reason: "NET_ERR_NO_GAME"}`.
 - An applied command (Game signal `command_applied`) schedules a delta on the next frame, so its effect reaches clients within one frame plus latency.
 
+## 7a. AI requests from clients (ai.md §2)
+
+- AI runs only on the host. A client's `Ai.dialogue()` / `Ai.group_backstory()` call `Net.request_ai(kind, args) -> int` (request id, -1 when not connected); the answer arrives as signal `ai_result(request_id, {ok, text, source, error})`.
+- `_rpc_ai_request(request_id, kind, args)` (any peer, reliable, command channel): the host checks the sender is a welcomed player, `kind` is a String, `args` a Dictionary under 4 KB (`AI_MAX_BYTES`), and a per-peer token bucket (`AI_BURST` 4, `AI_RATE` 0.25/s) separate from the command bucket. It passes the **authenticated** Session id and the host's world to `Ai.serve_remote(world, player_id, kind, args, reply)` (Ai at `/root/Ai`, `ai_override` in tests). Errors: `NET_ERR_BAD_COMMAND`, `NET_ERR_RATE`, `AI_UNAVAILABLE`, and from Ai `AI_BAD_REQUEST`, `Unknown person.`, `Unknown settler group.`.
+- `_rpc_ai_result(request_id, result)` (authority, reliable, command channel): text cut to 2000 chars, source and error to 16/200; sent only while the peer is still connected.
+- Protocol version 4 (the RPC set changed).
+
 ## 8. Channels
 
 | Channel | Mode | Traffic |

@@ -10,7 +10,7 @@ extends Node
 
 ## 3: entity parts with cadences, World.events by id (snapshot v3, delta v3),
 ##    world name in LAN announcements; 2: water_surface as a terrain array.
-const PROTOCOL_VERSION := 3
+const PROTOCOL_VERSION := 4
 const PORT := 24713
 const LAN_PORT := 24714
 const MAX_PLAYERS := 8
@@ -44,6 +44,12 @@ const CAMERA_INTERVAL_S := 0.25
 const CMD_MAX_BYTES := 8192
 const CMD_BURST := 40.0
 const CMD_RATE := 20.0
+## AI requests from clients (chat, settler stories; ai.md §2): per-peer token
+## bucket on top of the AI scheduler's own fair share and per-player limits.
+const AI_MAX_BYTES := 4096
+const AI_BURST := 4.0
+const AI_RATE := 0.25            # sustained: one request every 4 s
+const AI_TEXT_MAX := 2000
 
 enum Mode { NONE, SOLO, HOST, SERVER, CONNECTING, CLIENT, RECONNECTING }
 
@@ -92,6 +98,7 @@ signal positions_applied(tick: int)            # client
 signal snapshot_progress(done: int, total: int)   # client: chunks of the incoming world
 signal checksum_checked(ok: bool, seq: int)    # client
 signal command_result(request_id: int, result: Dictionary)
+signal ai_result(request_id: int, result: Dictionary)   # client: answer to request_ai {ok, text, source, error}
 signal session_ended(reason: String)           # any mode: hosting/joining stopped
 signal server_empty_changed(empty: bool)       # dedicated server: nobody / somebody connected
 
@@ -113,6 +120,8 @@ var player_key: String = ""
 ## Tests: stand-ins for /root/Game and /root/Session.
 var game_override: Node = null
 var session_override: Node = null
+## Tests: the Ai node that serves client AI requests on the host (else /root/Ai).
+var ai_override: Node = null
 ## Tests: a fake clock (seconds) instead of the real one when >= 0.
 var clock_override: float = -1.0
 ## Smoke/tests: pretend to speak another protocol.
@@ -418,6 +427,18 @@ func submit_command(cmd: Dictionary) -> int:
 		_rpc_command.rpc_id(1, rid, cmd)
 	else:
 		_emit_result.call_deferred(rid, _fail("NET_ERR_OFFLINE"))
+	return rid
+
+
+## Client: asks the host's Ai (kind "dialogue" or "group_backstory", see
+## ai.md §2). The answer arrives as ai_result(request_id, {ok, text, source,
+## error}). Returns -1 when not connected to a host.
+func request_ai(kind: String, args: Dictionary) -> int:
+	if mode != Mode.CLIENT:
+		return -1
+	var rid := _next_request
+	_next_request += 1
+	_rpc_ai_request.rpc_id(1, rid, kind, args)
 	return rid
 
 
@@ -1060,6 +1081,27 @@ func _emit_result(rid: int, res: Dictionary) -> void:
 	command_result.emit(rid, res)
 
 
+func _ai() -> Node:
+	if ai_override != null:
+		return ai_override
+	var tree := get_tree()
+	return tree.root.get_node_or_null("Ai") if tree != null else null
+
+
+func _ai_rate_ok(peer: int) -> bool:
+	var c: Dictionary = _clients.get(peer, {})
+	if c.is_empty():
+		return false
+	var now := _now()
+	var b := minf(AI_BURST, float(c.get("ai_bucket", AI_BURST)) + (now - float(c.get("ai_bucket_t", now))) * AI_RATE)
+	c["ai_bucket_t"] = now
+	if b < 1.0:
+		c["ai_bucket"] = b
+		return false
+	c["ai_bucket"] = b - 1.0
+	return true
+
+
 func _rate_ok(peer: int) -> bool:
 	var c: Dictionary = _clients.get(peer, {})
 	if c.is_empty():
@@ -1523,6 +1565,44 @@ func _rpc_command(request_id: Variant, cmd: Variant) -> void:
 func _rpc_command_result(request_id: Variant, result: Variant) -> void:
 	if mode == Mode.CLIENT or mode == Mode.RECONNECTING:
 		command_result.emit(int(request_id), result if result is Dictionary else _fail("NET_ERR_BAD_COMMAND"))
+
+
+## Host: a client's AI request. The requester is the Session player behind the
+## peer (never a client-supplied id); Ai.serve_remote re-validates the
+## arguments against the host's world and answers through the same scheduler.
+@rpc("any_peer", "call_remote", "reliable", CH_COMMAND)
+func _rpc_ai_request(request_id: Variant, kind: Variant, args: Variant) -> void:
+	if not _is_hosting():
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	var pid := player_for_peer(peer)
+	if pid == 0 or typeof(request_id) != TYPE_INT:
+		return
+	var rid := int(request_id)
+	var reply := func(res: Dictionary) -> void:
+		if not _clients.has(peer):
+			return # gone meanwhile
+		var out := {"ok": bool(res.get("ok", false)), "text": str(res.get("text", "")).left(AI_TEXT_MAX),
+			"source": str(res.get("source", "")).left(16), "error": str(res.get("error", "")).left(200)}
+		_rpc_ai_result.rpc_id(peer, rid, out)
+	if typeof(kind) != TYPE_STRING or not (args is Dictionary) or var_to_bytes(args).size() > AI_MAX_BYTES:
+		reply.call({"ok": false, "error": "NET_ERR_BAD_COMMAND"})
+		return
+	if not _ai_rate_ok(peer):
+		reply.call({"ok": false, "error": "NET_ERR_RATE"})
+		return
+	var ai := _ai()
+	var game := _game()
+	if ai == null or not ai.has_method("serve_remote") or game == null or game.get("world") == null:
+		reply.call({"ok": false, "error": "AI_UNAVAILABLE"})
+		return
+	ai.call("serve_remote", game.get("world"), pid, str(kind), plain(args), reply)
+
+
+@rpc("authority", "call_remote", "reliable", CH_COMMAND)
+func _rpc_ai_result(request_id: Variant, result: Variant) -> void:
+	if (mode == Mode.CLIENT or mode == Mode.RECONNECTING) and typeof(request_id) == TYPE_INT:
+		ai_result.emit(int(request_id), result if result is Dictionary else {"ok": false, "error": "NET_ERR_BAD_COMMAND"})
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", CH_LIVE)

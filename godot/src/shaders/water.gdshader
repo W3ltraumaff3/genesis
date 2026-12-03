@@ -16,11 +16,14 @@ uniform float refraction = 0.035;
 uniform float foam_amount = 1.0;
 uniform vec2 flow = vec2(0.0, 0.25);  // m/s
 uniform float night = 0.0;
+uniform float rain = 0.0;
 
 varying vec3 w_pos;
+varying vec3 v_flow;   // xy flow direction (-1..1), z steepness
 
 void vertex() {
 	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_flow = vec3(COLOR.rg * 2.0 - 1.0, COLOR.b);
 }
 
 vec3 scene_world(vec2 uv, float depth, mat4 inv_proj, mat4 inv_view) {
@@ -32,11 +35,30 @@ vec3 scene_world(vec2 uv, float depth, mat4 inv_proj, mat4 inv_view) {
 
 void fragment() {
 	vec2 p = w_pos.xz;
-	vec2 uv1 = p * 0.09 + flow * TIME * 0.09;
-	vec2 uv2 = p * 0.21 - vec2(flow.y, -flow.x) * TIME * 0.05 + flow * TIME * 0.12;
-	vec3 n1 = texture(normal_tex, uv1).xyz * 2.0 - 1.0;
-	vec3 n2 = texture(normal_tex, uv2).xyz * 2.0 - 1.0;
-	vec3 nm = normalize(vec3(n1.xy + n2.xy, 1.6));
+	// Flow map (two phases so the texture never stretches): rivers follow the
+	// surface gradient, still water drifts gently.
+	vec2 fdir = length(v_flow.xy) > 0.05 ? v_flow.xy * (0.6 + v_flow.z * 1.6) : flow * 0.6;
+	float ph0 = fract(TIME * 0.25);
+	float ph1 = fract(TIME * 0.25 + 0.5);
+	float wgt = abs(ph0 * 2.0 - 1.0);
+	vec2 base1 = p * 0.09;
+	vec2 base2 = p * 0.21;
+	vec3 na = texture(normal_tex, base1 - fdir * ph0 * 0.35).xyz * 2.0 - 1.0;
+	vec3 nb = texture(normal_tex, base1 - fdir * ph1 * 0.35 + 0.5).xyz * 2.0 - 1.0;
+	vec3 n1 = mix(na, nb, wgt);
+	vec3 n2 = texture(normal_tex, base2 + vec2(TIME * 0.02, -TIME * 0.015)).xyz * 2.0 - 1.0;
+	vec3 nm = normalize(vec3(n1.xy * (1.0 + v_flow.z) + n2.xy * 0.7, 1.6));
+	// Rain: expanding ripple rings on a jittered grid.
+	if (rain > 0.0) {
+		vec2 cell = floor(p * 1.6);
+		vec2 f = fract(p * 1.6) - 0.5;
+		float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+		float t = fract(TIME * 1.3 + h);
+		float r = length(f - (vec2(h, fract(h * 7.3)) - 0.5) * 0.5);
+		float ring = (1.0 - smoothstep(0.0, 0.05, abs(r - t * 0.45))) * (1.0 - t);
+		nm.xy += normalize(f + 1e-4) * ring * 1.5 * rain;
+		nm = normalize(nm);
+	}
 	NORMAL_MAP = nm * 0.5 + 0.5;
 	NORMAL_MAP_DEPTH = 0.6;
 
@@ -65,7 +87,9 @@ void fragment() {
 	float band = 1.0 - smoothstep(0.0, 0.32 + fn * 0.25, depth);
 	float foam = band * smoothstep(0.35, 0.7, fn2 + band * 0.4) * foam_amount;
 	float ripples = smoothstep(0.62, 0.9, fn2) * (1.0 - smoothstep(0.0, 0.8, depth)) * 0.25 * foam_amount;
-	foam = clamp(foam + ripples, 0.0, 1.0);
+	// Rapids: white water where the river drops.
+	float rapids = smoothstep(0.25, 0.8, v_flow.z) * smoothstep(0.4, 0.75, texture(noise_tex, p * 0.5 - fdir * TIME * 0.6).g);
+	foam = clamp(foam + ripples + rapids, 0.0, 1.0);
 
 	ALBEDO = mix(water * 0.18, foam_color, foam);
 	EMISSION = body * (1.0 - foam) * (1.0 - night * 0.6);

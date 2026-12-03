@@ -136,6 +136,20 @@ func set_provider(p: AiProvider) -> void:
 		_fail_job(old_job, "Provider changed.")
 
 
+## Ends all work: aborts the call in flight and fails every ticket with
+## "Shutting down." (also breaks the ticket/handler reference cycles).
+func shutdown() -> void:
+	var job := _in_flight
+	_in_flight = {}
+	if not job.is_empty():
+		provider.abort()
+		_fail_job(job, "Shutting down.")
+	var queued := _queue
+	_queue = []
+	for q in queued:
+		_fail_job(q, "Shutting down.")
+
+
 ## Holds the circuit open while the endpoint is known to be unreachable
 ## (reachability probe failed), so players fall back at once.
 func mark_unavailable(error: String, until_ms: int) -> void:

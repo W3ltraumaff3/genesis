@@ -14,6 +14,10 @@ uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform int textured_mask = 0;
 uniform float world_size_m = 384.0;
 uniform float water_level = 10.0;
+uniform sampler2D surface_tex : filter_linear, repeat_disable;   // water surface near water, 0 elsewhere
+uniform float wetness = 0.0;   // rain: darker, glossier ground and puddles
+uniform sampler2D overlay_tex : filter_nearest, repeat_disable;   // UI overlay, one texel per tile
+uniform float overlay_alpha = 0.0;
 uniform float normal_strength = 0.6;
 
 // grass, meadow, dirt, sand, forest, tilled, path, cobble, rock
@@ -188,15 +192,33 @@ void fragment() {
 	col *= 0.92 + 0.16 * macro;
 
 	// Wet shorelines and the river bed.
-	float wet = 1.0 - smoothstep(water_level + 0.02, water_level + 0.6, w_pos.y);
+	float surf = texture(surface_tex, uv).r;
+	float wet = surf > 0.5 ? 1.0 - smoothstep(surf + 0.02, surf + 0.6, w_pos.y) : 0.0;
 	col *= 1.0 - 0.42 * wet;
-	if (w_pos.y < water_level) {
-		col = mix(col, col * vec3(0.55, 0.7, 0.62), clamp((water_level - w_pos.y) * 0.8, 0.0, 1.0));
+	if (surf > 0.5 && w_pos.y < surf) {
+		col = mix(col, col * vec3(0.55, 0.7, 0.62), clamp((surf - w_pos.y) * 0.8, 0.0, 1.0));
+	}
+	// Rain: everything darkens a little; flat dips gather glossy puddles.
+	float puddle = 0.0;
+	if (wetness > 0.0) {
+		col *= 1.0 - 0.28 * wetness;
+		float pn = texture(noise_tex, w_pos.xz * 0.13).r * 0.7 + texture(noise_tex, w_pos.xz * 0.41).b * 0.3;
+		float flat_ground = smoothstep(0.08, 0.02, slope) * (1.0 - rockw);
+		puddle = smoothstep(0.58, 0.66, pn) * flat_ground * wetness * (0.6 + 0.4 * (w[6] + w[2] + w[5]));
+		col = mix(col, col * vec3(0.45, 0.5, 0.55), puddle);
+		wet = max(wet, wetness * 0.6);
 	}
 
 	vec3 n = normalize(w_nrm + vec3(nrm.x, 0.0, nrm.y) * normal_strength);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	if (overlay_alpha > 0.0) {
+		vec4 ov = texture(overlay_tex, uv);
+		col = mix(col, ov.rgb, ov.a * overlay_alpha);
+	}
 	ALBEDO = col;
-	ROUGHNESS = mix(0.94, 0.3, wet);
+	ROUGHNESS = mix(mix(0.94, 0.3, wet), 0.03, puddle);
+	if (puddle > 0.0) {
+		NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, puddle));
+	}
 	SPECULAR = 0.3;
 }

@@ -24,7 +24,9 @@ The AI is **optional and never required**. Every feature has a deterministic fal
 ## 2. Host only
 
 - Inference runs **only on the host** (`multiplayer.is_server()`; solo play counts as host). One `AiScheduler` per host process; every feature submits through it. There is no second path to a provider.
-- On a client, `Ai.request()` returns an already-finished rejected ticket with error `"AI runs on the host."` and `Ai.status()` returns `{"role": "client", "enabled": false, "message": "AI runs on the host."}`. Clients ask for chats through NET (RPC to the host); the host calls `Ai` with the requesting player's id and sends the finished text back.
+- On a client (`Net.is_client()`), `Ai.request()` returns an already-finished rejected ticket with error `"AI runs on the host."` and `Ai.status()` returns `{"role": "client", "enabled": false, "message": "AI runs on the host."}`.
+- **Clients chat through the host.** On a client, `Ai.dialogue()` and `Ai.group_backstory()` send `Net.request_ai(kind, args)` to the host (`kind` "dialogue" with `{person, question, history}`, or "group_backstory" with `{town, group}`) and return a pending ticket. The host's `Net._rpc_ai_request` takes the requester's **Session id from the peer** (a client-supplied player id is ignored), applies a per-peer AI rate limit (burst 4, then one request per 4 s) and a 4 KB argument cap, and calls `Ai.serve_remote(world, player_id, kind, args, reply)`. `serve_remote` re-validates everything against the host's world (person exists, question cut to 500 chars, at most three history lines of 200 chars, the settler group looked up in the host's own `pending_settlers`) and runs the normal helper, so the request goes through the same scheduler with fair share by Session id and the per-player queue limit. The finished `{ok, text, source, error}` goes back with `_rpc_ai_result`; the client sanitizes the text again and completes the ticket.
+- The client computes the same deterministic fallback from its replica beforehand: a rate limit, unknown person or group, missing host Ai, lost connection or no answer within 100 s (`REMOTE_TIMEOUT_MS`) completes the ticket with that fallback (`source = "fallback"`, `error` = the reason). A client that is not connected gets the fallback at once.
 - **No cloud fallback.** `cloud_fallback` is forced to `false` when a profile is loaded. Remote endpoints are only the ones the player configured explicitly (LAN/VPN Ollama or an OpenAI-compatible server).
 
 ## 3. Purposes and priorities
@@ -37,6 +39,7 @@ Priority 0 is a player waiting for an answer; higher numbers are background work
 | `god_console` (god speaks to the valley; reserved, P7) | P0 | `player:<id>` | `{"reply": str}` | Template |
 | `nl_command` (natural-language build/god commands, always previewed; reserved, P7) | P0 | `player:<id>` | typed intents | Local intent parser |
 | `backstory` (settler card) | P1 | `person:<id>` | `{"backstory": str}` ≤ 600 chars | Seeded backstory grammar |
+| `group_backstory` (settler group card, `World.pending_settlers`) | P1 | `group:<id>` | `{"text": str}` ≤ 500 chars | Seeded by the group's `backstory_seed` (origin, reason, hope, everyone named) |
 | `petition` (petition wording, vows, eulogies) | P1 | `household:<id>:<need>` | `{"text": str}` ≤ 240 chars | Templates per need |
 | `strategy` (villager intentions; reserved, SIM decides when) | P2 | `person:<id>` | whitelisted goal ids | SIM utility AI |
 | `chronicle` (weekly newsletter) | P4 | `town:<id>:<day>` | `{"text": str}` ≤ 900 chars | Event-log summary |
@@ -135,6 +138,9 @@ Ai.dialogue(world, person_id, question, player_id) -> AiTicket
 Ai.backstory(world, person_id) -> AiTicket
 Ai.petition(world, person_id, need) -> AiTicket
 Ai.chronicle(world, town_id, events: Array[String]) -> AiTicket
+Ai.group_backstory(world, town_id, group: Dictionary) -> AiTicket   # P1, settler group card
+# Host only, called by Net for client requests:
+Ai.serve_remote(world, player_id, kind, args, reply: Callable)
 ```
 
 - Defaults: provider `ollama`, endpoint `http://127.0.0.1:11434`, model `qwen3.5:9b-q4_K_M`, profile `sameMachinePlayerFirst`. On `_ready` the autoload applies `Settings.ai` (a Dictionary) if that property exists.

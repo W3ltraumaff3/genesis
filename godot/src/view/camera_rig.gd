@@ -37,6 +37,10 @@ var _distance := 90.0
 var _pitch_offset := 0.0
 var _dragging := false
 var input_enabled := true
+## Person to follow (0 = none); `person_position` returns their interpolated
+## world position (set by the valley). Manual panning stops following.
+var follow_id := 0
+var person_position: Callable
 
 
 static func register_actions() -> void:
@@ -56,6 +60,7 @@ static func register_actions() -> void:
 
 
 func _ready() -> void:
+	add_to_group("camera_rig")
 	register_actions()
 	camera = Camera3D.new()
 	camera.name = "Camera"
@@ -86,6 +91,18 @@ func set_view(t: Vector3, y: float, d: float, tilt := 0.0) -> void:
 	pitch_offset = tilt
 
 
+## Looks at a world position. `zoom` > 0 also sets the camera distance.
+func focus_on(pos: Vector3, zoom := -1.0) -> void:
+	target = pos
+	if zoom > 0.0:
+		distance = clampf(zoom, min_distance, max_distance)
+
+
+## Follows a villager (0 stops).
+func follow(person_id: int) -> void:
+	follow_id = person_id
+
+
 func pitch_for(d: float) -> float:
 	var t := clampf(inverse_lerp(min_distance, max_distance, d), 0.0, 1.0)
 	return deg_to_rad(lerpf(16.0, 54.0, pow(t, 0.7))) + _pitch_offset
@@ -111,6 +128,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if input_enabled:
 		_handle_keys(delta)
+	if follow_id != 0 and person_position.is_valid():
+		var p: Variant = person_position.call(follow_id)
+		if p is Vector3 and p != Vector3.INF:
+			target = p
+		else:
+			follow_id = 0
 	var k := 1.0 - exp(-delta * 8.0)
 	_target = _target.lerp(target, k)
 	_yaw = lerp_angle(_yaw, yaw, k)
@@ -136,6 +159,7 @@ func _handle_keys(delta: float) -> void:
 			if mp.y < margin: move.y -= 1.0
 			if mp.y > size.y - margin: move.y += 1.0
 	if move != Vector2.ZERO:
+		follow_id = 0
 		var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 		var right := Vector3(cos(yaw), 0, -sin(yaw))
 		var v := (right * move.x - fwd * move.y) * distance * pan_speed * delta
