@@ -23,6 +23,7 @@ var _footprint_key := -1
 ## Tile -> clearance: 0 on a building footprint, 1 next to it, 2 two tiles away
 ## (roads count as 1). Trees on buildings are hidden, nearby ones shrink.
 var _clearance: Dictionary = {}
+var _tree_set: Dictionary = {}
 var _near_meshes: Dictionary = {}
 var _far_meshes: Dictionary = {}
 
@@ -189,6 +190,9 @@ func _build_trees() -> void:
 	add_child(_tree_root)
 	_tree_count = world.tree_tiles.size()
 	_footprint_key = _structures_key()
+	_tree_set.clear()
+	for tt in world.tree_tiles:
+		_tree_set[Vector2i(int(tt.x + 0.5), int(tt.y + 0.5))] = true
 	_build_clearance()
 	# Bucket by cell and kind/variant.
 	var buckets: Dictionary = {}   # Vector3i(cell x, cell y, kind*10+variant) -> Array[Transform3D]
@@ -202,9 +206,16 @@ func _build_trees() -> void:
 		var y := terrain.height_at(x, z) - 0.15
 		var variant := int(hx * 1000.0) % TreeKit.VARIANTS
 		var s := 0.8 + 0.45 * _hash(t.x * 1.7, t.y * 2.3)
-		var clear: int = _clearance.get(Vector2i(int(t.x + 0.5), int(t.y + 0.5)), 3)
+		var tile := Vector2i(int(t.x + 0.5), int(t.y + 0.5))
+		var clear: int = _clearance.get(tile, 3)
 		if clear == 0:
 			continue
+		# Very dense forest (a tree on nearly every tile): draw roughly every
+		# second or third one, a little larger, so crowns don't form a wall.
+		if _tree_set.size() > 0 and _neighbours(tile) >= 7:
+			if _hash(t.x * 3.1, t.y * 1.7) > 0.42:
+				continue
+			s *= 1.12
 		s *= [0.0, 0.5, 0.72, 1.0][clear]
 		var basis := Basis(Vector3.UP, hz * TAU).scaled(Vector3(s, s * (0.9 + 0.2 * hx), s))
 		var key := Vector3i(int(x / CELL), int(z / CELL), kind * 10 + variant)
@@ -409,3 +420,13 @@ func _build_clearance() -> void:
 					c = 1
 				var k := Vector2i(x, y)
 				_clearance[k] = mini(int(_clearance.get(k, 3)), c)
+
+
+
+func _neighbours(t: Vector2i) -> int:
+	var n := 0
+	for y in range(-1, 2):
+		for x in range(-1, 2):
+			if (x != 0 or y != 0) and _tree_set.has(t + Vector2i(x, y)):
+				n += 1
+	return n

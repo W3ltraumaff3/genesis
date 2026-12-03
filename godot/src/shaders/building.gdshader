@@ -15,6 +15,13 @@ uniform float tex_scale = 2.0;
 uniform vec3 tex_ref : source_color = vec3(1.0);   // palette colour the texture already represents
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float night = 0.0;
+// See-through (bark only): matches foliage.gdshader.
+uniform vec3 focus_pos = vec3(0.0);
+uniform float see_through = 0.0;
+
+float ign(vec2 p) {
+	return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
 
 varying vec3 w_pos;
 varying vec3 w_nrm;
@@ -49,6 +56,17 @@ void vertex() {
 }
 
 void fragment() {
+	if (see_through > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {
+		vec3 cam = CAMERA_POSITION_WORLD;
+		vec3 seg = focus_pos - cam;
+		float t = clamp(dot(w_pos - cam, seg) / max(dot(seg, seg), 1.0), 0.0, 1.0);
+		float radius = mix(1.5, 5.5, t) * step(t, 0.9);
+		float keep = max(smoothstep(radius * 0.55, radius, distance(w_pos, cam + seg * t)), smoothstep(0.88, 0.95, t));
+		keep *= smoothstep(2.5, 7.0, length(VERTEX));
+		if (keep < ign(FRAGCOORD.xy)) {
+			discard;
+		}
+	}
 	// Vertex colours are authored in sRGB.
 	vec3 base = pow(COLOR.rgb, vec3(2.2));
 	vec2 uv = UV;

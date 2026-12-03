@@ -114,7 +114,8 @@ static func materials() -> Dictionary:
 	blob.set_shader_parameter("instanced_tint", true)
 	blob.set_shader_parameter("translucency", 0.3)
 	_materials = {"bark": bark, "rock": rock, "leaf": leaf, "needle": needle, "blob": blob, "plain": bm["plain"]}
-	for m in [leaf, needle, blob]:
+	bark.set_shader_parameter("see_through", 1.0)
+	for m in [leaf, needle, blob, bark]:
 		ViewMaterials.register_foliage(m)
 	return _materials
 
