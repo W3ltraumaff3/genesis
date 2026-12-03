@@ -23,6 +23,14 @@ instance uniform float highlight = 0.0;
 // Merged town blocks (ValleyBuildings): CUSTOM0.x = the building's slot in
 // this texture (lit, highlight, origin x, origin z); 0 = a mesh of its own.
 uniform sampler2D state_tex : filter_nearest, repeat_disable;
+// Facade windows (graphics.md §7): 0 none, 1 punched, 2 ribbon, 3 curtain
+// wall, 4 factory sash. Bays from UV2.y (bay width, m) along u; floors of
+// `floor_h` up from the facade's bottom (v = -height). win = window width and
+// height (fractions of bay and floor), sill (fraction), pane size (m).
+uniform int facade = 0;
+uniform float floor_h = 3.2;
+uniform vec4 win = vec4(0.5, 0.55, 0.25, 0.35);
+uniform vec3 win_light : source_color = vec3(1.0, 0.62, 0.28);
 // See-through (bark only): matches foliage.gdshader.
 uniform vec3 focus_pos = vec3(0.0);
 uniform float see_through = 0.0;
@@ -52,6 +60,31 @@ const int EMBER = 11;
 const int BARK = 12;
 const int ROCK = 13;
 const int POOL = 14;
+const int BRICK = 15;
+const int ASHLAR = 16;
+const int IRON = 17;
+const int CONCRETE = 18;
+const int STEEL = 19;
+const int ASPHALT = 20;
+const int SLATE = 21;
+const int COPPER = 22;
+const int PAVING = 23;
+const int BALLAST = 24;
+const int LAMP = 25;
+
+// Anti-aliased grid line: 1 on a line of half-width `hw` (cell units).
+float grid_line(float x, float hw) {
+	float f = fract(x);
+	float d = min(f, 1.0 - f);
+	float w = fwidth(x);
+	return 1.0 - smoothstep(hw - w, hw + w, d);
+}
+
+// Fades fine procedural detail out where a cell gets smaller than a few pixels.
+float detail_fade(vec2 cell) {
+	vec2 fw = fwidth(cell);
+	return 1.0 - smoothstep(0.18, 0.45, max(fw.x, fw.y));
+}
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -264,6 +297,179 @@ void fragment() {
 		float moss = smoothstep(0.45, 0.75, w_nrm.y + (a - 0.5) * 0.8);
 		col = mix(col, vec3(0.27, 0.36, 0.13), moss * 0.75);
 		rough = 0.9;
+	}
+
+	if (!use_tex && kind == BRICK) {
+		// Running bond, stylised (0.42 x 0.14 m) so it reads at game scale.
+		vec2 bc = vec2(uv.x / 0.42, uv.y / 0.14);
+		float r = floor(bc.y);
+		bc.x += 0.5 * mod(r, 2.0);
+		float h = hash12(floor(bc) + bh * 7.0);
+		float fade = detail_fade(bc);
+		float mortar = max(grid_line(bc.x, 0.035), grid_line(bc.y, 0.07)) * fade;
+		vec3 brick = base * (0.8 + 0.36 * h * fade) * (0.9 + 0.2 * n_hi);
+		col = mix(brick, base * 0.55 + vec3(0.12), mortar * 0.55);
+		col *= 1.0 - (1.0 - smoothstep(0.0, 2.5, UV2.x)) * 0.15;
+		nmap = normalize(vec3(0.0, mortar * 0.6, 1.0)) * 0.5 + 0.5;
+		nmap_depth = 0.6;
+		rough = 0.9;
+	} else if (!use_tex && kind == ASHLAR) {
+		vec2 bc = vec2(uv.x / 0.95, uv.y / 0.48);
+		float r = floor(bc.y);
+		bc.x += 0.37 * mod(r, 3.0);
+		float h = hash12(floor(bc) + bh * 3.0);
+		float fade = detail_fade(bc);
+		float joint = max(grid_line(bc.x, 0.012), grid_line(bc.y, 0.022)) * fade;
+		col = base * (0.92 + 0.12 * h * fade) * (0.94 + 0.1 * n_hi);
+		col = mix(col, base * 0.62, joint);
+		float streak = smoothstep(0.55, 0.9, texture(noise_tex, vec2(uv.x * 0.6, uv.y * 0.05) + bh).r);
+		col *= 1.0 - streak * 0.1;
+		rough = 0.8;
+	} else if (!use_tex && kind == IRON) {
+		col *= 0.85 + 0.25 * n_hi;
+		rough = 0.5;
+		metal = 0.55;
+		spec = 0.5;
+	} else if (!use_tex && kind == CONCRETE) {
+		// Formwork panels, blotches and rain streaks.
+		vec2 pc = vec2(uv.x / 1.2, uv.y / 0.6);
+		float fade = detail_fade(pc);
+		float seam = max(grid_line(pc.x, 0.008), grid_line(pc.y, 0.014)) * fade;
+		float blot = texture(noise_tex, uv * 0.21 + bh).r;
+		float streak = texture(noise_tex, vec2(uv.x * 1.3, uv.y * 0.04) + bh).g;
+		col *= (0.88 + 0.2 * blot) * (0.95 + 0.08 * n_hi);
+		col *= 1.0 - smoothstep(0.55, 0.9, streak) * 0.14;
+		col *= 1.0 - seam * 0.16;
+		rough = 0.92;
+	} else if (!use_tex && kind == STEEL) {
+		// Profiled sheet: vertical ribs.
+		float rib = uv.x / 0.25;
+		float fade = detail_fade(vec2(rib, 1.0));
+		float s2 = sin(rib * 6.2832);
+		col *= (0.9 + 0.1 * s2 * fade) * (0.92 + 0.12 * n_hi);
+		nmap = normalize(vec3(cos(rib * 6.2832) * 0.5 * fade, 0.0, 1.0)) * 0.5 + 0.5;
+		nmap_depth = 1.0;
+		rough = 0.45;
+		metal = 0.55;
+		spec = 0.5;
+	} else if (!use_tex && kind == ASPHALT) {
+		float g = texture(noise_tex, uv * 1.9).b;
+		float p = texture(noise_tex, uv * 0.13 + bh).r;
+		col *= (0.82 + 0.28 * g) * (0.86 + 0.24 * p);
+		rough = 0.93;
+	} else if (!use_tex && kind == SLATE) {
+		float row_h = 0.26;
+		float r = floor(uv.y / row_h);
+		float fu = uv.x / 0.32 + 0.5 * mod(r, 2.0);
+		float h = hash12(vec2(floor(fu), r) + bh * 5.0);
+		float tv = fract(uv.y / row_h);
+		float fade = detail_fade(vec2(fu, uv.y / row_h));
+		col *= mix(1.0, (0.82 + 0.28 * h) * mix(0.72, 1.04, smoothstep(0.0, 0.25, tv)), fade);
+		float lich = smoothstep(0.7, 0.88, texture(noise_tex, w_pos.xz * 0.15 + uv * 0.05).g + n_lo * 0.25);
+		col = mix(col, vec3(0.5, 0.52, 0.4) * 0.6, lich * 0.3);
+		rough = 0.55;
+		spec = 0.45;
+	} else if (!use_tex && kind == COPPER) {
+		float p = texture(noise_tex, uv * 0.4 + bh).r;
+		col = mix(base, base * vec3(0.72, 0.86, 0.8), p * 0.5);
+		col *= 0.9 + 0.16 * n_hi;
+		rough = 0.55;
+		metal = 0.25;
+	} else if (!use_tex && kind == PAVING) {
+		vec2 pc = uv / 0.6;
+		float fade = detail_fade(pc);
+		float joint = max(grid_line(pc.x, 0.03), grid_line(pc.y, 0.03)) * fade;
+		float h = hash12(floor(pc) + bh);
+		col *= (0.9 + 0.12 * h * fade) * (0.92 + 0.12 * n_hi);
+		col = mix(col, col * 0.6, joint);
+		rough = 0.88;
+	} else if (!use_tex && kind == BALLAST) {
+		float e = texture(noise_tex, uv * 1.6).g;
+		float st2 = smoothstep(0.03, 0.12, e);
+		col = mix(base * 0.45, base * (0.8 + 0.4 * texture(noise_tex, floor(uv * 9.0) / 53.0).r), st2);
+		rough = 0.95;
+	} else if (kind == LAMP) {
+		// Lamps, signs and warning lights: glow after dusk.
+		emit = base * (0.2 + 3.5 * night);
+		rough = 0.4;
+	}
+	if (facade > 0 && UV2.y > 0.01) {
+		// Windows on a bay x floor grid.
+		if (kind == GLASS) {
+			emit = vec3(0.0);
+			col = vec3(0.14, 0.17, 0.2);
+			rough = 0.3;
+			spec = 0.5;
+		}
+		vec2 cell = vec2(uv.x / UV2.y, -uv.y / floor_h);
+		vec2 id = floor(cell);
+		vec2 f = fract(cell);
+		float fade = detail_fade(cell * vec2(4.0, 3.0));
+		float half_w = win.x * 0.5;
+		float inside;
+		vec2 wpos;   // position inside the window opening, 0..1
+		if (facade == 3) {
+			inside = step(f.y, win.y);
+			wpos = vec2(f.x, f.y / win.y);
+		} else if (facade == 2) {
+			inside = step(win.z, f.y) * step(f.y, win.z + win.y);
+			wpos = vec2(f.x, (f.y - win.z) / win.y);
+		} else {
+			inside = step(0.5 - half_w, f.x) * step(f.x, 0.5 + half_w) * step(win.z, f.y) * step(f.y, win.z + win.y);
+			wpos = vec2((f.x - 0.5 + half_w) / win.x, (f.y - win.z) / win.y);
+		}
+		float hw = hash12(id + o_pos.xz * 0.731);
+		vec3 glass = mix(vec3(0.05, 0.07, 0.09), vec3(0.17, 0.21, 0.27), smoothstep(0.0, 1.0, wpos.y));
+		if (facade == 3) {
+			glass = mix(vec3(0.06, 0.1, 0.15), vec3(0.2, 0.27, 0.34), wpos.y * 0.6 + 0.25 * hash12(floor(cell * vec2(2.0, 1.0)) * 0.37 + bh));
+			glass *= mix(vec3(1.0), base * 1.7, 0.7);   // tinted glazing per building (vertex colour)
+		}
+		// Curtains or blinds in some windows (upper part of the pane).
+		float curtain = facade == 3 ? 0.0 : step(0.55, hw);
+		vec3 cur_col = mix(vec3(0.86, 0.8, 0.68), vec3(0.62, 0.55, 0.45), hash12(id + 3.1));
+		glass = mix(glass, cur_col * 0.5, curtain * step(0.6, wpos.y) * 0.85);
+		// Glazing bars: sash panes (1), factory panes (4), mullions (2, 3).
+		float pane_u = facade == 4 ? 8.0 : (facade == 1 ? 2.0 : (facade == 3 ? 2.0 : 4.0));
+		float pane_v = facade == 4 ? 6.0 : (facade == 1 ? 3.0 : 1.0);
+		float bars = max(grid_line(wpos.x * pane_u, 0.03 * pane_u), grid_line(wpos.y * pane_v, 0.022 * pane_v));
+		if (facade == 3) {
+			bars = grid_line(wpos.x * pane_u, 0.02 * pane_u);
+		}
+		float edge = min(min(wpos.x, 1.0 - wpos.x) * win.x * UV2.y, min(wpos.y, 1.0 - wpos.y) * win.y * floor_h);
+		float frame = (1.0 - smoothstep(0.04, 0.07, edge)) * (facade == 3 ? 0.0 : 1.0);
+		bars = max(bars, frame) * fade;
+		vec3 frame_col = vec3(0.88, 0.86, 0.8);
+		if (facade == 2 || facade == 3) {
+			frame_col = vec3(0.24, 0.26, 0.28);
+		} else if (facade == 4) {
+			frame_col = vec3(0.18, 0.2, 0.19);
+		}
+		vec3 wcol = mix(glass, frame_col, bars);
+		// Reveal: a shadow under the lintel and down one side of the opening.
+		float reveal = (1.0 - smoothstep(0.0, 0.14, 1.0 - wpos.y)) * 0.45 + (1.0 - smoothstep(0.0, 0.08, wpos.x)) * 0.3;
+		wcol *= 1.0 - reveal * (facade == 3 ? 0.0 : fade);
+		// Night: most windows of a lit building glow (offices cooler).
+		vec2 lid = facade == 3 ? floor(cell * vec2(2.0, 1.0)) : id;
+		float on = step(facade >= 2 ? 0.45 : 0.4, hash12(lid * 1.31 + o_pos.xz * 0.173)) * clamp(v_lit, 0.0, 1.0);
+		vec3 lamp = win_light * (0.6 + 0.5 * hash12(lid + 7.7)) * (facade == 3 ? 0.75 : 1.0);
+		lamp = mix(lamp, cur_col * win_light * 1.3, curtain * 0.5);
+		// Far away the grid averages out instead of shimmering.
+		float cover = (facade == 3 || facade == 2) ? win.y : win.x * win.y;
+		vec3 avg_w = mix(col, glass * 0.9, cover);
+		float wsel = inside * fade;
+		col = mix(mix(col, avg_w, 1.0 - fade), wcol, wsel);
+		float glow_k = facade >= 2 && facade != 4 ? 1.5 : 3.0;
+		emit += lamp * (1.0 - bars) * on * night * glow_k * inside * fade;
+		emit += lamp * on * night * cover * glow_k * 0.45 * (1.0 - fade);
+		emit += lamp * (1.0 - bars) * on * 0.03 * inside;
+		rough = mix(rough, 0.1, wsel * (1.0 - bars));
+		spec = mix(spec, 0.7, wsel * (1.0 - bars));
+		metal = mix(metal, 0.0, wsel);
+		nmap = mix(nmap, vec3(0.5, 0.5, 1.0), inside);
+		if (facade == 3) {
+			// Vertical mullions over the spandrels too.
+			col = mix(col, frame_col, grid_line(cell.x * 2.0, 0.03) * fade * (1.0 - inside));
+		}
 	}
 
 	if (wetness > 0.0 && kind != GLASS && kind != EMBER) {

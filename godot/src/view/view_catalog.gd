@@ -19,7 +19,31 @@ const FALLBACK := {
 	"garden": [2, 2, "decoration"], "fountain": [2, 2, "decoration"],
 	"lantern": [1, 1, "decoration"], "bench": [1, 1, "decoration"], "flower_bed": [1, 1, "decoration"],
 	"stockpile": [2, 2, "industry"], "cemetery": [3, 3, "faith"], "bridge": [1, 1, "roads"],
+	# Later stages (plan §2; sizes assumed by VIEW until buildings.json has them).
+	"tent": [2, 2, "homes"], "campfire": [2, 2, "services"],
+	"rowhouse": [2, 3, "homes"], "tenement": [2, 3, "homes"], "apartment": [2, 3, "homes"],
+	"highrise": [2, 3, "homes"], "skyscraper": [2, 3, "homes"],
+	"clay_pit": [3, 3, "industry"], "brickworks": [3, 3, "industry"], "iron_mine": [3, 3, "industry"],
+	"smithy": [2, 2, "industry"], "guild_hall": [3, 3, "services"], "library": [3, 3, "services"],
+	"aqueduct": [4, 2, "services"], "sand_pit": [3, 3, "industry"], "glassworks": [3, 3, "industry"],
+	"sheep_farm": [4, 4, "food"], "weaver": [2, 3, "industry"], "factory": [4, 3, "industry"],
+	"coal_mine": [3, 3, "industry"], "steel_mill": [5, 4, "industry"], "rail_station": [5, 3, "services"],
+	"rail": [1, 1, "roads"], "hospital": [4, 3, "services"], "power_plant": [4, 4, "industry"],
+	"power_line": [1, 1, "services"], "tram_stop": [1, 2, "services"], "department_store": [3, 3, "services"],
+	"fire_station": [3, 3, "services"], "police_station": [3, 2, "services"], "office": [3, 3, "services"],
+	"cement_works": [4, 3, "industry"], "university": [5, 4, "services"], "stadium": [7, 6, "services"],
+	"road_avenue": [1, 1, "roads"], "monorail": [1, 1, "roads"], "park_plaza": [3, 3, "decoration"],
+	# Stage landmarks (plan §5).
+	"founders_totem": [3, 3, "landmark"], "stone_circle": [5, 5, "landmark"], "bell_tower": [3, 3, "landmark"],
+	"clock_tower": [4, 4, "landmark"], "cathedral": [6, 8, "landmark"], "observatory": [5, 5, "landmark"],
+	"crystal_palace": [8, 5, "landmark"], "radio_tower": [4, 4, "landmark"], "grand_opera": [7, 6, "landmark"],
+	"sky_spire": [8, 8, "landmark"],
 }
+
+## Ids drawn as connected networks: each tile links to neighbours of the
+## same network (BuildingKit opts "links").
+const LINKED := {"rail": ["rail", "rail_station"], "monorail": ["monorail"], "power_line": ["power_line", "power_plant"],
+	"road_avenue": ["road_avenue", "road_paved", "road_dirt"]}
 
 static var _entries: Dictionary = {}
 static var _loaded := false
