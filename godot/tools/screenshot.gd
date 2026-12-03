@@ -28,6 +28,9 @@ const SHOTS := {
 	"fx_row": {"off": Vector2(-14.0, 9.0), "yaw": 0.0, "dist": 34.0, "tilt": -4.0, "hour": 16.0, "hand": true, "fx_lead": 45,
 		"fx": [["heal", Vector2(-22, 7)], ["bless", Vector2(-18, 7)], ["hasten", Vector2(-14, 7)], ["inspire", Vector2(-10, 7)], ["provide", Vector2(-7, 7)], ["move", Vector2(-20, 12)], ["smite", Vector2(-12, 12)], ["rain", Vector2(-16, 4)]]},
 	"faces": {"off": Vector2(0.0, -1.0), "yaw": 165.0, "dist": 9.0, "tilt": 3.0, "hour": 11.0},
+	"night_top": {"off": Vector2(0.0, -2.0), "yaw": 10.0, "dist": 95.0, "tilt": 0.0, "hour": 23.5},
+	"dusk": {"off": Vector2(-3.0, -7.0), "yaw": 40.0, "dist": 135.0, "tilt": -23.0, "hour": 20.8},
+	"predawn": {"off": Vector2(0.0, -2.0), "yaw": 200.0, "dist": 95.0, "tilt": -6.0, "hour": 5.0},
 	"top": {"off": Vector2(0.0, -2.0), "yaw": 10.0, "dist": 95.0, "tilt": 0.0, "hour": 10.5},
 }
 
