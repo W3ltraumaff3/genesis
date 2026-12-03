@@ -237,9 +237,11 @@ static func buy_materials(w: World, town: Town) -> Array[Dictionary]:
 ## Whether the town's land has enough trees ("forest") or rock ("rock") for
 ## a woodcutter or quarry somewhere (cached per nature revision).
 static func in_reach(w: World, town: Town, kind: String) -> bool:
-	var key := "reach_%s_%d_%d_%d" % [kind, town.id, town.radius, w.nature_revision]
-	if w.cache.has(key):
-		return bool(w.cache[key])
+	var key := "reach_%s_%d" % [kind, town.id]
+	var sig := "%d_%d_%d" % [town.radius, w.nature_revision, w.terrain_revision]
+	var hit: Array = w.cache.get(key, [])
+	if not hit.is_empty() and str(hit[0]) == sig:
+		return bool(hit[1])
 	var need := SimCatalog.bali("nearby.forest_min_trees", 6) if kind == "forest" else SimCatalog.bali("nearby.rock_min_tiles", 3)
 	var n := 0
 	var trees := w.tree_mask()
@@ -255,7 +257,7 @@ static func in_reach(w: World, town: Town, kind: String) -> bool:
 			elif kind == "rock" and (rocks[i] != 0 or w.ground[i] == World.Ground.ROCK):
 				n += 1
 	var ok := n >= need * 2
-	w.cache[key] = ok
+	w.cache[key] = [sig, ok]
 	return ok
 
 
