@@ -9,7 +9,7 @@
     "preview": "vite preview --port 4173 --host 127.0.0.1"
   },
   "dependencies": {
-    "@babylonjs/core": "8.56.2",
+    "@babylonjs/core": "9.38.0",
     "@genesis/ai": "*",
     "@genesis/contracts": "*",
     "@genesis/content": "*",
