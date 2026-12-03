@@ -237,7 +237,7 @@ func play(kind: String, pos: Vector3, extra: Dictionary = {}) -> Node3D:
 			root.add_child(_flash(GOLD, 3.0, 12.0, 2.0, Vector3(0, 3, 0)))
 			life = 4.5
 		"heal":
-			root.add_child(_pillar(0.75, 18.0, Color(1.0, 0.9, 0.62), 2.6))
+			root.add_child(_pillar(0.7, 13.0, Color(1.0, 0.82, 0.5), 2.6))
 			root.add_child(_motes(Color(1.0, 0.95, 0.7), Vector3(0.8, 0.5, 0.8), 160, 2.5, Vector3(0, 4.0, 0), 0.05, 6.0))
 			root.add_child(_flash(Color(1.0, 0.92, 0.7), 5.0, 14.0, 2.5, Vector3(0, 2.5, 0)))
 			life = 3.5
@@ -314,7 +314,7 @@ func _pillar(radius: float, h: float, col: Color, life: float) -> MeshInstance3D
 	m.set_shader_parameter("rim", 0.3)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fade(mi, m, 0.75, life)
+	_fade(mi, m, 0.42, life)
 	return mi
 
 
