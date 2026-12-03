@@ -263,6 +263,8 @@ that had shown up as 1-2 s "frames" at the start of share phases.
     end piece (abutment into the bank, a ramp of 1.6 m down to the bank
     with wing walls and end posts) only where the crossing axis meets land.
     An end over open water (a bridge still growing tile by tile) stays open.
+    Player-built shapes stay bridges: two rows side by side make one wider
+    deck (no parapet between them), an L joins at the corner.
   - `ValleyBuildings.bridge_decks` (tile -> walking height) holds the deck
     for finished tiles and for the deck stage; villagers walk on it
     (`walk_height`, also over the ramps) and picking hits the deck.
