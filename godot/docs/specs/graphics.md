@@ -28,7 +28,7 @@ obvious toggles:
 | `soft_shadows`, `shadow_size`, `shadow_distance`, `shadow_splits`, `shadow_blur` | sun shadows; `shadow_distance` is the maximum: the shadows reach `2.2 x camera distance + 20 m` (at least 80 m), so close-ups get tight, crisp cascades and the strategy view draws fewer casters |
 | `gi_half_res` | resolve GI (SDFGI) at half resolution |
 | `sdfgi_cascades`, `sdfgi_rays`, `sdfgi_converge`, `sdfgi_light_frames` | SDFGI cost |
-| `grass_distance`, `grass_near`, `grass_far_blades`, `foliage_density` | grass and flowers: full clumps and full flowers up to `grass_near`, then a third of the clumps with `grass_far_blades` wider blades and light far flowers, beyond ~60 % of `grass_distance` (where the shader already fades them) a sixth, larger |
+| `grass_distance`, `grass_near`, `grass_far_blades`, `foliage_density` | grass: full clumps up to `grass_near`, then a third of the clumps with `grass_far_blades` wider blades, beyond ~60 % of `grass_distance` (where the shader already fades them) a sixth, larger. Flowers: small blooms among the grass tips, muted colours with poppies/cornflowers as sparse accents, clustered in noise patches and gathered along meadow edges (water, forest, paths, fields: the foliage texture's B channel blurred via a mip level); full blooms up to `grass_near`, the same instances as light three-petal heads beyond, both shrinking away with the grass; further out the grass tips keep a faint tint of the same patches |
 | `tree_near`, `tree_shadow_proxy` | leaf-card trees up to `tree_near`, blob trees beyond; near trees cast their shadow from a proxy with a third of the cards (larger), horizon trees beyond the first 60 m outside the valley are three blobs and a trunk without shadows |
 | `sky_radiance` | sky reflection/ambient cubemap size |
 | `horizon_density` | share of the horizon forest beyond the first 60 m outside the valley (Low 0.35, Medium 0.6, otherwise 1); the remaining trees are scaled up a little so the hills stay covered |
@@ -88,14 +88,19 @@ The game must run on modest hardware, not only on high-end cards.
 - **Medium** draws no SSAO and two shadow cascades (each -0.4 ms at 1080p;
   in the review shots SSAO was barely visible, MSAA 2x was kept for the
   foliage edges instead), which brings it to the 2.8 ms budget.
-- **NaN pixels** (black dots that depth of field spreads into discs): the
-  foliage shader repairs NaN normals and bends back-facing (kept) normals to
-  grazing, and the pine underside has no opposite corner normals any more.
-  A rare single disc can still appear on High/Ultra in top-down views: it
-  needs SSIL/SDFGI together with MSAA (none without MSAA or on Medium), i.e.
-  it comes from the engine's screen-space GI passes, not from our shaders;
-  there is no clean fix short of a NaN-scrubbing compositor pass, which is
-  not worth its cost for an occasional dot.
+- **Black dots on pines** (a pixel that flared up, then went NaN/Inf; depth
+  of field turned it into a black octagon, glow into a halo). Cause: with
+  MSAA the fragment shader runs at the pixel centre even where only a sample
+  of a thin triangle is covered, so vertex attributes extrapolate past the
+  triangle; at the sharp pine tips the vertex colour went below zero and
+  `pow(COLOR, 2.2)` returned NaN. Found by recording frames with SSIL, SDFGI
+  and MSAA toggled (only MSAA mattered). The foliage, building, person and
+  grass shaders now clamp extrapolated colours. Safety net for anything else:
+  `HdrScrub`, a `CompositorEffect` after the transparent pass (before depth
+  of field, glow and the next frame's SSIL) that replaces non-finite,
+  negative or absurd (> 16384) pixels and isolated fireflies (> 64 and 12x
+  their brightest neighbour) with the average of their sane neighbours
+  (Forward+/Mobile; preset key `hdr_scrub`, default on).
 
 **Render resolution** (`Settings.render_height`, 0 = native): the window
 stays borderless fullscreen at the desktop resolution; only the 3D view
@@ -196,6 +201,15 @@ Work triggered by world changes is spread over frames instead of stalling one:
   ~1.6 ms); the block then takes over. GPU time hardly changes (the
   buildings' cost is their triangles and pixels, ~0.3 ms on Low); the gain is
   CPU draw submission, which matters most on weak CPUs such as the Steam Deck.
+- Hitch log (beta): a frame over 250 ms appends one line to
+  `user://logs/hitches.log` (`HitchLog`; kept to the newest ~200 lines /
+  256 KB): time, frame/process/physics ms, render CPU/GPU ms when measured,
+  game speed, preset, window and render scale, GPU-budget state, world size,
+  population, structures, tick and the work items that ran that frame
+  (`HitchLog.mark()`: world sync, terrain/forest slices, building
+  rebuild/merge, villager spawns, game ticks, quality change; save, AI and net
+  can mark theirs too). No names, prompts or chat. Off without a window
+  (tests); a world load skips its first long frame.
 - Villagers: at most `ValleyPeople.MAX_NEW_PER_FRAME` new characters per frame
   (the first frame of a world builds everyone); animation LOD by distance,
   off-screen characters do not animate.
@@ -222,3 +236,9 @@ Godot arguments (e.g. `--rendering-method gl_compatibility --rendering-driver
 opengl3` for the fallback renderer); `--project-override section/key=value`
 writes a temporary `godot/override.cfg` for one run (refused if one exists,
 removed afterwards), e.g. to compare `rendering/driver/depth_prepass/enable`.
+`record=<fps>` saves PNG frames while measuring (with `--shots`) for
+diagnosis, e.g. scanning for black dots; spike lines name the sim tick and
+autoplayer time. `--share-runs ultra:1440,...` limits the sharing runs.
+Godot's output is drained on its own thread so the model hooks (which wait
+for the model's current answer) never block Godot on a full stdout pipe:
+that had shown up as 1-2 s "frames" at the start of share phases.

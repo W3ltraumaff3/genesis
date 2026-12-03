@@ -33,6 +33,7 @@ cause, the Godot process's GPU utilisation from the Windows counters
 from __future__ import annotations
 
 import argparse
+import queue
 import json
 import os
 import shutil
@@ -201,7 +202,17 @@ def run(preset: str, a: argparse.Namespace, render: int = 0, gpu_room: str | Non
         if not a.screens:
             counters = GpuCounters(proc.pid)
         assert proc.stdout is not None
-        for line in proc.stdout:
+        # Godot's output is drained by its own thread: a slow hook (waiting
+        # for the model's current answer) must never block Godot on a full
+        # stdout pipe (that showed up as 1-2 s "frames" in the share runs).
+        lines: queue.Queue[str | None] = queue.Queue()
+
+        def drain(out=proc.stdout) -> None:
+            for ln in out:
+                lines.put(ln)
+            lines.put(None)
+        threading.Thread(target=drain, daemon=True).start()
+        for line in iter(lines.get, None):
             line = line.rstrip("\n")
             if line.startswith("BENCH measure "):
                 if counters is not None:
@@ -254,7 +265,10 @@ def share_runs(a: argparse.Namespace) -> list[str]:
                 model.start()
                 return ""
             return f" | model {model.finish():.1f} tok/s"
-        for preset, render in SHARE_RUNS:
+        runs = SHARE_RUNS
+        if a.share_runs:
+            runs = [(x.split(":")[0], int(x.split(":")[1])) for x in a.share_runs.split(",")]
+        for preset, render in runs:
             for room in ["off", "balanced"]:
                 rows += run(preset, a, render, room, hook)
     finally:
@@ -282,6 +296,7 @@ def main() -> int:
                     help="every preset x render resolution with --load copies (default 4) and the weak-GPU estimate, "
                     "then the model-sharing runs (unless --no-share)")
     ap.add_argument("--share", action="store_true", help="only the model-sharing runs")
+    ap.add_argument("--share-runs", default="", help="preset:render pairs for the sharing runs, e.g. ultra:1440,high:1440")
     ap.add_argument("--no-share", action="store_true")
     ap.add_argument("--model", default="qwen3.5:9b-q4_K_M", help="Ollama model for the sharing runs")
     ap.add_argument("--engine-args", default="", help='extra Godot arguments, e.g. "--rendering-method mobile"')

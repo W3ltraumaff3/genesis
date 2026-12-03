@@ -225,7 +225,7 @@ GENESIS is complete without AI. With a **local** language model, villagers answe
 |---|---|
 | The game doesn't start or closes at once | Update your graphics driver. Then look at the newest file in the `logs` folder (section 9). On Windows, try starting from a terminal with `GENESIS.exe --rendering-driver d3d12`. |
 | "Your video card driver does not support Vulkan" / very old GPU | Update the driver. As a last resort start with `--rendering-driver opengl3` (compatibility mode: runs on much older hardware, but lighting and effects look simpler). |
-| Low frame rate, stutter | Settings -> Graphics: **Medium** or **Low**, lower resolution scale, set a frame-rate limit. Close other GPU-heavy programs. If Ollama runs on the same GPU, see section 8. |
+| Low frame rate, stutter | Settings -> Graphics: **Medium** or **Low**, lower resolution scale, set a frame-rate limit. Close other GPU-heavy programs. If Ollama runs on the same GPU, see section 8. If the game freezes for a moment now and then, send us `logs/hitches.log` (section 9): every frame over 250 ms leaves one line there with what the game was doing (no names or chat). |
 | Fonts or UI too small/large | Settings -> Gameplay -> Interface size (75-150 %). |
 | Friends can't find my game in the LAN list | Both PCs in the same network (not a guest Wi-Fi), firewall allows GENESIS on *Private* networks, UDP 24714 open. Joining by address still works. |
 | "Could not reach the host" | Host still in the game? Correct address and port? From outside the home: UPnP status "ok", or port forwarding for UDP 24713 (section 5). Firewall prompt allowed? |

@@ -74,6 +74,10 @@ var profile: Dictionary = {}
 var _prof_t := 0
 ## "Leave GPU room for local AI" (docs/specs/graphics.md §3).
 var gpu_budget := GpuBudget.new()
+## Beta: frames over 250 ms are logged to user://logs/hitches.log.
+var hitches := HitchLog.new()
+var _hitch_tick := -1
+var _hitch_people_us := 0
 ## Preset + overrides + resolution adjustment, before the GPU budget.
 var base_quality: Dictionary = {}
 var _measuring := false
@@ -86,6 +90,9 @@ signal performance_hint(preset: String)
 
 
 func _ready() -> void:
+	# Never from tests or tools without a window (they must not touch the
+	# player's user folder).
+	hitches.enabled = DisplayServer.get_name() != "headless"
 	_refresh_quality()
 	if get_viewport() != null:
 		get_viewport().size_changed.connect(_on_viewport_resized)
@@ -270,6 +277,7 @@ func _on_graphics_changed() -> void:
 ## shell and on Settings.graphics_changed; coalesced to once per frame).
 ## Only the layers whose settings changed are rebuilt.
 func apply_settings() -> void:
+	HitchLog.mark(HitchLog.QUALITY_CHANGE)
 	if _settings_pending:
 		return
 	_settings_pending = true
@@ -327,6 +335,7 @@ func _on_world_started(_a = null, _b = null) -> void:
 ## Builds every layer for a world (replaces a previous one).
 func show_world(w: World, keep_camera := false) -> void:
 	world = w
+	hitches.skip_next()
 	if _content != null:
 		_content.queue_free()
 	_content = Node3D.new()
@@ -402,6 +411,11 @@ func show_world(w: World, keep_camera := false) -> void:
 func _process(delta: float) -> void:
 	if world == null:
 		return
+	if world.tick != _hitch_tick:
+		if _hitch_tick >= 0:
+			HitchLog.mark(HitchLog.GAME_TICKS)
+		_hitch_tick = world.tick
+	hitches.frame(Time.get_ticks_usec(), _hitch_context)
 	if profiling:
 		_prof_t = Time.get_ticks_usec()
 	var alpha := 1.0
@@ -435,6 +449,7 @@ func _process(delta: float) -> void:
 		nature.refresh_masks()
 	if world.structures_revision != _structures_rev:
 		_structures_rev = world.structures_revision
+		HitchLog.mark(HitchLog.WORLD_SYNC)
 		_pmark("world_sync")
 		terrain.request_ground_update()
 		_pmark("sync_ground")
@@ -447,12 +462,16 @@ func _process(delta: float) -> void:
 		_sync_site_loops()
 		_pmark("world_sync")
 	if terrain.process_ground():
+		HitchLog.mark(HitchLog.TERRAIN_SLICE)
 		_pmark("sync_ground")
 	if nature.process_trees():
+		HitchLog.mark(HitchLog.FOREST_SLICE)
 		_pmark("sync_nature")
 	if buildings.sync_pending(ValleyBuildings.SYNC_BUDGET_MS):
+		HitchLog.mark(HitchLog.BUILDING_REBUILD)
 		_pmark("sync_buildings")
 	elif buildings.process_merge(ValleyBuildings.SYNC_BUDGET_MS):
+		HitchLog.mark(HitchLog.BUILDING_MERGE)
 		_pmark("merge_buildings")
 	_occ_timer -= delta
 	if _occ_timer <= 0.0:
@@ -463,6 +482,9 @@ func _process(delta: float) -> void:
 	_apply_weather()
 	_pmark("weather")
 	people.update(alpha, delta, camera_rig.camera.global_position)
+	if people.make_usec != _hitch_people_us:
+		_hitch_people_us = people.make_usec
+		HitchLog.mark(HitchLog.VILLAGER_SPAWN)
 	_pmark("people")
 	buildings.animate(delta)
 	lights.update(atmosphere.night, camera_rig.camera.global_position, buildings, delta)
@@ -758,3 +780,31 @@ func person_world_position(person_id: int) -> Vector3:
 	var x := t.x * World.TILE_SIZE + 1.0
 	var z := t.y * World.TILE_SIZE + 1.0
 	return Vector3(x, terrain.height_at(x, z), z)
+
+
+## What a hitch line records about the moment (no names or texts).
+func _hitch_context() -> Dictionary:
+	var ctx := {
+		"process_ms": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+		"physics_ms": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+	}
+	var vp := get_viewport()
+	if _measuring and vp != null:
+		ctx["render_cpu_ms"] = RenderingServer.viewport_get_measured_render_time_cpu(vp.get_viewport_rid())
+		ctx["gpu_ms"] = RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+	var game := get_node_or_null("/root/Game")
+	if game != null:
+		ctx["speed"] = int(game.get("speed"))
+	var s := get_node_or_null("/root/Settings")
+	ctx["preset"] = str(s.get("graphics_preset")) if s != null and s.get("graphics_preset") != null else "?"
+	var px := _window_size()
+	ctx["window"] = "%dx%d" % [px.x, px.y]
+	ctx["render_scale"] = float(quality.get("render_scale", 1.0))
+	var b := gpu_budget.stats()
+	ctx["gpu_budget"] = "%s/%.2f/%d" % [b["mode"], float(b["scale"]), int(b["effect_level"])]
+	if world != null:
+		ctx["world_size"] = world.size
+		ctx["population"] = world.people.size()
+		ctx["structures"] = world.structures.size()
+		ctx["tick"] = world.tick
+	return ctx

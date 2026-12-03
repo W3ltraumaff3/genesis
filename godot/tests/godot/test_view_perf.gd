@@ -415,8 +415,8 @@ func test_foliage_meshes_have_no_degenerate_normals() -> void:
 		assert_true(_worst_normal_dot(TreeKit.bush(v, 0)) > -0.5, "bush %d" % v)
 		assert_true(_worst_normal_dot(TreeKit.rock(v)) > -0.5, "rock %d" % v)
 	for k in 5:
-		for far in [false, true]:
-			assert_true(_worst_normal_dot(TreeKit.flower(k, far)) > -0.5, "flower %d far %s" % [k, far])
+		for lod in 2:
+			assert_true(_worst_normal_dot(TreeKit.flower(k, lod)) > -0.5, "flower %d lod %d" % [k, lod])
 	assert_true(_worst_normal_dot(TreeKit.reeds(1)) > -0.5, "reeds")
 	assert_true(_worst_normal_dot(TreeKit.grass_clump(14, 0.32, 0.26, 11)) > -0.5, "grass")
 
@@ -521,3 +521,56 @@ func test_changed_building_is_remerged_within_budget() -> void:
 	b.sync()
 	b.free()
 	t.free()
+
+
+# --- hitch log -----------------------------------------------------------------------
+
+func _hitch_path() -> String:
+	var p := OS.get_environment("TEMP").path_join("genesis-test-hitches/hitches.log")
+	if FileAccess.file_exists(p):
+		DirAccess.remove_absolute(p)
+	return p
+
+
+func test_hitch_log_writes_only_slow_frames() -> void:
+	var log := HitchLog.new()
+	log.path = _hitch_path()
+	var ctx := func() -> Dictionary: return {"speed": 10, "preset": "high", "tick": 42, "process_ms": 300.5}
+	var t := 1_000_000
+	log.frame(t, ctx)
+	for i in 30:
+		t += 16_700
+		assert_false(log.frame(t, ctx), "normal frames write nothing")
+	assert_false(FileAccess.file_exists(log.path), "no file without a hitch")
+	HitchLog.mark(HitchLog.BUILDING_MERGE)
+	HitchLog.mark(HitchLog.TERRAIN_SLICE)
+	t += 400_000
+	assert_true(log.frame(t, ctx), "a 400 ms frame is logged")
+	var lines := FileAccess.get_file_as_string(log.path).split("\n", false)
+	assert_eq(lines.size(), 1, "one line")
+	var line := lines[0]
+	assert_true(line.contains("frame_ms=400.0"), line)
+	assert_true(line.contains("speed=10") and line.contains("preset=high") and line.contains("tick=42"), line)
+	assert_true(line.contains("process_ms=300.5"), line)
+	assert_true(line.contains("work=terrain_slice,building_merge"), line)
+	t += 16_700
+	assert_false(log.frame(t, ctx), "marks were reset with the slow frame")
+	log.skip_next()
+	t += 900_000
+	assert_false(log.frame(t, ctx), "an expected long frame (world load) is skipped")
+	DirAccess.remove_absolute(log.path)
+
+
+func test_hitch_log_is_capped() -> void:
+	var log := HitchLog.new()
+	log.path = _hitch_path()
+	var t := 1_000_000
+	log.frame(t, Callable())
+	for i in HitchLog.MAX_LINES + 60:
+		t += 300_000
+		log.frame(t, Callable())
+	var lines := FileAccess.get_file_as_string(log.path).split("\n", false)
+	assert_true(lines.size() <= HitchLog.MAX_LINES, "capped at %d lines (%d)" % [HitchLog.MAX_LINES, lines.size()])
+	assert_true(lines.size() >= HitchLog.MAX_LINES / 2, "keeps the recent ones")
+	assert_true(lines[lines.size() - 1].contains("frame_ms=300.0"), "newest last")
+	DirAccess.remove_absolute(log.path)
