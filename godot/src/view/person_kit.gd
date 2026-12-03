@@ -192,5 +192,5 @@ static func appearance(p: Person) -> Dictionary:
 		"beard": not female and p.stage >= Person.Stage.ADULT and rng.randf() < 0.35,
 		"scale": scale * rng.randf_range(0.95, 1.05),
 		"width": rng.randf_range(0.92, 1.12),
-		"head_scale": 1.3 if p.stage <= Person.Stage.CHILD else 1.0,
+		"head_scale": 1.32 if p.stage <= Person.Stage.CHILD else 1.12,
 	}

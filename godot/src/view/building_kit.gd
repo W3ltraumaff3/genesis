@@ -652,6 +652,29 @@ static func _lavender(c: Ctx, p: Vector3, n: int) -> void:
 			b.blob("plain", t, Vector3(0.03, 0.09, 0.03), Color(0.55, 0.4, 0.85).lerp(Color(0.42, 0.28, 0.72), c.rng.randf()))
 
 
+## Ivy climbing a wall corner with hanging blossoms (wisteria or roses).
+## `p` is the corner at ground level, `out` points away from the wall.
+static func _climber(c: Ctx, p: Vector3, out: Vector3, height: float) -> void:
+	var b := c.b
+	var wisteria := c.rng.randf() < 0.6
+	var bloom := Color(0.62, 0.45, 0.88) if wisteria else Color(0.95, 0.45, 0.55)
+	var y := 0.2
+	var side := out.cross(Vector3.UP).normalized()
+	while y < height:
+		var spread := 0.15 + 0.35 * (y / height)
+		for k in 2:
+			var q := p + out * 0.12 + side * c.rng.randf_range(-spread, spread) + Vector3(0, y + c.rng.randf_range(-0.1, 0.1), 0)
+			b.blob("plain", q, Vector3(0.2, 0.17, 0.12), LEAF.lerp(Color(0.25, 0.48, 0.14), c.rng.randf()), c.rng, 0.25)
+		y += 0.28
+	var n := 7 if wisteria else 9
+	for i in n:
+		var q := p + out * 0.2 + side * c.rng.randf_range(-0.55, 0.55) + Vector3(0, height - c.rng.randf_range(0.0, 0.5), 0)
+		if wisteria:
+			b.blob("plain", q - Vector3(0, 0.15, 0), Vector3(0.07, 0.2, 0.07), bloom.lerp(Color(0.75, 0.6, 0.95), c.rng.randf() * 0.5))
+		else:
+			b.blob("plain", q, Vector3(0.06, 0.055, 0.06), bloom.lerp(Color(0.98, 0.85, 0.85), c.rng.randf() * 0.4))
+
+
 static func _sign(c: Ctx, p: Vector3, col: Color, emblem: Color) -> void:
 	# Bracket from the wall with a hanging board.
 	var b := c.b
@@ -702,6 +725,8 @@ static func _cottage(c: Ctx, w: float, d: float, stage: int) -> void:
 	var x0: float = r["x0"]
 	var bw: float = r["w"]
 	_flower_clump(c, Vector3(x0 + 0.3, 0, d - 0.25), 0.25, 3)
+	if c.rng.randf() < 0.35:
+		_climber(c, Vector3(x0 + bw, 0, d - 0.5), Vector3(0.7, 0, 0.7).normalized(), 2.6)
 	if c.rng.randf() < 0.6:
 		_lavender(c, Vector3(x0 + bw - 0.3, 0, d - 0.25), 2)
 	if c.rng.randf() < 0.5:
@@ -722,6 +747,8 @@ static func _house(c: Ctx, w: float, d: float, stage: int, floors: int, stone_gr
 		_lantern_box(c, Vector3(0.0, 2.2, 0.15))
 		c.pop()
 	_flower_clump(c, Vector3(x0 + bw - 0.2, 0, d - 0.2), 0.2, 3)
+	if c.rng.randf() < 0.4:
+		_climber(c, Vector3(x0, 0, d - 0.45), Vector3(-0.7, 0, 0.7).normalized(), 3.2)
 	if c.rng.randf() < 0.5:
 		_barrel(c, Vector3(x0 + 0.1, 0, d - 0.15), 0.7)
 

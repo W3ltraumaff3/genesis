@@ -9,6 +9,7 @@ extends Node3D
 const GRASS_CHUNK := 32.0       ## metres
 const CELL := 64.0              ## tree cell size, metres
 const TREE_NEAR := 150.0
+const GRASS_NEAR := 48.0
 
 var density := 1.0
 var grass_distance := 120.0
@@ -78,6 +79,7 @@ func _build_grass() -> void:
 	var spacing := 0.36 / sqrt(maxf(density, 0.1))
 	var grass_mesh := TreeKit.grass_clump(9, 0.4, 0.3, 11)
 	var pattern := _pattern(grass_mesh, spacing, GRASS_CHUNK, 1)
+	var sparse := _subset(pattern, 3, 1.55)
 	_grass_mat = _grass_material(0)
 	_grass_mat.set_shader_parameter("blade_height", 0.4)
 	# Flowers: (kind, spacing, patchiness, freq, seed)
@@ -108,15 +110,24 @@ func _build_grass() -> void:
 				continue
 			var origin := Vector3(cx * GRASS_CHUNK, 0, cy * GRASS_CHUNK)
 			if g.x > 0.01:
-				var mi := MultiMeshInstance3D.new()
-				mi.multimesh = pattern
-				mi.material_override = _grass_mat
-				mi.position = origin
-				mi.custom_aabb = aabb
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-				mi.visibility_range_end = grass_distance + 30.0
-				root.add_child(mi)
+				for lod in 2:
+					var mi := MultiMeshInstance3D.new()
+					mi.multimesh = pattern if lod == 0 else sparse
+					mi.material_override = _grass_mat
+					mi.position = origin
+					mi.custom_aabb = aabb
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+					if lod == 0:
+						mi.visibility_range_end = GRASS_NEAR
+						mi.visibility_range_end_margin = 8.0
+						mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+					else:
+						mi.visibility_range_begin = GRASS_NEAR
+						mi.visibility_range_begin_margin = 8.0
+						mi.visibility_range_end = grass_distance + 30.0
+						mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+					root.add_child(mi)
 			if g.y > 0.01:
 				for k in flower_patterns.size():
 					var fi := MultiMeshInstance3D.new()
@@ -128,6 +139,19 @@ func _build_grass() -> void:
 					fi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 					fi.visibility_range_end = grass_distance + 20.0
 					root.add_child(fi)
+
+
+## Every `step`-th instance of a pattern, scaled up (sparser far LOD).
+static func _subset(src: MultiMesh, step: int, scale: float) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = src.mesh
+	var n := src.instance_count / step
+	mm.instance_count = n
+	for i in n:
+		var xf := src.get_instance_transform(i * step)
+		mm.set_instance_transform(i, Transform3D(xf.basis.scaled(Vector3(scale, 1.1, scale)), xf.origin))
+	return mm
 
 
 ## Max grass / flower density in a grass chunk.
