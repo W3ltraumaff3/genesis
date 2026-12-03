@@ -119,7 +119,9 @@ def _w_skirt(P, top_z, bottom_z, leg=0.6):
 
     def fn(p):
         t = max(0.0, min(1.0, (top_z - p.z) / max(top_z - bottom_z, 0.01)))
-        lw = leg * t * t * (3 - 2 * t)
+        # The front follows the thighs more (sitting, striding), the back stays with the hips.
+        front = max(0.0, min(1.0, -p.y / 0.12))
+        lw = min(0.92, leg * (0.8 + 0.5 * front) * t * t * (3 - 2 * t))
         s = max(0.0, min(1.0, 0.5 + p.x / 0.12))
         out = {"Hips": 1.0 - lw}
         lower = 0.25 if bottom_z < P["knee"] else 0.0

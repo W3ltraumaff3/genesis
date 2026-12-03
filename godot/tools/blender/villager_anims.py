@@ -400,9 +400,9 @@ def a_sleep(t):
     p.add("RightUpperLeg", -14, 0, 6)
     p.add("RightLowerLeg", 20)
     p.sym("Foot", 30)
-    p.sym("UpperArm", 0, ARM_DOWN - 6, 0)
-    p.add("RightUpperArm", *mirror((-30, 14, 0)))
-    p.add("RightLowerArm", -60)
+    p.sym("UpperArm", 4, ARM_DOWN - 4, 0)
+    p.add("RightUpperArm", *mirror((-8, 10, 0)))
+    p.add("RightLowerArm", -40)
     p.add("Head", -4, 0, 24)
     p.add("Neck", -4)
     return p
