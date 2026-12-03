@@ -33,6 +33,9 @@ const BUILDING_GLYPH := {
 	"shrine": "flame", "chapel": "flame", "quarry": "stone", "workshop": "hammer", "mill_bakery": "bread",
 	"market": "stall", "tavern": "mug", "healer": "cross", "school": "book", "town_hall": "crown",
 	"garden": "flower", "fountain": "drop", "lantern": "sun", "bench": "bench", "flower_bed": "flower",
+	# Co-op (ui.md §11): painted icons come from the GPU queue (I2); glyphs until then.
+	"trade_offer": "coins", "contract": "scroll", "trade_caravan": "wagon", "goods": "crate", "bricks": "stone",
+	"steel": "tools", "concrete": "stone", "deposit": "magnifier",
 }
 
 # Colour keys used by glyph shapes.

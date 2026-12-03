@@ -16,7 +16,8 @@ const NEED_NAMES := {
 }
 const STAGE_NAMES: Array[String] = ["Baby", "Child", "Teen", "Adult", "Elder"]
 const TIER_NAMES: Array[String] = ["Camp", "Hamlet", "Village", "Town"]
-const GOOD_NAMES := {"food": "Food", "wood": "Wood", "stone": "Stone", "tools": "Tools", "coins": "Coins", "faith": "Faith"}
+const GOOD_NAMES := {"food": "Food", "wood": "Wood", "stone": "Stone", "tools": "Tools", "coins": "Coins", "faith": "Faith",
+	"goods": "Goods", "bricks": "Bricks", "steel": "Steel", "concrete": "Concrete"}
 const PROFESSION_NAMES := {
 	"": "No job", "farmer": "Farmer", "woodcutter": "Woodcutter", "builder": "Builder", "miner": "Miner",
 	"craftsman": "Craftsman", "merchant": "Merchant", "baker": "Baker", "healer": "Healer", "priest": "Priest",

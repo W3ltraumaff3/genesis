@@ -228,13 +228,14 @@ func _build_quick() -> void:
 	for spec: Array in [
 		["people", tr("Register"), "P", func() -> void: ui.toggle_register()],
 		["map", tr("World map"), "M", func() -> void: ui.toggle_world_map()],
+		["trade_offer", tr("Trade"), "T", func() -> void: ui.toggle_trade()],
 		["faith", tr("Miracles"), "F", func() -> void: toggle()],
 	]:
 		var b := Button.new()
 		b.theme_type_variation = "HudToggle"
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.icon = UiIcons.icon(spec[0], 48) if spec[0] == "faith" else UiIcons.glyph(spec[0], 48)
+		b.icon = UiIcons.icon(spec[0], 48) if spec[0] in ["faith", "trade_offer"] else UiIcons.glyph(spec[0], 48)
 		b.add_theme_constant_override("icon_max_width", 26)
 		b.text = spec[1]
 		b.set_meta("label", spec[1])
