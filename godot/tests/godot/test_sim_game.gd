@@ -66,20 +66,21 @@ func test_speed_and_frame_loop() -> void:
 	game._process(1.0)
 	assert_eq(w.tick, t0 + 5, "5 ticks per second at 1x")
 	game.set_speed(20)
+	assert_eq(int(game.speed), 10, "an old 20x becomes 10x")
 	game._process(0.1)
-	assert_eq(w.tick, t0 + 15, "20x: 10 more ticks in 0.1 s")
+	assert_eq(w.tick, t0 + 10, "10x: 5 more ticks in 0.1 s")
 	game._process(10.0)
-	assert_eq(w.tick, t0 + 15 + int(game.max_steps_per_frame), "steps per frame are capped")
+	assert_eq(w.tick, t0 + 10 + int(game.max_steps_per_frame), "steps per frame are capped")
 	assert_true(game.tick_fraction() >= 0.0 and game.tick_fraction() <= 1.0, "fraction in 0..1")
 	game.set_speed(0)
 	game._process(1.0)
-	assert_eq(w.tick, t0 + 15 + int(game.max_steps_per_frame), "paused")
+	assert_eq(w.tick, t0 + 10 + int(game.max_steps_per_frame), "paused")
 	game.set_speed(3)   # index 3 -> 5x
 	assert_eq(int(game.speed), 5, "speed by index")
 	game.simulating = false
 	game.set_speed(1)
 	game._process(1.0)
-	assert_eq(w.tick, t0 + 15 + int(game.max_steps_per_frame), "clients never simulate")
+	assert_eq(w.tick, t0 + 10 + int(game.max_steps_per_frame), "clients never simulate")
 
 
 func test_big_valley_preset_and_modes() -> void:

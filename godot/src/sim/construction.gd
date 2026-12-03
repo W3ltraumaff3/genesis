@@ -274,7 +274,20 @@ static func _complete(w: World, s: Structure) -> void:
 		if not upgraded.is_empty():
 			SimEvents.add(w, "upgraded", town.id, "The new %s is finished" % str(b.get("name", s.type)).to_lower(), [], [],
 				{"structure": s.id, "from": upgraded, "to": s.type})
+		elif w.tick != town.founded_tick and not SimCatalog.is_road(b) and not SimCatalog.is_field(b) 				and not bool(b.get("on_water", false)) and _first_of_type(w, town, s):
+			# A big moment (Game slows down for it, simulation.md §2a).
+			SimEvents.add(w, "first_built", town.id, "The first %s in %s is finished" % [str(b.get("name", s.type)).to_lower(), town.name],
+				[], [], {"structure": s.id, "type": s.type})
 	w.structures_revision += 1
+
+
+## True when no other finished building of `s`'s type stands in the town.
+static func _first_of_type(w: World, town: Town, s: Structure) -> bool:
+	for sid in w.structures:
+		var o: Structure = w.structures[sid]
+		if o != s and o.town_id == town.id and o.type == s.type and o.state == Structure.State.DONE:
+			return false
+	return true
 
 
 ## Rebuilds a finished building as its upgrade (cottage -> house, dirt ->

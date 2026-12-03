@@ -127,7 +127,7 @@ UI scale: the root window uses `canvas_items` stretch with a 1920x1080 reference
 
 Esc order in game: (1) top shell screen `back()`, (2) nodes in group `ui_cancel_handler` with `consume_cancel() -> bool` (HUD: cancel a build tool, close the inspector ...), (3) open the pause menu. A HUD that handles Esc itself should do it in `_unhandled_input`, mark the event handled when it closed something, ignore input while `input_enabled` is false, and emit `menu_requested` when nothing was open (the shell's own handler then finds the pause menu already open or opens it).
 
-The Gameplay setting `auto_accept_settlers` is sent to the simulation as the command `{type: "set_auto_accept", enabled}` through `Net.submit_command` on entering a game and whenever it changes. Shell actions are added at runtime by `Main.register_actions()`; reserved keys for later UI streams: `P` register, `M` world map, `Space` pause, `1-5` speed, `B` build menu.
+The Gameplay setting `auto_accept_settlers` is sent to the simulation as the command `{type: "set_auto_accept", enabled}` through `Net.submit_command` on entering a game and whenever it changes. Shell actions are added at runtime by `Main.register_actions()`; reserved keys for later UI streams: `P` register, `M` world map, `Space` pause, `1-4` speed, `N` skip to morning, `B` build menu.
 
 ## 6. Preferences (`ShellPrefs`)
 
@@ -168,6 +168,10 @@ Godot checks for leaks before scripts are unloaded, so static vars, running audi
 3. `ShellPrefs.shutdown()` disconnects and drops the prefs notifier.
 
 Streams adding a static cache of objects add its script path and var names to `AppCleanup.STATICS`. `test_ui_shell_exit.gd` boots the game headless in a child process (main menu, and `-- --quickstart` into a solo Valley with view, HUD and audio), quits with `--quit-after` and fails on any leak report or script error. `--quickstart` (user arg) skips the menu and starts a small solo world, also handy during development.
+
+## 9b. HUD speed controls (stream SIM owns them)
+
+`src/ui/hud/hud_top.gd` builds the speed row from `Game.SPEEDS`: Pause, 1×, 2×, 5×, 10× (keys Space, 1, 2, 3, 4), then **Lock speed** (padlock toggle; tooltip "Lock speed: keep this speed even when something happens") and **Skip to morning** (moon; key N; tooltip "Skip to morning (N): fast-forward to 07:00", disabled outside 20:00-05:00 with "Skip to morning works at night (20:00-05:00)"; pressed again while skipping it stops). While skipping the clock caption reads "Skipping to morning…" and the skip button stays pressed. An auto slow-down shows a toast with the reason ("Slowed down: settlers at the gate"; "Skip stopped: ..."), on clients too (from the mirrored clock). Clients see the host's speed, lock and skip state; every control is disabled with "Only the host can change the speed". The F1 help lists "1 2 3 4 Speed 1× 2× 5× 10×", "N Skip to morning" (simulation.md §2a).
 
 ## 10. In-game HUD: faith and miracles (stream UI-GAME)
 

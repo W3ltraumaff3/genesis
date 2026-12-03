@@ -191,7 +191,7 @@ func test_waiting_then_start_with_one_of_four_players() -> void:
 	assert_eq(int(g.paused_by), 1, "paused by the host")
 	g._process(1.0)
 	assert_eq(w.tick, t0 + 5, "paused")
-	assert_eq(g.clock_state(), {"speed": 0, "waiting": false, "by": 1})
+	assert_eq(g.clock_state(), {"speed": 0, "waiting": false, "by": 1, "locked": false, "skipping": false, "why": "", "slow_n": 0})
 	g.control_command(1, {"type": "set_speed", "speed": 2})
 	assert_eq(int(g.speed), 2)
 	assert_eq(int(g.paused_by), 0)
@@ -406,7 +406,7 @@ func test_loaded_world_resumes_at_1x() -> void:
 	assert_true(g.load_saved("mp_resume_test"), "loaded")
 	g.begin_waiting()
 	g.start_play(1)
-	assert_eq(int(g.speed), 1, "a loaded world starts at 1x, not its saved 20x or the last 5x")
+	assert_eq(int(g.speed), 1, "a loaded world starts at 1x, not its saved 20x (now 10x) or the last 5x")
 	g.set_speed(5, 1)
 	assert_eq(int(g.speed), 5, "players raise it afterwards")
 	# Same for a new world after a fast one.

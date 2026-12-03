@@ -12,10 +12,13 @@ extends Node
 ##    world name in LAN announcements; 2: water_surface as a terrain array.
 ## 5: the world clock (speed, waiting for players, paused by) in the session
 ##    state; clock commands (set_speed, pause, resume, start_game).
-const PROTOCOL_VERSION := 6
+## 7: speeds 1/2/5/10; the clock carries locked, skipping, why, slow_n; clock
+##    commands set_speed_lock, skip_to_morning, cancel_skip.
+const PROTOCOL_VERSION := 7
 ## Commands Net hands to Game.control_command (after the Session admin check):
 ## the clock is host state, not simulation state.
-const CLOCK_COMMANDS: Array[String] = ["set_speed", "pause", "resume", "start_game"]
+const CLOCK_COMMANDS: Array[String] = ["set_speed", "pause", "resume", "start_game", "set_speed_lock", "skip_to_morning",
+	"cancel_skip"]
 const PORT := 24713
 const LAN_PORT := 24714
 const MAX_PLAYERS := 8

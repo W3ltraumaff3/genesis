@@ -10,7 +10,12 @@ extends Node
 ##   signal command_applied(cmd, result)
 ##   Game.tick_fraction()            0..1 between the last tick and the next
 ##                                   (lerp Person.prev_pos -> pos with it)
-##   Game.set_speed(v, by=0) / Game.speed  0 = paused, else 1, 2, 5, 20
+##   Game.set_speed(v, by=0) / Game.speed  0 = paused, else 1, 2, 5, 10 (Game.SPEEDS;
+##                                   an old 20 becomes 10)
+##   Game.speed_locked / set_speed_lock(on)   no auto slow-down while locked
+##   Game.skipping / skip_to_morning() / cancel_skip() / can_skip()
+##   signal slowed_down(text)        an event slowed the game to 1x (toast text)
+##   signal skip_changed(skipping)   skip to morning started or ended
 ##   Game.waiting                    a new multiplayer world waits for players:
 ##                                   joins are placed, nothing ticks (start_play)
 ##   Game.paused_by                  player id who paused (0 = nobody / the server)
@@ -31,8 +36,11 @@ signal tick_advanced(tick: int)
 signal command_applied(cmd: Dictionary, result: Dictionary)
 signal speed_changed(speed: int)
 signal clock_changed
+signal slowed_down(text: String)
+signal skip_changed(skipping: bool)
 
-const SPEEDS: Array[int] = [0, 1, 2, 5, 20]
+## The speeds (0 = pause). The one list: the HUD reads it from here.
+const SPEEDS: Array[int] = [0, 1, 2, 5, 10]
 const DEDICATED_SIZE := World.SIZE_REGION
 
 var world: World = null
@@ -56,6 +64,18 @@ var ticks_per_second: float = 5.0
 var max_steps_per_frame: int = 40
 ## Last measured simulation cost (ms per tick, smoothed).
 var tick_ms: float = 0.0
+## Speed lock: no auto slow-down (and no skip cancel) while true. Per world.
+var speed_locked: bool = false
+## Skipping to morning (fast-forward until balance.json speed.wake_hour).
+var skipping: bool = false
+## Speed restored when the skip reaches the morning.
+var skip_resume_speed: int = 1
+## The last auto slow-down's reason and a counter (mirrored to clients).
+var slow_reason: String = ""
+var slow_count: int = 0
+
+var _event_seen: int = 0             ## last World.events id checked for slow-downs
+var _remote_clock_seen: bool = false ## client: a clock was mirrored already
 
 var _accum: float = 0.0
 var _queue: Array[Dictionary] = []   ## [{ "player": int, "cmd": Dictionary }]
@@ -112,8 +132,15 @@ func set_world(w: World, simulate: bool = true) -> void:
 	simulating = simulate
 	_accum = 0.0
 	_queue.clear()
-	# A new or loaded world starts at 1x, never at an old speed.
+	# A new or loaded world starts at 1x, never at an old speed, unlocked
+	# (load_saved restores a saved lock) and not skipping.
 	resume_speed = 1
+	speed_locked = false
+	skipping = false
+	slow_reason = ""
+	slow_count = 0
+	_remote_clock_seen = false
+	_event_seen = w.next_event_id - 1 if w != null else 0
 	if simulate and (waiting or paused_by != 0):
 		waiting = false
 		paused_by = 0
@@ -173,6 +200,10 @@ func save_current(name: String = "") -> Error:
 	var save := _save()
 	if save == null:
 		return ERR_UNAVAILABLE
+	# The clock (speed lock) is saved with the Session state, also in solo.
+	var session := _session()
+	if session != null and session.has_method("set_clock"):
+		session.call("set_clock", clock_state())
 	return save.call("save_world", world_name, world)
 
 
@@ -187,6 +218,10 @@ func load_saved(name: String) -> bool:
 	world_name = name
 	# Always 1x after Start (set_world), never the saved speed: players raise it.
 	set_world(w, true)
+	# The speed lock is kept per world (the Session clock in the save).
+	var sess: Variant = save.get("last_session")
+	if sess is Dictionary and (sess as Dictionary).get("clock") is Dictionary:
+		set_speed_lock(bool(((sess as Dictionary)["clock"] as Dictionary).get("locked", false)))
 	return true
 
 
@@ -197,6 +232,8 @@ func close_world() -> void:
 	_accum = 0.0
 	waiting = false
 	paused_by = 0
+	skipping = false
+	speed_locked = false
 	autostart_players = -1
 	world_closed.emit()
 
@@ -219,8 +256,13 @@ func set_speed(index_or_value: int, by: int = 0) -> void:
 	var v := index_or_value
 	if not SPEEDS.has(v) and index_or_value >= 0 and index_or_value < SPEEDS.size():
 		v = SPEEDS[index_or_value]
-	if not SPEEDS.has(v):
+	v = normalize_speed(v)
+	if v < 0:
 		return
+	if skipping:
+		# A speed chosen by hand ends a skip to morning.
+		skipping = false
+		skip_changed.emit(false)
 	speed = v
 	if v > 0:
 		resume_speed = v
@@ -233,6 +275,111 @@ func set_speed(index_or_value: int, by: int = 0) -> void:
 	var ai := get_node_or_null("/root/Ai") if is_inside_tree() else null
 	if ai != null and ai.has_method("set_game_speed"):
 		ai.call("set_game_speed", speed)
+
+
+## A listed speed stays; above the fastest (an old 20x) becomes the fastest
+## (10x); anything else is -1 (rejected).
+static func normalize_speed(v: int) -> int:
+	if SPEEDS.has(v):
+		return v
+	if v > SPEEDS[SPEEDS.size() - 1]:
+		return SPEEDS[SPEEDS.size() - 1]
+	return -1
+
+
+## Lock speed: keep this speed even when something happens.
+func set_speed_lock(on: bool) -> void:
+	if speed_locked == on:
+		return
+	speed_locked = on
+	clock_changed.emit()
+
+
+## Whether an event kind slows the game down (balance.json speed.slow_down).
+static func slows_down(kind: String) -> bool:
+	return bool(SimCatalog.bal("speed.slow_down." + kind, false))
+
+
+## The toast reason for a slowing event, e.g. "settlers at the gate".
+static func slow_text(e: Dictionary) -> String:
+	var why := str(SimCatalog.bal("speed.reasons." + str(e.get("kind", "")), ""))
+	return why if not why.is_empty() else str(e.get("text", ""))
+
+
+## Skip to morning is possible: a world that is not waiting, at night
+## (speed.skip_from_hour to speed.skip_until_hour), not skipping yet.
+func can_skip() -> Dictionary:
+	if world == null:
+		return SimCommands.fail("no_world")
+	if waiting:
+		return {"ok": false, "code": "waiting", "reason": "The world waits for players"}
+	if skipping:
+		return {"ok": false, "code": "already_skipping", "reason": "Already skipping to morning"}
+	var from := SimCatalog.bali("speed.skip_from_hour", 20)
+	var until := SimCatalog.bali("speed.skip_until_hour", 5)
+	var h := (world.tick % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR
+	if not (h >= from or h < until):
+		return {"ok": false, "code": "not_night",
+				"reason": "Skip to morning works at night (%02d:00-%02d:00)" % [from, until]}
+	return {"ok": true, "code": "", "reason": ""}
+
+
+## Fast-forwards (time-sliced in _process) until the morning, then returns to
+## the speed before (1x if paused). Host/solo only.
+func skip_to_morning() -> Dictionary:
+	var c := can_skip()
+	if not bool(c["ok"]):
+		return c
+	skip_resume_speed = speed if speed > 0 else 1
+	speed = skip_resume_speed
+	paused_by = 0
+	skipping = true
+	_accum = 0.0
+	skip_changed.emit(true)
+	speed_changed.emit(speed)
+	clock_changed.emit()
+	return c
+
+
+## Stops a skip by hand: back to the speed before it.
+func cancel_skip() -> void:
+	if not skipping:
+		return
+	skipping = false
+	skip_changed.emit(false)
+	set_speed(skip_resume_speed)
+
+
+func _is_morning() -> bool:
+	return world != null and world.tick % World.TICKS_PER_DAY == SimCatalog.bali("speed.wake_hour", 7) * World.TICKS_PER_HOUR
+
+
+## After a tick: a new event whose kind slows down drops a speed above 1x (or
+## a skip) to 1x, unless the speed is locked. At most one per tick.
+func _check_events() -> void:
+	var n := world.events.size()
+	if n == 0 or int(world.events[n - 1]["id"]) <= _event_seen:
+		return
+	var k := n - 1
+	while k > 0 and int(world.events[k - 1]["id"]) > _event_seen:
+		k -= 1
+	var hit: Dictionary = {}
+	for i in range(k, n):
+		var e: Dictionary = world.events[i]
+		if int(e["id"]) > _event_seen and slows_down(str(e.get("kind", ""))):
+			hit = e
+			break
+	_event_seen = int(world.events[n - 1]["id"])
+	if hit.is_empty() or speed_locked or (speed <= 1 and not skipping):
+		return
+	var text := ("Skip stopped: %s" if skipping else "Slowed down: %s") % slow_text(hit)
+	slow_reason = text
+	slow_count += 1
+	if skipping:
+		skipping = false
+		skip_changed.emit(false)
+	set_speed(1)
+	slowed_down.emit(text)
 
 
 ## Waits for players: joins and commands apply, the world does not tick.
@@ -253,9 +400,10 @@ func is_running() -> bool:
 	return world != null and not waiting and speed > 0
 
 
-## What clients see: {speed, waiting, by}.
+## What clients see: {speed, waiting, by, locked, skipping, why, slow_n}.
 func clock_state() -> Dictionary:
-	return {"speed": speed, "waiting": waiting, "by": paused_by}
+	return {"speed": speed, "waiting": waiting, "by": paused_by, "locked": speed_locked, "skipping": skipping,
+			"why": slow_reason, "slow_n": slow_count}
 
 
 ## Client: mirror the host's clock (from the Session state). Ignored where
@@ -263,18 +411,35 @@ func clock_state() -> Dictionary:
 func apply_remote_clock(state: Dictionary) -> void:
 	if simulating and world != null and is_authority():
 		return
-	var v := int(state.get("speed", speed))
-	if not SPEEDS.has(v):
+	var v := normalize_speed(int(state.get("speed", speed)))
+	if v < 0:
 		v = speed
 	var w := bool(state.get("waiting", false))
 	var by := int(state.get("by", 0))
-	if v == speed and w == waiting and by == paused_by:
+	var lk := bool(state.get("locked", false))
+	var sk := bool(state.get("skipping", false))
+	var n := int(state.get("slow_n", 0))
+	var why := str(state.get("why", ""))
+	# Toast only for slow-downs after the first mirrored clock (no stale ones on join).
+	var toast := _remote_clock_seen and n > slow_count and not why.is_empty()
+	_remote_clock_seen = true
+	slow_count = n
+	slow_reason = why
+	if v == speed and w == waiting and by == paused_by and lk == speed_locked and sk == skipping:
+		if toast:
+			slowed_down.emit(why)
 		return
 	speed = v
 	waiting = w
 	paused_by = by
+	speed_locked = lk
+	if sk != skipping:
+		skipping = sk
+		skip_changed.emit(sk)
 	speed_changed.emit(speed)
 	clock_changed.emit()
+	if toast:
+		slowed_down.emit(why)
 
 
 ## NET (host): a player is in (new or returning). In own-town worlds they get
@@ -306,17 +471,26 @@ func control_command(player_id: int, cmd: Dictionary) -> Dictionary:
 		return SimCommands.fail("no_world")
 	match str(cmd.get("type", "")):
 		"set_speed":
-			var v := SimCommands.as_int(cmd.get("speed", -1))
-			if not SPEEDS.has(v):
+			var v := normalize_speed(SimCommands.as_int(cmd.get("speed", -1)))
+			if v < 0:
 				return SimCommands.fail("bad_command")
 			set_speed(v, player_id)
 		"pause":
 			set_speed(0, player_id)
 		"resume", "start_game":
 			start_play(player_id)
+		"set_speed_lock":
+			set_speed_lock(bool(cmd.get("locked", not speed_locked)))
+		"skip_to_morning":
+			var r := skip_to_morning()
+			if not bool(r["ok"]):
+				return r
+		"cancel_skip":
+			cancel_skip()
 		_:
 			return SimCommands.fail("unknown_type")
-	return {"ok": true, "code": "", "reason": "", "speed": speed, "waiting": waiting}
+	return {"ok": true, "code": "", "reason": "", "speed": speed, "waiting": waiting, "locked": speed_locked,
+			"skipping": skipping}
 
 
 func tick_fraction() -> float:
@@ -352,6 +526,8 @@ func step_tick() -> void:
 	var t0 := Time.get_ticks_usec()
 	Sim.step(world)
 	tick_ms = lerpf(tick_ms, float(Time.get_ticks_usec() - t0) / 1000.0, 0.1)
+	if simulating:
+		_check_events()
 	tick_advanced.emit(world.tick)
 
 
@@ -363,6 +539,9 @@ func advance(n: int) -> void:
 
 func _process(delta: float) -> void:
 	if world == null or not is_authority():
+		return
+	if skipping and not waiting:
+		_skip_frame()
 		return
 	if waiting or speed == 0:
 		# Between ticks anyway: commands (blueprints, joins) apply right away,
@@ -378,6 +557,23 @@ func _process(delta: float) -> void:
 	# Drop backlog we can't catch up with (slow machine), keep the fraction.
 	if _accum > float(max_steps_per_frame):
 		_accum = fmod(_accum, 1.0)
+
+
+## One frame of a skip to morning: ticks for at most speed.skip_budget_ms so
+## the view stays responsive; at the morning it returns to the speed before.
+func _skip_frame() -> void:
+	var budget_us := SimCatalog.bali("speed.skip_budget_ms", 12) * 1000
+	var t0 := Time.get_ticks_usec()
+	while skipping and world != null:
+		if _is_morning():
+			skipping = false
+			skip_changed.emit(false)
+			set_speed(skip_resume_speed)
+			break
+		step_tick()
+		if Time.get_ticks_usec() - t0 >= budget_us:
+			break
+	_accum = 0.0
 
 
 ## Replays a command log on a fresh world of the same size/seed/mode/preset.

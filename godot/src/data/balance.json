@@ -3,14 +3,31 @@
   "time": {
     "start_hour": 7,
     "ticks_per_second": 5,
-    "speeds": [
-      0,
-      1,
-      2,
-      5,
-      20
-    ],
     "max_steps_per_frame": 40
+  },
+  "speed": {
+    "skip_from_hour": 20,
+    "skip_until_hour": 5,
+    "wake_hour": 7,
+    "skip_budget_ms": 12,
+    "slow_down": {
+      "settlers_waiting": true, "player_arrived": true, "player_joined_town": true, "petition": true,
+      "birth": true, "death": true, "wedding": true, "feud_started": true, "emigration_warning": true,
+      "first_built": true, "tier_up": true, "goal": true, "trader": true, "market_open": true,
+      "scenario_won": true, "scenario_lost": true, "rivals_won": true,
+      "fire": true, "disaster": true, "outbreak": true,
+      "settlers_arrived": false, "wedding_delayed": false, "coming_of_age": false, "left_home": false,
+      "insult": false, "crime": false, "festival": false, "upgraded": false, "miracle": false, "caravan": false,
+      "petition_answered": false, "petition_expired": false, "moved_home": false, "moved_town": false, "left_town": false
+    },
+    "reasons": {
+      "settlers_waiting": "settlers at the gate", "player_arrived": "a player arrived", "player_joined_town": "a player joined",
+      "petition": "a prayer", "birth": "a child is born", "death": "a death", "wedding": "a wedding",
+      "feud_started": "a feud broke out", "emigration_warning": "a family wants to leave", "first_built": "a new building",
+      "tier_up": "the settlement grew", "goal": "a goal reached", "trader": "a trader arrived", "market_open": "the market opened",
+      "scenario_won": "the scenario is won", "scenario_lost": "the scenario is lost", "rivals_won": "a god has won",
+      "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads"
+    }
   },
   "walk": {
     "tiles_per_tick": 0.25,
