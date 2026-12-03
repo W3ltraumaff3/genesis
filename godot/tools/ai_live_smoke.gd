@@ -10,9 +10,9 @@ extends SceneTree
 ##
 ## Checks: model discovery, a warm-up dialogue, two players chatting at once
 ## (fair share, player-first), backstory, petition and chronicle through the
-## scheduler, JSON validation of every answer. With `real`, also the living
-## villagers (ai.md §12): a SIM prayer worded, thanks and a sigh, a life goal
-## picked from the offer, a batch of speech bubbles. Exit code 1 if a live
+## scheduler, JSON validation of every answer, and the living villagers
+## (ai.md §12, skip with `nolife`): a SIM prayer worded, thanks and a sigh, a
+## life goal picked from the offer, a batch of speech bubbles. Exit code 1 if a live
 ## answer had to fall back.
 
 var ai: Node
@@ -109,7 +109,7 @@ func _run() -> void:
 	var news := await _timed(ai.chronicle(world, town_id, events))
 	print("\n[chronicle P4] %d ms (%s)\n  %s" % [news["ms"], news["source"], news["text"]])
 
-	if OS.get_cmdline_user_args().has("real"):
+	if not OS.get_cmdline_user_args().has("nolife"):
 		await _living()
 
 	var s: Dictionary = ai.status()
@@ -128,51 +128,52 @@ func _run() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 
-## Living villagers: prayer wording and reactions, a life goal choice and a
+## Living villagers (ai.md §12) in a small simulated wagon valley: a SIM
+## prayer worded, thanks and a sigh, a life goal picked from the offer and a
 ## bubble batch, all background work through the same scheduler.
 func _living() -> void:
-	var town: Town = world.towns[town_id]
+	var lw := SimSetup.start_new_world(192, 71, "solo", [1], "wagon")
+	Sim.run(lw, 4 * World.TICKS_PER_HOUR)
+	var town: Town = lw.towns[World.sorted_ids(lw.towns)[0]]
+	var hh := SimPeople.create_household(lw, town, "Larkin")
+	var lonely := SimPeople.create(lw, town, hh, Person.Sex.FEMALE, 27.0, town.center)
+	lonely.needs["social"] = 25.0
+	var other := SimPeople.create(lw, town, SimPeople.create_household(lw, town, "Wrenley"), Person.Sex.MALE, 29.0, town.center)
+	SimEcon.add_affection(lw, lonely, other, 35.0)
 	var pe: Dictionary = {}
-	for kind in ["partner", "feud", "work", "grief", "child", "heal", "hunger", "home"]:
-		for c: Array in SimFaith.candidates(world, town):
-			if pe.is_empty() and str(c[0]) == kind:
-				pe = SimFaith.add_petition(world, town, kind, int(c[1]), int(c[2]), str(c[3]), c[4])
+	for c: Array in SimFaith.candidates(lw, town):
+		if pe.is_empty() and str(c[0]) == "partner" and int(c[1]) == lonely.id:
+			pe = SimFaith.add_petition(lw, town, "partner", lonely.id, lonely.household_id, str(c[3]), c[4])
 	if pe.is_empty():
-		failures.append("no prayer candidate in the real valley")
+		failures.append("no partner prayer in the test valley")
 		return
-	var asker: Person = world.people[int(pe["person"])]
-	print("\n[prayer %s of %s, SIM text] %s" % [pe["kind"], asker.first_name, pe["text"]])
+	print("\n[prayer %s of %s, SIM text] %s" % [pe["kind"], lonely.first_name, pe["text"]])
 	for state in ["open", "answered", "expired"]:
-		var r := await _timed(ai.petition_text(world, int(pe["id"]), state))
+		var r := await _timed(ai.petition_text(lw, int(pe["id"]), state))
 		print("  %s (%s, %d ms): %s" % [state, r["source"], r["ms"], r["text"]])
-	var chooser: Person = null
-	for id in cast:
-		var p: Person = world.people[id]
-		if chooser == null and not SimLifeGoals.offer(world, p).is_empty():
-			chooser = p
-	if chooser != null:
-		var ids: Array[String] = []
-		for o in chooser.goal_offer["options"]:
-			ids.append(str(o["id"]))
-		var g := await _timed(ai.life_goal_choice(world, chooser.id))
-		print("\n[life goal P2] %s offered %s -> %s (%s, %d ms)" % [chooser.first_name, ", ".join(ids), g["text"], g["source"], g["ms"]])
-		if g["source"] == "ai" and not ids.has(str(g["text"])):
-			failures.append("life goal not from the offer: %s" % g["text"])
+	SimLifeGoals.offer(lw, lonely)
+	var ids: Array[String] = []
+	for o in lonely.goal_offer["options"]:
+		ids.append(str(o["id"]))
+	var g := await _timed(ai.life_goal_choice(lw, lonely.id))
+	print("\n[life goal P2] %s offered %s -> %s (%s, %d ms)" % [lonely.first_name, ", ".join(ids), g["text"], g["source"], g["ms"]])
+	if g["source"] == "ai" and not ids.has(str(g["text"])):
+		failures.append("life goal not from the offer: %s" % g["text"])
+	var speakers: Array[int] = [lonely.id, other.id]
+	for pid in SimTowns.residents(lw, town.id):
+		if speakers.size() < 5 and (lw.people[pid] as Person).stage >= Person.Stage.TEEN and not speakers.has(pid):
+			speakers.append(pid)
 	var keys: Array[String] = []
-	var kinds := ["chat", "flirt", "grumble", "miracle"]
-	for k in mini(4, cast.size() - 1):
+	var kinds := ["flirt", "chat", "grumble", "miracle"]
+	for k in mini(4, speakers.size() - 1):
 		var key := "live:%d" % k
 		keys.append(key)
-		ai.bubble_line(key, kinds[k], cast[k], cast[k + 1], AiLifePrompts.bubble_template(kinds[k], key))
+		ai.bubble_line(key, kinds[k], speakers[k], speakers[k + 1], AiLifePrompts.bubble_template(kinds[k], key))
 	var t0 := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - t0 < 60_000:
-		ai.director.update(world, Time.get_ticks_msec(), Callable())
+	while Time.get_ticks_msec() - t0 < 90_000:
+		ai.director.update(lw, Time.get_ticks_msec(), Callable())
 		await process_frame
-		var have := 0
-		for key in keys:
-			if ai.director.bubble_cache.has(key):
-				have += 1
-		if have == keys.size() or (int(ai.director.stats["bubble_calls"]) > 0 and not ai.director._bubble_busy):
+		if int(ai.director.stats["bubble_calls"]) > 0 and not ai.director._bubble_busy:
 			break
 	print("\n[bubbles P3] %d ms, %d calls" % [Time.get_ticks_msec() - t0, int(ai.director.stats["bubble_calls"])])
 	var got := 0
@@ -180,7 +181,7 @@ func _living() -> void:
 		var line := str(ai.director.bubble_cache.get(keys[k], ""))
 		if line != "":
 			got += 1
-		print("  %s (%s): %s" % [world.people[cast[k]].first_name, kinds[k], line if line != "" else "(template)"])
+		print("  %s (%s): %s" % [(lw.people[speakers[k]] as Person).first_name, kinds[k], line if line != "" else "(template)"])
 	if got == 0:
 		failures.append("no bubble line came back from the model")
 
