@@ -105,3 +105,24 @@ func test_settings_graphics_and_ai_defaults() -> void:
 	var g: Dictionary = s.call("graphics_params")
 	assert_eq(str(g["name"]), "high", "default preset high")
 	s.free()
+
+
+func test_atmosphere_has_one_sun_and_environment() -> void:
+	var atm := ValleyAtmosphere.new()
+	atm.setup()
+	atm.setup()
+	var suns := 0
+	var envs := 0
+	for c in atm.get_children():
+		if c is DirectionalLight3D:
+			suns += 1
+		if c is WorldEnvironment:
+			envs += 1
+	assert_eq(suns, 1, "exactly one sun")
+	assert_eq(envs, 1, "exactly one WorldEnvironment")
+	atm.set_hour(23.0)
+	assert_true(atm.night > 0.9, "night at 23:00")
+	assert_true(atm.sun.light_energy < 0.5, "moonlight is dim")
+	atm.set_hour(12.0)
+	assert_true(atm.night < 0.05, "day at noon")
+	atm.free()

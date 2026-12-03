@@ -76,12 +76,12 @@ static func _pattern(mesh: Mesh, spacing: float, size: float, seed_i: int, scale
 
 func _build_grass() -> void:
 	var ext := terrain.extent_m()
-	var spacing := 0.36 / sqrt(maxf(density, 0.1))
-	var grass_mesh := TreeKit.grass_clump(9, 0.4, 0.3, 11)
+	var spacing := 0.32 / sqrt(maxf(density, 0.1))
+	var grass_mesh := TreeKit.grass_clump(14, 0.32, 0.26, 11)
 	var pattern := _pattern(grass_mesh, spacing, GRASS_CHUNK, 1)
 	var sparse := _subset(pattern, 3, 1.55)
 	_grass_mat = _grass_material(0)
-	_grass_mat.set_shader_parameter("blade_height", 0.4)
+	_grass_mat.set_shader_parameter("blade_height", 0.32)
 	# Flowers: (kind, spacing, patchiness, freq, seed)
 	var flower_defs := [[0, 1.35, 0.8, 0.05, 1.3], [1, 2.0, 0.9, 0.035, 7.1], [2, 1.7, 0.95, 0.03, 3.7], [3, 1.5, 0.75, 0.06, 9.2], [4, 2.5, 0.85, 0.05, 5.5]]
 	var flower_patterns: Array[MultiMesh] = []

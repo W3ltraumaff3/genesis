@@ -11,10 +11,10 @@ extends SceneTree
 ## degrees, camera distance in metres, tilt in degrees, hour of day).
 
 const SHOTS := {
-	"wide": {"off": Vector2(-3.0, -7.0), "yaw": 40.0, "dist": 125.0, "tilt": -15.0, "hour": 15.2},
-	"golden": {"off": Vector2(-2.0, -5.0), "yaw": 118.0, "dist": 105.0, "tilt": -17.0, "hour": 19.15},
+	"wide": {"off": Vector2(-3.0, -7.0), "yaw": 40.0, "dist": 135.0, "tilt": -23.0, "hour": 15.2},
+	"golden": {"off": Vector2(-2.0, -5.0), "yaw": 118.0, "dist": 115.0, "tilt": -25.0, "hour": 19.15},
 	"night": {"off": Vector2(0.0, -3.0), "yaw": 30.0, "dist": 75.0, "tilt": -10.0, "hour": 22.5},
-	"street": {"off": Vector2(0.5, 1.5), "yaw": 30.0, "dist": 22.0, "tilt": 0.0, "hour": 16.3},
+	"street": {"off": Vector2(1.0, 0.5), "yaw": 160.0, "dist": 24.0, "tilt": -2.0, "hour": 16.3},
 	"market": {"off": Vector2(3.0, 2.0), "yaw": -25.0, "dist": 14.0, "tilt": 2.0, "hour": 11.0},
 	"overview": {"off": Vector2(0.0, 0.0), "yaw": 15.0, "dist": 240.0, "tilt": 0.0, "hour": 13.0},
 	"dawn": {"off": Vector2(-6.0, 4.0), "yaw": -70.0, "dist": 85.0, "tilt": -8.0, "hour": 6.6},
@@ -86,6 +86,17 @@ func _apply_debug() -> void:
 				(_valley.get("water") as Node3D).visible = false
 			"nosdfgi":
 				atm.env.sdfgi_enabled = false
+			"nosun":
+				atm.sun.visible = false
+			"noamb":
+				atm.env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+				atm.env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+			"nosky":
+				atm.env.background_mode = Environment.BG_COLOR
+				atm.env.background_color = Color.BLACK
+			"noadjust":
+				atm.env.adjustment_enabled = false
+				atm.env.glow_enabled = false
 			"nograss":
 				var n: Node = _valley.get("nature")
 				n.get_node("Grass").visible = false
@@ -128,8 +139,9 @@ func _process(delta: float) -> bool:
 			var path := "%s/%s%s.png" % [_out, _prefix, name]
 			img.save_png(ProjectSettings.globalize_path(path))
 			var atm: ValleyAtmosphere = _valley.get("atmosphere")
-			print("saved %s %s hour=%.2f night=%.2f sun_e=%.3f amb_e=%.2f exp=%.2f fps=%.0f" % [path, img.get_size(), atm.hour, atm.night,
-					atm.sun.light_energy, atm.env.ambient_light_energy, atm.env.tonemap_exposure, Engine.get_frames_per_second()])
+			print("saved %s %s hour=%.2f night=%.2f sun_e=%.3f sun_c=%s amb_e=%.2f exp=%.2f fps=%.0f lights=%d" % [path, img.get_size(), atm.hour, atm.night,
+					atm.sun.light_energy, atm.sun.light_color, atm.env.ambient_light_energy, atm.env.tonemap_exposure, Engine.get_frames_per_second(),
+					_count_lights(root)])
 			if not _queue.is_empty():
 				_setup_shot(_queue[0])
 			else:
@@ -162,3 +174,10 @@ func _report() -> void:
 		_args.get("preset", "high"), _args.get("size", "1920x1080"), times.size(), avg, 1000.0 / avg,
 		p50, p99, 1000.0 / maxf(p99, 0.001),
 		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+
+
+func _count_lights(n: Node) -> int:
+	var c := 1 if (n is Light3D and (n as Light3D).visible) else 0
+	for ch in n.get_children():
+		c += _count_lights(ch)
+	return c
