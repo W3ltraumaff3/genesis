@@ -67,7 +67,8 @@ func test_backdrop_and_toasts() -> void:
 func test_main_scene_boots_to_menu() -> void:
 	var main: Node = (load("res://src/main.tscn") as PackedScene).instantiate()
 	main.set("valley_scene", "")
-	main.set("hud_scene", "")
+	var no_hud: Array[String] = []
+	main.set("hud_scenes", no_hud)
 	main.set("splash_enabled", false)
 	_mount(main)
 	assert_true(main.get_node_or_null("WorldRoot") != null, "WorldRoot")

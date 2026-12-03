@@ -7,7 +7,10 @@ extends Node
 ## Hooks for other streams (exact paths):
 ##   /root/Main/WorldRoot              the valley view is instanced here
 ##   /root/Main/HudRoot/Hud            HUD controls go here (themed, full rect);
-##                                     res://src/ui/hud/hud.tscn is instanced automatically
+##                                     the first of HUD_SCENES that exists is instanced
+##                                     here on entering a game; its `menu_requested`
+##                                     signal opens the pause menu and its
+##                                     `input_enabled` is false while a menu is open
 ##   /root/Main/ShellLayer/ShellRoot   menus and dialogs (stack, Esc = back)
 ##   /root/Main/OverlayLayer/OverlayRoot  loading screen, toasts, banners
 ##   signals game_entered / game_exited; group "app_shell" holds this node
@@ -23,7 +26,7 @@ signal screen_opened(screen: ShellScreen)
 enum State { BOOT, SPLASH, MENU, LOADING, GAME }
 
 const VALLEY_SCENE := "res://src/view/valley.tscn"
-const HUD_SCENE := "res://src/ui/hud/hud.tscn"
+const HUD_SCENES: Array[String] = ["res://src/ui/game_ui.tscn", "res://src/ui/hud/hud.tscn"]
 const SETUP_SCRIPT := "res://src/sim/setup.gd"
 ## Expected world generation time per size (ms), for the loading bar.
 const GEN_MS := {192: 1500.0, 384: 5000.0, 512: 9000.0}
@@ -37,7 +40,7 @@ const GEN_STEPS := [
 
 ## Scenes (tests clear these to keep runs light).
 @export var valley_scene := VALLEY_SCENE
-@export var hud_scene := HUD_SCENE
+@export var hud_scenes: Array[String] = HUD_SCENES.duplicate()
 @export var splash_enabled := true
 @export var threaded_worldgen := true
 
@@ -222,13 +225,16 @@ func close_all_screens() -> void:
 			s.close()
 
 
-## Camera and world input only while no menu is open.
+## Camera, HUD and world input only while no menu is open.
 func _update_game_input() -> void:
+	var free_input := top_screen() == null
+	if hud_instance != null and is_instance_valid(hud_instance) and "input_enabled" in hud_instance:
+		hud_instance.set("input_enabled", free_input)
 	if valley == null or not is_instance_valid(valley):
 		return
 	var rig: Variant = valley.get("camera_rig")
 	if rig is Object and "input_enabled" in rig:
-		(rig as Object).set("input_enabled", top_screen() == null)
+		(rig as Object).set("input_enabled", free_input)
 
 
 func show_splash() -> void:
@@ -655,6 +661,7 @@ func enter_game() -> void:
 		ShellApi.call_on("Game", "set_speed", [1])
 	autosave_left = float(ShellPrefs.get_value("gameplay", "autosave_minutes")) * 60.0
 	apply_prefs()
+	sync_auto_accept()
 	if ls != null:
 		ls.set_progress(1.0, tr("Welcome home."))
 	await _frames(1)
@@ -666,10 +673,20 @@ func _spawn_world() -> void:
 	if (valley == null or not is_instance_valid(valley)) and valley_scene != "" and ResourceLoader.exists(valley_scene):
 		valley = (load(valley_scene) as PackedScene).instantiate()
 		world_root.add_child(valley)
-	if (hud_instance == null or not is_instance_valid(hud_instance)) and hud_scene != "" and ResourceLoader.exists(hud_scene):
-		hud_instance = (load(hud_scene) as PackedScene).instantiate()
-		hud.add_child(hud_instance)
+	if hud_instance == null or not is_instance_valid(hud_instance):
+		for path in hud_scenes:
+			if path != "" and ResourceLoader.exists(path):
+				hud_instance = (load(path) as PackedScene).instantiate()
+				hud.add_child(hud_instance)
+				if hud_instance.has_signal("menu_requested"):
+					hud_instance.connect("menu_requested", _on_hud_menu_requested)
+				break
 	_update_game_input()
+
+
+func _on_hud_menu_requested() -> void:
+	if top_screen() == null:
+		open_pause()
 
 
 func _despawn_world() -> void:
@@ -761,9 +778,20 @@ func apply_graphics() -> void:
 		valley.call("apply_settings")
 
 
+## Tells the simulation whether this player's towns welcome settlers on their
+## own when a home is free (Gameplay setting; SIM command set_auto_accept).
+func sync_auto_accept() -> void:
+	if state != State.GAME:
+		return
+	ShellApi.call_on("Net", "submit_command", [{"type": "set_auto_accept",
+			"enabled": bool(ShellPrefs.get_value("gameplay", "auto_accept_settlers"))}])
+
+
 func _on_pref_changed(section: String, key: String, _value: Variant) -> void:
 	if section == "gameplay" and key == "edge_pan":
 		apply_prefs()
+	elif section == "gameplay" and key == "auto_accept_settlers":
+		sync_auto_accept()
 
 
 # --- network events ---------------------------------------------------------------------

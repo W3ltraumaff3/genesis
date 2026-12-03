@@ -76,7 +76,7 @@ static func info(name: String, decode: bool = true) -> Dictionary:
 			var s: Variant = script.call("session_from_bytes", bytes)
 			if s is Dictionary:
 				var m := str((s as Dictionary).get("mode", ""))
-				if m != "":
+				if m != "" and str(out.get("mode", "")) == "":
 					out["mode"] = m
 				var pl: Variant = (s as Dictionary).get("players", {})
 				if pl is Dictionary:

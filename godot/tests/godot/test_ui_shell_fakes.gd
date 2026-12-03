@@ -119,6 +119,10 @@ class FakeNet extends Node:
 	func last_server() -> Dictionary:
 		return {}
 
+	func submit_command(cmd: Dictionary) -> int:
+		calls.append(["submit_command", cmd])
+		return calls.size()
+
 	func kick(id: int, ban: bool = false) -> bool:
 		calls.append(["kick", id, ban])
 		return true

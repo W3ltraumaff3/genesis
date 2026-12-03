@@ -333,7 +333,8 @@ func test_lobby_players_and_kick() -> void:
 func _main() -> Node:
 	var main: Node = (load("res://src/main.tscn") as PackedScene).instantiate()
 	main.set("valley_scene", "")
-	main.set("hud_scene", "")
+	var no_hud: Array[String] = []
+	main.set("hud_scenes", no_hud)
 	main.set("splash_enabled", false)
 	Fakes.mount(main)
 	return main
@@ -406,6 +407,33 @@ func test_save_game_and_leave() -> void:
 	assert_true(fakes.game.world == null, "world closed")
 	assert_eq(int(main.get("state")), 2, "back in the menu")
 	Fakes.unmount(main)
+
+
+func test_hud_hooks_and_auto_accept() -> void:
+	var main := _main()
+	var m: Variant = main.get("menu")
+	if m is ShellScreen:
+		(m as ShellScreen).close()
+	main.set("state", 4)
+	var hud := FakeHud.new()
+	(main.get("hud") as Control).add_child(hud)
+	main.set("hud_instance", hud)
+	hud.connect("menu_requested", Callable(main, "_on_hud_menu_requested"))
+	hud.menu_requested.emit()
+	var top: Variant = main.call("top_screen")
+	assert_true(top is PauseMenu, "HUD menu button opens the pause menu")
+	assert_false(hud.input_enabled, "HUD input off while a menu is open")
+	(top as PauseMenu).back()
+	assert_true(hud.input_enabled, "HUD input back on")
+	ShellPrefs.set_value("gameplay", "auto_accept_settlers", true)
+	assert_eq(fakes.net.called("submit_command"), ["submit_command", {"type": "set_auto_accept", "enabled": true}],
+			"auto-accept setting reaches the simulation")
+	Fakes.unmount(main)
+
+
+class FakeHud extends Control:
+	signal menu_requested
+	var input_enabled := true
 
 
 class CancelHandler extends Node:

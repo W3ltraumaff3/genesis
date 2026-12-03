@@ -49,6 +49,8 @@ func _run() -> void:
 	app = packed.instantiate()
 	app.set("splash_enabled", false)
 	app.set("valley_scene", "")
+	var no_hud: Array[String] = []
+	app.set("hud_scenes", no_hud)
 	get_tree().root.add_child.call_deferred(app)
 	await get_tree().process_frame
 	await get_tree().process_frame
