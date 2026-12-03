@@ -198,7 +198,7 @@ about 6 minutes (music dominates). Every random choice comes from a named, seede
 values at commit time (music): -18.0 LUFS, true peak -2 to -6 dBFS, crest 14-19 dB, stereo
 correlation 0.5-0.8; energy mostly below 1 kHz (low 35-70 %, low-mid 20-60 %, mid 2-8 %), a
 warm acoustic balance. Ambience loop seams: sample jump ≤ 1.1× the 99th-percentile step, level
-step < 1 dB. A human listen test is still welcome: the relative levels in §3 are the knobs.
+step between the first and last second < 2 dB (birds and owls make the rest uneven by design). A human listen test is still welcome: the relative levels in §3 are the knobs.
 
 ## 9. API and hooks for other streams
 
