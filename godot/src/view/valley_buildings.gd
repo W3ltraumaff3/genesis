@@ -22,8 +22,12 @@ var _smoke_mat: StandardMaterial3D
 var _smoke_process: ParticleProcessMaterial
 var _smoke_mesh: QuadMesh
 var smoke_tint := Color(0.85, 0.85, 0.85)
-## Tile -> deck height (world metres) for road tiles drawn as bridges.
+## Tile -> walking height (world metres) on bridge tiles (the deck, or the
+## plank walkway / work platform while it is built), see _refresh_bridges().
 var bridge_decks: Dictionary = {}
+var _bridge_at: Dictionary = {}   ## tile -> id of the structure drawn as a bridge there
+var _bridge_ctx: Dictionary = {}  ## id -> neighbours, axis, deck, look key (graphics.md §6)
+var _ramps: Dictionary = {}       ## land tile -> Array of [Vector2i from bridge to land, deck height]
 ## Night window light per structure id (0 dark .. 1 lit), see update_occupancy.
 var lit_state: Dictionary = {}
 var show_banners := true
@@ -87,11 +91,14 @@ func sync(budget_ms := -1.0) -> void:
 	var t0 := Time.get_ticks_usec()
 	var built := 0
 	_pending = false
+	_refresh_bridges()
 	var seen: Dictionary = {}
 	for id in world.structures:
 		var st: Structure = world.structures[id]
 		seen[id] = true
 		var sig := signature(st)
+		if _bridge_ctx.has(id):
+			sig += str((_bridge_ctx[id] as Dictionary)["key"])
 		if _sigs.get(id, "") == sig:
 			continue
 		if budget_ms >= 0.0 and built > 0 and float(Time.get_ticks_usec() - t0) / 1000.0 >= budget_ms:
@@ -189,22 +196,187 @@ func _is_water(t: Vector2i) -> bool:
 	return world.in_bounds(t.x, t.y) and terrain.surface[world.index(t.x, t.y)] > 0.0
 
 
-func _is_road(t: Vector2i) -> bool:
-	for id in world.structures:
-		var st: Structure = world.structures[id]
-		if st.tile == t and ViewCatalog.is_road(st.type):
-			return true
-	return false
-
-
-## Walking height at a world position: terrain, or a bridge deck.
+## Walking height at a world position: terrain, a bridge deck, or a ramp from
+## a deck end down to the bank.
 func walk_height(x: float, z: float, ground: float) -> float:
 	if bridge_decks.is_empty():
 		return ground
-	var t := Vector2i(int(x / World.TILE_SIZE), int(z / World.TILE_SIZE))
+	var t := Vector2i(floori(x / World.TILE_SIZE), floori(z / World.TILE_SIZE))
 	if bridge_decks.has(t):
 		return maxf(ground, float(bridge_decks[t]))
-	return ground
+	var ramps: Variant = _ramps.get(t)
+	if ramps == null:
+		return ground
+	var fx := x / World.TILE_SIZE - float(t.x)
+	var fz := z / World.TILE_SIZE - float(t.y)
+	var h := ground
+	for r in (ramps as Array):
+		var d: Vector2i = r[0]
+		var into := fx if d.x > 0 else (1.0 - fx if d.x < 0 else (fz if d.y > 0 else 1.0 - fz))
+		into *= World.TILE_SIZE
+		if into < BuildingKit.BRIDGE_RAMP:
+			h = maxf(h, lerpf(float(r[1]), ground, into / BuildingKit.BRIDGE_RAMP))
+	return h
+
+
+# --- bridges (graphics.md §6) ------------------------------------------------------
+
+const _DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]   ## E, W, S, N
+
+
+## Drawn as a bridge: the `bridge` building (catalog on_water) or a road over water.
+func is_bridge(st: Structure) -> bool:
+	return ViewCatalog.is_bridge(st.type) or (ViewCatalog.is_road(st.type) and _is_water(st.tile))
+
+
+## Water surface under a bridge tile (world metres).
+func _bridge_surface(t: Vector2i) -> float:
+	var s := terrain.surface[world.index(t.x, t.y)]
+	return s if s > 0.0 else world.height[world.index(t.x, t.y)]
+
+
+## Neighbour code of tile `n` for a bridge next to it.
+func _side_code(n: Vector2i) -> int:
+	if _bridge_at.has(n):
+		return BuildingKit.SIDE_BRIDGE
+	if not world.in_bounds(n.x, n.y) or _is_water(n):
+		return BuildingKit.SIDE_WATER
+	return BuildingKit.SIDE_LAND
+
+
+## Ground height where a ramp from bridge tile `t` towards `d` meets the bank.
+func _bank_height(t: Vector2i, d: Vector2i) -> float:
+	var reach := World.TILE_SIZE * 0.5 + BuildingKit.BRIDGE_RAMP
+	var x := (float(t.x) + 0.5) * World.TILE_SIZE + float(d.x) * reach
+	var z := (float(t.y) + 0.5) * World.TILE_SIZE + float(d.y) * reach
+	return terrain.height_at(x, z)
+
+
+## Every bridge tile's neighbours (land, water, bridge), crossing axis, deck
+## height and look key; the walking heights (`bridge_decks`) and the ramps
+## onto the banks. Connected bridge tiles share one deck height and look.
+func _refresh_bridges() -> void:
+	_bridge_at.clear()
+	_bridge_ctx.clear()
+	bridge_decks.clear()
+	_ramps.clear()
+	for id in world.structures:
+		var st: Structure = world.structures[id]
+		if is_bridge(st):
+			_bridge_at[st.tile] = id
+	if _bridge_at.is_empty():
+		return
+	var tiles: Array = _bridge_at.keys()
+	tiles.sort()
+	# Sides and axis: the axis whose both ends reach land or bridge; ties keep
+	# the structure's rotation (0 east-west, 1 north-south).
+	var sides_of: Dictionary = {}
+	var along: Dictionary = {}
+	for t: Vector2i in tiles:
+		var st: Structure = world.structures[_bridge_at[t]]
+		var sides: Array[int] = []
+		for d in _DIRS:
+			sides.append(_side_code(t + d))
+		var ax := int(sides[0] != BuildingKit.SIDE_WATER) + int(sides[1] != BuildingKit.SIDE_WATER)
+		var az := int(sides[2] != BuildingKit.SIDE_WATER) + int(sides[3] != BuildingKit.SIDE_WATER)
+		sides_of[t] = sides
+		along[t] = ax > az or (ax == az and st.rotation % 2 == 0)
+	# Connected bridges: one deck (highest surface + clearance, at least the
+	# banks at its ends), one stone colour and colour variation.
+	var comp: Dictionary = {}
+	var comps: Array[Dictionary] = []
+	for t: Vector2i in tiles:
+		if comp.has(t):
+			continue
+		var idx := comps.size()
+		var group: Array[Vector2i] = [t]
+		comp[t] = idx
+		var head := 0
+		while head < group.size():
+			var q := group[head]
+			head += 1
+			for d in _DIRS:
+				var n := q + d
+				if _bridge_at.has(n) and not comp.has(n):
+					comp[n] = idx
+					group.append(n)
+		var surf := -INF
+		var bank := -INF
+		var first := 0
+		var anchor := t
+		for q in group:
+			surf = maxf(surf, _bridge_surface(q))
+			var qs: Array[int] = sides_of[q]
+			for k in 4:
+				if qs[k] == BuildingKit.SIDE_LAND:
+					bank = maxf(bank, _bank_height(q, _DIRS[k]))
+			var sid: int = _bridge_at[q]
+			if first == 0 or sid < first:
+				first = sid
+				anchor = q
+		var deck := surf + BuildingKit.BRIDGE_CLEARANCE
+		deck = maxf(deck, minf(bank + 0.05, surf + 3.0))
+		comps.append({"deck": deck, "seed": (world.structures[first] as Structure).variant_seed,
+			"anchor": Vector2((float(anchor.x) + 0.5) * World.TILE_SIZE, (float(anchor.y) + 0.5) * World.TILE_SIZE)})
+	for t: Vector2i in tiles:
+		var id: int = _bridge_at[t]
+		var st: Structure = world.structures[id]
+		var c: Dictionary = comps[comp[t]]
+		var sides: Array[int] = sides_of[t]
+		var along_x: bool = along[t]
+		var hi := t + (Vector2i(1, 0) if along_x else Vector2i(0, -1))
+		var pier_hi := not (_bridge_at.has(hi) and bool(along[hi]) == along_x)
+		var surf := _bridge_surface(t)
+		var deck: float = c["deck"]
+		var banks: Array[float] = []
+		var bank_cm: Array[int] = []
+		for k in 4:
+			var bh := _bank_height(t, _DIRS[k]) - surf if sides[k] == BuildingKit.SIDE_LAND else 0.0
+			banks.append(bh)
+			bank_cm.append(roundi(bh * 20.0))
+		var ruin := st.state == Structure.State.RUIN
+		bridge_decks[t] = surf + BuildingKit.bridge_walk_y(st.stage, deck - surf, ruin)
+		if st.stage >= 2 and not ruin:
+			# Ramps at the deck ends only (the banks along the crossing axis).
+			for k in ([0, 1] if along_x else [2, 3]):
+				if sides[k] == BuildingKit.SIDE_LAND:
+					var lt := t + _DIRS[k]
+					if not _ramps.has(lt):
+						_ramps[lt] = []
+					(_ramps[lt] as Array).append([_DIRS[k], deck])
+		_bridge_ctx[id] = {"sides": sides, "banks": banks, "along_x": along_x, "pier_hi": pier_hi, "surf": surf, "deck": deck,
+			"seed": c["seed"], "anchor": c["anchor"],
+			"key": "|b%s%s%s|%d|%d|%d|%s" % [str(sides), "x" if along_x else "z", "p" if pier_hi else "-", roundi(deck * 50.0),
+				roundi(surf * 50.0), int(c["seed"]), str(bank_cm)]}
+
+
+## A bridge tile (graphics.md §6): the shared stone bridge look, merged into
+## the building blocks once finished.
+func _build_bridge(st: Structure, node: Node3D) -> Node3D:
+	var bc: Dictionary = _bridge_ctx[st.id]
+	var surf: float = bc["surf"]
+	var xf := Transform3D(Basis.IDENTITY, Vector3(float(st.tile.x) * World.TILE_SIZE, surf, float(st.tile.y) * World.TILE_SIZE))
+	node.transform = xf
+	var bed := world.height[world.index(st.tile.x, st.tile.y)] - surf
+	var kit := BuildingKit.bridge(bool(bc["along_x"]), float(bc["deck"]) - surf, bed, int(bc["seed"]), {"sides": bc["sides"],
+		"banks": bc["banks"], "pier_hi": bc["pier_hi"], "stage": st.stage, "ruin": st.state == Structure.State.RUIN})
+	var mi := MeshInstance3D.new()
+	mi.mesh = kit["mesh"]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+	node.add_child(mi)
+	_meshes[st.id] = mi
+	mi.set_instance_shader_parameter("lit", float(lit_state.get(st.id, 1.0)))
+	if show_banners and st.state == Structure.State.BUILDING:
+		_add_banner(st, node, kit)
+	if merge_enabled and st.state != Structure.State.BUILDING:
+		_add_parts(st, node, mi, xf, false)
+		# One colour variation along the whole bridge.
+		var a: Vector2 = bc["anchor"]
+		_set_state(st.id, 2, a.x)
+		_set_state(st.id, 3, a.y)
+	_anchors[st.id] = [PackedVector3Array(), PackedVector3Array()]
+	return node
 
 
 func _near_water(st: Structure) -> bool:
@@ -219,21 +391,13 @@ func _build(st: Structure) -> Node3D:
 	var node := Node3D.new()
 	node.name = "S%d_%s" % [st.id, st.type]
 	add_child(node)
+	if _bridge_ctx.has(st.id):
+		return _build_bridge(st, node)
 	var xf := _structure_transform(st)
 	node.transform = xf
 	var kit: Dictionary
 	var road := ViewCatalog.is_road(st.type)
-	if road and _is_water(st.tile):
-		var deck := maxf(terrain.surface[world.index(st.tile.x, st.tile.y)], world.water_level) + 1.5
-		var along_x := _is_road(st.tile + Vector2i(1, 0)) or _is_road(st.tile + Vector2i(-1, 0))
-		kit = BuildingKit.bridge(along_x, deck - xf.origin.y, world.height_at(st.tile.x, st.tile.y) - xf.origin.y, st.variant_seed)
-		bridge_decks[st.tile] = deck
-		var bmi := MeshInstance3D.new()
-		bmi.mesh = kit["mesh"]
-		node.add_child(bmi)
-		_anchors[st.id] = [PackedVector3Array(), PackedVector3Array()]
-		return node
-	elif road:
+	if road:
 		var key := "%s|%d" % [st.type, st.variant_seed & 7]
 		if not _road_cache.has(key):
 			_road_cache[key] = BuildingKit.build(st.type, 3, st.variant_seed & 7)

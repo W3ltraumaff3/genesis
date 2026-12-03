@@ -148,6 +148,32 @@ func test_every_site_pair_connected() -> void:
 			assert_true(WorldGen.sites_connected(w), "size %d seed %d: all sites reachable on foot" % [size, seed_value])
 
 
+func test_crossings_are_straight_one_tile_wide_bridges() -> void:
+	# Every worldgen crossing is a straight span across the river: each bridge
+	# tile continues along its rotation axis to land or another bridge, and no
+	# bridge tile has a bridge beside it (no 2D blobs, no corner tiles).
+	var total := 0
+	for seed_value in [1, 2, 3, 4, 5, 6, 7, 8]:
+		var w := WorldGen.generate(192, seed_value)
+		var at: Dictionary = {}
+		for sid in World.sorted_ids(w.structures):
+			var s: Structure = w.structures[sid]
+			if s.type == "bridge":
+				at[s.tile] = s.rotation
+		for t: Vector2i in at:
+			var along := Vector2i(1, 0) if int(at[t]) == 0 else Vector2i(0, 1)
+			var beside := Vector2i(along.y, along.x)
+			for d in [along, -along]:
+				var n: Vector2i = t + d
+				var land := w.ground[w.index(n.x, n.y)] != World.Ground.WATER
+				assert_true(land or at.has(n), "seed %d bridge %s: deck reaches land or bridge towards %s" % [seed_value, t, d])
+				if at.has(n):
+					assert_eq(int(at[n]), int(at[t]), "seed %d bridge %s: one axis along the span" % [seed_value, t])
+			assert_false(at.has(t + beside) or at.has(t - beside), "seed %d bridge %s: one tile wide" % [seed_value, t])
+			total += 1
+	assert_true(total > 0, "some crossings")
+
+
 func test_trails_cross_rivers_on_bridges() -> void:
 	var found := false
 	for seed_value in [1, 2, 3, 4, 5]:

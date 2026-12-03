@@ -825,6 +825,7 @@ static func _trails(w: World, _r: RandomNumberGenerator, nav: AStarGrid2D, slope
 				best_cost = cost
 				exit_tile = c
 	routes.append(nav.get_id_path(start, exit_tile))
+	routes = _straight_crossings(w, nav, routes)
 	var bridged := {}
 	for route: Array[Vector2i] in routes:
 		for k in route.size():
@@ -841,22 +842,193 @@ static func _trails(w: World, _r: RandomNumberGenerator, nav: AStarGrid2D, slope
 				w.ground[i] = World.Ground.ROAD_DIRT
 				trees[i] = 0
 				rocks[i] = 0
-			# A diagonal step past water: bridge the corner tiles so the
-			# crossing is connected edge to edge.
+			# A diagonal step needs one walkable corner to be connected edge
+			# to edge. Crossings are straight (_straight_crossings), so this
+			# only bridges a corner when a crossing found no straight span.
 			if k > 0 and absi(p.x - prev.x) == 1 and absi(p.y - prev.y) == 1:
 				var corners: Array[Vector2i] = [Vector2i(prev.x, p.y), Vector2i(p.x, prev.y)]
 				var open_corner := false
 				for c in corners:
 					var ci := w.index(c.x, c.y)
-					if w.ground[ci] == World.Ground.WATER and not bridged.has(ci):
-						bridged[ci] = true
-						bridges.append([c, 0 if absi(along.x) >= absi(along.y) else 1])
-					if bridged.has(ci) or _open_land(w, ci, rocks, slope):
+					if bridged.has(ci) or (w.ground[ci] != World.Ground.WATER and _open_land(w, ci, rocks, slope)):
 						open_corner = true
 				if not open_corner:
-					# Rock or a cliff on both corners: cut the trail through one.
-					var ci := w.index(corners[0].x, corners[0].y)
-					w.ground[ci] = World.Ground.ROAD_DIRT
-					trees[ci] = 0
-					rocks[ci] = 0
+					var c0 := corners[0]
+					for c in corners:
+						if w.ground[w.index(c.x, c.y)] == World.Ground.WATER:
+							c0 = c
+							break
+					var ci := w.index(c0.x, c0.y)
+					if w.ground[ci] == World.Ground.WATER:
+						bridged[ci] = true
+						bridges.append([c0, 0 if absi(along.x) >= absi(along.y) else 1])
+					else:
+						# Rock or a cliff on both corners: cut the trail through one.
+						w.ground[ci] = World.Ground.ROAD_DIRT
+						trees[ci] = 0
+						rocks[ci] = 0
 	return bridges
+
+
+## Longest straight bridge worldgen builds (tiles) and how far from the
+## trail's own crossing it looks for a narrower straight span (tiles).
+const BRIDGE_MAX_SPAN := 14
+const BRIDGE_SEARCH := 8
+
+
+## Rewrites every place a route crosses water (water tiles on the route, or a
+## diagonal step between two water corners) into a straight, one-tile-wide
+## crossing along one axis: the trail walks along its bank to the start of the
+## narrowest straight span near the original crossing, crosses it, and walks
+## from the far end back to where it continued. Land detours avoid water.
+## A crossing without a straight span keeps its original route (fallback).
+static func _straight_crossings(w: World, nav: AStarGrid2D, routes: Array) -> Array:
+	var size := w.size
+	# Land components (4-connected; water splits them), to tell the banks apart.
+	var comp := PackedInt32Array()
+	comp.resize(size * size)
+	comp.fill(-1)
+	var label := 0
+	for start in size * size:
+		if comp[start] != -1 or w.ground[start] == World.Ground.WATER:
+			continue
+		var q := PackedInt32Array([start])
+		comp[start] = label
+		var head := 0
+		while head < q.size():
+			var i := q[head]
+			head += 1
+			var x := i % size
+			var y := i / size
+			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var nx := x + o.x
+				var ny := y + o.y
+				if nx < 0 or ny < 0 or nx >= size or ny >= size:
+					continue
+				var j := ny * size + nx
+				if comp[j] == -1 and w.ground[j] != World.Ground.WATER:
+					comp[j] = label
+					q.append(j)
+		label += 1
+	# Detours on land only.
+	for i in size * size:
+		if w.ground[i] == World.Ground.WATER:
+			nav.set_point_solid(Vector2i(i % size, i / size), true)
+	var used: Dictionary = {}   # tile index -> true: spans already chosen (shared by routes)
+	var out: Array = []
+	for route: Array[Vector2i] in routes:
+		var res: Array[Vector2i] = []
+		var k := 0
+		while k < route.size():
+			var p := route[k]
+			if k == 0 or not _wet_step(w, route[k - 1], p):
+				res.append(p)
+				k += 1
+				continue
+			# A crossing from land tile a = route[k - 1] (already in res) to the
+			# next land tile b = route[e].
+			var a := route[k - 1]
+			var e := k
+			while e < route.size() and w.ground[w.index(route[e].x, route[e].y)] == World.Ground.WATER:
+				e += 1
+			if e >= route.size() or w.ground[w.index(a.x, a.y)] == World.Ground.WATER:
+				res.append_array(route.slice(k))
+				break
+			var b := route[e]
+			var span := _best_span(w, comp, used, a, b)
+			var to_start: Array[Vector2i] = []
+			var from_end: Array[Vector2i] = []
+			if not span.is_empty():
+				to_start = nav.get_id_path(a, span["bank_a"])
+				from_end = nav.get_id_path(span["bank_b"], b)
+			if span.is_empty() or to_start.is_empty() or from_end.is_empty():
+				res.append_array(route.slice(k, e + 1))   # fallback: as walked
+				k = e + 1
+				continue
+			var tiles: Array[Vector2i] = span["tiles"]
+			for t in tiles:
+				used[w.index(t.x, t.y)] = true
+			res.append_array(to_start.slice(1))
+			res.append_array(tiles)
+			res.append_array(from_end)
+			k = e + 1
+		out.append(res)
+	for i in size * size:
+		if w.ground[i] == World.Ground.WATER:
+			nav.set_point_solid(Vector2i(i % size, i / size), false)
+	return out
+
+
+## A step of a route that is wet: onto or off water, or diagonal between two
+## water corners.
+static func _wet_step(w: World, q: Vector2i, p: Vector2i) -> bool:
+	if w.ground[w.index(p.x, p.y)] == World.Ground.WATER or w.ground[w.index(q.x, q.y)] == World.Ground.WATER:
+		return true
+	if absi(p.x - q.x) == 1 and absi(p.y - q.y) == 1:
+		return w.ground[w.index(q.x, p.y)] == World.Ground.WATER and w.ground[w.index(p.x, q.y)] == World.Ground.WATER
+	return false
+
+
+## The best straight span near a crossing from land tile `a` to land tile `b`:
+## a row or column of water tiles with land at both ends, one end on a's
+## bank and the other on b's. Narrow spans close to the trail win; a span an
+## earlier route already uses wins outright (no parallel twin bridges).
+## {} when there is none. Deterministic scan order.
+static func _best_span(w: World, comp: PackedInt32Array, used: Dictionary, a: Vector2i, b: Vector2i) -> Dictionary:
+	var ca := comp[w.index(a.x, a.y)]
+	var cb := comp[w.index(b.x, b.y)]
+	var mid := (a + b) / 2
+	var best: Dictionary = {}
+	var best_score := INF
+	for axis in 2:
+		var dir := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
+		var side := Vector2i(0, 1) if axis == 0 else Vector2i(1, 0)
+		for off in range(-BRIDGE_SEARCH, BRIDGE_SEARCH + 1):
+			var line := mid + side * off
+			var s := -BRIDGE_SEARCH - BRIDGE_MAX_SPAN
+			while s <= BRIDGE_SEARCH + BRIDGE_MAX_SPAN:
+				var t0 := line + dir * s
+				var before := t0 - dir
+				if not (w.in_bounds(t0.x, t0.y) and w.in_bounds(before.x, before.y)) or w.ground[w.index(t0.x, t0.y)] != World.Ground.WATER \
+						or w.ground[w.index(before.x, before.y)] == World.Ground.WATER:
+					s += 1
+					continue
+				var n := 0
+				var t := t0
+				while w.in_bounds(t.x, t.y) and w.ground[w.index(t.x, t.y)] == World.Ground.WATER and n <= BRIDGE_MAX_SPAN:
+					t += dir
+					n += 1
+				s += maxi(n, 1)
+				if n > BRIDGE_MAX_SPAN or not w.in_bounds(t.x, t.y):
+					continue
+				var e0 := before
+				var e1 := t
+				if w.ground[w.index(e0.x, e0.y)] == World.Ground.ROCK or w.ground[w.index(e1.x, e1.y)] == World.Ground.ROCK:
+					continue
+				var c0 := comp[w.index(e0.x, e0.y)]
+				var c1 := comp[w.index(e1.x, e1.y)]
+				var bank_a := Vector2i(-1, -1)
+				var bank_b := Vector2i(-1, -1)
+				if c0 == ca and c1 == cb:
+					bank_a = e0
+					bank_b = e1
+				elif c1 == ca and c0 == cb:
+					bank_a = e1
+					bank_b = e0
+				else:
+					continue
+				var tiles: Array[Vector2i] = []
+				var reused := true
+				for m in n:
+					var tt := t0 + dir * m
+					tiles.append(tt)
+					reused = reused and used.has(w.index(tt.x, tt.y))
+				if bank_a == e1:
+					tiles.reverse()
+				var score := float(n) * 3.0 + Vector2(a - bank_a).length() + Vector2(b - bank_b).length()
+				if reused:
+					score -= 1000.0
+				if score < best_score:
+					best_score = score
+					best = {"tiles": tiles, "bank_a": bank_a, "bank_b": bank_b}
+	return best

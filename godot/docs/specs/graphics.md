@@ -188,7 +188,7 @@ Work triggered by world changes is spread over frames instead of stalling one:
 - Merged building blocks (draw calls): finished structures are drawn as one
   mesh per 64 m block and material (roads: per 32 m block, faded out at
   100 m), repeated ASSETS parts (fence segments) as one MultiMesh per block
-  and model; construction sites and bridges keep their own nodes. That cut
+  and model; construction sites keep their own nodes (bridges: §6). That cut
   the town's building draws from ~1,260 to ~110 per view (shadow passes
   included; all draws per view ~2,575 -> ~1,260 on Low). Per-building shader
   state lives in a data texture (`state_tex`, two texels per slot: lit,
@@ -242,3 +242,42 @@ autoplayer time. `--share-runs ultra:1440,...` limits the sharing runs.
 Godot's output is drained on its own thread so the model hooks (which wait
 for the model's current answer) never block Godot on a full stdout pipe:
 that had shown up as 1-2 s "frames" at the start of share phases.
+
+## 6. Structure and water rendering rules
+
+- **Every catalog id has its own builder** in `BuildingKit` (`BuildingKit.BUILDERS`,
+  guarded by `test_view_kits.gd`). An id without one renders as a neutral
+  placeholder (a grey stone plinth with a marker post, no windows, chimneys,
+  smoke or lights) and logs one warning per id; it never falls back to a
+  house.
+- **Bridges** (the `bridge` building, catalog `on_water`, and road tiles over
+  water) share one look, `BuildingKit.bridge()`: a stone arch bridge.
+  - Per tile the crossing axis is the one whose both ends reach land or
+    another bridge tile; ties keep the structure's `rotation` (0 east-west,
+    1 north-south). Arches open along the river, piers stand across it.
+  - Connected bridge tiles (4-neighbours) form one bridge with **one deck
+    height**: the highest water surface under it plus 1.0 m, at least the
+    bank height at its land ends. Neighbouring bridge tiles join without
+    gaps or repeated end pieces; parapets run along the sides of the
+    crossing (open water, or a bank beside the deck: retaining wall); an
+    end piece (abutment into the bank, a ramp of 1.6 m down to the bank
+    with wing walls and end posts) only where the crossing axis meets land.
+    An end over open water (a bridge still growing tile by tile) stays open.
+    Player-built shapes stay bridges: two rows side by side make one wider
+    deck (no parapet between them), an L joins at the corner.
+  - `ValleyBuildings.bridge_decks` (tile -> walking height) holds the deck
+    for finished tiles and for the deck stage; villagers walk on it
+    (`walk_height`, also over the ramps) and picking hits the deck.
+  - Construction stages: 0 stakes in the water, a plank walkway and stone and
+    timber piled on the bank; 1 piers and abutments rising with a timber work
+    platform; 2 arches on timber centring and the bare deck slab; 3 finished
+    (cobbled deck, parapets, end pieces).
+  - Finished bridges merge into the building blocks like other buildings
+    (they share the per-bridge shader state so the colour variation is even
+    along a bridge); a tile is rebuilt when its neighbours or deck height
+    change. No windows, chimney smoke or lights.
+- **Water** is drawn only where the world has water: `water_surface` (> 0)
+  or `ground == WATER`. The global `water_level` (the lowest surface, the
+  river mouth) floods tiles below it only for worlds without a ground layer;
+  land that lies below the river mouth stays land (it had rendered as a
+  white sheet of shoreline foam). Foam stays a band along shores and rapids.

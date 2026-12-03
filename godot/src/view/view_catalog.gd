@@ -18,7 +18,7 @@ const FALLBACK := {
 	"shrine": [2, 2, "faith"], "chapel": [3, 4, "faith"],
 	"garden": [2, 2, "decoration"], "fountain": [2, 2, "decoration"],
 	"lantern": [1, 1, "decoration"], "bench": [1, 1, "decoration"], "flower_bed": [1, 1, "decoration"],
-	"stockpile": [2, 2, "industry"], "cemetery": [3, 3, "faith"],
+	"stockpile": [2, 2, "industry"], "cemetery": [3, 3, "faith"], "bridge": [1, 1, "roads"],
 }
 
 static var _entries: Dictionary = {}
@@ -73,3 +73,9 @@ static func category_of(id: String) -> String:
 
 static func is_road(id: String) -> bool:
 	return id.begins_with("road_")
+
+
+## Built over water (catalog `on_water`): drawn as a bridge (graphics.md §6).
+static func is_bridge(id: String) -> bool:
+	var e: Dictionary = entries().get(id, {})
+	return bool(e.get("on_water", id == "bridge"))

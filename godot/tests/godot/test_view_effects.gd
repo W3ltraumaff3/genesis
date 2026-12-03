@@ -158,6 +158,38 @@ func test_water_follows_water_surface() -> void:
 	t.free()
 
 
+func test_land_below_the_river_mouth_stays_dry() -> void:
+	# water_level is the lowest surface (the river mouth); a hollow lower than
+	# that elsewhere is land in SIM (walkable, grass) and must not render as a
+	# sheet of shallow water (it showed as white shore foam).
+	var w := World.new()
+	w.size = 16
+	w.water_level = 2.0
+	w.height.resize(256)
+	w.height.fill(3.0)
+	w.ground.resize(256)
+	w.fertility.resize(256)
+	w.water_surface.resize(256)
+	for y in 16:
+		var i := w.index(8, y)
+		w.ground[i] = World.Ground.WATER
+		w.height[i] = 1.2
+		w.water_surface[i] = 2.0
+	for y in range(2, 6):
+		for x in range(2, 6):
+			w.height[w.index(x, y)] = 0.5   # a dry hollow below the mouth
+	var surf := ValleyWater.surfaces(w)
+	assert_near(surf[w.index(3, 3)], 0.0, 0.001, "dry hollow below water_level stays land")
+	assert_near(surf[w.index(8, 3)], 2.0, 0.001, "the river keeps its surface")
+	# Worlds without a ground layer still flood below water_level.
+	var bare := World.new()
+	bare.size = 4
+	bare.water_level = 2.0
+	bare.height.resize(16)
+	bare.height.fill(1.0)
+	assert_near(ValleyWater.surfaces(bare)[5], 2.0, 0.001, "no ground layer: water_level floods")
+
+
 func test_pick_and_selection() -> void:
 	var v := _valley()
 	var rig: CameraRig = v.get("camera_rig")

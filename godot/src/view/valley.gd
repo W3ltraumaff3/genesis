@@ -707,12 +707,12 @@ func pick(screen_pos: Vector2) -> Dictionary:
 	for i in 200:
 		t += 1.0 + t * 0.02
 		var q := from + dir * t
-		if q.y <= terrain.height_at(q.x, q.z):
+		if q.y <= _surface_at(q.x, q.z):
 			var a := prev
 			var b := q
 			for k in 8:
 				var m := (a + b) * 0.5
-				if m.y <= terrain.height_at(m.x, m.z):
+				if m.y <= _surface_at(m.x, m.z):
 					b = m
 				else:
 					a = m
@@ -762,6 +762,12 @@ func height_at(x: float, z: float) -> float:
 	return terrain.height_at(x, z)
 
 
+## What a ray or a villager meets: the ground, or a bridge deck and its ramps.
+func _surface_at(x: float, z: float) -> float:
+	var h := terrain.height_at(x, z)
+	return buildings.walk_height(x, z, h) if buildings != null else h
+
+
 func focus_on(pos: Vector3, zoom := -1.0) -> void:
 	camera_rig.focus_on(pos, zoom)
 
@@ -779,7 +785,7 @@ func person_world_position(person_id: int) -> Vector3:
 	var t := p.prev_pos.lerp(p.pos, a)
 	var x := t.x * World.TILE_SIZE + 1.0
 	var z := t.y * World.TILE_SIZE + 1.0
-	return Vector3(x, terrain.height_at(x, z), z)
+	return Vector3(x, _surface_at(x, z), z)
 
 
 ## What a hitch line records about the moment (no names or texts).
