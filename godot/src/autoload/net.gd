@@ -12,7 +12,7 @@ extends Node
 ##    world name in LAN announcements; 2: water_surface as a terrain array.
 ## 5: the world clock (speed, waiting for players, paused by) in the session
 ##    state; clock commands (set_speed, pause, resume, start_game).
-const PROTOCOL_VERSION := 5
+const PROTOCOL_VERSION := 6
 ## Commands Net hands to Game.control_command (after the Session admin check):
 ## the clock is host state, not simulation state.
 const CLOCK_COMMANDS: Array[String] = ["set_speed", "pause", "resume", "start_game"]
@@ -46,6 +46,8 @@ const CHECKSUM_INTERVAL_S := 5.0
 const RESYNC_MIN_INTERVAL_S := 10.0
 const SNAPSHOT_CHUNK := 65536
 const CAMERA_INTERVAL_S := 0.25
+const STATUS_INTERVAL_S := 2.0   # player status (ping, connection state) to clients
+const STATUS_STATES: Array[String] = ["connected", "reconnecting", "away"]
 const CMD_MAX_BYTES := 8192
 const CMD_BURST := 40.0
 const CMD_RATE := 20.0
@@ -106,6 +108,7 @@ signal command_result(request_id: int, result: Dictionary)
 signal ai_result(request_id: int, result: Dictionary)   # client: answer to request_ai {ok, text, source, error}
 signal session_ended(reason: String)           # any mode: hosting/joining stopped
 signal server_empty_changed(empty: bool)       # dedicated server: nobody / somebody connected
+signal player_status_changed                   # player_status (ping, connected/reconnecting/away) changed
 
 var mode: int = Mode.NONE
 var max_players: int = MAX_PLAYERS
@@ -118,6 +121,9 @@ var upnp_status: String = ""
 var external_ip: String = ""
 var lan_games: Array = []
 var lan_listening: bool = false
+## Player id -> {ping (ms, -1 unknown), state: connected|reconnecting|away}
+## (host: measured every STATUS_INTERVAL_S; client: as the host sent it).
+var player_status: Dictionary = {}
 var quiet: bool = false
 ## false in tests and the smoke tool: no identity file is read or written.
 var persist: bool = true
@@ -157,6 +163,8 @@ var _delta_urgent: bool = false
 var _checksum_due: float = 0.0
 var _positions_due: float = 0.0
 var _session_dirty: bool = false
+var _status_due: float = 0.0
+var _lost_at: Dictionary = {}       # host: player id -> when their connection was lost
 var _snapshot_serial: int = 0
 var _was_empty: bool = true
 var _idle_since: float = 0.0
@@ -372,6 +380,11 @@ func leave(reason: String = "") -> void:
 	_clients.clear()
 	_stats.clear()
 	_tracker.clear()
+	_lost_at.clear()
+	_status_due = 0.0
+	if not player_status.is_empty():
+		player_status = {}
+		player_status_changed.emit()
 	_world = null
 	_delta_urgent = false
 	_token = ""
@@ -403,6 +416,77 @@ func is_reconnecting() -> bool:
 
 func reconnect_time_left() -> float:
 	return maxf(0.0, _reconnect_deadline - _now()) if mode == Mode.RECONNECTING else 0.0
+
+
+## Ping and connection state of a player: {ping: ms (-1 unknown, 0 the host
+## itself), state: "connected" | "reconnecting" | "away"}. Host and client.
+func status_of(player_id: int) -> Dictionary:
+	if is_client() and player_id == local_player_id() and is_reconnecting():
+		return {"ping": -1, "state": "reconnecting"}
+	if _is_hosting():
+		var live := player_status_all()
+		if live.has(player_id):
+			return live[player_id]
+	elif player_status.has(player_id):
+		return (player_status[player_id] as Dictionary).duplicate()
+	var s := _session()
+	var on: bool = s != null and s.has_player(player_id) and bool(s.players[player_id].get("connected", false))
+	if player_id != 0 and player_id == local_player_id():
+		on = true
+	return {"ping": 0 if is_host() and player_id == _local_player else -1, "state": "connected" if on else "away"}
+
+
+## Host: the status of every Session player, measured now.
+func player_status_all() -> Dictionary:
+	var out := {}
+	var s := _session()
+	if s == null:
+		return out
+	var now := _now()
+	var enet: ENetMultiplayerPeer = null
+	if multiplayer != null and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		enet = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var ids: Array = s.players.keys()
+	ids.sort()
+	for id in ids:
+		var pid := int(id)
+		var st := {"ping": -1, "state": "away"}
+		if pid == _local_player and pid != 0:
+			st = {"ping": 0, "state": "connected"}
+		elif _player_peer.has(pid):
+			st["state"] = "connected"
+			var pp: ENetPacketPeer = enet.get_peer(int(_player_peer[pid])) if enet != null else null
+			if pp != null:
+				st["ping"] = int(round(pp.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)))
+		elif _lost_at.has(pid) and now - float(_lost_at[pid]) < RECONNECT_S:
+			st["state"] = "reconnecting"
+		out[pid] = st
+	return out
+
+
+## Host: measures the status and sends it to every client.
+func _update_player_status() -> void:
+	var st := player_status_all()
+	if st != player_status:
+		player_status = st
+		player_status_changed.emit()
+	for peer in _clients:
+		_rpc_player_status.rpc_id(int(peer), st)
+
+
+## A status dictionary from the host, cleaned: int ids, ping -1..60000, known states.
+static func clean_status(raw: Variant) -> Dictionary:
+	var out := {}
+	if not (raw is Dictionary) or (raw as Dictionary).size() > 64:
+		return out
+	for k in raw:
+		var v: Variant = raw[k]
+		if typeof(k) != TYPE_INT or not (v is Dictionary):
+			continue
+		var state := str((v as Dictionary).get("state", "away"))
+		out[int(k)] = {"ping": clampi(int((v as Dictionary).get("ping", -1)), -1, 60000),
+			"state": state if STATUS_STATES.has(state) else "away"}
+	return out
 
 
 ## Session id of this machine's player (0 on a dedicated server or before the welcome).
@@ -880,6 +964,11 @@ func _forget_peer(peer: int, reason: String) -> void:
 	_peer_player.erase(peer)
 	if int(_player_peer.get(pid, 0)) == peer:
 		_player_peer.erase(pid)
+		if reason == "lost":
+			_lost_at[pid] = _now()
+		else:
+			_lost_at.erase(pid)
+		_status_due = 0.0
 		_session().set_connected(pid, false)
 		_log("%s %s" % [_session().player_name(pid), {"lost": "lost the connection", "left": "left",
 				"kicked": "was removed"}.get(reason, "left")])
@@ -937,6 +1026,8 @@ func _admit(peer: int, player_name: String, key: String, token: String, last_seq
 		_disconnect_peer_later(old, 0.0)
 	_peer_player[peer] = pid
 	_player_peer[pid] = peer
+	_lost_at.erase(pid)
+	_status_due = 0.0
 	s.set_connected(pid, true)
 	var tok := str(_token_of.get(pid, ""))
 	if tok == "":
@@ -986,9 +1077,13 @@ func _new_client() -> Dictionary:
 func _tick_host(now: float) -> void:
 	if _session_dirty:
 		_session_dirty = false
+		_status_due = 0.0
 		var st: Dictionary = _session().public_state()
 		for peer in _clients:
 			_rpc_session_state.rpc_id(int(peer), st)
+	if now >= _status_due:
+		_status_due = now + STATUS_INTERVAL_S
+		_update_player_status()
 	if now - _stats_window_start >= 1.0:
 		var span := now - _stats_window_start
 		for peer in _stats:
@@ -1526,6 +1621,17 @@ func _rpc_bye() -> void:
 func _rpc_host_closed() -> void:
 	if is_client():
 		_lose("NET_ERR_HOST_CLOSED")
+
+
+## Host -> client: every player's ping and connection state (STATUS_INTERVAL_S).
+@rpc("authority", "call_remote", "reliable", CH_LOBBY)
+func _rpc_player_status(status: Variant) -> void:
+	if not is_client():
+		return
+	var st := clean_status(status)
+	if st != player_status:
+		player_status = st
+		player_status_changed.emit()
 
 
 @rpc("authority", "call_remote", "reliable", CH_LOBBY)
