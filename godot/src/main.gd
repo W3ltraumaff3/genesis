@@ -43,6 +43,9 @@ const GEN_STEPS := [
 @export var hud_scenes: Array[String] = HUD_SCENES.duplicate()
 @export var splash_enabled := true
 @export var threaded_worldgen := true
+## Empty static caches when Main leaves the tree (app exit), so Godot's exit
+## leak report stays clean. Tests that mount Main switch it off.
+@export var release_caches_on_exit := true
 
 var state: State = State.BOOT
 var world_root: Node
@@ -80,7 +83,9 @@ func _ready() -> void:
 	toasts.name = "Toasts"
 	overlay_root.add_child(toasts)
 	_connect_services()
-	if splash_enabled and DisplayServer.get_name() != "headless" and not _args().has("--skip-splash"):
+	if _args().has("--quickstart"):
+		quickstart()
+	elif splash_enabled and DisplayServer.get_name() != "headless" and not _args().has("--skip-splash"):
 		show_splash()
 	else:
 		show_menu()
@@ -91,6 +96,10 @@ func _exit_tree() -> void:
 		if is_instance_valid(h[0]) and (h[0] as Object).is_connected(h[1], h[2]):
 			(h[0] as Object).disconnect(h[1], h[2])
 	_hooked.clear()
+	if ShellPrefs.notifier != null and ShellPrefs.notifier.changed.is_connected(_on_pref_changed):
+		ShellPrefs.notifier.changed.disconnect(_on_pref_changed)
+	if release_caches_on_exit:
+		AppCleanup.shutdown(get_tree().root if is_inside_tree() else null)
 
 
 static func _args() -> PackedStringArray:
@@ -184,7 +193,8 @@ func _connect_services() -> void:
 	_hook(net, "player_joined", _on_player_joined)
 	_hook(net, "player_left", _on_player_left)
 	_hook(net, "upnp_status_changed", _on_upnp_status)
-	ShellPrefs.notifier.changed.connect(_on_pref_changed)
+	if ShellPrefs.notifier != null:
+		ShellPrefs.notifier.changed.connect(_on_pref_changed)
 
 
 # --- screens --------------------------------------------------------------------------
@@ -351,7 +361,7 @@ func _on_pause_action(id: String, p: PauseMenu) -> void:
 		"settings":
 			open_settings()
 		"menu":
-			var d := MessageDialog.confirm(tr("Leave this world?"),
+			var d: MessageDialog = MessageDialog.new().as_confirm(tr("Leave this world?"),
 					tr("Your valley is saved and will be waiting for you.") if ShellApi.is_authority()
 					else tr("You can join again any time."), tr("Leave"))
 			d.answered.connect(func(a: String) -> void:
@@ -359,7 +369,7 @@ func _on_pause_action(id: String, p: PauseMenu) -> void:
 					leave_to_menu())
 			push_screen(d)
 		"quit":
-			var q := MessageDialog.confirm(tr("Quit GENESIS?"),
+			var q: MessageDialog = MessageDialog.new().as_confirm(tr("Quit GENESIS?"),
 					tr("Your valley is saved before the game closes.") if ShellApi.is_authority() else "", tr("Quit"), true)
 			q.answered.connect(func(a: String) -> void:
 				if a == "ok":
@@ -384,7 +394,7 @@ func _resume_after_pause() -> void:
 
 
 func show_message(title: String, text: String) -> MessageDialog:
-	var d := MessageDialog.info(title, text)
+	var d: MessageDialog = MessageDialog.new().as_info(title, text)
 	push_screen(d)
 	return d
 
@@ -650,6 +660,14 @@ func load_world(save_name: String, host: bool = true) -> void:
 		toast(err, "warning")
 	await enter_game()
 	busy = false
+
+
+## `--quickstart`: straight into a small solo world (development, smoke and
+## leak checks: `godot --path godot -- --quickstart`, plus `--quit-after N`).
+func quickstart() -> void:
+	show_menu()
+	start_new_world({"name": "Quickstart", "size": 192, "seed": 1, "preset": "wagon", "mode": "solo",
+			"difficulty": "normal", "player_name": _player_name()})
 
 
 func continue_last() -> void:

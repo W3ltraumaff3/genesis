@@ -382,6 +382,7 @@ func _main() -> Node:
 	var no_hud: Array[String] = []
 	main.set("hud_scenes", no_hud)
 	main.set("splash_enabled", false)
+	main.set("release_caches_on_exit", false)
 	Fakes.mount(main)
 	return main
 

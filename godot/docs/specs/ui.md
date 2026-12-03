@@ -100,6 +100,8 @@ UI scale: the root window uses `canvas_items` stretch with a 1920x1080 reference
 - Player-facing text in English, wrapped in `tr()` (static code: `TranslationServer.translate`).
 - Every interactive control has `focus_mode = FOCUS_ALL`; lists call `UiKit.chain_focus` so arrows/D-pad move through them; `focus_default()` gives a sensible first focus.
 - Never name a static method like an `Object`/`Script` method (`reload`, `get`, `set`, `call` ...): `ClassName.reload()` calls `Script.reload()` and resets the class.
+- No static factory that constructs its own class (`static func make() -> Foo: return Foo.new()`): the script then references itself, and that cycle kept a whole web of scripts (and their static caches) alive at exit. Use `Foo.new().setup(...)` instance setters (e.g. `MessageDialog.new().as_confirm(...)`).
+- Static caches of Objects (Theme, Font, Texture, Material, Mesh ...) must be listed in `AppCleanup.STATICS` (§9).
 
 ## 5. Input conventions
 
@@ -146,6 +148,15 @@ API: `ShellPrefs.get_value(section, key)`, `set_value(section, key, value)` (sav
 **AI:** `Ai.configure`, `list_models(probe)`, `check_connection()`, `status()`, `pause()`, `resume()`.
 
 **AUDIO:** buses named `Master`, `Music`, `Ambience`, `SFX`; volumes from `ShellPrefs` section `audio`. UI sounds (hover, click, open, close) are welcome: hook `Main.screen_opened` and button signals.
+
+## 9. Clean exit
+
+Godot checks for leaks before scripts are unloaded, so static vars, running audio playbacks and script cycles show up as "ObjectDB instances leaked / resources still in use" on quit. When Main leaves the tree (quit button, window close, `--quit-after`, editor stop) it calls `AppCleanup.shutdown(root)`:
+1. stops the Audio autoload's processing, stops every AudioStreamPlayer(2D/3D) and drops its stream, then waits a few audio mix periods (≥ 60 ms) so the audio thread releases the playbacks;
+2. empties the static caches listed in `AppCleanup.STATICS` (SHELL theme/fonts/save info, HUD style/icons/data, VIEW kits/materials/models/catalog, NET codec plans, SIM catalogs); dictionaries and arrays are cleared in place, objects set to null; scripts never loaded are skipped;
+3. `ShellPrefs.shutdown()` disconnects and drops the prefs notifier.
+
+Streams adding a static cache of objects add its script path and var names to `AppCleanup.STATICS`. `test_ui_shell_exit.gd` boots the game headless in a child process (main menu, and `-- --quickstart` into a solo Valley with view, HUD and audio), quits with `--quit-after` and fails on any leak report or script error. `--quickstart` (user arg) skips the menu and starts a small solo world, also handy during development.
 
 ## 8. Tests and screenshots
 

@@ -24,7 +24,7 @@ func _mount(s: Node) -> Node:
 func test_screens_instantiate() -> void:
 	var screens: Array = [MainMenu.new(), SplashScreen.new(), NewWorldDialog.new(), JoinDialog.new(), LoadDialog.new(),
 			SettingsDialog.new(), LoadingScreen.new(), PauseMenu.new(), LobbyPanel.new(),
-			MessageDialog.confirm("Leave?", "Sure?", "Leave"), MessageDialog.info("Hello", "World")]
+			MessageDialog.new().as_confirm("Leave?", "Sure?", "Leave"), MessageDialog.new().as_info("Hello", "World")]
 	for s in screens:
 		_mount(s)
 		assert_true((s as Control).is_inside_tree(), "%s in tree" % (s as Object).get_script().get_global_name())
@@ -70,6 +70,7 @@ func test_main_scene_boots_to_menu() -> void:
 	var no_hud: Array[String] = []
 	main.set("hud_scenes", no_hud)
 	main.set("splash_enabled", false)
+	main.set("release_caches_on_exit", false)
 	_mount(main)
 	assert_true(main.get_node_or_null("WorldRoot") != null, "WorldRoot")
 	assert_true(main.get_node_or_null("HudRoot/Hud") is Control, "HudRoot/Hud")
