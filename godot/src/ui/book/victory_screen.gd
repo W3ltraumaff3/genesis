@@ -51,7 +51,7 @@ static func tiles(s: Dictionary, local_player: int) -> Array:
 
 func build() -> void:
 	name = "VictoryScreen"
-	var done: Dictionary = world.history.get("done", {}) if world != null else {}
+	var done: Dictionary = SimHistory.record(world).get("done", {}) if world != null else {}
 	stats = done.get("stats", {})
 	if stats.is_empty() and world != null:
 		stats = SimBook.valley_stats(world)
@@ -124,7 +124,7 @@ func build() -> void:
 func subtitle_text() -> String:
 	if world == null:
 		return ""
-	var done: Dictionary = world.history.get("done", {})
+	var done: Dictionary = SimHistory.record(world).get("done", {})
 	var t: Town = world.towns.get(int(done.get("town", 0)))
 	var tick := int(done.get("t", world.tick))
 	var town := t.name if t != null else tr("the valley")

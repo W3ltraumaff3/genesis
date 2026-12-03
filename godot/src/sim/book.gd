@@ -20,7 +20,7 @@ const LINE_ART := {"birth": "birth", "death": "funeral", "wedding": "wedding", "
 ## A read-only view of the history: the world's record plus towns it has not
 ## recorded yet (a fresh world, an old save). Never written back.
 static func view(w: World) -> Dictionary:
-	var h: Dictionary = w.history.duplicate(true)
+	var h: Dictionary = SimHistory.record(w).duplicate(true)
 	for k in ["towns", "folk", "prose", "done"]:
 		if not (h.get(k) is Dictionary):
 			h[k] = {}

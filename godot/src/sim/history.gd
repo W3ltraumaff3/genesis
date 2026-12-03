@@ -65,7 +65,31 @@ static func of(w: World) -> Dictionary:
 
 
 static func is_complete(w: World) -> bool:
-	return not (w.history.get("done", {}) as Dictionary).is_empty()
+	return not (record(w).get("done", {}) as Dictionary).is_empty()
+
+
+## The history to read: the host's own record, or on a client the copy the
+## host published (World.history_view).
+static func record(w: World) -> Dictionary:
+	return w.history if not w.history.is_empty() else w.history_view
+
+
+## Publishes the record for clients when chapters changed (rev) or a new
+## game day began, so the network resends it rarely (simulation.md §14).
+## `keep_record`: leave the record untouched (after loading a save, so the
+## loaded world hashes exactly like the saved one).
+static func publish(w: World, force: bool = false, keep_record: bool = false) -> void:
+	var h := w.history
+	if h.is_empty():
+		return
+	var mark := [int(h.get("rev", 0)), w.tick / World.TICKS_PER_DAY]
+	if not force and h.get("pub") is Array and (h["pub"] as Array) == mark:
+		return
+	if not keep_record:
+		h["pub"] = mark
+	var view := h.duplicate(true)
+	view.erase("last_insult")
+	w.history_view = view
 
 
 ## A town's record (adds every town the world has and the record lacks).
@@ -133,7 +157,13 @@ static func observe(w: World, e: Dictionary) -> void:
 	_update_peaks(w, h)
 	var cat := category(str(e.get("kind", "")))
 	if cat.is_empty():
+		publish(w)
 		return
+	_record_event(w, h, e, cat)
+	publish(w)
+
+
+static func _record_event(w: World, h: Dictionary, e: Dictionary, cat: String) -> void:
 	var tid := int(e.get("town", 0))
 	var rec: Dictionary = (h["towns"] as Dictionary).get(tid, {})
 	if rec.is_empty():
@@ -309,6 +339,7 @@ static func valley_complete(w: World, town_id: int, by_player: int = 0) -> Dicti
 	h["rev"] = int(h["rev"]) + 1
 	SimEvents.add(w, "valley_complete", town_id, "%s finished the Great Work: the valley is complete" % town.name,
 		[], [], {"town": town_id, "by": by_player})
+	publish(w, true)
 	return {"ok": true, "code": "", "reason": "", "stats": stats}
 
 
@@ -349,6 +380,7 @@ static func execute_command(w: World, player: int, c: Dictionary) -> Dictionary:
 			(h["prose"] as Dictionary)[str(c["key"])] = {"x": clean(str(c["text"]), cfg_i("prose_max_chars", 1400), true),
 				"t": w.tick}
 			h["rev"] = int(h["rev"]) + 1
+			publish(w, true)
 	return SimCommands.result(true)
 
 

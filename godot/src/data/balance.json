@@ -14,7 +14,7 @@
       "settlers_waiting": true, "player_arrived": true, "player_joined_town": true, "petition": true,
       "birth": true, "death": true, "wedding": true, "feud_started": true, "emigration_warning": true,
       "first_built": true, "tier_up": true, "goal": true, "trader": true, "market_open": true,
-      "scenario_won": true, "scenario_lost": true, "rivals_won": true,
+      "scenario_won": true, "scenario_lost": true, "rivals_won": true, "valley_complete": true,
       "fire": true, "disaster": true, "outbreak": true,
       "settlers_arrived": false, "wedding_delayed": false, "coming_of_age": false, "left_home": false,
       "insult": false, "crime": false, "festival": false, "upgraded": false, "miracle": false, "caravan": false,
@@ -26,7 +26,7 @@
       "feud_started": "a feud broke out", "emigration_warning": "a family wants to leave", "first_built": "a new building",
       "tier_up": "the settlement grew", "goal": "a goal reached", "trader": "a trader arrived", "market_open": "the market opened",
       "scenario_won": "the scenario is won", "scenario_lost": "the scenario is lost", "rivals_won": "a god has won",
-      "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads"
+      "valley_complete": "the valley is complete", "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads"
     }
   },
   "walk": {

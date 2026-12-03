@@ -116,7 +116,7 @@ func reload() -> void:
 		_rev = -1
 		return
 	book = SimBook.assemble(world)
-	_rev = int(world.history.get("rev", 0))
+	_rev = int(SimHistory.record(world).get("rev", 0))
 
 
 func chapters() -> Array:
@@ -322,7 +322,7 @@ func _process(delta: float) -> void:
 		w = got if got is World else null
 	if w == null:
 		return
-	if w != world or int(w.history.get("rev", 0)) != _rev:
+	if w != world or int(SimHistory.record(w).get("rev", 0)) != _rev:
 		var key := current_key()
 		reload()
 		var at := index_of(key) if key != "" else 0

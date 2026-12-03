@@ -111,6 +111,7 @@ static func from_dict(d: Dictionary) -> World:
 		w.command_log.assign(d["command_log"])
 	w.mark_people_changed()
 	w.rebuild_occupancy()
+	SimHistory.publish(w, true, true)   # clients read the published copy (simulation.md §14)
 	return w
 
 

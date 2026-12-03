@@ -77,6 +77,8 @@ Each effect can also be switched on its own (GI, indirect light, AO, fog, glow, 
 
 The game autosaves every 5 minutes (adjustable) and when you close the window. **F5** saves at any time.
 
+**The end goal and the Book of the Valley.** Your valley keeps a chronicle of everything that matters: who founded each town, every stage it reached and every landmark it raised, the first weddings, births, feuds and reconciliations of each era, the miracles your god worked. Finishing the last stage's **Great Work** completes the valley: a victory screen shows its years, peak population, generations, landmarks, miracles and faith (in multiplayer, one row per god, and everyone sees it), and opens the ***Book of the Valley***, an illustrated chronicle with a chapter for every era and the founding families, portraits, the notable lives (longest-lived, most children, most devoted, the feud-starter and the peacemaker) and the Great Work itself. Then play simply goes on. Read the story so far at any time with **The story so far** in the village register (**P**); **Export the book** saves it as a text file (Markdown) next to your saves. With a local AI the chronicler writes the chapters in prose as your valley grows; without one, the book is written from the same facts.
+
 ## 4. Controls
 
 Press **F1** in game for the Guide: search any topic, building or key (its Controls page has the full, current list).
@@ -211,6 +213,7 @@ GENESIS is complete without AI. With a **local** language model, villagers answe
 | | Windows | Linux |
 |---|---|---|
 | Worlds (`<name>.genesis`) | `%APPDATA%\Godot\app_userdata\GENESIS\worlds\` | `~/.local/share/godot/app_userdata/GENESIS/worlds/` |
+| Exported books (`<name>_book.md`) | `%APPDATA%\Godot\app_userdata\GENESIS\worlds\` | `~/.local/share/godot/app_userdata/GENESIS/worlds/` |
 | Settings | `...\GENESIS\settings.cfg` | `.../GENESIS/settings.cfg` |
 | Your player identity | `...\GENESIS\net_identity.cfg` | `.../GENESIS/net_identity.cfg` |
 | Logs | `...\GENESIS\logs\` | `.../GENESIS/logs/` |

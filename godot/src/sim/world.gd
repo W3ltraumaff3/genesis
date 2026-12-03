@@ -54,7 +54,8 @@ var next_id: int = 1
 ## --- SIM additions (not renamed contract fields) ---------------------------
 
 ## Host-only fields NET must not sync (replay log, caches, transient grids).
-const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "gen_ms", "people_rev", "econ", "road_revision"]
+const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "gen_ms", "people_rev", "econ", "road_revision",
+	"history"]
 
 ## Game mode: "solo", "coop" or "rivals" (plan §6.5).
 var mode: String = "solo"
@@ -117,8 +118,11 @@ var auto_accept: Dictionary = {}
 ## Generation time in milliseconds (informational, not hashed).
 var gen_ms: int = 0
 ## The valley's bounded history for the book and the finale (SimHistory,
-## simulation.md §14): saved, hashed and synced.
+## simulation.md §14): saved and hashed, host only.
 var history: Dictionary = {}
+## What clients get of it: a copy the host publishes when chapters change
+## (stage, landmark, prose, finale) and once a game day. Synced, not saved.
+var history_view: Dictionary = {}
 
 ## Transient caches (rebuilt on load, never saved or hashed).
 var occupancy := PackedInt32Array()   ## structure id per tile, 0 = free

@@ -93,13 +93,22 @@ func test_a_world_complete_before_we_got_it_shows_no_screen() -> void:
 
 
 func test_clients_see_it_from_the_synced_history() -> void:
+	# A client's replica: no record of its own, only the published copy.
+	var host := _w()
+	SimEvents.add(host, "birth", _town().id, "A child was born")
+	var client := World.new()
+	NetCodec.apply_meta(client, NetCodec.encode_meta(host))
+	for kind in ["towns", "households", "people", "structures"]:
+		client.set(kind, host.get(kind))
+	game.call("set_world", client, false)
 	ui.book.poll()
-	# A client's replica gets history through the world meta (NetCodec).
-	var host := SimCodec.decode(SimCodec.encode(_w()))
+	assert_eq(ui.book.shown, 0, "not complete yet")
 	SimHistory.valley_complete(host, _town().id, 1)
-	NetCodec.apply_meta(_w(), {"history": NetCodec.encode_meta(host)["history"]})
+	NetCodec.apply_meta(client, {"history_view": NetCodec.encode_meta(host)["history_view"]})
 	ui.book.poll()
 	assert_eq(ui.book.shown, 1, "the client's screen opened too")
+	assert_true(ui.book.open_book() != null, "and the client reads the book")
+	assert_true(bool(ui.book.reader.book["complete"]), "the complete book")
 
 
 func test_victory_statistics_and_solo_pause() -> void:

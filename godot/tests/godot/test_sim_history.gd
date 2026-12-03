@@ -148,18 +148,42 @@ func test_save_load_codec_and_wire() -> void:
 	var save: GDScript = load("res://src/autoload/save.gd")
 	var loaded: World = save.from_bytes(save.to_bytes(w, {}, "Test"))
 	assert_eq(var_to_bytes(loaded.history), var_to_bytes(w.history), "history in a save file")
-	# The wire: a world meta field, synced to clients.
-	assert_has(NetCodec.schema("world"), "history", "history is world meta")
+	# The wire: clients get the published copy (history itself stays on the host).
+	assert_false(NetCodec.schema("world").has("history"), "the record is host only")
+	assert_has(NetCodec.schema("world"), "history_view", "the published copy is world meta")
 	var meta := NetCodec.encode_meta(w)
 	var replica := World.new()
 	NetCodec.apply_meta(replica, meta)
-	assert_eq(var_to_bytes(replica.history), var_to_bytes(w.history), "history on a client")
+	for kind in ["towns", "households", "people", "structures"]:
+		replica.set(kind, w.get(kind))
+	replica.mark_people_changed()
+	assert_true(replica.history.is_empty(), "no record on a client")
+	assert_true(SimHistory.is_complete(replica), "the client knows the valley is complete")
+	assert_eq(var_to_bytes(SimBook.assemble(replica)), var_to_bytes(SimBook.assemble(w)), "the same book on a client")
+	assert_false(SimCodec.to_dict(w).has("history_view"), "the copy is not saved")
 	# Old saves without history still load.
 	var d := SimCodec.to_dict(w)
 	d.erase("history")
 	var old := SimCodec.from_dict(d)
 	assert_true(old.history.is_empty(), "old save: empty history")
 	assert_false(SimBook.assemble(old)["chapters"].is_empty(), "the book still assembles")
+
+
+func test_published_rarely() -> void:
+	var w := _world(412)
+	var t := _town(w)
+	SimEvents.add(w, "birth", t.id, "A child was born")
+	var first := w.history_view.duplicate(true)
+	assert_false(first.is_empty(), "published on the first event")
+	for i in 20:
+		SimEvents.add(w, "birth", t.id, "Another child was born")
+	assert_eq(var_to_bytes(w.history_view), var_to_bytes(first), "counts alone do not republish within a day")
+	SimEvents.add(w, "tier_up", t.id, "Hamlet", [], [], {"tier": 1})
+	assert_true(int(w.history_view["rev"]) > int(first["rev"]), "a stage republishes at once")
+	w.tick += World.TICKS_PER_DAY
+	SimEvents.add(w, "birth", t.id, "A child of the next day")
+	var era: Dictionary = (w.history_view["towns"][t.id]["eras"] as Array).back()
+	assert_eq(int(era["n"]["birth"]), 1, "a new day republishes the counts")
 
 
 func test_valley_complete_once_and_system_only() -> void:

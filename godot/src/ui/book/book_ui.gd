@@ -54,11 +54,11 @@ func poll() -> void:
 	if w != _world:
 		_world = w
 		# A world that was already complete when we got it: no screen again.
-		_seen_done = int((w.history.get("done", {}) as Dictionary).get("t", -1)) if w != null else -1
+		_seen_done = int((SimHistory.record(w).get("done", {}) as Dictionary).get("t", -1)) if w != null else -1
 		return
 	if w == null:
 		return
-	var done: Dictionary = w.history.get("done", {})
+	var done: Dictionary = SimHistory.record(w).get("done", {})
 	if done.is_empty():
 		return
 	var t := int(done.get("t", -1))
