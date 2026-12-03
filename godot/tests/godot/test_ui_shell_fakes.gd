@@ -181,16 +181,34 @@ class FakeSession extends Node:
 		return str(players.get(id, {}).get("name", "?"))
 
 
+class FakeAudio extends Node:
+	var music_style := "original"
+	var licensed := false
+	var played: Array[String] = []
+
+	func music_styles() -> Array:
+		return [{"id": "medieval", "name": "Medieval pack", "available": licensed},
+				{"id": "original", "name": "Original score", "available": true}]
+
+	func set_music_style(style: String, _save: bool = true) -> void:
+		music_style = style
+
+	func play_ui(n: String) -> Node:
+		played.append(n)
+		return null
+
+
 var root := Node.new()
 var settings := FakeSettings.new()
 var save := FakeSave.new()
 var net := FakeNet.new()
 var game := FakeGame.new()
 var session := FakeSession.new()
+var audio := FakeAudio.new()
 
 
 func _init() -> void:
-	for pair in [["Settings", settings], ["Save", save], ["Net", net], ["Game", game], ["Session", session]]:
+	for pair in [["Settings", settings], ["Save", save], ["Net", net], ["Game", game], ["Session", session], ["Audio", audio]]:
 		(pair[1] as Node).name = pair[0]
 		root.add_child(pair[1])
 

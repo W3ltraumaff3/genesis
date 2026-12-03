@@ -20,7 +20,8 @@ const PATH := "user://settings.cfg"
 static var file_path: String = "user://settings.cfg"
 
 const DEFAULTS := {
-	"audio": {"master": 0.8, "music": 0.65, "ambience": 0.8, "sfx": 0.8, "mute_unfocused": true},
+	"audio": {"master": 0.8, "music": 0.65, "ambience": 0.8, "sfx": 0.8, "ui": 0.8, "mute_unfocused": true,
+			"music_style": "medieval"},
 	"gameplay": {"ui_scale": 1.0, "edge_pan": true, "auto_accept_settlers": false, "autosave_minutes": 5,
 			"tutorial": true},
 	"display": {"window_mode": "windowed", "vsync": true, "fps_cap": 144},
@@ -30,7 +31,7 @@ const DEFAULTS := {
 }
 
 ## Audio bus names (created by the AUDIO stream; missing buses are skipped).
-const BUSES := {"master": "Master", "music": "Music", "ambience": "Ambience", "sfx": "SFX"}
+const BUSES := {"master": "Master", "music": "Music", "ambience": "Ambience", "sfx": "SFX", "ui": "UI"}
 const FPS_CAPS: Array[int] = [30, 60, 90, 120, 144, 0]
 const WINDOW_MODES: Array[String] = ["windowed", "borderless", "fullscreen"]
 
@@ -128,7 +129,14 @@ static func linear_to_bus_db(v: float) -> float:
 	return -80.0 if v <= 0.001 else linear_to_db(v)
 
 
+## Applies the volumes. The Audio autoload (when present) owns the buses and
+## reads this section with the same mapping, so it is asked to re-apply.
 static func apply_audio() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var audio: Node = tree.root.get_node_or_null("Audio") if tree != null and tree.root != null else null
+	if audio != null and audio.has_method("apply_settings"):
+		audio.call("apply_settings")
+		return
 	for key in BUSES:
 		var idx := AudioServer.get_bus_index(BUSES[key])
 		if idx < 0:
