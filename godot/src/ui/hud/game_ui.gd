@@ -568,9 +568,10 @@ static func command_type(candidates: Array) -> String:
 	return ""
 
 
-func toast(text: String, kind: String = "info") -> void:
+## A short message; the same text again counts up, one `group` keeps one toast.
+func toast(text: String, kind: String = "info", group: String = "") -> void:
 	if toasts != null:
-		toasts.show_toast(text, kind)
+		toasts.show_toast(text, kind, group)
 
 
 # --- input -----------------------------------------------------------------------------
