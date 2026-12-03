@@ -411,72 +411,79 @@ static func grass_clump(blades: int, height: float, radius: float, seed_i := 1, 
 ## Flowers: 0 daisy, 1 poppy, 2 lavender, 3 buttercup, 4 cornflower.
 ## `far`: the distant LOD (same heads and colours, a few flat petals
 ## instead of a petal fan and a round centre: ~1/6 of the triangles).
-static func flower(kind: int, far := false) -> ArrayMesh:
+## A small clump of wild flowers. Heads sit among the grass tips (the grass
+## is ~0.25-0.4 m), muted colours, petals cupped upwards so from above they
+## read as small blooms rather than flat discs.
+static func flower(kind: int, lod := 0) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7000 + kind
 	var b := MeshBuilder.new()
-	var stem := Color(0.22, 0.42, 0.12)
+	var stem := Color(0.2, 0.36, 0.12)
 	var heads := 3
-	var petal := Color(1, 1, 1)
-	var center := Color(0.95, 0.75, 0.1)
-	var h := 0.3
-	var size := 0.095
+	var petal := Color(0.9, 0.88, 0.8)        # daisy: cream, not pure white
+	var center := Color(0.86, 0.68, 0.18)
+	var h := 0.31
+	var size := 0.065
 	match kind:
 		1:
-			petal = Color(0.88, 0.1, 0.06)
-			center = Color(0.1, 0.08, 0.06)
-			h = 0.45
-			size = 0.115
-			heads = 3
+			petal = Color(0.74, 0.17, 0.11)   # poppy
+			center = Color(0.12, 0.1, 0.08)
+			h = 0.36
+			size = 0.07
+			heads = 2
 		2:
-			heads = 9
-			h = 0.5
-		3:
-			petal = Color(1.0, 0.85, 0.12)
-			center = Color(0.9, 0.6, 0.05)
-			size = 0.065
-			heads = 5
-		4:
-			petal = Color(0.3, 0.42, 0.95)
-			center = Color(0.2, 0.2, 0.5)
-			size = 0.075
-			heads = 3
+			heads = 7
 			h = 0.38
+		3:
+			petal = Color(0.9, 0.76, 0.24)    # buttercup
+			center = Color(0.8, 0.55, 0.1)
+			size = 0.045
+			heads = 4
+			h = 0.3
+		4:
+			petal = Color(0.44, 0.52, 0.84)   # cornflower
+			center = Color(0.24, 0.26, 0.5)
+			size = 0.05
+			heads = 3
+			h = 0.32
 	for i in heads:
 		var a := rng.randf_range(0.0, TAU)
 		var r := rng.randf_range(0.0, 0.14 if kind != 2 else 0.12)
 		var base := Vector3(cos(a) * r, 0, sin(a) * r)
-		var hh := h * rng.randf_range(0.75, 1.15)
-		var lean := Vector3(rng.randf_range(-0.08, 0.08), 0, rng.randf_range(-0.08, 0.08)) + base * 0.6
+		var hh := h * rng.randf_range(0.7, 1.12)
+		var lean := Vector3(rng.randf_range(-0.07, 0.07), 0, rng.randf_range(-0.07, 0.07)) + base * 0.5
 		var top := base + Vector3(0, hh, 0) + lean
-		var side := Vector3(0.012, 0, 0.012)
+		var side := Vector3(0.01, 0, 0.01)
 		b.quad("f", base - side + Vector3(0, 0, 0), base + side, top + side * 0.5, top - side * 0.5, stem)
-		if far:
+		if lod > 0:
+			# Light far version: the same heads as three cupped petals (or two
+			# crossed tufts), no flat squares.
 			if kind == 2:
-				var sp := base.lerp(top, 0.75)
-				var lc := Color(0.48, 0.31, 0.8)
-				b.quad("f", sp + Vector3(-0.045, 0.16, 0), sp + Vector3(0.045, 0.16, 0), sp + Vector3(0.045, -0.16, 0), sp + Vector3(-0.045, -0.16, 0), lc)
-				b.quad("f", sp + Vector3(0, 0.16, -0.045), sp + Vector3(0, 0.16, 0.045), sp + Vector3(0, -0.16, 0.045), sp + Vector3(0, -0.16, -0.045), lc)
+				var sp := base.lerp(top, 0.8)
+				var lc := Color(0.5, 0.4, 0.7)
+				b.quad("f", sp + Vector3(-0.03, 0.08, 0), sp + Vector3(0.03, 0.08, 0), sp + Vector3(0.03, -0.08, 0), sp + Vector3(-0.03, -0.08, 0), lc)
+				b.quad("f", sp + Vector3(0, 0.08, -0.03), sp + Vector3(0, 0.08, 0.03), sp + Vector3(0, -0.08, 0.03), sp + Vector3(0, -0.08, -0.03), lc)
 			else:
-				var pr := size * 1.3
-				var up := Vector3(0, size * 0.25, 0)
-				b.quad("f", top + Vector3(-pr, 0, -pr) + up, top + Vector3(pr, 0, -pr) + up, top + Vector3(pr, 0, pr) + up, top + Vector3(-pr, 0, pr) + up, petal)
-				b.tri("f", top + up * 1.4 + Vector3(-pr * 0.3, 0, -pr * 0.2), top + up * 1.4 + Vector3(pr * 0.3, 0, -pr * 0.2), top + up * 1.4 + Vector3(0, 0, pr * 0.35), center)
+				for k in 3:
+					var pa := TAU * float(k) / 3.0 + rng.randf()
+					var d := Vector3(cos(pa), 0.55, sin(pa))
+					var pd := Vector3(-sin(pa), 0, cos(pa)) * size * 0.8
+					b.tri("f", top, top + d * size * 1.8 + pd, top + d * size * 1.8 - pd, petal)
 			continue
 		if kind == 2:
 			# Lavender spike: stacked purple tufts.
 			for k in 6:
 				var t := 0.55 + float(k) * 0.08
 				var p := base.lerp(top, t)
-				var c := Color(0.55, 0.38, 0.85).lerp(Color(0.38, 0.22, 0.7), float(k) / 6.0)
-				var s := 0.05 * (1.0 - float(k) * 0.1)
+				var c := Color(0.56, 0.46, 0.74).lerp(Color(0.42, 0.33, 0.62), float(k) / 6.0)
+				var s := 0.036 * (1.0 - float(k) * 0.1)
 				b.quad("f", p + Vector3(-s, s, 0), p + Vector3(s, s, 0), p + Vector3(s, -s, 0), p + Vector3(-s, -s, 0), c)
 				b.quad("f", p + Vector3(0, s, -s), p + Vector3(0, s, s), p + Vector3(0, -s, s), p + Vector3(0, -s, -s), c)
 		else:
 			var petals := 8 if kind == 0 else 5
 			for k in petals:
 				var pa := TAU * float(k) / float(petals) + rng.randf()
-				var d := Vector3(cos(pa), 0.15, sin(pa))
+				var d := Vector3(cos(pa), 0.55, sin(pa))
 				var pd := Vector3(-sin(pa), 0, cos(pa)) * size * 0.45
 				var pc := petal * rng.randf_range(0.92, 1.05)
 				b.tri("f", top, top + d * size + pd, top + d * size * 1.6, pc)

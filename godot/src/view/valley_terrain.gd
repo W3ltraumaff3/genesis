@@ -183,7 +183,7 @@ func request_ground_update() -> void:
 		_jobf = PackedByteArray()
 		_job0.resize(world.size * world.size * 4)
 		_job1.resize(world.size * world.size * 4)
-		_jobf.resize(world.size * world.size * 2)
+		_jobf.resize(world.size * world.size * 3)
 	_compose_ground()
 
 
@@ -221,7 +221,7 @@ func _build_base_rows(key: int, y0: int, y1: int) -> void:
 	_basef = PackedByteArray()
 	_base0.resize(s * s * 4)
 	_base1.resize(s * s * 4)
-	_basef.resize(s * s * 2)
+	_basef.resize(s * s * 3)
 	_fill_base(_base0, _base1, _basef, y0, y1)
 	_base_key = key
 
@@ -250,17 +250,20 @@ func _fill_base(d0: PackedByteArray, d1: PackedByteArray, df: PackedByteArray, y
 		match g:
 			G.GRASS:
 				grass = 0.55 + 0.45 * float(f) / 255.0
-				flowers = 0.15 * float(f) / 255.0
+				flowers = 0.12 * float(f) / 255.0
 			G.MEADOW:
 				grass = 0.8 + 0.2 * float(f) / 255.0
-				flowers = 0.35 + 0.65 * float(f) / 255.0
+				flowers = 0.25 + 0.5 * float(f) / 255.0
 			G.FOREST_FLOOR:
 				grass = 0.35
 				flowers = 0.05
 			G.DIRT:
 				grass = 0.15
-		df[i * 2] = int(clampf(grass, 0.0, 1.0) * 255.0)
-		df[i * 2 + 1] = int(clampf(flowers, 0.0, 1.0) * 255.0)
+		df[i * 3] = int(clampf(grass, 0.0, 1.0) * 255.0)
+		df[i * 3 + 1] = int(clampf(flowers, 0.0, 1.0) * 255.0)
+		# B: meadow edges (water, forest, bare ground, fields); the grass shader
+		# blurs it (mip level) so flowers gather along edges and paths.
+		df[i * 3 + 2] = 0 if (g == G.MEADOW or g == G.GRASS) else 255
 
 
 ## Base layer + structures (roads, fields, plazas; worn earth around
@@ -290,23 +293,27 @@ func _compose_ground() -> void:
 					d1[o + 2] = 255 if st.type == "road_paved" else d1[o + 2]
 					d0[o] = 0
 					d0[o + 3] = 0
-					df[i * 2] = 0
-					df[i * 2 + 1] = 0
+					df[i * 3] = 0
+					df[i * 3 + 1] = 0
+					df[i * 3 + 2] = 255
 				elif field:
 					d1[o] = 255 if st.stage >= 1 else 120
-					df[i * 2] = 0
-					df[i * 2 + 1] = 0
+					df[i * 3] = 0
+					df[i * 3 + 1] = 0
+					df[i * 3 + 2] = 255
 				elif inside:
 					if not deco:
 						d0[o + 1] = maxi(d0[o + 1], 200)
-					df[i * 2] = 0
-					df[i * 2 + 1] = 0 if not deco else df[i * 2 + 1]
+					df[i * 3] = 0
+					df[i * 3 + 1] = 0 if not deco else df[i * 3 + 1]
 				else:
 					d0[o + 1] = maxi(d0[o + 1], 90)
-					df[i * 2] = mini(df[i * 2], 120)
+					df[i * 3] = mini(df[i * 3], 120)
+					df[i * 3 + 2] = 255
 	splat0 = Image.create_from_data(s, s, false, Image.FORMAT_RGBA8, d0)
 	splat1 = Image.create_from_data(s, s, false, Image.FORMAT_RGBA8, d1)
-	foliage = Image.create_from_data(s, s, false, Image.FORMAT_RG8, df)
+	foliage = Image.create_from_data(s, s, false, Image.FORMAT_RGB8, df)
+	foliage.generate_mipmaps()
 	if splat0_tex == null:
 		splat0_tex = ImageTexture.create_from_image(splat0)
 		splat1_tex = ImageTexture.create_from_image(splat1)

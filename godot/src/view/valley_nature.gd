@@ -145,8 +145,12 @@ func _build_grass() -> void:
 	var grass_mid := maxf(grass_near + 12.0, grass_distance * 0.62)
 	_grass_mat = _grass_material(0)
 	_grass_mat.set_shader_parameter("blade_height", 0.32)
-	# Flowers: (kind, spacing, patchiness, freq, seed)
-	var flower_defs := [[0, 1.35, 0.8, 0.05, 1.3], [1, 2.0, 0.9, 0.035, 7.1], [2, 1.7, 0.95, 0.03, 3.7], [3, 1.5, 0.75, 0.06, 9.2], [4, 2.5, 0.85, 0.05, 5.5]]
+	# Flowers: (kind, spacing, patchiness, freq, seed). Clustered in patches
+	# along meadow edges; poppies and cornflowers are the sparse accents. Full
+	# blooms up to grass_near, the same instances as light three-petal heads
+	# beyond, both shrinking away with the grass; past that the grass tips
+	# keep a faint tint of the same patches (grass shader), so nothing pops.
+	var flower_defs := [[0, 1.25, 0.9, 0.05, 1.3], [1, 2.6, 0.92, 0.035, 7.1], [2, 1.8, 0.92, 0.03, 3.7], [3, 1.35, 0.88, 0.06, 9.2], [4, 2.5, 0.9, 0.05, 5.5]]
 	var flower_patterns: Array[MultiMesh] = []
 	var flower_far: Array[MultiMesh] = []
 	_flower_mats.clear()
@@ -158,14 +162,14 @@ func _build_grass() -> void:
 		fm.set_shader_parameter("patch_seed", fd[4])
 		fm.set_shader_parameter("fade_start", grass_distance * 0.5)
 		fm.set_shader_parameter("fade_end", grass_distance * 0.9)
-		fm.set_shader_parameter("blade_height", 0.5)
+		fm.set_shader_parameter("blade_height", 0.4)
 		fm.set_shader_parameter("density_scale", 1.0)
 		_flower_mats.append(fm)
 		var fspacing := float(fd[1]) / sqrt(maxf(density, 0.1))
-		flower_patterns.append(_pattern(TreeKit.flower(int(fd[0])), fspacing, GRASS_CHUNK, 100 + int(fd[0]), 0.8, 1.3))
-		# Same instances (same seed), the light far mesh beyond grass_near.
-		var ff := _pattern(TreeKit.flower(int(fd[0]), true), fspacing, GRASS_CHUNK, 100 + int(fd[0]), 0.8, 1.3)
-		flower_far.append(ff)
+		flower_patterns.append(_pattern(TreeKit.flower(int(fd[0])), fspacing, GRASS_CHUNK, 100 + int(fd[0]), 0.8, 1.15))
+		flower_far.append(_pattern(TreeKit.flower(int(fd[0]), 1), fspacing, GRASS_CHUNK, 100 + int(fd[0]), 0.8, 1.15))
+	_grass_mat.set_shader_parameter("flower_tint_start", grass_distance * 0.55)
+	_grass_mat.set_shader_parameter("flower_tint_end", grass_distance * 0.85)
 	var root := Node3D.new()
 	root.name = "Grass"
 	add_child(root)
@@ -211,7 +215,6 @@ func _build_grass() -> void:
 							fi.visibility_range_begin = grass_near
 							fi.visibility_range_end = grass_distance + 20.0
 						root.add_child(fi)
-
 
 ## Every `step`-th instance of a pattern, scaled up (sparser far LOD).
 static func _subset(src: MultiMesh, step: int, scale: float) -> MultiMesh:
