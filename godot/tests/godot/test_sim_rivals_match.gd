@@ -24,7 +24,9 @@ func test_tier_match_detects_town_tier() -> void:
 	SimCommands.execute(w, 1, {"type": "configure_world", "rivals_win": "tier"})
 	var t: Town = w.towns[World.sorted_ids(w.towns)[1]]
 	t.tier = Town.Tier.TOWN
-	Sim.run(w, World.TICKS_PER_DAY)
+	# Win checks run with the day's late rules (Sim.LATE_MINUTE, 12:49); a new
+	# world's first day (from 07:00) has no daily rules yet.
+	Sim.run(w, World.TICKS_PER_DAY + posmod(Sim.LATE_MINUTE + 1 - w.tick, World.TICKS_PER_DAY))
 	assert_eq(int(w.rivals["winner"]), t.founder_player, "first to Town tier wins")
 	var won := false
 	for e in w.events:

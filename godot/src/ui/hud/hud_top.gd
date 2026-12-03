@@ -306,7 +306,7 @@ func _hook_game() -> void:
 
 func _on_slowed_down(text: String) -> void:
 	if ui != null and not text.is_empty():
-		ui.toast(tr(text), "info")
+		ui.toast(tr(text), "info", "slowed_down")
 	_sync_speed()
 
 
