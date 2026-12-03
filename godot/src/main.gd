@@ -207,6 +207,8 @@ func push_screen(s: ShellScreen, parent: Control = null) -> ShellScreen:
 	stack.append(s)
 	s.closed.connect(_on_screen_closed.bind(s))
 	(parent if parent != null else shell_root).add_child(s)
+	if s is ShellDialog:
+		ShellApi.call_on("Audio", "play_ui", ["ui_open"])
 	_update_game_input()
 	screen_opened.emit(s)
 	return s
@@ -214,6 +216,8 @@ func push_screen(s: ShellScreen, parent: Control = null) -> ShellScreen:
 
 func _on_screen_closed(s: ShellScreen) -> void:
 	stack.erase(s)
+	if s is ShellDialog:
+		ShellApi.call_on("Audio", "play_ui", ["ui_close"])
 	_update_game_input()
 	var top := top_screen()
 	if top != null:

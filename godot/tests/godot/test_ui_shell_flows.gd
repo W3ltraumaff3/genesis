@@ -256,6 +256,52 @@ func test_settings_dialog_writes_settings() -> void:
 	Fakes.unmount(d)
 
 
+func test_audio_tab_music_style_and_volumes() -> void:
+	fakes.audio.music_style = "medieval"
+	var d := SettingsDialog.new()
+	Fakes.mount(d)
+	assert_eq(d.music_seg.value, "original", "a missing pack shows the style that actually plays")
+	assert_true(d.music_seg.button("medieval").disabled, "unlicensed pack can't be picked")
+	assert_true(d.music_seg.button("medieval").tooltip_text.contains("Import the licensed pack"))
+	assert_true(d.music_hint.visible)
+	d.music_seg.select("original", true)
+	d.set_music_style("medieval")
+	assert_eq(fakes.audio.music_style, "medieval", "Audio.set_music_style called")
+	assert_eq(ShellPrefs.get_value("audio", "music_style"), "medieval")
+	assert_true(d.volume_rows.has("ui"), "interface sounds slider")
+	d.volume_rows["ui"].slider.value = 0.4
+	assert_near(float(ShellPrefs.get_value("audio", "ui")), 0.4)
+	d.preview_volume("sfx")
+	assert_eq(fakes.audio.played, ["ui_confirm"] as Array[String], "preview plays a sound")
+	Fakes.unmount(d)
+	fakes.audio.licensed = true
+	var d2 := SettingsDialog.new()
+	Fakes.mount(d2)
+	assert_false(d2.music_seg.button("medieval").disabled, "licensed pack selectable")
+	assert_false(d2.music_hint.visible)
+	Fakes.unmount(d2)
+	# Same dB mapping as AUDIO (20*log10).
+	assert_near(ShellPrefs.linear_to_bus_db(0.5), linear_to_db(0.5), 0.0001)
+	assert_near(ShellPrefs.linear_to_bus_db(0.0), -80.0, 0.0001)
+
+
+func test_lan_title() -> void:
+	assert_eq(JoinDialog.lan_title({"name": "Mara", "world": "Willowmere"}), "Willowmere — Mara")
+	assert_eq(JoinDialog.lan_title({"name": "Mara", "world": ""}), "Mara")
+	assert_eq(JoinDialog.lan_title({"name": "Mara"}), "Mara")
+
+
+func test_graphics_toggles_are_real_preset_keys() -> void:
+	if not ResourceLoader.exists("res://src/view/graphics_presets.gd"):
+		return
+	var presets: Dictionary = (load("res://src/view/graphics_presets.gd") as Script).get_script_constant_map()["PRESETS"]
+	for t in SettingsDialog.TOGGLES:
+		for p in presets:
+			assert_true((presets[p] as Dictionary).has(t[0]), "%s is a %s preset field" % [t[0], p])
+	for k in ["render_scale", "foliage_density"]:
+		assert_true((presets["high"] as Dictionary).has(k), k)
+
+
 func test_describe_ai_check() -> void:
 	assert_eq(SettingsDialog.describe_check({"ok": true, "latency_ms": 42, "models": ["a", "b"]}),
 			"Connected in 42 ms. 2 models available.")

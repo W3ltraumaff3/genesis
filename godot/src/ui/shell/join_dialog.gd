@@ -218,7 +218,7 @@ func _lan_row(g: Dictionary) -> Control:
 	var v := UiKit.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var title := UiKit.hbox(UiTokens.SPACE_S)
-	title.add_child(UiKit.label(str(g.get("name", "?")), "HeaderSmall"))
+	title.add_child(UiKit.label(lan_title(g), "HeaderSmall"))
 	if bool(g.get("password", false)):
 		var lock := TextureRect.new()
 		lock.texture = GenesisTheme.tex("icon_lock")
@@ -239,9 +239,16 @@ func _lan_row(g: Dictionary) -> Control:
 	return card
 
 
+## "World name — host name" (just the host when the host announces no world).
+static func lan_title(g: Dictionary) -> String:
+	var host := str(g.get("name", "?"))
+	var world := str(g.get("world", "")).strip_edges()
+	return "%s — %s" % [world, host] if world != "" and world != host else host
+
+
 ## Join a listed game (asks for the password first when it has one).
 func select_game(g: Dictionary) -> void:
-	target = {"ip": str(g.get("ip", "")), "port": int(g.get("port", DEFAULT_PORT)), "name": str(g.get("name", "")),
+	target = {"ip": str(g.get("ip", "")), "port": int(g.get("port", DEFAULT_PORT)), "name": lan_title(g),
 			"password": bool(g.get("password", false))}
 	if bool(target["password"]):
 		_ask_password(tr("%s needs a password.") % target["name"])
