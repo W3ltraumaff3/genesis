@@ -11,7 +11,7 @@ extends SceneTree
 ## a crowded village for the wide shot and the benchmark.
 
 const SHOTS := {
-	"lineup": {"off": Vector2(-1.0, 6.5), "yaw": 180.0, "dist": 8.5, "tilt": 6.0, "hour": 10.5},
+	"lineup": {"off": Vector2(-2.9, 4.0), "yaw": 180.0, "dist": 9.5, "tilt": 8.0, "hour": 10.5},
 	"market": {"off": Vector2(3.0, 2.5), "yaw": 200.0, "dist": 11.0, "tilt": 4.0, "hour": 11.0},
 	"farmers": {"off": Vector2(0.0, 0.0), "yaw": 30.0, "dist": 13.0, "tilt": 2.0, "hour": 9.5, "at": "field"},
 	"family": {"off": Vector2(-5.0, -2.0), "yaw": 160.0, "dist": 7.5, "tilt": 6.0, "hour": 16.5},
@@ -77,7 +77,7 @@ func _setup() -> void:
 	_add_lineup()
 	_add_market()
 	_add_family()
-	_add_crowd(int(_args.get("crowd", "0")) if _bench > 0.0 or _queue.has("wide") else 0)
+	_add_crowd(int(_args.get("crowd", "150")) if _bench > 0.0 or _queue.has("wide") else 0)
 
 
 func _person(stage: int, sex: int, prof: String, pos: Vector2, anim: String, seed_value: int, facing := PI * 0.5) -> Person:

@@ -30,6 +30,7 @@ var show_alerts := true
 var library: CharacterLibrary
 var _rigs: Dictionary = {}   ## id -> Dictionary
 var _holders: Dictionary = {}   ## parent id -> baby id carried this frame
+var _held: Dictionary = {}      ## baby id -> true while carried
 var _alert_timer := 0.0
 var _icons: Dictionary = {}     ## icon name -> Texture2D
 var _time := 0.0
@@ -119,7 +120,7 @@ func _update_one(p: Person, r: Dictionary, alpha: float, delta: float, cam: Vect
 	var inside: Variant = p.get("inside")
 	# Sleepers indoors are hidden with everyone inside; outdoor sleepers (camps) lie on the ground.
 	var hidden := (not p.alive and p.anim != "dead") or (inside is int and int(inside) != 0)
-	hidden = hidden or (p.stage == Person.Stage.BABY and _holders.values().has(p.id))
+	hidden = hidden or (p.stage == Person.Stage.BABY and _held.has(p.id))
 	root.visible = not hidden and dist < HIDE
 	var last: Vector3 = r["last"]
 	r["last"] = wp
@@ -287,6 +288,7 @@ func ground_at(pos: Vector3) -> int:
 ## Babies ride in the arms of a parent standing next to them.
 func _find_holders() -> void:
 	_holders.clear()
+	_held.clear()
 	for id in world.people:
 		var b: Person = world.people[id]
 		if b.stage != Person.Stage.BABY or not b.alive:
@@ -300,6 +302,7 @@ func _find_holders() -> void:
 				continue
 			if par.pos.distance_to(b.pos) < 1.6 and par.anim != "sleep" and par.anim != "dead":
 				_holders[pid] = b.id
+				_held[b.id] = true
 				break
 
 
