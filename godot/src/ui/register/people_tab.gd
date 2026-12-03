@@ -3,16 +3,22 @@ extends VBoxContainer
 ## Register, People tab: sortable, filterable table with portrait, name,
 ## age and stage, household, home, job, happiness bar, top need and status
 ## icons. Quick filters: needs attention, unemployed, children, elders,
-## leaving, by town, plus a name search. Click a row to focus the camera and
-## open the inspector; double-click to follow.
+## leaving, single (free to court), feuding, by town, plus a name search.
+## Click a row to focus the camera and open the inspector; double-click to
+## follow; the row's faith button opens Miracles with them as the target.
 
 enum Col { NAME, AGE, HOUSEHOLD, HOME, JOB, HAPPY, NEED, STATUS }
 const TITLES: Array[String] = ["Name", "Age", "Household", "Home", "Job", "Happiness", "Top need", "Status"]
-const FILTERS: Array[String] = ["all", "attention", "unemployed", "children", "elders", "leaving"]
+const FILTERS: Array[String] = ["all", "attention", "unemployed", "children", "elders", "leaving", "single", "feuding"]
 const FILTER_NAMES := {
 	"all": "Everyone", "attention": "Needs attention", "unemployed": "Unemployed", "children": "Children",
-	"elders": "Elders", "leaving": "Leaving",
+	"elders": "Elders", "leaving": "Leaving", "single": "Single", "feuding": "Feuding",
 }
+const FILTER_TIPS := {
+	"single": "Free to court: Nudge hearts can match them", "feuding": "Their family is in a feud: Mediate can end it",
+}
+## Row button: open Miracles with this person as the target.
+const BTN_MIRACLES := 1
 
 var ui: GameUi
 var tree: Tree
@@ -42,6 +48,7 @@ func _ready() -> void:
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
 		b.text = tr(str(FILTER_NAMES[f]))
+		b.tooltip_text = tr(str(FILTER_TIPS.get(f, "")))
 		b.button_pressed = f == filter
 		b.add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
 		b.pressed.connect(func() -> void:
@@ -96,6 +103,7 @@ func _ready() -> void:
 	tree.column_title_clicked.connect(_on_title_clicked)
 	tree.item_selected.connect(_on_selected)
 	tree.item_activated.connect(_on_activated)
+	tree.button_clicked.connect(_on_button)
 	add_child(tree)
 	_count = GameUiStyle.label("", "Caption")
 	add_child(_count)
@@ -116,6 +124,11 @@ func _on_selected() -> void:
 	var it := tree.get_selected()
 	if it != null:
 		ui.select_person(int(it.get_metadata(0)), true)
+
+
+func _on_button(item: TreeItem, _column: int, id: int, mouse_button: int) -> void:
+	if id == BTN_MIRACLES and mouse_button == MOUSE_BUTTON_LEFT and item != null:
+		ui.powers.open_for(int(item.get_metadata(0)))
 
 
 func _on_activated() -> void:
@@ -170,6 +183,10 @@ static func matches(w: World, p: Person, f: String, query: String) -> bool:
 			return p.stage == Person.Stage.ELDER
 		"leaving":
 			return "leaving" in GameUiData.status_flags(w, p)
+		"single":
+			return SimSocial.can_court(w, p)
+		"feuding":
+			return GameUiData.household_feuds(w, p.household_id) > 0
 	return true
 
 
@@ -248,6 +265,8 @@ func rebuild() -> void:
 		var it := tree.create_item(root)
 		it.set_metadata(0, pid)
 		_fill(w, it, w.people[pid])
+		if (w.people[pid] as Person).alive:
+			it.add_button(Col.NAME, UiIcons.icon("faith", 32), BTN_MIRACLES, false, tr("Miracles for %s") % (w.people[pid] as Person).first_name)
 		_items[pid] = it
 		if pid == sel:
 			it.select(0)
@@ -261,7 +280,7 @@ func _update_count(w: World) -> void:
 		var p: Person = w.people[pid]
 		if p.alive and (tid == 0 or p.town_id == tid):
 			total += 1
-	_count.text = tr("%d of %d villagers shown · click a row to inspect, double-click to follow · click a column to sort") % [_rows.size(), total]
+	_count.text = tr("%d of %d villagers shown · click a row to inspect, double-click to follow, the faith icon opens Miracles · click a column to sort") % [_rows.size(), total]
 
 
 func _fill(w: World, it: TreeItem, p: Person) -> void:
