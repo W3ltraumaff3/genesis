@@ -58,6 +58,11 @@ vec4 layer_albedo(int i, vec2 p, float macro) {
 			c *= vec3(0.72, 0.9, 0.5) * mix(vec3(1.06, 1.0, 0.86), vec3(0.9, 1.04, 1.0), macro);
 		} else if (i == 4) {
 			c *= vec3(0.62, 0.72, 0.5);
+		} else if (i == 2) {
+			// Earthy brown rather than the texture's orange.
+			c = mix(vec3(l), c, 0.65) * vec3(0.82, 0.74, 0.64);
+		} else if (i == 8) {
+			c = mix(vec3(l), c, 0.5) * vec3(0.86, 0.88, 0.9);
 		}
 		return vec4(c, l);
 	}
@@ -122,7 +127,8 @@ void fragment() {
 	w[1] = s0.r; w[2] = s0.g; w[3] = s0.b; w[4] = s0.a;
 	w[5] = s1.r; w[6] = s1.g; w[7] = s1.b;
 	float slope = 1.0 - w_nrm.y;
-	float rockw = max(s1.a * 0.95, smoothstep(0.32, 0.5, slope + (nw.g - 0.5) * 0.25));
+	float tufts = smoothstep(0.45, 0.75, texture(noise_tex, w_pos.xz * 0.09).r) * (1.0 - smoothstep(0.15, 0.35, slope));
+	float rockw = max(s1.a * 0.95 * (1.0 - tufts * 0.8), smoothstep(0.32, 0.5, slope + (nw.g - 0.5) * 0.25));
 	float sum = s0.r + s0.g + s0.b + s0.a + s1.r + s1.g + s1.b;
 	w[0] = max(0.0, 1.0 - sum);
 	float wsum = 0.0;

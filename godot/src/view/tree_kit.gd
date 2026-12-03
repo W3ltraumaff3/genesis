@@ -197,8 +197,8 @@ static func _broadleaf(b: MeshBuilder, rng: RandomNumberGenerator, lod: int, kin
 	var dark := Color(0.07, 0.19, 0.04)
 	var light := Color(0.3, 0.5, 0.1)
 	var trunk_h := rng.randf_range(2.4, 3.2)
-	var crown_r := rng.randf_range(2.6, 3.3)
-	var crown_h := rng.randf_range(2.4, 3.0)
+	var crown_r := rng.randf_range(2.2, 2.8)
+	var crown_h := rng.randf_range(2.2, 2.8)
 	var trunk_r := 0.32
 	var clusters := 9
 	var cards := 46

@@ -19,6 +19,10 @@ var _grass_mat: ShaderMaterial
 var _flower_mats: Array[ShaderMaterial] = []
 var _tree_root: Node3D
 var _tree_count := -1
+var _footprint_key := -1
+## Tile -> clearance: 0 on a building footprint, 1 next to it, 2 two tiles away
+## (roads count as 1). Trees on buildings are hidden, nearby ones shrink.
+var _clearance: Dictionary = {}
 var _near_meshes: Dictionary = {}
 var _far_meshes: Dictionary = {}
 
@@ -35,7 +39,7 @@ func build(w: World, t: ValleyTerrain) -> void:
 
 func refresh_masks() -> void:
 	# Foliage density lives in the terrain's foliage texture (updated in place).
-	if world.tree_tiles.size() != _tree_count:
+	if world.tree_tiles.size() != _tree_count or _structures_key() != _footprint_key:
 		_build_trees()
 
 
@@ -184,6 +188,8 @@ func _build_trees() -> void:
 	_tree_root.name = "Trees"
 	add_child(_tree_root)
 	_tree_count = world.tree_tiles.size()
+	_footprint_key = _structures_key()
+	_build_clearance()
 	# Bucket by cell and kind/variant.
 	var buckets: Dictionary = {}   # Vector3i(cell x, cell y, kind*10+variant) -> Array[Transform3D]
 	for i in world.tree_tiles.size():
@@ -196,6 +202,10 @@ func _build_trees() -> void:
 		var y := terrain.height_at(x, z) - 0.15
 		var variant := int(hx * 1000.0) % TreeKit.VARIANTS
 		var s := 0.8 + 0.45 * _hash(t.x * 1.7, t.y * 2.3)
+		var clear: int = _clearance.get(Vector2i(int(t.x + 0.5), int(t.y + 0.5)), 3)
+		if clear == 0:
+			continue
+		s *= [0.0, 0.5, 0.72, 1.0][clear]
 		var basis := Basis(Vector3.UP, hz * TAU).scaled(Vector3(s, s * (0.9 + 0.2 * hx), s))
 		var key := Vector3i(int(x / CELL), int(z / CELL), kind * 10 + variant)
 		if not buckets.has(key):
@@ -372,3 +382,30 @@ func _build_horizon_forest() -> void:
 	for key in buckets:
 		var kk: Vector3i = key
 		_add_tree_cell(buckets[key], kk.z / 10, kk.z % 10, false, true)
+
+
+
+## Changes whenever a structure is added, removed or moved.
+func _structures_key() -> int:
+	var h := world.structures.size()
+	for id in world.structures:
+		var st: Structure = world.structures[id]
+		h = (h * 31 + st.id * 7 + st.tile.x * 131 + st.tile.y * 17) & 0x7fffffff
+	return h
+
+
+func _build_clearance() -> void:
+	_clearance.clear()
+	for id in world.structures:
+		var st: Structure = world.structures[id]
+		var road := ViewCatalog.is_road(st.type)
+		var r := 0 if road else 2
+		for y in range(st.tile.y - r, st.tile.y + st.footprint.y + r):
+			for x in range(st.tile.x - r, st.tile.x + st.footprint.x + r):
+				var dx := maxi(maxi(st.tile.x - x, x - (st.tile.x + st.footprint.x - 1)), 0)
+				var dy := maxi(maxi(st.tile.y - y, y - (st.tile.y + st.footprint.y - 1)), 0)
+				var c := maxi(dx, dy)
+				if road:
+					c = 1
+				var k := Vector2i(x, y)
+				_clearance[k] = mini(int(_clearance.get(k, 3)), c)

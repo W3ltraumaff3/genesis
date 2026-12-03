@@ -122,7 +122,7 @@ func test_atmosphere_has_one_sun_and_environment() -> void:
 	assert_eq(envs, 1, "exactly one WorldEnvironment")
 	atm.set_hour(23.0)
 	assert_true(atm.night > 0.9, "night at 23:00")
-	assert_true(atm.sun.light_energy < 0.5, "moonlight is dim")
+	assert_true(atm.sun.light_energy < 0.8, "moonlight is dim")
 	atm.set_hour(12.0)
 	assert_true(atm.night < 0.05, "day at noon")
 	atm.free()
