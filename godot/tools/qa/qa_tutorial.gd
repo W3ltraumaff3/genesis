@@ -279,11 +279,20 @@ func click_villager() -> void:
 	var u := d.ui()
 	var w := d.world()
 	var t := d.my_town()
-	for attempt in 6:
-		var p := TutorialGuided.first_villager(w, t)
-		if p == null:
-			return
-		await d.look_at_tile(p.pos, 30.0)
+	# The marked villager first, then others (one may stand behind a roof).
+	var outdoors: Array[Person] = []
+	var first := TutorialGuided.first_villager(w, t)
+	if first != null:
+		outdoors.append(first)
+	for pid in SimTowns.residents(w, t.id):
+		var pp: Person = w.people[pid]
+		if pp.alive and pp.inside == 0 and pp.stage >= Person.Stage.CHILD and not outdoors.has(pp):
+			outdoors.append(pp)
+	if outdoors.is_empty():
+		return
+	for attempt in 8:
+		var p := outdoors[attempt % outdoors.size()]
+		await d.look_at_tile(p.pos, 24.0)
 		await d.frames(4)
 		var had_tool := u.tool
 		var f := float(d.game().call("tick_fraction"))

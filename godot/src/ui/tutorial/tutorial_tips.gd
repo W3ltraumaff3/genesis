@@ -27,6 +27,9 @@ var _shown_at := 0.0
 var _last_shown := -100000.0
 var _started_at := -1.0
 var _tiers: Dictionary = {}          ## town id -> tier when first seen this session
+## Night only counts once this session has seen the day (worlds start at
+## midnight: "Night falls" at the first minute would be odd).
+var _seen_day := false
 
 var _icon: TextureRect
 var _title: Label
@@ -84,6 +87,7 @@ func rules() -> Dictionary:
 func reset_session() -> void:
 	queue.clear()
 	_tiers.clear()
+	_seen_day = false
 	_started_at = -1.0
 	if current != "":
 		dismiss()
@@ -223,7 +227,11 @@ func _layout() -> void:
 	var w := minf(480.0, vs.x - 40.0)
 	custom_minimum_size = Vector2(w, 0)
 	reset_size()
-	position = Vector2((vs.x - w) * 0.5, float(GameUiStyle.HUD_HEIGHT) + 12.0)
+	var y := float(GameUiStyle.HUD_HEIGHT) + 12.0
+	# Below the toasts (same place, top centre) while any are up.
+	if ui.toasts != null and ui.toasts.get_child_count() > 0:
+		y = ui.toasts.position.y + ui.toasts.get_combined_minimum_size().y + 8.0
+	position = Vector2((vs.x - w) * 0.5, y)
 
 
 # --- detection --------------------------------------------------------------------
@@ -235,9 +243,12 @@ func detect(w: World, t: Town, sm: Dictionary = {}) -> Array[String]:
 		return out
 	if not _tiers.has(t.id):
 		_tiers[t.id] = t.tier
+	var h := w.hour()
+	if h >= 7.0 and h < 18.0:
+		_seen_day = true
 	for d in TutorialData.tips():
 		var id := str((d as Dictionary).get("id", ""))
-		if TutorialStore.tip_seen(id):
+		if TutorialStore.tip_seen(id) or (id == "first_night" and not _seen_day):
 			continue
 		if happening(id, w, t, sm, int(_tiers[t.id])):
 			out.append(id)

@@ -148,7 +148,7 @@ Cards never run in the guided tutorial valley.
 
 ## 3. Contextual tips
 
-The first time something happens, a short **tip** (title, 1-2 lines, **Learn more** = the guide topic, **Got it**, **Don't show tips**) slides in under the top bar, centred. Each tip shows **once** per profile (`TutorialStore` `tips/seen`), only for the local god's town (`GameUiData.home_town`, else the selected town).
+The first time something happens, a short **tip** (title, 1-2 lines, **Learn more** = the guide topic, **Got it**, **Don't show tips**) slides in under the top bar, centred (below any toasts). Each tip shows **once** per profile (`TutorialStore` `tips/seen`), only for the local god's town (`GameUiData.home_town`, else the selected town).
 
 | id | When |
 |---|---|
@@ -159,7 +159,7 @@ The first time something happens, a short **tip** (title, 1-2 lines, **Learn mor
 | `first_homeless` | someone sleeps outside |
 | `first_trader` | a trader is in town |
 | `first_tierup` | the town's tier rose during this session |
-| `first_night` | the clock passes 20:00 |
+| `first_night` | the clock passes 20:00, once this session has seen the day (worlds start at midnight) |
 | `first_feud` | a feud involves a household of the town |
 | `faith_high` | the faith pool passes 80 % of the cap |
 | `first_site_waiting` | a building site waits for materials |

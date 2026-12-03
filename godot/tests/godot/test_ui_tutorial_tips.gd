@@ -175,3 +175,23 @@ func test_host_only_tips_skip_clients() -> void:
 	tips.offer("host_test")
 	assert_true(tips.queue.has("host_test"), "hosts and solo players do")
 	net.free()
+
+
+## QA: a new world starts at midnight and "Night falls" came at once.
+func test_night_tip_needs_a_day_first() -> void:
+	var w := ui.world()
+	var t := _town()
+	w.tick = 1 * World.TICKS_PER_HOUR
+	assert_false(tips.detect(w, t).has("first_night"), "not at the first midnight")
+	w.tick = 12 * World.TICKS_PER_HOUR
+	tips.detect(w, t)
+	w.tick = 21 * World.TICKS_PER_HOUR
+	assert_true(tips.detect(w, t).has("first_night"), "after a day")
+
+
+## QA: a toast and the tip shared the top centre.
+func test_tip_sits_below_toasts() -> void:
+	ui.toast("Saved", "ok")
+	tips.offer("first_trader")
+	tips.tick(25.0, false)
+	assert_true(tips.position.y >= ui.toasts.position.y + ui.toasts.get_combined_minimum_size().y, "below the toasts")
