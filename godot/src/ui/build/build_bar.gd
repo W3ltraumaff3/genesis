@@ -22,6 +22,7 @@ var _sites_btn: Button
 var _sites_pop: PanelContainer
 var _sites_list: VBoxContainer
 var _scroll: ScrollContainer
+var _sites_scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -77,6 +78,7 @@ func _ready() -> void:
 	sv.add_child(GameUiStyle.label(tr("Construction queue"), "PanelTitle"))
 	sv.add_child(GameUiStyle.label(tr("Sites at the top are built first."), "Caption"))
 	var sscroll := ScrollContainer.new()
+	_sites_scroll = sscroll
 	sscroll.custom_minimum_size = Vector2(0, 320)
 	sscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_sites_list = GameUiStyle.vbox(6)
@@ -344,6 +346,11 @@ func _fill_sites() -> void:
 		_sites_list.add_child(GameUiStyle.label(tr("+ %d road tiles") % roads, "Caption"))
 	if ids.is_empty():
 		_sites_list.add_child(GameUiStyle.label(tr("Nothing under construction. Pick a building below."), "Muted", true))
+	# As tall as the rows (at most 320 px), so short queues stay compact.
+	var rows := 0
+	for c in _sites_list.get_children():
+		rows += 1 if c is PanelContainer else 0
+	_sites_scroll.custom_minimum_size.y = clampf(float(rows) * 74.0 + 30.0, 60.0, 320.0)
 
 
 func _site_row(w: World, s: Structure) -> Control:
