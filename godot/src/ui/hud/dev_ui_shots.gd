@@ -3,7 +3,7 @@ extends SceneTree
 ## docs/specs/README.md §5):
 ##   godot --path godot --resolution 1920x1080 -s res://src/ui/hud/dev_ui_shots.gd [-- out=<dir>] [scale=1440]
 ## Uses VIEW's valley (res://src/view/valley.tscn) as the backdrop when it is
-## in the project, else a simple shaded terrain. Writes PNGs to
+## in the project, else a simple shaded terrain. Writes JPEGs to
 ## docs/screenshots/ui/ (or out=).
 
 const VALLEY := "res://src/view/valley.tscn"
@@ -26,9 +26,9 @@ func _frames(n: int) -> void:
 
 func _shot(name: String) -> void:
 	await _frames(6)
-	var path := out_dir.path_join("game_" + name + suffix + ".png")
+	var path := out_dir.path_join("game_" + name + suffix + ".jpg")
 	if DisplayServer.get_name() != "headless":
-		root.get_texture().get_image().save_png(path)
+		root.get_texture().get_image().save_jpg(path, 0.88)
 	else:
 		var sizes := ""
 		for c in ui.right_column.get_children():
@@ -208,7 +208,12 @@ func _scenes(w: World, t: Town) -> void:
 	t.stock["food"] = 12
 	SimTowns.update_stats(w, t)
 	ui.refresh_all()
-	ui.alerts._open_id = "food"
+	game.call("advance", 61)
+	var al := GameUiData.alerts(w, t, GameUiData.summary(w, t))
+	ui.alerts._open_id = str(al[0]["id"]) if not al.is_empty() else "food"
+	for a in al:
+		if str(a["id"]).begins_with("food"):
+			ui.alerts._open_id = str(a["id"])
 	ui.alerts._sig = ""
 	ui.alerts.refresh()
 	await _shot("02_alerts_cause_chain")
