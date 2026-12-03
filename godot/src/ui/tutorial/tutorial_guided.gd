@@ -21,6 +21,8 @@ var director := TutorialDirector.new()
 
 var _base: Dictionary = {}
 var _step_time := 0.0
+## Panel height for column_crowded (tests; <= 0: the laid-out height).
+var height_override := -1.0
 var _evening_to := -1               ## fast-forward target tick ("evening" pre), -1: none
 var _acc := 0.0
 var _commands: Array[String] = []
@@ -325,13 +327,17 @@ func _step_done() -> void:
 
 
 ## Top right under the bar; left of the Miracles panel while it is open; at
-## the top left while the register, world map or guide covers the right side.
+## the top left while the register, world map or guide covers the right side,
+## while the right column's cards would not fit below it, and where it would
+## cover the middle of the view next to the Miracles panel (short screens,
+## 1366x768 logical: QA at 1280x720, 150 %).
 func place() -> void:
 	var vs := ui.view_size()
 	var top := float(GameUiStyle.HUD_HEIGHT) + 12.0
 	var home := vs.x - 16.0 - WIDTH
 	var x := home
 	var wide := false
+	reset_size()
 	for win: Control in [ui.register, ui.world_map, ui.help]:
 		if win != null and win.visible:
 			wide = true
@@ -339,13 +345,48 @@ func place() -> void:
 		x = 16.0
 	elif ui.powers != null and ui.powers.visible and ui.powers.size.x > 0.0:
 		x = minf(x, ui.powers.position.x - 12.0 - WIDTH)
+		if x < vs.x * 0.5 and x + WIDTH > vs.x * 0.5:
+			x = _left_slot()
+	elif column_crowded():
+		x = _left_slot()
 	x = maxf(16.0, x)
-	reset_size()
 	position = Vector2(x, top)
 	if spacer != null:
 		var keep := visible and is_equal_approx(x, home)
 		spacer.visible = keep
 		spacer.custom_minimum_size = Vector2(0, size.y if keep else 0.0)
+
+
+## Left edge for the panel on the left: right of the inspector when one
+## shows, unless that would cover the middle of the view (where markers and
+## the camera's focus are; QA at 1366x768 logical: it hid the market's spot),
+## then over the inspector's top at the left edge.
+func _left_slot() -> float:
+	var lx := 16.0
+	if ui.inspector != null and ui.inspector.visible and ui.left_column != null:
+		lx = maxf(lx, ui.left_column.get_global_rect().end.x / maxf(0.01, ui.scale.x) + 12.0)
+		if lx + WIDTH > ui.view_size().x * 0.5 - 60.0:
+			lx = 16.0
+	return lx
+
+
+## True when the right column's cards and panels would not fit below the
+## panel's spacer (the column's room from its anchors, as EventCards.overflow).
+func column_crowded() -> bool:
+	var col := ui.right_column if ui != null else null
+	if col == null or not is_inside_tree():
+		return false
+	var sep := float(col.get_theme_constant("separation"))
+	var used := 0.0
+	for c in col.get_children():
+		if c != spacer and c is Control and (c as Control).visible:
+			used += (c as Control).get_combined_minimum_size().y + sep
+	var holder := col.get_parent() as Control
+	var room := col.size.y
+	if holder != null:
+		room = holder.size.y * (col.anchor_bottom - col.anchor_top) + col.offset_bottom - col.offset_top
+	var h := height_override if height_override > 0.0 else size.y
+	return used + h + sep > room
 
 
 ## Only the save step reads the save's header (file IO).

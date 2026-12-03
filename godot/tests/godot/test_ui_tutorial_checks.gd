@@ -273,11 +273,13 @@ func test_goal_cards_point_at_their_controls() -> void:
 func test_panel_and_tip_fit_small_and_large_screens() -> void:
 	_start("wagon", "camera")
 	var g := ui.tutorial.guided
+	g.height_override = 330.0   # headless labels do not wrap to their real height
 	for vs: Vector2 in [Vector2(853, 480), Vector2(1920, 1080), Vector2(2560, 1440)]:
 		ui.size = vs
 		g.place()
 		assert_true(g.position.x >= 16.0 and g.position.x + TutorialGuided.WIDTH <= vs.x - 15.0, "panel inside %s: %s" % [vs, g.position])
-		assert_true(g.spacer.visible, "the right column keeps room for it")
+		if vs.y >= 1080.0:
+			assert_true(g.spacer.visible, "the right column keeps room for it")
 		ui.tutorial.tips._layout()
 		assert_true(ui.tutorial.tips.custom_minimum_size.x <= vs.x - 40.0, "tip fits %s" % vs)
 	ui.size = Vector2(1920, 1080)
@@ -286,7 +288,27 @@ func test_panel_and_tip_fit_small_and_large_screens() -> void:
 	g.place()
 	assert_true(g.position.x + TutorialGuided.WIDTH <= ui.powers.position.x - 11.0, "left of the Miracles panel")
 	assert_false(g.spacer.visible, "no room held while it stands aside")
+	# 1366x768 (1280x720 at 150 %): next to the wide Miracles panel it would
+	# cover the middle of the view, so it goes to the left.
+	ui.size = Vector2(1366, 768)
+	ui.powers._layout()
+	g.place()
+	assert_true(g.position.x + TutorialGuided.WIDTH <= 1366.0 * 0.5 or g.position.x >= 1366.0 * 0.5, "the middle stays free: %s" % g.position)
 	ui.powers.visible = false
+	# Cards that would not fit below it: the panel stands aside on the left.
+	ui.size = Vector2(1920, 1080)
+	g.place()
+	assert_true(g.spacer.visible)
+	var tall := Control.new()
+	tall.custom_minimum_size = Vector2(10, 700)
+	ui.right_column.add_child(tall)
+	g.place()
+	assert_true(g.column_crowded(), "a full right column")
+	assert_eq(g.position.x, 16.0, "at the left while the cards need the column")
+	assert_false(g.spacer.visible, "the cards get its room")
+	tall.free()
+	g.place()
+	assert_true(g.spacer.visible, "back at the top right")
 	ui.toggle_register()
 	g.place()
 	assert_eq(g.position.x, 16.0, "at the left while the register is open")
