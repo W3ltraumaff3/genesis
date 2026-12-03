@@ -42,8 +42,9 @@ Dedicated server flags (user args after `--`, also accepted as plain args):
 | `--no-upnp` | off | Skip router port mapping |
 | `--no-lan` | off | Don't announce on the LAN |
 
-On start the server logs one line per event (`[Net] ...`): listening, UPnP result, joins, leaves, rejections with reason.
-Net then calls `Game.host_world(opts)` if Game has it (SIM loads or creates the world).
+On start the server logs one line per event (`[Net] ...`): listening, UPnP result, joins, leaves, rejections with reason, empty/in use.
+Net then calls `Game.host_world(opts)` if Game has it (SIM loads or creates the world). The `--server` autostart only happens in a normal game boot; tool scripts run with `-s` (tests, smoke) call `Net.start_dedicated(Net.parse_server_args(args))` themselves.
+`host()` / `start_dedicated()` return an `Error`; on failure the UI shows `Net.reason_text("NET_ERR_PORT")`. Hosting again on the same port right after leaving works (the old peer is closed first).
 
 ## 3. Connectivity
 
@@ -80,7 +81,10 @@ RPCs whose names sort first (`_rpc_00_*`) keep stable RPC ids across versions (G
 | `NET_ERR_LOST` | connection lost and reconnect gave up | "Lost the connection to the host." |
 | `NET_ERR_HOST_CLOSED` | host left deliberately | "The host closed the world." |
 | `NET_ERR_KICKED` | host kicked us | "The host removed you from the world." |
-| `NET_ERR_SESSION` | token unknown (only used internally, falls back to key) | - |
+| `NET_ERR_PORT` | host: the UDP port could not be opened | "Could not open the game port. Is another game already hosting on it?" |
+| `PERM_*` | command result: permission missing (§6) | e.g. "You are not allowed to build in this world." |
+
+An unknown reconnect token is not an error: the hello also carries the key, so the player is admitted by identity.
 
 4. Identity: the host's Session maps `player_key -> player id` (§6). A token resume maps to the same player directly. A key already used by a **connected** player:
    - equal to the host's own local key (two instances on one PC) -> a derived identity `sha256(key + ":2")`, deterministic, so it is the same god next time;
@@ -95,6 +99,8 @@ Player key: 32 hex chars, created once per install (`Crypto.generate_random_byte
 ### 5.1 Overview
 - The host keeps a **baseline**: the per-entity encodings it has broadcast last (`NetDeltaTracker`). It exists only while at least one client is connected (no cost in solo).
 - Every `DELTA_INTERVAL` (0.25 s, or the next frame after an applied command) the host diffs the world against the baseline and broadcasts one **delta** (if anything changed), sequence-numbered and stamped with the tick. The baseline advances.
+- The diff is **time-sliced**: at most `SLICE_BUDGET_USEC` (2.5 ms) of entity encoding per frame, so a listen host never hitches (a full diff of 600 people and 2000 structures costs about 23 ms). Entities are encoded when visited, so one delta may mix consecutive ticks; the baseline always equals exactly what was sent, which is all the checksum needs. Before a snapshot or a backlog resume the running round is finished at once.
+- When the last client leaves, the baseline and backlog are kept for `RECONNECT_S` (60 s), so a quick return gets only the missed deltas.
 - A joining client gets the host's **snapshot of the baseline** (after a forced delta step, so baseline = world), chunked, then every later delta. Snapshot and deltas share one reliable ordered channel, so no delta can overtake its snapshot.
 - Clients apply deltas strictly in `seq` order. A gap (should not happen) triggers a resync request.
 - **Checksums:** every 5 s the host sends `(seq, hash)` of the baseline. A client hashes its replica after applying `seq`; mismatch -> `_rpc_want_snapshot` (rate-limited, 1 per 10 s) -> fresh snapshot. `Net.checksum_checked(ok)` reports it.
@@ -124,10 +130,11 @@ All multi-byte numbers little endian. `var_to_bytes` never with objects.
 - **Interest:** clients report their camera tile (`Net.set_camera_tile(tile)`, sent at most 4 Hz). People within `INTEREST_RADIUS` = 64 tiles are "near": sent when their quantised state changed, and at least once a second. Everyone else is "far": sent once a second, spread evenly over the ten packets by `id % 10`. Unknown camera = everyone far. Cap 600 entries per packet.
 - The client sets `prev_pos = pos`, `pos = received` and emits `positions_applied(tick)`; VIEW interpolates over the 0.1 s packet interval.
 
-### 5.5 Budget (measured in `test_net_codec.gd::test_bandwidth_budget`)
-- Positions: 150 people moving in view, 10 Hz: about 7 B each -> about **11 KB/s**, plus far people at 1 Hz.
-- Deltas: 150 people with needs/happiness/activity changing, structures in progress: a few KB/s after zstd (the test asserts the total of both channels for 150 people stays under 50 KB/s).
-- Snapshot (one-off): Valley world with one town ≈ 100–200 KB compressed.
+### 5.5 Budget (measured in `test_net_codec.gd::test_bandwidth_budget`, 28-40 B per packet overhead included)
+- Positions: 150 people in view, 10 Hz, 7 B each when moving, idle people once a second: **≈ 6 KB/s** (worst case, all 150 walking every packet: ≈ 11 KB/s). Far people add ≈ 0.7 KB/s per 100.
+- Deltas: 150 people with drifting needs and happiness, births, deaths, sites in progress, trees cut, roads laid, at 4 Hz: **≈ 5 KB/s** after zstd.
+- Total ≈ **10–16 KB/s per client** against the 50 KB/s budget (the test asserts < 50 KB/s). `Net.stats()` reports live numbers per player.
+- Snapshot (one-off): Valley world with one town ≈ 100–200 KB; a 256² world with 600 people and 2000 structures ≈ 360 KB, sent as 64 KB chunks.
 
 ## 6. Session (`Session` autoload)
 
@@ -168,7 +175,7 @@ All multi-byte numbers little endian. `var_to_bytes` never with objects.
 
 ## 9. Session lifecycle
 
-- **Client loses the connection** (no bye): host marks the player `away` (Session `connected=false`, `player_away`). The client tries again every 2 s for up to 60 s (`connection_lost`, `reconnected`), with its token and `last_seq`. The host keeps a backlog of the last 480 deltas (2 min); if the client's `last_seq` is in it, it gets only the missed deltas, else a fresh snapshot. After 60 s the client gives up (`disconnected("NET_ERR_LOST")`).
+- **Client loses the connection** (no bye): the host marks the player disconnected (Session `connected=false`, `player_left(id, "lost")`); the god stays in the Session. The client keeps rendering its replica and tries again every 2 s for up to 60 s (`connection_lost`, `reconnected`), with its token and `last_seq`. The host keeps a backlog of the last 480 deltas (2 min at 4 Hz); if the client's `last_seq` is in it, it gets only the missed deltas, else a fresh snapshot. If the host did not notice the old connection dying yet, the new one replaces it. After 60 s the client gives up (`disconnected("NET_ERR_LOST")`). If the host restarted meanwhile, the token is unknown and the key admits the client as the same god (with a snapshot).
 - **Rejoin later** (crash, next day): plain join; the key gives back the same god.
 - **Client leaves:** `_rpc_bye`, player marked disconnected at once.
 - **Host leaves:** `_rpc_host_closed` to everyone, flush, close; clients get `disconnected("NET_ERR_HOST_CLOSED")` and do not reconnect. Game (SIM) pauses and saves. No host migration.
@@ -177,7 +184,7 @@ All multi-byte numbers little endian. `var_to_bytes` never with objects.
 ## 10. Integration points
 
 - **Game (SIM):** Net reads `Game.world`, calls `Game.submit_command(player_id, cmd)`, listens to `world_started`, `command_applied`. On clients Net calls `Game.adopt_remote_world(world)` if present, else sets `Game.world`; then emits `world_received(world)`. Game must only tick when `Net.is_host()`. Optional: `Game.host_world(opts)` for the dedicated server.
-- **VIEW:** reads the World; listens to `world_received`, `world_delta_applied(tick, changes)` with `changes = {kind: {added, changed, removed}}` plus `terrain`/`nature` flags, and `positions_applied(tick)`; calls `Net.set_camera_tile(tile)`.
+- **VIEW:** reads the World (on clients: the replica; contract fields only); listens to `world_received`, `world_delta_applied(tick, changes)` with `changes = {kind: {added, changed, removed}}` plus `terrain`/`nature` flags, and `positions_applied(tick)`; calls `Net.set_camera_tile(tile)`.
 - **UI:** `Net.lan_games`, `lan_games_changed`, `upnp_status`, `connection_failed(reason)`, `disconnected(reason)`, `Net.reason_text(reason)`, `Session.players`, `players_changed`, `snapshot_progress`.
 
 ## 11. Tests
@@ -188,3 +195,38 @@ All multi-byte numbers little endian. `var_to_bytes` never with objects.
 - `test_net_handshake.gd`: version mismatch, password proof, full world, LAN announcement parse/ignore other protocol, server args, reason texts, solo command path.
 - `test_net_loopback.gd`: two Net nodes in one process over real ENet on localhost (manual polling): join, snapshot, command round trip, deltas, checksum agreement, reconnect with token and backlog.
 - `tools/net_smoke.py` runs `tools/net_smoke.gd` as separate headless processes: host + client (snapshot, command, matching checksums), a mid-game join, a wrong-version client, a client that drops and reconnects with its token.
+
+## 12. Public API (what other streams call)
+
+```text
+Net (autoload /root/Net)
+  start_solo(name, mode="solo", reset_session=true)
+  host(name, {port, upnp, lan, password, mode, max_players, reset_session}) -> Error
+  start_dedicated(opts) -> Error              opts = Net.parse_server_args(args)
+  join(ip, port, name, password="")           -> connected | connection_failed(reason)
+  leave(reason="")                            -> session_ended(reason)
+  is_host() / is_client() / is_online() / is_reconnecting() / reconnect_time_left()
+  local_player_id() -> int                    Session id of this machine's god (0 on a server)
+  submit_command(cmd: Dictionary) -> int      -> command_result(request_id, {ok, reason, ...})
+  set_camera_tile(tile: Vector2)              VIEW, every frame is fine
+  set_player_role(id, role) / set_permission(id, perm, on) / kick(id, ban=false)   host only
+  start_lan_discovery() / stop_lan_discovery(); lan_games, lan_games_changed
+  upnp_status, external_ip, upnp_status_changed(status); active_port; server_name
+  replica.world (client), stats(), last_server(), reason_text(key), parse_address(text)
+  signals: players_changed, connected, connection_failed(reason), disconnected(reason),
+    connection_lost, reconnected, player_joined(id), player_left(id, reason),
+    world_received(world), world_delta_applied(tick, changes), positions_applied(tick),
+    snapshot_progress(done, total), checksum_checked(ok, seq), command_result(request_id, result),
+    session_ended(reason), server_empty_changed(empty), lan_games_changed, upnp_status_changed(status)
+
+Session (autoload /root/Session)
+  mode, players {id: {id, name, color, role, connected, perms, data}}, players_changed, mode_changed
+  can(id, perm), check_command(id, cmd) -> "" | reason, permission_for(cmd)
+  role_of(id), player_name(id), player_color(id), data(id), connected_ids()
+  export_state() / import_state(dict)         SIM's Save stores this with the world
+  then Net.host(name, {reset_session: false}) keeps the imported players
+
+Game (SIM) as Net uses it
+  world: World; submit_command(player_id, cmd) -> {ok, reason, ...}
+  signals world_started, command_applied(cmd, result); optional adopt_remote_world(world), host_world(opts)
+```
