@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ##   godot --path godot -s res://tools/screenshot.gd -- [shots=wide,golden,night,street]
 ##         [preset=high] [size=1920x1080] [frames=120] [out=res://docs/screenshots]
-##         [bench=20] [prefix=]
+##         [bench=20] [prefix=] [world=demo|sim] [seed=1] [days=6] [town=wagon|big_valley]
 ##
 ## Shots are framed relative to the first town's centre (tile offsets, yaw in
 ## degrees, camera distance in metres, tilt in degrees, hour of day).
@@ -66,6 +66,8 @@ func _initialize() -> void:
 	var scene := load("res://src/view/valley.tscn") as PackedScene
 	_valley = scene.instantiate() as Node3D
 	_valley.set("force_demo", true)
+	if str(_args.get("world", "demo")) == "sim":
+		_valley.set("preset_world", _sim_world(int(_args.get("seed", "1")), int(_args.get("days", "6")), str(_args.get("town", "wagon"))))
 	root.add_child(_valley)
 	_valley.set("clock_running", false)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
@@ -181,3 +183,17 @@ func _count_lights(n: Node) -> int:
 	for ch in n.get_children():
 		c += _count_lights(ch)
 	return c
+
+
+## A real SIM world: generated, then grown by the autoplayer for `days`.
+func _sim_world(seed_value: int, days: int, preset: String) -> World:
+	var w := SimSetup.start_new_world(192, seed_value, "solo", [1], preset if preset in ["wagon", "big_valley"] else "wagon")
+	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	# Whole days, then into the late morning so villagers are up and about.
+	for d in days + 1:
+		for h in (24 if d < days else 11):
+			for cmd in SimAutoPlayer.think(w, town, "greedy"):
+				SimCommands.execute(w, 1, cmd)
+			Sim.run(w, World.TICKS_PER_HOUR)
+	print("sim world: %d structures, %d people, tick %d" % [w.structures.size(), w.people.size(), w.tick])
+	return w

@@ -18,6 +18,7 @@ const FALLBACK := {
 	"shrine": [2, 2, "faith"], "chapel": [3, 4, "faith"],
 	"garden": [2, 2, "decoration"], "fountain": [2, 2, "decoration"],
 	"lantern": [1, 1, "decoration"], "bench": [1, 1, "decoration"], "flower_bed": [1, 1, "decoration"],
+	"stockpile": [2, 2, "industry"], "cemetery": [3, 3, "faith"],
 }
 
 static var _entries: Dictionary = {}

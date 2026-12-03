@@ -98,6 +98,8 @@ static func build(type: String, stage: int, variant_seed: int, opts: Dictionary 
 		"bench": _bench_site(c, w, d, stage)
 		"flower_bed": _flower_bed(c, w, d, stage)
 		"road_dirt", "road_paved": _road(c, w, d, type == "road_paved")
+		"stockpile": _stockpile(c, w, d, stage)
+		"cemetery": _cemetery(c, w, d, stage)
 		_: _generic(c, w, d, stage)
 	if not c.b.has_geometry():
 		_stakes(c, 0.2, 0.2, w - 0.4, d - 0.4)
@@ -1505,3 +1507,75 @@ static func bridge(along_x: bool, deck_y: float, bed_y: float, variant_seed: int
 	c.pop()
 	c.top(deck_y + 0.75)
 	return {"mesh": b.commit(ViewMaterials.building_materials()), "lights": c.lights, "glows": c.glows, "smoke": c.smoke, "spinners": c.spinners, "height": c.height}
+
+
+
+## Open-air store of the first settlers: logs, stone, crates and sacks under a
+## lean-to, with the supply wagon parked beside it.
+static func _stockpile(c: Ctx, w: float, d: float, stage: int) -> void:
+	if stage == 0:
+		_stakes(c, 0.3, 0.3, w - 0.6, d - 0.6)
+		return
+	var b := c.b
+	# Lean-to roof on four posts.
+	var wood := Color(0.5, 0.36, 0.22)
+	for p in [Vector3(0.4, 0, 0.4), Vector3(w - 0.4, 0, 0.4), Vector3(0.4, 0, 1.9), Vector3(w - 0.4, 0, 1.9)]:
+		var hgt: float = 2.3 if p.z < 1.0 else 1.8
+		b.box("timber", p + Vector3(-0.07, 0, -0.07), p + Vector3(0.07, hgt, 0.07), wood)
+	b.quad_uv("planks", Vector3(0.2, 2.4, 0.2), Vector3(w - 0.2, 2.4, 0.2), Vector3(w - 0.2, 1.85, 2.2), Vector3(0.2, 1.85, 2.2),
+			Vector2(0, 0), Vector2(w, 0), Vector2(w, 2), Vector2(0, 2), Color(0.55, 0.4, 0.25), Vector3(0, 1, 0.3))
+	b.quad_uv("planks", Vector3(0.2, 2.36, 0.2), Vector3(w - 0.2, 2.36, 0.2), Vector3(w - 0.2, 1.81, 2.2), Vector3(0.2, 1.81, 2.2),
+			Vector2(0, 0), Vector2(w, 0), Vector2(w, 2), Vector2(0, 2), Color(0.4, 0.28, 0.18), Vector3(0, -1, -0.3))
+	_logs(c, Vector3(1.0, 0, 1.2), 9, 1.6)
+	_stone_pile(c, Vector3(w - 0.9, 0, 1.1), 6)
+	if stage < 3:
+		return
+	_crate(c, Vector3(0.5, 0, d - 0.6), 0.55, 0.2)
+	_crate(c, Vector3(0.55, 0.55, d - 0.6), 0.45, -0.25)
+	_sack(c, Vector3(1.3, 0, d - 0.5))
+	_sack(c, Vector3(1.7, 0, d - 0.45))
+	_barrel(c, Vector3(w - 0.5, 0, d - 0.5), 0.85)
+
+
+## Fenced graveyard with headstones, crosses and a dark yew.
+static func _cemetery(c: Ctx, w: float, d: float, stage: int) -> void:
+	if stage == 0:
+		_stakes(c, 0.3, 0.3, w - 0.6, d - 0.6)
+		return
+	var b := c.b
+	var sc := c.stone.darkened(0.05)
+	var m := 0.25
+	for seg in [[Vector3(m, 0, m), Vector3(w - m, 0, m)], [Vector3(m, 0, m), Vector3(m, 0, d - m)], [Vector3(w - m, 0, m), Vector3(w - m, 0, d - m)]]:
+		var a: Vector3 = seg[0]
+		var e: Vector3 = seg[1]
+		var mn := Vector3(minf(a.x, e.x) - 0.15, -0.3, minf(a.z, e.z) - 0.15)
+		var mx := Vector3(maxf(a.x, e.x) + 0.15, 0.7, maxf(a.z, e.z) + 0.15)
+		b.box("stone", mn, mx, sc)
+		b.box("stone", mn + Vector3(-0.03, 1.0, -0.03), Vector3(mx.x + 0.03, 0.78, mx.z + 0.03), sc.lightened(0.1))
+	# Front wall with a gate gap.
+	b.box("stone", Vector3(m - 0.15, -0.3, d - m - 0.15), Vector3(w * 0.5 - 0.6, 0.7, d - m + 0.15), sc)
+	b.box("stone", Vector3(w * 0.5 + 0.6, -0.3, d - m - 0.15), Vector3(w - m + 0.15, 0.7, d - m + 0.15), sc)
+	for s in [-1.0, 1.0]:
+		var gx: float = w * 0.5 + s * 0.68
+		b.box("stone", Vector3(gx - 0.14, -0.3, d - m - 0.18), Vector3(gx + 0.14, 1.2, d - m + 0.18), sc.lightened(0.08))
+	if stage < 3:
+		return
+	var rows := 3
+	for r in rows:
+		for k in 4:
+			var p := Vector3(0.9 + float(k) * (w - 1.8) / 3.0, 0, 1.0 + float(r) * (d - 2.2) / float(rows - 1))
+			p.x += c.rng.randf_range(-0.12, 0.12)
+			var lean := c.rng.randf_range(-0.12, 0.12)
+			if c.rng.randf() < 0.3:
+				b.obox("timber", p + Vector3(0, 0.45, 0), Vector3(0.07, 0.9, 0.07), c.timber, 0.0, lean)
+				b.obox("timber", p + Vector3(0, 0.68, 0), Vector3(0.42, 0.07, 0.07), c.timber, 0.0, lean)
+			else:
+				var stone := Color(0.7, 0.68, 0.64).darkened(c.rng.randf() * 0.25)
+				b.obox("stone", p + Vector3(0, 0.32, 0), Vector3(0.42, 0.64, 0.12), stone, c.rng.randf_range(-0.1, 0.1), lean)
+				b.cylinder("stone", p + Vector3(0, 0.6, -0.06), 0.21, 0.21, 0.12, 8, stone, true, true)
+			b.box("plain", p + Vector3(-0.25, -0.05, 0.12), p + Vector3(0.25, 0.06, 0.9), Color(0.3, 0.42, 0.18), 0.85)
+			if c.rng.randf() < 0.5:
+				_flower_clump(c, p + Vector3(0, 0.05, 0.4), 0.12, 1)
+	# A dark yew in the corner.
+	b.cylinder("timber", Vector3(w - 0.8, -0.2, 0.8), 0.14, 0.1, 1.2, 6, Color(0.3, 0.22, 0.16))
+	b.blob("plain", Vector3(w - 0.8, 2.0, 0.8), Vector3(0.75, 1.3, 0.75), Color(0.08, 0.2, 0.1), c.rng, 0.15, 1)

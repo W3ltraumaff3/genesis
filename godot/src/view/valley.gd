@@ -8,6 +8,8 @@ signal view_ready
 
 @export var force_demo := false
 @export var demo_seed := 7
+## A world to show instead of Game.world / the demo (tools, previews).
+var preset_world: World
 
 var world: World
 var demo: DemoWorld
@@ -52,9 +54,9 @@ func _ready() -> void:
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
 	add_child(camera_rig)
-	var w: World = null
+	var w: World = preset_world
 	var game := get_node_or_null("/root/Game")
-	if game != null and not force_demo:
+	if w == null and game != null and not force_demo:
 		var gw: Variant = game.get("world")
 		if gw is World:
 			w = gw

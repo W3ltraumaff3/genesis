@@ -6,7 +6,7 @@ extends Node3D
 ## markets) are draped over the terrain. Collects night-light anchors and
 ## spawns chimney smoke and spinning parts (waterwheel, sails).
 
-const HUG := ["farm_field", "garden", "road_dirt", "road_paved", "market"]
+const HUG := ["farm_field", "garden", "road_dirt", "road_paved", "market", "stockpile", "cemetery"]
 
 var world: World
 var terrain: ValleyTerrain
