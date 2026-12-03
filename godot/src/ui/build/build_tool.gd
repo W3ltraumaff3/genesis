@@ -13,7 +13,9 @@ var ui: GameUi
 var building: String = ""
 var rotation: int = 0
 var hover := Vector2i(-1, -1)
-var power: Dictionary = {}       ## {id, target: "structure"|"person"|"tile"|"household"|"town", cost, name}
+## {id, target: "site"|"field"|"structure"|"holy"|"person"|"tile"|"household"|"town", cost_text, name,
+##  radius?, check?: Callable(target) -> {ok, reason, cost_text} for single-step powers}
+var power: Dictionary = {}
 var power_done: Callable = Callable()
 
 var _drag_from := Vector2i(-1, -1)
@@ -199,6 +201,10 @@ func _click(shift: bool) -> bool:
 			var target := _power_target(hover)
 			if target.is_empty():
 				ui.toast(tr("Pick a valid target for %s") % str(power.get("name", "")), "error")
+				return true
+			var check := power_check(target)
+			if not bool(check.get("ok", true)):
+				ui.toast(str(check.get("reason", "")), "error")
 				return true
 			var done := power_done
 			cancel()
@@ -472,7 +478,10 @@ func _power_target(tile: Vector2i) -> Dictionary:
 	var w := ui.world()
 	var kind := str(power.get("target", "tile"))
 	match kind:
-		"structure", "field", "site":
+		"town":
+			var tid := town_at(tile)
+			return {} if tid == 0 else {"kind": "town", "id": tid, "tile": tile}
+		"structure", "field", "site", "holy":
 			var s := w.structure_at(tile.x, tile.y)
 			if s == null:
 				return {}
@@ -509,6 +518,7 @@ func _power_target(tile: Vector2i) -> Dictionary:
 
 
 func _ghost_power() -> void:
+	var w := ui.world()
 	var target := _power_target(hover)
 	var col := GameUiStyle.GOLD_BRIGHT
 	_tip_icon.texture = UiIcons.glyph(str(power.get("glyph", "sparkle")), 32)
@@ -517,13 +527,53 @@ func _ghost_power() -> void:
 	if target.is_empty():
 		_show_tip(str(power.get("name", "")), tr("Pick a target: %s") % tr(str(power.get("target_text", ""))), GameUiStyle.CREAM_SOFT)
 		return
+	var check := power_check(target)
+	var ok := bool(check.get("ok", true))
+	if not ok:
+		col = GameUiStyle.BERRY_LIGHT
 	if str(target["kind"]) == "structure":
 		ui.ghost.show_hover(int(target["id"]), col)
 	elif str(target["kind"]) == "tile":
 		var r := int(power.get("radius", 4))
 		ui.ghost.show_ghost([{"rect": Rect2i(hover - Vector2i(r, r), Vector2i(2 * r + 1, 2 * r + 1)), "color": col}])
-	var cost := str(power.get("cost_text", ""))
-	_show_tip(str(power.get("name", "")), tr("Click to use · %s") % cost, col)
+	elif str(target["kind"]) == "town":
+		var t: Town = w.towns.get(int(target["id"]))
+		var r := int(power.get("radius", 0))
+		if r <= 0:
+			r = t.radius
+		ui.ghost.show_ghost([{"rect": Rect2i(t.center - Vector2i(r, r), Vector2i(2 * r + 1, 2 * r + 1)), "color": col}])
+	var title := str(power.get("name", ""))
+	if str(target["kind"]) == "town":
+		title += " · " + (w.towns[int(target["id"])] as Town).name
+	if not ok:
+		_show_tip(title, str(check.get("reason", "")), col)
+		return
+	var cost := str(check.get("cost_text", "")) if str(check.get("cost_text", "")) != "" else str(power.get("cost_text", ""))
+	_show_tip(title, tr("Click to use · %s") % cost, col)
+
+
+## The power's own validation of a target ({ok: true} without one).
+func power_check(target: Dictionary) -> Dictionary:
+	var c: Variant = power.get("check")
+	if c is Callable and (c as Callable).is_valid():
+		var r: Variant = (c as Callable).call(target)
+		if r is Dictionary:
+			return r
+	return {"ok": true}
+
+
+## The town whose radius holds `tile` (nearest centre), any god's; 0 = none.
+func town_at(tile: Vector2i) -> int:
+	var w := ui.world()
+	var best := 0
+	var best_d := INF
+	for tid in GameUiData.town_ids(w):
+		var t: Town = w.towns[tid]
+		var d := Vector2(tile - t.center).length_squared()
+		if d <= float(t.radius * t.radius) and d < best_d:
+			best_d = d
+			best = tid
+	return best
 
 
 static func _cost_text(b: Dictionary) -> String:
