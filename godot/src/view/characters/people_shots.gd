@@ -5,6 +5,7 @@ extends SceneTree
 ##   godot --path godot -s res://src/view/characters/people_shots.gd -- [shots=lineup,market,farmers,family,wide]
 ##         [size=1920x1080] [preset=high] [frames=150] [out=res://docs/screenshots/view] [prefix=people_]
 ##         [bench=20 crowd=150 preset=medium size=2560x1440]
+##         [era=medieval|early_modern|industrial|electric|modern] [hour=21.5] [lib=kit]
 ##
 ## Adds villagers to the demo valley for each scene: a lineup of every body
 ## variant and job, a market crowd, farmers at work, a family with a baby and
@@ -55,6 +56,10 @@ func _initialize() -> void:
 	_out = _args.get("out", _out)
 	_prefix = _args.get("prefix", _prefix)
 	_bench = float(_args.get("bench", "0"))
+	VillagerEra.force_era = str(_args.get("era", ""))
+	if str(_args.get("lib", "")) == "kit":
+		# The committed fallback bodies even when licensed ones are installed.
+		CharacterLibrary.set_active(KitCharacterLibrary.new())
 	_rng.seed = 4242
 	var settings := root.get_node_or_null("Settings")
 	if settings == null:
@@ -187,7 +192,7 @@ func _shot(name: String) -> void:
 	rig.input_enabled = false
 	rig.set_view(Vector3(p.x, terrain.height_at(p.x, p.y), p.y), deg_to_rad(float(s["yaw"])), float(s["dist"]), deg_to_rad(float(s["tilt"])))
 	rig.snap()
-	_valley.set("time_override", float(s["hour"]))
+	_valley.set("time_override", float(_args.get("hour", s["hour"])))
 	_valley.call("set_weather", "", 1.0, true)
 	_valley.set("hand_enabled", false)
 	_frame = 0
@@ -217,6 +222,10 @@ func _process(delta: float) -> bool:
 			img.save_jpg(ProjectSettings.globalize_path(path), 0.92)
 			var pv: ValleyPeople = _valley.get("people")
 			print("saved %s people=%d visible=%d lod=%s fps=%.0f" % [path, _world.people.size(), pv.stats["visible"], pv.stats["lod"], Engine.get_frames_per_second()])
+			var lib: Variant = pv.library
+			if lib is KitCharacterLibrary:
+				print("era=%s library=%s make=%.1fms dress=%.1fms" % [VillagerEra.force_era, (lib as KitCharacterLibrary).id(),
+					pv.make_usec / 1000.0, (lib as KitCharacterLibrary).dress_usec / 1000.0])
 			if not _queue.is_empty():
 				_shot(_queue[0])
 			else:

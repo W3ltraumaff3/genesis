@@ -4,7 +4,8 @@ extends Node3D
 ## the active CharacterLibrary: our Blender kit, or a licensed pack), placed
 ## by interpolating prev_pos -> pos. SIM's `anim` hint is turned into a clip
 ## and props by VillagerAnimMap; the look comes from VillagerLook (matches
-## the register portrait).
+## the register portrait), dressed for the town's era (VillagerEra): when a
+## town reaches a new era its people change clothes a few per frame.
 ##
 ## Performance: mesh LOD by distance, animation LOD (far rigs advance every
 ## few frames with the summed delta), off-screen rigs don't animate, hidden
@@ -47,12 +48,13 @@ var make_usec := 0
 func setup(w: World, t: ValleyTerrain) -> void:
 	world = w
 	terrain = t
+	VillagerEra.world = w
 	if library == null:
 		library = CharacterLibrary.active()
 
 
 func _make_rig(p: Person) -> Dictionary:
-	var look := VillagerLook.of(p)
+	var look := VillagerLook.of(p, VillagerEra.era_of(world, p))
 	look["scale"] = float(look["scale"]) * READABILITY
 	var rig: CharacterRig = library.create(look) if library != null and library.is_ready() else null
 	var root: Node3D = rig if rig != null else Node3D.new()
@@ -71,12 +73,12 @@ func _make_rig(p: Person) -> Dictionary:
 	root.add_child(alert)
 	return {
 		"root": root, "rig": rig, "look": look, "alert": alert, "yaw": PI * 0.5 - p.facing,
-		"last": Vector3.INF, "speed": 0.0, "hl": 0.0, "key": _look_key(p), "alert_y": alert.position.y,
+		"last": Vector3.INF, "speed": 0.0, "hl": 0.0, "key": _look_key(p, world), "alert_y": alert.position.y,
 	}
 
 
-static func _look_key(p: Person) -> String:
-	return "%d:%d:%s:%d" % [p.stage, p.sex, p.profession, p.appearance_seed]
+static func _look_key(p: Person, w: World) -> String:
+	return "%d:%d:%s:%d:%s" % [p.stage, p.sex, p.profession, p.appearance_seed, VillagerEra.era_of(w, p)]
 
 
 func update(alpha: float, delta: float, cam: Vector3) -> void:
@@ -96,8 +98,12 @@ func update(alpha: float, delta: float, cam: Vector3) -> void:
 	var max_new := MAX_NEW_PER_FRAME if not _rigs.is_empty() else 1 << 30
 	for id in world.people:
 		var p: Person = world.people[id]
-		if _rigs.has(id) and str(_rigs[id]["key"]) != _look_key(p):
-			# Grew up or changed profession: rebuild the character.
+		if _rigs.has(id) and str(_rigs[id]["key"]) != _look_key(p, world):
+			# Grew up, changed profession or the town reached a new era: rebuild the character
+			# (rebuilds count against the per-frame budget, so an era change ripples through town).
+			if made >= max_new:
+				_update_one(p, _rigs[id], alpha, delta, cam, camera)
+				continue
 			_drop(id)
 		if not _rigs.has(id):
 			# A family of settlers arrives at once: build a few characters per
