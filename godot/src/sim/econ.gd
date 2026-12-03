@@ -166,12 +166,12 @@ static func feuds(w: World) -> Array:
 	var f: Variant = w.get("feuds")
 	if f is Array:
 		return f
-	if not w.econ.has("feuds"):
-		w.econ["feuds"] = []
-	return w.econ["feuds"]
+	return w.econ.get("feuds", [])
 
 
 static func start_feud(w: World, a: int, b: int, cause: String, heat: float) -> int:
+	if not (w.get("feuds") is Array) and not w.econ.has("feuds"):
+		w.econ["feuds"] = []
 	var list := feuds(w)
 	var id := next_id(w)
 	list.append({"id": id, "a": mini(a, b), "b": maxi(a, b), "cause": cause, "started": w.tick, "heat": heat})

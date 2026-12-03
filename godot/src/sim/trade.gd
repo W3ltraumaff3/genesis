@@ -5,6 +5,7 @@ extends RefCounted
 
 const NEAR := 8
 const PATH_STEP := 4
+const JUMP := 3
 
 
 # --- Routes -----------------------------------------------------------------------
@@ -15,7 +16,8 @@ static func _is_road(w: World, i: int) -> bool:
 
 
 ## Road route between two towns: { ok, length, path: PackedVector2Array }
-## (BFS over road ground, cached per terrain revision).
+## (BFS over road ground, gaps up to JUMP tiles for fords and diagonal
+## trails; cached per terrain revision).
 static func route(w: World, a: Town, b: Town) -> Dictionary:
 	var key := "route_%d_%d" % [mini(a.id, b.id), maxi(a.id, b.id)]
 	var cached: Dictionary = w.cache.get(key, {})
@@ -38,7 +40,14 @@ static func _bfs(w: World, from: Vector2i, to: Vector2i) -> Dictionary:
 				queue.append(i)
 	var head := 0
 	var goal := -1
-	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	# Trails run diagonally and cross rivers at fords: neighbours within
+	# JUMP tiles count as linked.
+	var dirs: Array[Vector2i] = []
+	for dy in range(-JUMP, JUMP + 1):
+		for dx in range(-JUMP, JUMP + 1):
+			if dx != 0 or dy != 0:
+				dirs.append(Vector2i(dx, dy))
+	dirs.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.length_squared() < b.length_squared())
 	while head < queue.size():
 		var i := queue[head]
 		head += 1

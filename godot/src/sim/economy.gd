@@ -112,10 +112,6 @@ static func market_on(w: World, town: Town) -> bool:
 			on = true
 			break
 	w.cache[key] = [w.tick / World.TICKS_PER_HOUR, on]
-	if on and not bool(town.econ.get("market_seen", false)):
-		town.econ["market_seen"] = true
-		town.stats["market_open"] = 1
-		SimEcon.event(w, "market_open", town.id, "%s opened its market: wages, rent and shopping begin" % town.name)
 	return on
 
 
@@ -450,6 +446,10 @@ static func hourly(w: World, town: Town, hour: int) -> void:
 	# SIM set food_days this tick (hourly stats); scale by the difficulty.
 	town.food_days = town.food_days / maxf(0.1, SimDifficulty.mult(w, "food"))
 	hand_out_tools(w, town)
+	if market_on(w, town) and not bool(town.econ.get("market_seen", false)):
+		town.econ["market_seen"] = true
+		town.stats["market_open"] = 1
+		SimEcon.event(w, "market_open", town.id, "%s opened its market: wages, rent and shopping begin" % town.name)
 	market_hour(w, town)
 	if trader_present(w, town) == false and not town.trader.is_empty():
 		town.trader = {}
