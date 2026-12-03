@@ -1,12 +1,12 @@
-name: Release
+name: Release (fallback assets, artifacts only)
 
-# GENESIS 2 (Godot) release builds.
-# Manual run: test, export and package everything, upload the zips as a workflow artifact.
-# Tag push (v*): additionally create a DRAFT GitHub Release with the zips and generated
-# notes. A maintainer reviews and publishes the draft by hand.
+# GENESIS 2 (Godot) test builds from the repository, with the game's own fallback
+# assets only (no licensed music, footsteps or character packs: those never reach
+# GitHub). Manual run only: test, export and package everything, upload the zips as
+# a workflow artifact. It never creates a GitHub Release and tags don't trigger it.
+# Public releases are built on the maintainer's PC with
+# godot/tools/release/release_local.py (docs: godot/docs/specs/release.md).
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -27,8 +27,6 @@ jobs:
     name: Test, export and package
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,19 +40,19 @@ jobs:
         with:
           version: ${{ env.GODOT_VERSION }}
 
-      # On a tag the tag becomes the game version (menu, handshake, Windows file
-      # info); host and clients must run the same build to play together.
+      # A run on a tag stamps the tag as the game version (menu, handshake, Windows
+      # file info); otherwise the build is named after the commit.
       - name: Set version
         id: version
         run: |
           set -euo pipefail
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="$(python3 godot/tools/release/set_version.py "$GITHUB_REF_NAME")"
+            version="$(python3 godot/tools/release/set_version.py "$GITHUB_REF_NAME")-fallback"
           else
             version="dev-${GITHUB_SHA::7}"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Building GENESIS $version"
+          echo "Building GENESIS $version (fallback assets)"
 
       - name: Import assets
         run: ~/godot/godot --headless --path godot --import
@@ -100,44 +98,3 @@ jobs:
             dist/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0  # already zipped
-
-  publish:
-    name: Draft GitHub Release
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: genesis-${{ needs.build.outputs.version }}
-          path: dist
-      - name: Create draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
-        run: |
-          set -euo pipefail
-          extra=()
-          [[ "$GITHUB_REF_NAME" == *-* ]] && extra+=(--prerelease)  # e.g. v0.2.0-beta.1
-          {
-            echo "## Download"
-            echo
-            echo "- **Windows:** \`GENESIS-${VERSION}-windows.zip\` - unzip, double-click \`GENESIS.exe\`."
-            echo "- **Linux:** \`GENESIS-${VERSION}-linux.zip\` - unzip, run \`./GENESIS.x86_64\`."
-            echo "- **Dedicated server (optional):** \`GENESIS-Server-${VERSION}-windows.zip\` / \`-linux.zip\` - run \`start_server\`."
-            echo
-            echo "Everyone who plays together needs the same version. Hosting, joining, local AI and"
-            echo "troubleshooting: see \`README.md\` in the zip ([online](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/godot/README.md))."
-            echo "Checksums: \`SHA256SUMS.txt\`."
-          } > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "GENESIS $GITHUB_REF_NAME" \
-            --notes-file notes.md \
-            --generate-notes \
-            --draft \
-            --verify-tag \
-            "${extra[@]}"

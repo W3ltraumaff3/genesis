@@ -22,7 +22,13 @@ All fonts are under the **SIL Open Font License 1.1** (texts in `licenses/`):
 
 ## Sound and music
 
-Every sound effect, ambience loop and music track is **original work made for GENESIS**, synthesised from scratch by the project's own generators (no recorded samples, no third-party loops, no AI-generated music). Same license as the project.
+- **Original score, ambience and sound effects:** original work made for GENESIS, synthesised from scratch by the project's own generators (no recorded samples, no third-party loops, no AI-generated music). Same license as the project.
+- **Music in the official downloads:** "Medieval Music" by **INeedMusic.co**, licensed to the GENESIS project for use in this game. (The license requires no attribution; we credit it gladly.) The tracks are part of the game data only and may not be extracted or redistributed.
+- **Footsteps in the official downloads:** "Footsteps Sound FX - Essential Collection Bundle" by **TomWinandySFX** (tomwinandy.com), purchased for and used inside this game only.
+
+## Licensed character art
+
+Villager and animal models in the official downloads may come from purchased **Superhive** (formerly Blender Market) packs, used under their creators' licenses inside the game data only; their creators are credited here with the release that embeds them. Builds made from the source repository contain none of the purchased assets and use the game's own fallback music, footsteps and characters instead.
 
 ## Local AI (optional)
 

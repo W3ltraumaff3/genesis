@@ -15,6 +15,8 @@ and writes
 Each zip holds one folder with the binary, README.md (godot/README.md),
 LICENSE.txt, CREDITS.md and licenses/ (Godot, fonts, per-folder asset credits).
 Server zips add start_server.(bat|sh) and override.cfg (flushes log lines).
+--bare-exe also copies the Windows game as GENESIS-<version>-windows.exe (one
+file, data embedded) for players who just want to download and double-click.
 The staged folders stay in dist/stage/ so the smoke test can run the binaries
 exactly as players get them.
 """
@@ -54,8 +56,11 @@ def common_files(dest: Path) -> None:
     for f in sorted((GODOT / "src" / "ui" / "theme" / "fonts").glob("OFL-*.txt")):
         shutil.copy2(f, lic / f.name)
     # Per-folder asset credits (assets/CREDITS.md, assets/audio/CREDITS.md, ...).
+    # Nothing from a licensed (purchased, git-ignored) folder is ever copied.
     for f in sorted((GODOT / "assets").rglob("CREDITS.md")):
         rel = f.parent.relative_to(GODOT / "assets")
+        if "licensed" in rel.parts:
+            continue
         tag = "-".join(rel.parts) if rel.parts else "assets"
         shutil.copy2(f, lic / f"CREDITS-{tag}.md")
 
@@ -111,6 +116,7 @@ def main() -> int:
     ap.add_argument("--build", default=str(REPO / "build"))
     ap.add_argument("--out", default=str(REPO / "dist"))
     ap.add_argument("--allow-missing", action="store_true", help="skip builds that were not exported")
+    ap.add_argument("--bare-exe", action="store_true", help="also ship the Windows exe on its own")
     args = ap.parse_args()
     version = args.version.removeprefix("v")
     build, out = Path(args.build).resolve(), Path(args.out).resolve()
@@ -135,6 +141,15 @@ def main() -> int:
     if not made:
         print("package: nothing to package", file=sys.stderr)
         return 1
+    if args.bare_exe:
+        exe = build / "windows" / "GENESIS.exe"
+        if not exe.is_file():
+            print(f"package: --bare-exe needs {exe}", file=sys.stderr)
+            return 1
+        target = out / f"GENESIS-{version}-windows.exe"
+        shutil.copy2(exe, target)
+        made.append(target)
+        print(f"package: {target.name} {target.stat().st_size / 1e6:.1f} MB")
     sums = out / "SHA256SUMS.txt"
     sums.write_text("".join(f"{sha256(p)}  {p.name}\n" for p in made), encoding="utf-8")
     print(f"package: {sums.name}")
