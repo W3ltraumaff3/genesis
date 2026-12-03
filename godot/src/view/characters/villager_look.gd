@@ -222,7 +222,22 @@ static func make(stage: int, sex: int, profession: String, appearance_seed: int)
 		"width": rng.randf_range(0.94, 1.08),
 		"blink": rng.randf(),
 		"build": build,
+		"body": _body_type(stage, profession, rng),
 	}
+
+
+## Body type for bodies that come in variants (licensed packs): "", "strong" or "fat".
+static func _body_type(stage: int, profession: String, rng: RandomNumberGenerator) -> String:
+	var r := rng.randf()
+	if stage == Person.Stage.BABY:
+		return ""
+	var fat := 0.26 if stage == Person.Stage.ELDER else 0.16
+	if r < fat:
+		return "fat"
+	var strong := 0.45 if profession in ["woodcutter", "miner", "builder", "craftsman", "farmer"] else 0.1
+	if stage >= Person.Stage.TEEN and stage != Person.Stage.ELDER and r < fat + strong:
+		return "strong"
+	return ""
 
 
 ## Body-type blend weights (build_slim/heavy/strong/old/curvy shape keys).

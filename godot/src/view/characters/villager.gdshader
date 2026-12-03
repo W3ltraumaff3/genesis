@@ -29,7 +29,7 @@ uniform float ao_strength = 0.75;
 varying flat int zone;
 varying float ao;
 
-const vec3 FIXED[13] = vec3[](
+const vec3 FIXED[16] = vec3[](
 	vec3(0.52, 0.53, 0.57),  // 12 metal
 	vec3(0.55, 0.38, 0.22),  // 13 wood
 	vec3(0.88, 0.74, 0.43),  // 14 straw
@@ -42,7 +42,10 @@ const vec3 FIXED[13] = vec3[](
 	vec3(0.93, 0.56, 0.15),  // 21 orange
 	vec3(0.18, 0.13, 0.1),   // 22 sole
 	vec3(1.0),               // 23 baby face (skin)
-	vec3(1.0)                // 24 apron bib
+	vec3(1.0),               // 24 apron bib
+	vec3(0.96, 0.95, 0.92),  // 25 eye white
+	vec3(0.36, 0.24, 0.14),  // 26 iris
+	vec3(0.04, 0.03, 0.03)   // 27 pupil
 );
 
 void vertex() {
@@ -69,7 +72,12 @@ void fragment() {
 	else if (zone == 9) c = c_hair.rgb;
 	else if (zone == 10) c = c_hat.rgb;
 	else if (zone == 11) c = c_hat2.rgb;
-	else c = pow(FIXED[clamp(zone - 12, 0, 12)], vec3(2.2));
+	else c = pow(FIXED[clamp(zone - 12, 0, 15)], vec3(2.2));
+	if (zone >= 25) {
+		// Modelled eyeballs: lids "close" by taking the skin colour (blinks, sleep, prayer).
+		float blink_e = step(fract(TIME * 0.23 + opts.w), 0.03);
+		if (eyes_closed > 0.5 || blink_e > 0.5) c = c_skin.rgb * 0.82;
+	}
 	if ((zone == 0 || zone == 23) && UV.x >= 0.0) {
 		float blink = step(fract(TIME * 0.23 + opts.w), 0.03);
 		int face = zone == 23 ? 15 : int(opts.x + 0.5) + ((eyes_closed > 0.5 || blink > 0.5) ? 8 : 0);

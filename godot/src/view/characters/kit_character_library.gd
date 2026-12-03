@@ -18,7 +18,10 @@ const COVERING_HATS: Array[String] = ["scarf", "wrap", "hood", "coif", "toque"]
 
 var _ok := false
 var _rig: Dictionary = {}
-## variant -> {bones: [[name, parent, rest]], meshes: {outfit: [Mesh x3]}, skin: Skin, lib: AnimationLibrary}
+## Where the bodies (and their rig.json and face atlas) come from; parts and
+## animations always come from the committed kit (DIR).
+var dir := DIR
+## variant -> {bones: [[name, parent, rest]], meshes: {outfit: [Mesh x3]}, skin: Skin, lib: AnimationLibrary, info}
 var _variants: Dictionary = {}
 ## part name ("hair_bun", "prop_hoe" ...) -> {meshes: [Mesh lod0, lod1], skin: Skin}
 var _parts: Dictionary = {}
@@ -26,12 +29,13 @@ var _material: ShaderMaterial
 var _clip_len: Dictionary = {}
 
 
-func _init() -> void:
+func _init(body_dir: String = DIR) -> void:
+	dir = body_dir
 	_ok = _load()
 
 
 func id() -> String:
-	return "kit"
+	return "kit" if dir == DIR else "licensed"
 
 
 func is_ready() -> bool:
@@ -54,18 +58,26 @@ func rig_info() -> Dictionary:
 	return _rig
 
 
+func _json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return d if d is Dictionary else {}
+
+
 func _load() -> bool:
-	if not FileAccess.file_exists(RIG_JSON):
-		push_warning("villager kit missing: %s" % RIG_JSON)
+	var kit := _json(RIG_JSON)
+	_rig = kit if dir == DIR else _json(dir + "villager_rig.json")
+	if kit.is_empty() or _rig.is_empty():
+		push_warning("villager characters missing in %s" % dir)
 		return false
-	_rig = JSON.parse_string(FileAccess.get_file_as_string(RIG_JSON))
 	_material = ShaderMaterial.new()
 	_material.shader = load(SHADER)
-	if ResourceLoader.exists(FACES):
-		_material.set_shader_parameter("face_atlas", load(FACES))
-	var ref: String = _rig["ref"]
-	var ref_hip := float(_rig["variants"][ref]["hip"])
-	# Animations from the reference skeleton.
+	var faces := dir + "villager_faces.png"
+	if ResourceLoader.exists(faces):
+		_material.set_shader_parameter("face_atlas", load(faces))
+	# Animations were authored on the kit's reference skeleton.
+	var ref_hip := float(kit["variants"][kit["ref"]]["hip"])
 	var anim_scene := load(DIR + "villager_anims.glb") as PackedScene
 	if anim_scene == null:
 		return false
@@ -75,42 +87,50 @@ func _load() -> bool:
 	for n in ap.get_animation_list():
 		base[str(n)] = ap.get_animation(n)
 	anode.free()
+	var anim_spec: Dictionary = kit.get("anims", {})
+	var loaded: Dictionary = {}   ## body name -> [bones, meshes, skin]
+	var entries: Dictionary = {}
 	for v in _rig["variants"]:
-		var scene := load(DIR + "villager_%s.glb" % v) as PackedScene
-		if scene == null:
-			return false
-		var root := scene.instantiate()
-		var sk := CharacterLibrary.find_node_of(root, "Skeleton3D") as Skeleton3D
-		var bones: Array = []
-		for i in sk.get_bone_count():
-			bones.append([sk.get_bone_name(i), sk.get_bone_parent(i), sk.get_bone_rest(i)])
-		var meshes: Dictionary = {}
-		var skin: Skin = null
-		for c in sk.get_children():
-			if c is MeshInstance3D:
-				var mi := c as MeshInstance3D
-				var nm := str(mi.name)
-				var parts := nm.split("_lod")
-				var outfit := parts[0].trim_prefix(str(v) + "_")
-				if not meshes.has(outfit):
-					meshes[outfit] = [null, null, null]
-				meshes[outfit][int(parts[1])] = mi.mesh
-				if skin == null:
-					skin = mi.skin
-		root.free()
-		var info: Dictionary = _rig["variants"][v]
+		entries[v] = {"use": v}
+	var aliases: Dictionary = _rig.get("aliases", {})
+	for v in aliases:
+		if not entries.has(v):
+			entries[v] = aliases[v]
+	for v in entries:
+		var e: Dictionary = entries[v]
+		var body := str(e.get("use", v))
+		if not _rig["variants"].has(body):
+			continue
+		if not loaded.has(body):
+			var scene := load(dir + "villager_%s.glb" % body) as PackedScene
+			if scene == null:
+				return false
+			loaded[body] = _read_body(scene, body)
+		var info: Dictionary = (_rig["variants"][body] as Dictionary).duplicate()
+		for k in e:
+			if k != "use":
+				info[k] = e[k]
+		if e.has("scale"):
+			info["scale"] = float(e["scale"]) * float((_rig["variants"][body] as Dictionary).get("scale", 1.0))
+		var bones: Array = loaded[body][0]
 		var bend := {}
 		if str(v).begins_with("elder"):
 			for b in ELDER_BEND:
 				bend[b] = Quaternion(Vector3.RIGHT, deg_to_rad(ELDER_BEND[b]))
+		var hips_rest := Transform3D.IDENTITY
+		for b in bones:
+			if str(b[0]) == "Hips":
+				hips_rest = b[2]
+		# Bodies whose hips sit off the centre line keep that offset.
+		var offset := Vector3(hips_rest.origin.x, 0.0, hips_rest.origin.z)
 		var lib := AnimationLibrary.new()
 		for n in base:
-			var a := CharacterLibrary.retarget(base[n], "Skeleton3D", {}, ["Hips"], float(info["hip"]) / ref_hip, bend)
-			var spec: Dictionary = _rig["anims"].get(n, {"loop": true})
+			var a := CharacterLibrary.retarget(base[n], "Skeleton3D", {}, ["Hips"], float(info["hip"]) / ref_hip, bend, offset)
+			var spec: Dictionary = anim_spec.get(n, {"loop": true})
 			a.loop_mode = Animation.LOOP_LINEAR if bool(spec.get("loop", true)) else Animation.LOOP_NONE
 			lib.add_animation(n, a)
 			_clip_len[n] = a.length
-		_variants[v] = {"bones": bones, "meshes": meshes, "skin": skin, "lib": lib, "info": info}
+		_variants[v] = {"bones": bones, "meshes": loaded[body][1], "skin": loaded[body][2], "lib": lib, "info": info}
 	var parts_scene := load(DIR + "villager_parts.glb") as PackedScene
 	if parts_scene == null:
 		return false
@@ -133,6 +153,29 @@ func _load() -> bool:
 	return not _variants.is_empty()
 
 
+func _read_body(scene: PackedScene, body: String) -> Array:
+	var root := scene.instantiate()
+	var sk := CharacterLibrary.find_node_of(root, "Skeleton3D") as Skeleton3D
+	var bones: Array = []
+	for i in sk.get_bone_count():
+		bones.append([sk.get_bone_name(i), sk.get_bone_parent(i), sk.get_bone_rest(i)])
+	var meshes: Dictionary = {}
+	var skin: Skin = null
+	for c in sk.get_children():
+		if c is MeshInstance3D:
+			var mi := c as MeshInstance3D
+			var nm := str(mi.name)
+			var at := nm.rfind("_lod")
+			var outfit := nm.substr(0, at).trim_prefix(body + "_")
+			if not meshes.has(outfit):
+				meshes[outfit] = [null, null, null]
+			meshes[outfit][clampi(int(nm.substr(at + 4)), 0, 2)] = mi.mesh
+			if skin == null:
+				skin = mi.skin
+	root.free()
+	return [bones, meshes, skin]
+
+
 func clip_length(clip: String) -> float:
 	return float(_clip_len.get(clip, 0.0))
 
@@ -145,8 +188,11 @@ func create(look: Dictionary) -> CharacterRig:
 	if not _ok:
 		return null
 	var v: String = look.get("variant", "adult_m")
+	var body_type := str(look.get("body", ""))
+	if body_type != "" and _variants.has(v + "_" + body_type):
+		v = v + "_" + body_type
 	if not _variants.has(v):
-		v = "adult_m"
+		v = "child_m" if v.begins_with("child") and _variants.has("child_m") else "adult_m"
 	var vd: Dictionary = _variants[v]
 	var rig := CharacterRig.new()
 	rig.library = self
@@ -154,7 +200,8 @@ func create(look: Dictionary) -> CharacterRig:
 	rig.name = "Villager"
 	var model := Node3D.new()
 	model.name = "Model"
-	var s: float = look.get("scale", 1.0)
+	var info: Dictionary = vd["info"]
+	var s: float = float(look.get("scale", 1.0)) * float(info.get("scale", 1.0))
 	var w: float = look.get("width", 1.0)
 	model.scale = Vector3(s * w, s, s * w)
 	rig.add_child(model)
@@ -170,12 +217,17 @@ func create(look: Dictionary) -> CharacterRig:
 	sk.reset_bone_poses()
 	model.add_child(sk)
 	rig.skeleton = sk
-	var info: Dictionary = vd["info"]
 	var hs := float(info.get("head_scale", 1.0))
 	var ha := float(info.get("hand_scale", 1.0))
 	sk.set_bone_pose_scale(sk.find_bone("Head"), Vector3.ONE * hs)
 	for h in ["LeftHand", "RightHand"]:
 		sk.set_bone_pose_scale(sk.find_bone(h), Vector3.ONE * ha)
+	# Fit the shared hair/hat kit to this body's head (Blender x, y, z -> Godot x, z, y).
+	var acc: Array = info.get("acc_scale", [1.0, 1.0, 1.0])
+	var acc_i := sk.find_bone("HeadAcc")
+	if acc_i >= 0:
+		sk.set_bone_pose_scale(acc_i, Vector3(float(acc[0]), float(acc[2]), float(acc[1])))
+	rig.data["variant"] = v
 	var outfit: String = look.get("outfit", "")
 	var meshes: Dictionary = vd["meshes"]
 	if not meshes.has(outfit):
@@ -283,6 +335,16 @@ func apply_lod(rig: CharacterRig, level: int) -> void:
 			mi.visible = level < 2
 		else:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func apply_expression(rig: CharacterRig, weights: Dictionary) -> void:
+	var body: MeshInstance3D = rig.slots.get("body")
+	if body == null:
+		return
+	for k in weights:
+		var i := body.find_blend_shape_by_name(StringName(k))
+		if i >= 0:
+			body.set_blend_shape_value(i, float(weights[k]))
 
 
 func apply_eyes(rig: CharacterRig, closed: bool) -> void:

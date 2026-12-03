@@ -9,6 +9,8 @@ extends RefCounted
 ## active() picks the pack when its config loads, else the kit.
 
 const LICENSED_CONFIG := "res://assets/licensed/characters/pack.json"
+## Purchased bodies converted by tools/blender/build_licensed_villagers.py (gitignored).
+const LICENSED_KIT := "res://assets/licensed/characters/"
 
 static var _active: CharacterLibrary
 
@@ -19,6 +21,10 @@ static func active() -> CharacterLibrary:
 			var pack := PackCharacterLibrary.from_file(LICENSED_CONFIG)
 			if pack != null and pack.is_ready():
 				_active = pack
+		if _active == null and FileAccess.file_exists(LICENSED_KIT + "villager_rig.json"):
+			var lic := KitCharacterLibrary.new(LICENSED_KIT)
+			if lic.is_ready():
+				_active = lic
 		if _active == null:
 			_active = KitCharacterLibrary.new()
 	return _active
@@ -66,6 +72,11 @@ func apply_eyes(_rig: CharacterRig, _closed: bool) -> void:
 	pass
 
 
+## Facial expression weights (expr_smile, expr_sad, expr_open, expr_angry); no-op without face shapes.
+func apply_expression(_rig: CharacterRig, _weights: Dictionary) -> void:
+	pass
+
+
 ## Hover/selection glow 0..1 on every mesh of the rig.
 func apply_highlight(rig: CharacterRig, v: float) -> void:
 	_set_param(rig, "highlight", v)
@@ -83,7 +94,7 @@ static func _set_param(n: Node, param: StringName, v: Variant) -> void:
 ## (scaled by `pos_scale`), drops scale tracks, and applies `bend`
 ## (bone -> extra rotation in the parent's frame, pre-multiplied).
 static func retarget(src: Animation, skel_path: String, bone_map: Dictionary, keep_pos: Array, pos_scale: float,
-		bend: Dictionary = {}) -> Animation:
+		bend: Dictionary = {}, pos_offset := Vector3.ZERO) -> Animation:
 	var a := src.duplicate(true) as Animation
 	for i in range(a.get_track_count() - 1, -1, -1):
 		var path := a.track_get_path(i)
@@ -98,9 +109,9 @@ static func retarget(src: Animation, skel_path: String, bone_map: Dictionary, ke
 			a.remove_track(i)
 			continue
 		a.track_set_path(i, NodePath("%s:%s" % [skel_path, bone]))
-		if t == Animation.TYPE_POSITION_3D and pos_scale != 1.0:
+		if t == Animation.TYPE_POSITION_3D and (pos_scale != 1.0 or pos_offset != Vector3.ZERO):
 			for k in a.track_get_key_count(i):
-				a.track_set_key_value(i, k, (a.track_get_key_value(i, k) as Vector3) * pos_scale)
+				a.track_set_key_value(i, k, (a.track_get_key_value(i, k) as Vector3) * pos_scale + pos_offset)
 		elif t == Animation.TYPE_ROTATION_3D and bend.has(bone):
 			var q: Quaternion = bend[bone]
 			for k in a.track_get_key_count(i):

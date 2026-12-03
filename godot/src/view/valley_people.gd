@@ -187,6 +187,26 @@ func _drive(p: Person, r: Dictionary, rig: CharacterRig) -> void:
 	rig.set_hand(str(m["hand"]))
 	rig.set_carry(str(m["carry"]))
 	rig.set_eyes_closed(bool(m["eyes_closed"]))
+	if rig.lod == 0:
+		rig.set_expression(expression(p.happiness, clip, _time + float(look.get("blink", 0.0)) * 10.0))
+
+
+## Face for a mood (happiness 0..100) and activity: weights for the expr_* shape keys.
+static func expression(happiness: float, clip: String, t: float) -> Dictionary:
+	if clip in ["sleep", "dead", "pray"]:
+		return {}
+	var w := {}
+	w["expr_smile"] = clampf((happiness - 55.0) / 35.0, 0.0, 1.0) * 0.9
+	w["expr_sad"] = clampf((42.0 - happiness) / 30.0, 0.0, 1.0)
+	w["expr_angry"] = clampf((20.0 - happiness) / 20.0, 0.0, 1.0)
+	if clip == "talk" or clip == "sit_talk":
+		w["expr_open"] = 0.15 + 0.35 * absf(sin(t * 9.0) * sin(t * 3.7 + 1.0))
+	elif clip == "eat":
+		w["expr_open"] = 0.3 * maxf(0.0, sin(t * 5.0))
+	elif clip == "play_jump" or clip == "play_skip" or clip == "wave":
+		w["expr_smile"] = 1.0
+		w["expr_open"] = 0.25
+	return w
 
 
 ## Leg length relative to the reference adult (stride scales with it).

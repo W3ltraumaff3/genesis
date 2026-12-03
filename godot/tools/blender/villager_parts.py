@@ -16,7 +16,7 @@ P = B.VARIANTS[B.REF][0]
 HB = Vector((0, 0, P["head"]))
 HC = HB + B.HEAD_C
 R = B.HEAD_R
-HEAD = {"Head": 1.0}
+HEAD = {"HeadAcc": 1.0}
 RPROP = {"RightProp": 1.0}
 CHEST = {"Chest": 1.0}
 
@@ -358,7 +358,7 @@ def hat_hood(q):
               extra=lambda p, t: 0.02 * max(0.0, -math.sin(math.radians(t))) * min(1.0, abs(p) / 90.0) + (0.03 if abs(p) > 150 and t > 20 else 0.0))
     parts = [Part("hood", g, HAT, HEAD, subdiv=1 if q == 0 else 0, solidify=0.012)]
     col = lathe([(HB.z - 0.045, 0.2), (HB.z - 0.01, 0.165), (HB.z + 0.03, 0.12)], 14 if q == 0 else 10, squash=0.85)
-    parts.append(Part("cowl", col, HAT, {"Head": 0.35, "Neck": 0.65}, subdiv=0, solidify=0.01, recalc=False))
+    parts.append(Part("cowl", col, HAT, {"HeadAcc": 0.35, "Neck": 0.65}, subdiv=0, solidify=0.01, recalc=False))
     return parts
 
 

@@ -77,7 +77,7 @@ def _over(rgba, col, a):
     rgba[..., 3:4] = out_a
 
 
-def paint_face(f, closed):
+def paint_face(f, closed, overlay=False):
     hx, hz = _grid()
     rgba = np.zeros((CELL, CELL, 4))
     e = f["eye"]
@@ -100,8 +100,8 @@ def paint_face(f, closed):
                 _over(rgba, BROW, 0.35 * _cov(_seg(hx, hz, ax, az, ax + 0.016 * math.cos(a), az + 0.016 * math.sin(a), 0.0012)))
             # Smile lines from the nose to the mouth corners.
             _over(rgba, BROW, 0.28 * _cov(_arc(hx, hz, sx * 0.012, -0.05, 0.03, (-0.9 if sx > 0 else math.pi - 0.2), (0.2 if sx > 0 else math.pi + 0.9), 0.0012)))
-    # Eyes.
-    for sx in (-1, 1):
+    # Eyes (painted ones only: bodies with modelled eyeballs use the overlay).
+    for sx in ((-1, 1) if not overlay else ()):
         cx = sx * ex
         if closed:
             _over(rgba, INK, _cov(_arc(hx, hz, cx, ez + 0.012, 0.016 * e, math.pi * 1.15, math.pi * 1.85, 0.0022)))
@@ -127,7 +127,11 @@ def paint_face(f, closed):
         _over(rgba, BROW, _cov(_arc(hx, hz, cx, 0.012, 0.03, a0, a1, bw)))
     # Mouth.
     sm = f["smile"]
-    if f.get("open_mouth") and not closed:
+    if overlay:
+        sm = 0.0
+    if overlay:
+        pass
+    elif f.get("open_mouth") and not closed:
         m = _ellipse(hx, hz, 0.0, -0.073, 0.017 * sm, 0.009 * sm)
         cut = hz > -0.071
         d = np.where(cut, 1.0, m)
@@ -142,19 +146,19 @@ def paint_face(f, closed):
     return rgba
 
 
-def atlas():
+def atlas(overlay=False):
     img = np.zeros((CELL * GRID, CELL * GRID, 4))
     for closed in (False, True):
         for i, f in enumerate(FACES):
             k = i + (8 if closed else 0)
             r, c = divmod(k, GRID)
-            img[r * CELL:(r + 1) * CELL, c * CELL:(c + 1) * CELL] = paint_face(f, closed)
+            img[r * CELL:(r + 1) * CELL, c * CELL:(c + 1) * CELL] = paint_face(f, closed, overlay)
     return img
 
 
-def save_png(path):
+def save_png(path, overlay=False):
     import bpy
-    data = atlas()
+    data = atlas(overlay)
     h, w = data.shape[:2]
     im = bpy.data.images.new("face_atlas", w, h, alpha=True)
     # Blender images are bottom-up.

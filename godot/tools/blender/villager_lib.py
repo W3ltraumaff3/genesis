@@ -19,7 +19,7 @@ from mathutils.bvhtree import BVHTree
 # fixed colour for prop materials. Keep in sync with
 # godot/src/view/characters/villager.gdshader.
 SKIN, TOP, FOREARM, ACCENT, BOTTOM, SHIN, SHOES, BELT, APRON, HAIR, HAT, HAT2 = range(12)
-METAL, WOOD, STRAW, LINEN, STONE, DARKWOOD, BREAD, RED, GREEN, ORANGE, SOLE, BABYFACE, APRON_BIB = range(12, 25)
+METAL, WOOD, STRAW, LINEN, STONE, DARKWOOD, BREAD, RED, GREEN, ORANGE, SOLE, BABYFACE, APRON_BIB, EYE_WHITE, IRIS, PUPIL = range(12, 28)
 # Body zones the shader can collapse (toggle without extra draw calls).
 COLLAPSE_APRON = APRON
 
@@ -32,6 +32,9 @@ BONES = [
     ("Chest", "Spine"),
     ("Neck", "Chest"),
     ("Head", "Neck"),
+    # Hair, hats and beards bind here (at the head centre), so a body with a
+    # different head can scale/fit the whole kit by posing one bone.
+    ("HeadAcc", "Head"),
     ("LeftShoulder", "Chest"),
     ("LeftUpperArm", "LeftShoulder"),
     ("LeftLowerArm", "LeftUpperArm"),
@@ -71,6 +74,8 @@ def rig_points(P):
     pts["Chest"] = (Vector((0, 0, P["chest"])), Vector((0, 0, P["neck"])), Vector((0, -1, 0)))
     pts["Neck"] = (Vector((0, 0, P["neck"])), Vector((0, 0, P["head"])), Vector((0, -1, 0)))
     pts["Head"] = (Vector((0, 0, P["head"])), Vector((0, 0, P["head"] + 0.27)), Vector((0, -1, 0)))
+    hc = Vector((0, 0, P["head"])) + Vector(P.get("head_acc", (0.0, -0.006, 0.128)))
+    pts["HeadAcc"] = (hc, hc + Vector((0, 0, 0.1)), Vector((0, -1, 0)))
     for side, pre in ((1, "Left"), (-1, "Right")):
         sh = Vector((side * 0.035, 0.0, P["shoulder"] - 0.02))
         ua = Vector((side * P["sh_x"], 0.0, P["shoulder"]))
@@ -97,7 +102,7 @@ def rig_points(P):
     return pts
 
 
-def make_armature(name, P, collection):
+def make_armature(name, P, collection, points=None):
     arm = bpy.data.armatures.new(name)
     obj = bpy.data.objects.new(name, arm)
     collection.objects.link(obj)
@@ -107,7 +112,7 @@ def make_armature(name, P, collection):
             o.select_set(False)
     obj.select_set(True)
     bpy.ops.object.mode_set(mode="EDIT")
-    pts = rig_points(P)
+    pts = points or rig_points(P)
     ebs = {}
     for bname, parent in BONES:
         h, t, roll_ref = pts[bname]
@@ -277,8 +282,12 @@ class Part:
     """
 
     def __init__(self, name, geo, zone, weights, subdiv=1, uv=None, solidify=0.0, smooth=True,
-                 lod_subdiv=None, recalc=True):
+                 lod_subdiv=None, recalc=True, vertex_weights=None, shape_keys=None):
         self.recalc = recalc
+        # Optional per-vertex data (only kept when the part is not subdivided):
+        # vertex_weights: [{bone: w}] per geo vertex; shape_keys: {name: [Vector]}.
+        self.vertex_weights = vertex_weights
+        self.shape_keys = shape_keys
         self.name = name
         self.geo = geo
         self.zone = zone
@@ -355,6 +364,7 @@ def build_mesh_object(name, parts, segs, collection, scratch, lod=0, ao=True, ar
     """Assembles parts into one skinned mesh object with UV (face) and UV2 (zone, AO)."""
     verts, faces, fzone, fuv, vweights = [], [], [], [], []
     smooth_flags = []
+    keys = {}   # name -> {vertex index: position}
     for part in parts:
         level = part.subdiv
         if lod >= 1:
@@ -362,8 +372,16 @@ def build_mesh_object(name, parts, segs, collection, scratch, lod=0, ao=True, ar
         pv, pf = evaluate_part(part, level, scratch)
         off = len(verts)
         verts.extend(pv)
-        for v in pv:
-            if callable(part.weights):
+        exact = level == 0 and part.solidify == 0.0 and len(pv) == len(part.geo.v)
+        if exact and part.shape_keys:
+            for kname, kpos in part.shape_keys.items():
+                d = keys.setdefault(kname, {})
+                for i, kp in enumerate(kpos):
+                    d[off + i] = kp
+        for vi, v in enumerate(pv):
+            if exact and part.vertex_weights is not None:
+                vweights.append(part.vertex_weights[vi])
+            elif callable(part.weights):
                 vweights.append(part.weights(v))
             elif isinstance(part.weights, dict):
                 vweights.append(dict(part.weights))
@@ -410,6 +428,13 @@ def build_mesh_object(name, parts, segs, collection, scratch, lod=0, ao=True, ar
     for i, ws in enumerate(vweights):
         for b, w in ws.items():
             groups[b].add([i], w, "REPLACE")
+    if keys:
+        obj.shape_key_add(name="Basis", from_mix=False)
+        for kname, d in keys.items():
+            kb = obj.shape_key_add(name=kname, from_mix=False)
+            for i, kp in d.items():
+                kb.data[i].co = kp
+            kb.value = 0.0
     if armature is not None:
         obj.parent = armature
         m = obj.modifiers.new("Armature", "ARMATURE")

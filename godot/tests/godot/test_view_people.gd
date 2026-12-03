@@ -256,3 +256,35 @@ func test_footsteps_and_work_sounds() -> void:
 	pv.free()
 	fa.free()
 	t.free()
+
+
+func test_licensed_bodies_when_present() -> void:
+	# Purchased bodies are optional (gitignored); when converted they must assemble like the kit.
+	if not FileAccess.file_exists(CharacterLibrary.LICENSED_KIT + "villager_rig.json"):
+		return
+	var lic := KitCharacterLibrary.new(CharacterLibrary.LICENSED_KIT)
+	assert_true(lic.is_ready(), "licensed bodies load")
+	assert_eq(lic.id(), "licensed", "library id")
+	for stage in 5:
+		for sex in 2:
+			for body in ["", "strong", "fat"]:
+				var look := VillagerLook.make(stage, sex, "farmer", 300 + stage)
+				look["body"] = body
+				var rig := lic.create(look)
+				assert_true(rig != null and rig.slots.has("body"), "licensed rig %d/%d/%s" % [stage, sex, body])
+				rig.play("walk")
+				rig.tick(0.2)
+				rig.set_expression({"expr_smile": 1.0})
+				rig.free()
+	var adult := lic.create(VillagerLook.make(Person.Stage.ADULT, Person.Sex.MALE, "", 1))
+	var b: MeshInstance3D = adult.slots["body"]
+	assert_true(b.find_blend_shape_by_name("expr_smile") >= 0, "expression shape keys on the near LOD")
+	var acc := adult.skeleton.get_bone_pose_scale(adult.skeleton.find_bone("HeadAcc"))
+	assert_true(acc.x > 0.5 and acc.x < 1.5, "hair kit fitted to the head (%s)" % acc)
+	adult.free()
+
+
+func test_expression_from_mood() -> void:
+	assert_true(float(ValleyPeople.expression(95.0, "idle", 0.0)["expr_smile"]) > 0.8, "happy villagers smile")
+	assert_true(float(ValleyPeople.expression(10.0, "idle", 0.0)["expr_sad"]) > 0.9, "unhappy villagers frown")
+	assert_true(ValleyPeople.expression(50.0, "sleep", 0.0).is_empty(), "sleepers are neutral")

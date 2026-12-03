@@ -105,6 +105,16 @@ func set_eyes_closed(v: bool) -> void:
 		library.apply_eyes(self, v)
 
 
+## Facial expression: name -> weight (missing names are reset to 0).
+func set_expression(weights: Dictionary) -> void:
+	var w := {"expr_smile": 0.0, "expr_sad": 0.0, "expr_open": 0.0, "expr_angry": 0.0}
+	for k in weights:
+		w[k] = weights[k]
+	if str(w) != str(data.get("expr", "")):
+		data["expr"] = str(w)
+		library.apply_expression(self, w)
+
+
 func set_highlight(v: float) -> void:
 	highlight = v
 	library.apply_highlight(self, v)
