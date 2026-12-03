@@ -52,6 +52,7 @@ static func generate(size: int, seed_value: int) -> World:
 	rocks.resize(n)
 	_surface(w, r, slope, moist, trees, rocks)
 	_sites(w, r, slope, trees, rocks)
+	_clear_sites(w, trees, rocks)
 	var bridges := _trails(w, r, nav, slope, trees, rocks)
 	# Nature arrays in row-major order.
 	for i in n:
@@ -66,6 +67,36 @@ static func generate(size: int, seed_value: int) -> World:
 		_bridge(w, b[0], b[1])
 	w.rebuild_occupancy()
 	return w
+
+
+## Town sites sit in open land: no trees in the heart of a site, a thinned
+## fringe around it, forest floor turned to grass; loose rocks cleared from
+## the centre. The woods the site was chosen for stay in reach.
+static func _clear_sites(w: World, trees: PackedByteArray, rocks: PackedByteArray) -> void:
+	var size := w.size
+	for site in w.town_sites:
+		var c: Vector2i = site["tile"]
+		var inner := float(int(site["radius"])) * 0.55
+		var outer := inner + 5.0
+		var reach := int(ceil(outer))
+		for dy in range(-reach, reach + 1):
+			for dx in range(-reach, reach + 1):
+				var x := c.x + dx
+				var y := c.y + dy
+				if x < 0 or y < 0 or x >= size or y >= size:
+					continue
+				var d := sqrt(float(dx * dx + dy * dy))
+				if d > outer:
+					continue
+				var i := y * size + x
+				if d <= inner:
+					trees[i] = 0
+					if w.ground[i] == World.Ground.FOREST_FLOOR:
+						w.ground[i] = World.Ground.MEADOW if SimRng.hash01(x, y, w.seed + 7) < 0.25 else World.Ground.GRASS
+					if d <= inner * 0.6:
+						rocks[i] = 0
+				elif trees[i] != 0 and SimRng.hash01(x, y, w.seed) < 0.5:
+					trees[i] = 0
 
 
 static func _open_land(w: World, i: int, rocks: PackedByteArray, slope: PackedFloat32Array) -> bool:
@@ -399,6 +430,8 @@ static func _surface(w: World, r: RandomNumberGenerator, slope: PackedFloat32Arr
 	var rockn := _noise(r.randi(), 1.0 / 16.0, 2)
 	var detail := _noise(r.randi(), 1.0 / 9.0, 1)
 	var fert := _noise(r.randi(), 1.0 / 30.0, 2)
+	# Glades: small clearings inside the woods (meadows with a lone tree).
+	var glade := _noise(r.randi(), 1.0 / 13.0, 2)
 	for y in size:
 		for x in size:
 			var i := y * size + x
@@ -424,10 +457,16 @@ static func _surface(w: World, r: RandomNumberGenerator, slope: PackedFloat32Arr
 			else:
 				var fv := forest.get_noise_2d(x, y) + (0.08 if md < 8 else 0.0) - maxf(0.0, alt - 0.55) * 0.7
 				var tree_p := 0.0
-				if fv > 0.12 and alt < 0.85:
+				var gl := glade.get_noise_2d(x, y)
+				if fv > 0.2 and alt < 0.85 and gl < 0.36:
 					g = World.Ground.FOREST_FLOOR
-					tree_p = minf(0.78, 0.42 + (fv - 0.12) * 1.2)
+					# Denser at the heart of a wood, thinning toward its edge.
+					tree_p = minf(0.62, 0.28 + (fv - 0.2) * 1.5)
 					f = 0.55
+				elif fv > 0.2 and alt < 0.85:
+					g = World.Ground.MEADOW
+					tree_p = 0.02
+					f = 0.9
 				elif meadow.get_noise_2d(x, y) > 0.18 and s < 0.6:
 					g = World.Ground.MEADOW
 					tree_p = 0.006
@@ -436,7 +475,7 @@ static func _surface(w: World, r: RandomNumberGenerator, slope: PackedFloat32Arr
 					g = World.Ground.DIRT
 					f = 0.45
 				else:
-					tree_p = 0.03 if fv > -0.06 else 0.004
+					tree_p = 0.014 if fv > 0.05 else 0.003
 					f = 0.8
 				# Isolated rocks on rough hillsides.
 				if rk > 0.72 and s > 0.4 and r.randf() < 0.25:

@@ -52,6 +52,13 @@ func test_facts_use_sim_fields_for_everyone() -> void:
 
 func test_homeless_and_town_details() -> void:
 	var w := _w()
+	# big_valley houses everyone (SIM wave 3): put one family out to camp.
+	var camping := false
+	for hid in World.sorted_ids(w.households):
+		if (w.households[hid] as Household).home_id == 0:
+			camping = true
+	if not camping:
+		(w.households[World.sorted_ids(w.households)[0]] as Household).home_id = 0
 	var homeless: Person = null
 	var housed: Person = null
 	for p in _living():

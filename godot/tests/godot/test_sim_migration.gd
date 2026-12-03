@@ -78,9 +78,14 @@ func test_settler_commands() -> void:
 	assert_eq(w.people.size(), before + (g["members"] as Array).size(), "they arrived")
 	var hh: Household = w.households[int(res["household"])]
 	assert_eq(hh.name, str(g["family_name"]), "family name")
-	var p: Person = w.people[hh.member_ids[0]]
-	assert_eq(p.first_name, str(m["first_name"]), "names from the card")
-	assert_eq(p.temperament, m["temperament"], "temperament from the card")
+	var p: Person = null
+	for pid in w.person_ids():
+		var q: Person = w.people[pid]
+		if q.family_name == hh.name and q.first_name == str(m["first_name"]):
+			p = q
+	assert_true(p != null, "names from the card")
+	if p != null:
+		assert_eq(p.temperament, m["temperament"], "temperament from the card")
 	assert_eq(int(_kinds().get("settlers_arrived", 0)), 1, "arrival event")
 	var g2 := SimMigration.make_group(w, town, r)
 	assert_true(bool(SimCommands.execute(w, 1, {"type": "decline_settlers", "town": town.id, "group": g2["id"]})["ok"]), "declined")
@@ -122,7 +127,7 @@ func test_tent_settlers_leave_after_two_days() -> void:
 	var hh := SimMigration.accept(w, town, int(g["id"]))
 	assert_true(hh.tent, "camping in tents")
 	var ids := Array(hh.member_ids)
-	Sim.run(w, 3 * World.TICKS_PER_DAY)
+	Sim.run(w, (SimCatalog.bali("migration.tent_days") + 1) * World.TICKS_PER_DAY)
 	assert_true(int(_kinds().get("left_town", 0)) >= 1, "they gave up and left")
 	Sim.run(w, World.TICKS_PER_DAY)
 	for pid in ids:
@@ -175,3 +180,24 @@ func test_emigration_cancelled_when_mood_recovers() -> void:
 	SimMigration._emigration(w, town)
 	assert_eq(hh.leaving_tick, -1, "they stay")
 	assert_eq(int(_kinds().get("emigration_cancelled", 0)), 1, "event")
+
+
+func test_clan_brings_three_generations() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 9
+	var g: Dictionary = {}
+	for k in 200:
+		var cand := SimMigration.make_group(w, town, r)
+		if str(cand["kind"]) == "clan":
+			g = cand
+			break
+	assert_false(g.is_empty(), "clans occur")
+	var before := SimGoals.families_with_generations(w, town)
+	SimMigration.accept(w, town, int(g["id"]))
+	assert_eq(SimGoals.families_with_generations(w, town), before + 1, "a new three-generation family")
+	var hhs: Dictionary = {}
+	for pid in w.person_ids():
+		var p: Person = w.people[pid]
+		if p.family_name == str(g["family_name"]) and p.arrived_tick == w.tick:
+			hhs[p.household_id] = true
+	assert_eq(hhs.size(), 2, "grandparents and the young family keep two households")

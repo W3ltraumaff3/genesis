@@ -160,7 +160,7 @@ func test_found_town_rules() -> void:
 	var t2: Town = w.towns[int(res["id"])]
 	assert_eq(t2.name, "Mossvale")
 	assert_eq(t2.founder_player, 2)
-	assert_eq(SimTowns.stock(t2, "wood"), 60, "wagon goods")
+	assert_eq(SimTowns.stock(t2, "wood"), SimCatalog.bali("wagon.stock.wood"), "wagon goods")
 
 
 func test_rivals_may_only_build_at_home() -> void:

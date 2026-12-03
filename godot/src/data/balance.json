@@ -257,7 +257,7 @@
   "migration": {
     "tier_caps": [
       1.5,
-      1.5,
+      1.2,
       2.0,
       3.0
     ],
@@ -268,10 +268,11 @@
     "w_happiness": 20.0,
     "homeless_penalty": 5.0,
     "group_kinds": {
-      "single": 35,
+      "single": 33,
       "couple": 20,
-      "family": 35,
-      "elders": 10
+      "family": 33,
+      "elders": 8,
+      "clan": 6
     },
     "settler_wait_hours": 24,
     "tent_days": 3,

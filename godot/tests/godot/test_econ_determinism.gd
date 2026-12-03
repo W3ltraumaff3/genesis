@@ -70,6 +70,7 @@ func test_caravans_deterministic_across_save() -> void:
 	var ids := World.sorted_ids(a.towns)
 	(a.towns[ids[0]] as Town).stock["wood"] = 300
 	(a.towns[ids[1]] as Town).treasury = 200
+	(a.towns[ids[1]] as Town).stock["wood"] = 10   # scarce at the destination (wagons carry more wood now)
 	Sim.run(a, 9 * World.TICKS_PER_HOUR + 1)
 	assert_eq(a.caravans.size(), 1, "a caravan is on the road")
 	var save: GDScript = load(SAVE)

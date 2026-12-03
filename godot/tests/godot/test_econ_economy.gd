@@ -253,8 +253,9 @@ func test_difficulty_food_costs_and_start() -> void:
 	var gentle := _world("wagon", 21, "gentle")
 	var ht := _town(hard)
 	var gt := _town(gentle)
-	assert_eq(SimTowns.stock(ht, "wood"), roundi(60 * 0.75), "hard starts with fewer materials")
-	assert_eq(SimTowns.stock(gt, "wood"), roundi(60 * 1.5), "gentle starts with more")
+	var wood := SimCatalog.bali("wagon.stock.wood")
+	assert_eq(SimTowns.stock(ht, "wood"), roundi(wood * 0.75), "hard starts with fewer materials")
+	assert_eq(SimTowns.stock(gt, "wood"), roundi(wood * 1.5), "gentle starts with more")
 	var spot := SimSetup.find_spot(hard, ht, "cottage", ht.center, 20)
 	var res := SimCommands.execute(hard, 1, {"type": "place_blueprint", "building": "cottage", "tile": spot["tile"], "rotation": spot["rotation"], "town": ht.id})
 	var s: Structure = hard.structures[int(res["id"])]

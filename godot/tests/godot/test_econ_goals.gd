@@ -27,7 +27,9 @@ func test_tier_progress_unlocks_and_gating() -> void:
 	var un := SimGoals.unlocks(Town.Tier.VILLAGE)
 	assert_has(un["buildings"], "market", "village unlocks the market")
 	assert_has(un["features"], "Festivals", "and festivals")
-	assert_has(SimGoals.unlocks(Town.Tier.TOWN)["buildings"], "chapel", "town unlocks the chapel")
+	# Chapel and school are Village buildings (the Town tier asks for them).
+	assert_has(un["buildings"], "chapel", "village unlocks the chapel")
+	assert_has(SimGoals.unlocks(Town.Tier.TOWN)["buildings"], "town_hall", "town unlocks the town hall")
 	# A tier-up pays faith and announces the unlocks.
 	SimGoals.hourly(w, town)
 	var pool := SimFaith.pool(w, 1)

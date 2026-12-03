@@ -136,6 +136,10 @@ func test_festival_command() -> void:
 
 func test_happiness_is_explained() -> void:
 	Sim.run(w, 3 * World.TICKS_PER_HOUR)
+	# big_valley houses everyone: put one family out to camp for the test.
+	(w.households[World.sorted_ids(w.households)[0]] as Household).home_id = 0
+	for pid in w.person_ids():
+		SimPeople.recompute_mood(w, w.people[pid])
 	var homeless_seen := false
 	for pid in w.person_ids():
 		var p: Person = w.people[pid]

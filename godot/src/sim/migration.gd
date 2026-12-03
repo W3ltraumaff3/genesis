@@ -5,7 +5,7 @@ extends RefCounted
 ## newcomers, and unhappy households announcing, then making, their departure.
 ## Randomness from the "migration" stream.
 
-const KINDS: Array[String] = ["single", "couple", "family", "elders"]
+const KINDS: Array[String] = ["single", "couple", "family", "elders", "clan"]
 
 
 # --- Attractiveness -----------------------------------------------------------
@@ -138,6 +138,31 @@ static func make_group(w: World, town: Town, r: RandomNumberGenerator) -> Dictio
 			var age := r.randf_range(60.0, 70.0)
 			members.append(_member(w, r, Person.Sex.FEMALE, age, used))
 			members.append(_member(w, r, Person.Sex.MALE, age + r.randf_range(-3.0, 3.0), used))
+		"clan":
+			# Three generations: grandparents in one household, their grown
+			# child's family in another (roles link them on arrival).
+			var age := r.randf_range(60.0, 68.0)
+			var g1 := _member(w, r, Person.Sex.FEMALE, age, used)
+			var g2 := _member(w, r, Person.Sex.MALE, age + r.randf_range(-3.0, 3.0), used)
+			for m in [g1, g2]:
+				m["role"] = "elder"
+				m["hh"] = 0
+				members.append(m)
+			var mid := age - r.randf_range(24.0, 30.0)
+			var p1 := _member(w, r, -1, mid, used)
+			var p2 := _member(w, r, Person.Sex.MALE if int(p1["sex"]) == Person.Sex.FEMALE else Person.Sex.FEMALE,
+				mid + r.randf_range(-3.0, 3.0), used)
+			p1["role"] = "child_of_elders"
+			for m in [p1, p2]:
+				if not m.has("role"):
+					m["role"] = "parent"
+				m["hh"] = 1
+				members.append(m)
+			for k in r.randi_range(1, 2):
+				var kid := _member(w, r, -1, clampf(mid - r.randf_range(20.0, 30.0), 1.0, 14.0), used)
+				kid["role"] = "child"
+				kid["hh"] = 1
+				members.append(kid)
 	var g := {"id": w.new_id(), "town": town.id, "kind": kind, "family_name": family, "arrived_tick": w.tick,
 		"expires_tick": w.tick + SimCatalog.bali("migration.settler_wait_hours", 24) * World.TICKS_PER_HOUR,
 		"backstory_seed": r.randi() & 0x7FFFFFFF, "members": members}
@@ -152,7 +177,8 @@ static func make_group(w: World, town: Town, r: RandomNumberGenerator) -> Dictio
 
 
 static func _kind_text(kind: String) -> String:
-	return {"single": "(a newcomer)", "couple": "(a couple)", "family": "family", "elders": "(an elderly couple)"}.get(kind, "")
+	return {"single": "(a newcomer)", "couple": "(a couple)", "family": "family", "elders": "(an elderly couple)",
+		"clan": "family, three generations strong"}.get(kind, "")
 
 
 static func _member(w: World, r: RandomNumberGenerator, sex: int, age: float, used: Dictionary) -> Dictionary:
@@ -202,6 +228,8 @@ static func accept(w: World, town: Town, group_id: int) -> Household:
 	if g.is_empty():
 		return null
 	_remove_group(w, town.id, group_id)
+	if str(g["kind"]) == "clan":
+		return _accept_clan(w, town, g)
 	var hh := SimPeople.create_household(w, town, str(g["family_name"]))
 	hh.arrived_tick = w.tick
 	hh.tent = true
@@ -210,19 +238,10 @@ static func accept(w: World, town: Town, group_id: int) -> Household:
 	var made: Array[int] = []
 	for m: Dictionary in g["members"]:
 		var age := float(m["age"])
-		var p := SimPeople.create(w, town, hh, int(m["sex"]), age, entry)
-		p.first_name = str(m["first_name"])
-		p.temperament = (m["temperament"] as Dictionary).duplicate()
-		p.traits.assign(m["traits"])
-		p.skills = (m["skills"] as Dictionary).duplicate()
-		p.appearance_seed = int(m["appearance_seed"])
-		p.backstory_seed = int(g["backstory_seed"])
-		p.camp_tile = SimSetup.camp_tile(w, town)
-		p.activity = "Arriving in %s" % town.name
+		var p := _person_from_card(w, town, hh, m, g, entry)
 		if p.stage >= Person.Stage.ADULT and adults.size() < 2 and str(g["kind"]) != "single":
 			adults.append(p)
 		made.append(p.id)
-		SimEvents.remember(w, p, "We arrived in %s" % town.name)
 	if adults.size() == 2:
 		adults[0].partner_id = adults[1].id
 		adults[1].partner_id = adults[0].id
@@ -238,6 +257,62 @@ static func accept(w: World, town: Town, group_id: int) -> Household:
 	SimEvents.add(w, "settlers_arrived", town.id, "The %s family settled in %s" % [hh.name, town.name], made, [hh.id],
 		{"group": group_id, "kind": g["kind"]})
 	return hh
+
+
+## A person from a settler card (names, temperament, skills, looks).
+static func _person_from_card(w: World, town: Town, hh: Household, m: Dictionary, g: Dictionary, entry: Vector2i) -> Person:
+	var p := SimPeople.create(w, town, hh, int(m["sex"]), float(m["age"]), entry)
+	p.first_name = str(m["first_name"])
+	p.temperament = (m["temperament"] as Dictionary).duplicate()
+	p.traits.assign(m["traits"])
+	p.skills = (m["skills"] as Dictionary).duplicate()
+	p.appearance_seed = int(m["appearance_seed"])
+	p.backstory_seed = int(g["backstory_seed"])
+	p.camp_tile = SimSetup.camp_tile(w, town)
+	p.activity = "Arriving in %s" % town.name
+	SimEvents.remember(w, p, "We arrived in %s" % town.name)
+	return p
+
+
+## A three-generation family: two households linked by parent ids.
+static func _accept_clan(w: World, town: Town, g: Dictionary) -> Household:
+	var entry := entry_point(w, town)
+	var homes: Array[Household] = [SimPeople.create_household(w, town, str(g["family_name"])),
+		SimPeople.create_household(w, town, str(g["family_name"]))]
+	var roles := {}
+	var made: Array[int] = []
+	for m: Dictionary in g["members"]:
+		var hh: Household = homes[int(m.get("hh", 0))]
+		var p := _person_from_card(w, town, hh, m, g, entry)
+		var role := str(m.get("role", "child"))
+		if not roles.has(role):
+			roles[role] = []
+		(roles[role] as Array).append(p)
+		made.append(p.id)
+	var elders: Array = roles.get("elder", [])
+	var parents: Array = roles.get("child_of_elders", []) + roles.get("parent", [])
+	for pair in [elders, parents]:
+		if (pair as Array).size() == 2:
+			(pair[0] as Person).partner_id = (pair[1] as Person).id
+			(pair[1] as Person).partner_id = (pair[0] as Person).id
+	var elder_ids := PackedInt32Array()
+	for e in elders:
+		elder_ids.append((e as Person).id)
+	for c in roles.get("child_of_elders", []):
+		(c as Person).parent_ids = elder_ids
+	var parent_ids := PackedInt32Array()
+	for p in parents:
+		parent_ids.append((p as Person).id)
+	for k in roles.get("child", []):
+		(k as Person).parent_ids = parent_ids
+	for hh in homes:
+		hh.arrived_tick = w.tick
+		hh.tent = true
+	SimTowns.assign_homes(w, town)
+	town.stats["settlers"] = int(town.stats.get("settlers", 0)) + made.size()
+	SimEvents.add(w, "settlers_arrived", town.id, "The %s family, three generations strong, settled in %s" % [homes[1].name, town.name],
+		made, [homes[0].id, homes[1].id], {"group": g["id"], "kind": "clan"})
+	return homes[1]
 
 
 static func decline(w: World, town: Town, group_id: int) -> void:
