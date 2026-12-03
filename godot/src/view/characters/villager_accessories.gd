@@ -160,14 +160,14 @@ static func hat(name: String, lod: int) -> ArrayMesh:
 					return Vector3(p.x * (1.0 - k), p.y, b.z + (p.z - b.z) * (1.0 - k * 0.4)))
 			_tilt(g, 0, -4.0)
 		"flat_cap":
-			var b := HC + Vector3(0, 0.045, 0)
-			var fwd := [0.0, 0.006, 0.022, 0.034, 0.04, 0.04]
-			lathe(g, b, [[0.0, 0.152, HAT, 0.8], [0.02, 0.162, HAT], [0.05, 0.176, HAT], [0.074, 0.166, HAT], [0.09, 0.11, HAT],
-				[0.096, 0.0, HAT]], s,
+			# Low, flat crown pulled forward over a short peak (newsboy / flat cap).
+			var b := HC + Vector3(0, 0.07, 0)
+			var fwd := [0.0, 0.006, 0.016, 0.024, 0.026, 0.026]
+			lathe(g, b, [[0.0, 0.147, HAT, 0.8], [0.016, 0.153, HAT], [0.034, 0.158, HAT], [0.05, 0.15, HAT], [0.062, 0.1, HAT],
+				[0.066, 0.0, HAT]], s,
 				func(i: int, _a: float, p: Vector3) -> Vector3: return p + Vector3(0, 0, float(fwd[i])))
-			# Short peak at the front.
-			lathe(g, b, [[0.006, 0.15, HAT2, 0.8], [-0.016, 0.212, HAT2, 0.8]], maxi(6, s / 2), Callable(), "y", -1.15, 1.15)
-			_tilt(g, 0, 7.0)
+			lathe(g, b, [[0.004, 0.145, HAT2, 0.8], [-0.012, 0.198, HAT2, 0.8]], maxi(6, s / 2), Callable(), "y", -1.05, 1.05)
+			_tilt(g, 0, 9.0)
 		"tricorn":
 			var b := HC + Vector3(0, 0.07, 0)
 			lathe(g, b, [[0.0, 0.152, HAT, 0.7], [0.012, 0.176, HAT], [0.0, 0.205, HAT], [0.012, 0.209, HAT2]], s * 2,
@@ -199,9 +199,9 @@ static func hat(name: String, lod: int) -> ArrayMesh:
 			lathe(g, b + Vector3(0, 0.0, 0), [[0.11, 0.02, HAT], [0.19, 0.016, HAT]], 4, Callable(), "z", -1.2, 1.2)
 			_tilt(g, 0, -4.0)
 		"beanie":
-			var b := HC + Vector3(0, 0.02, 0)
-			lathe(g, b, [[-0.03, 0.167, HAT2, 0.85], [0.02, 0.17, HAT2], [0.024, 0.161, HAT], [0.09, 0.156, HAT], [0.15, 0.112, HAT],
-				[0.186, 0.046, HAT], [0.192, 0.0, HAT]], s)
+			var b := HC + Vector3(0, 0.03, 0)
+			lathe(g, b, [[-0.02, 0.152, HAT2, 0.85], [0.022, 0.154, HAT2], [0.025, 0.148, HAT], [0.08, 0.143, HAT], [0.125, 0.108, HAT],
+				[0.152, 0.05, HAT], [0.158, 0.0, HAT]], s)
 			_tilt(g, 0, -8.0)
 		_:
 			return null

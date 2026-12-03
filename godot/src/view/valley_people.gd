@@ -53,9 +53,15 @@ func setup(w: World, t: ValleyTerrain) -> void:
 		library = CharacterLibrary.active()
 
 
-func _make_rig(p: Person) -> Dictionary:
+func _look_of(p: Person) -> Dictionary:
 	var look := VillagerLook.of(p, VillagerEra.era_of(world, p))
 	look["scale"] = float(look["scale"]) * READABILITY
+	return look
+
+
+func _make_rig(p: Person, look: Dictionary = {}) -> Dictionary:
+	if look.is_empty():
+		look = _look_of(p)
 	var rig: CharacterRig = library.create(look) if library != null and library.is_ready() else null
 	var root: Node3D = rig if rig != null else Node3D.new()
 	root.name = "P%d" % p.id
@@ -94,26 +100,34 @@ func update(alpha: float, delta: float, cam: Vector3) -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	stats = {"visible": 0, "animated": 0, "lod": [0, 0, 0]}
 	var made := 0
-	# The first frame of a world builds everyone; later arrivals are spread.
-	var max_new := MAX_NEW_PER_FRAME if not _rigs.is_empty() else 1 << 30
+	# The first frame of a world builds everyone; later arrivals are spread,
+	# and at most one of them may first derive era meshes (several ms).
+	var max_new := MAX_NEW_PER_FRAME if not _rigs.is_empty() else 1 << 28
+	var heavy := 0 if not _rigs.is_empty() else -(1 << 30)
+	var tries := 0
 	for id in world.people:
 		var p: Person = world.people[id]
-		if _rigs.has(id) and str(_rigs[id]["key"]) != _look_key(p, world):
-			# Grew up, changed profession or the town reached a new era: rebuild the character
-			# (rebuilds count against the per-frame budget, so an era change ripples through town).
-			if made >= max_new:
-				_update_one(p, _rigs[id], alpha, delta, cam, camera)
+		# New people, or a grown-up / new job / new era (rebuild): a few per
+		# frame, so a family of settlers or an era change ripples through town.
+		var rebuild := _rigs.has(id) and str(_rigs[id]["key"]) != _look_key(p, world)
+		if rebuild or not _rigs.has(id):
+			var ok := made < max_new and tries < max_new * 4
+			var look := {}
+			if ok:
+				tries += 1
+				look = _look_of(p)
+				if library != null and not library.is_cheap(look):
+					ok = heavy < 1
+					heavy += 1
+			if ok:
+				if rebuild:
+					_drop(id)
+				made += 1
+				var t0 := Time.get_ticks_usec()
+				_rigs[id] = _make_rig(p, look)
+				make_usec += Time.get_ticks_usec() - t0
+			elif not _rigs.has(id):
 				continue
-			_drop(id)
-		if not _rigs.has(id):
-			# A family of settlers arrives at once: build a few characters per
-			# frame, the rest appear on the next frames.
-			if made >= max_new:
-				continue
-			made += 1
-			var t0 := Time.get_ticks_usec()
-			_rigs[id] = _make_rig(p)
-			make_usec += Time.get_ticks_usec() - t0
 		_update_one(p, _rigs[id], alpha, delta, cam, camera)
 	if alerts_now:
 		_update_alerts()

@@ -225,12 +225,7 @@ func anim_name(_r: CharacterRig, clip: String) -> String:
 func create(look: Dictionary) -> CharacterRig:
 	if not _ok:
 		return null
-	var v: String = look.get("variant", "adult_m")
-	var body_type := str(look.get("body", ""))
-	if body_type != "" and _variants.has(v + "_" + body_type):
-		v = v + "_" + body_type
-	if not _variants.has(v):
-		v = "child_m" if v.begins_with("child") and _variants.has("child_m") else "adult_m"
+	var v := _variant_of(look)
 	var vd: Dictionary = _variants[v]
 	var rig := CharacterRig.new()
 	rig.library = self
@@ -307,6 +302,17 @@ func create(look: Dictionary) -> CharacterRig:
 	_apply_palette(rig)
 	rig.set_lod(0)
 	return rig
+
+
+## Body variant for a look (body type when the pack has it, child/adult fallback).
+func _variant_of(look: Dictionary) -> String:
+	var v: String = look.get("variant", "adult_m")
+	var body_type := str(look.get("body", ""))
+	if body_type != "" and _variants.has(v + "_" + body_type):
+		v = v + "_" + body_type
+	if not _variants.has(v):
+		v = "child_m" if v.begins_with("child") and _variants.has("child_m") else "adult_m"
+	return v
 
 
 ## Body-type shape keys (build_*, generated with Body Type Generator Pro when available).
@@ -431,6 +437,20 @@ func body_meshes(v: String, outfit: String, cut: String, style: int) -> Array:
 		_dressed[key] = out
 		dress_usec += Time.get_ticks_usec() - t0
 	return _dressed[key]
+
+
+func is_cheap(look: Dictionary) -> bool:
+	var cut := str(look.get("cut", ""))
+	if cut == "" and int(look.get("style", 0)) == 0:
+		return true
+	var v := _variant_of(look)
+	var meshes: Dictionary = (_variants[v] as Dictionary)["meshes"]
+	var outfit := str(look.get("outfit", ""))
+	if not meshes.has(outfit):
+		outfit = meshes.keys()[0]
+	if not VillagerCuts.CUTS.has(cut):
+		cut = ""
+	return _dressed.has("%d|%s" % [(meshes[outfit][0] as Object).get_instance_id(), cut])
 
 
 ## Body measurements of a variant (VillagerCuts.measure), cached.
