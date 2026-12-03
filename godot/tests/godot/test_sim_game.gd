@@ -102,10 +102,11 @@ func test_net_integration_hooks() -> void:
 	root.add_child(game)
 	var save: Node = root.get_node("Save")
 	# Dedicated server: a new Region world (192 here for speed), saved at once.
-	game.host_world({"world": "srv test", "size": 192, "seed": 5, "mode": "coop"})
+	game.host_world({"world": "srv test", "size": 192, "seed": 5, "mode": "coop", "towns": "shared"})
 	var w: World = game.world
 	assert_true(w != null, "server world created")
-	assert_eq(w.towns.size(), 1, "co-op server has a shared town")
+	assert_false(bool(game.waiting), "no --start-when: the server runs at once")
+	assert_eq(w.towns.size(), 1, "shared co-op server has a shared town")
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
 	assert_eq(town.founder_player, 0, "founded by the world")
 	assert_true(bool(save.call("has_world", "srv test")), "saved right away")
@@ -137,6 +138,17 @@ func test_net_integration_hooks() -> void:
 	assert_eq(closed[0], 1, "world_closed emitted")
 	root.remove_child(game)
 	save.call("delete_world", "srv test")
+	# Own starts (the server default): no town until players join; --start-when waits.
+	game.host_world({"world": "srv own test", "size": 192, "seed": 6, "mode": "coop", "start_when": 2})
+	var ow: World = game.world
+	assert_eq(ow.towns.size(), 0, "towns come with the players")
+	assert_true(bool(game.waiting), "waits for 2 players")
+	game.player_joined(4, {"name": "Ana", "role": "builder", "connected": 1})
+	assert_eq(SimSetup.home_town_id(ow, 4), int(World.sorted_ids(ow.towns)[0]), "first joiner's start")
+	assert_true(bool(game.waiting), "1 of 2")
+	game.player_joined(5, {"name": "Ben", "role": "builder", "connected": 2})
+	assert_false(bool(game.waiting), "started at 2 players")
+	assert_eq(ow.towns.size(), 2, "two starts")
 
 
 func test_results_are_plain_data() -> void:

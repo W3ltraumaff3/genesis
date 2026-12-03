@@ -10,7 +10,12 @@ extends Node
 
 ## 3: entity parts with cadences, World.events by id (snapshot v3, delta v3),
 ##    world name in LAN announcements; 2: water_surface as a terrain array.
-const PROTOCOL_VERSION := 4
+## 5: the world clock (speed, waiting for players, paused by) in the session
+##    state; clock commands (set_speed, pause, resume, start_game).
+const PROTOCOL_VERSION := 5
+## Commands Net hands to Game.control_command (after the Session admin check):
+## the clock is host state, not simulation state.
+const CLOCK_COMMANDS: Array[String] = ["set_speed", "pause", "resume", "start_game"]
 const PORT := 24713
 const LAN_PORT := 24714
 const MAX_PLAYERS := 8
@@ -272,6 +277,8 @@ func host(player_name: String, opts: Dictionary = {}) -> Error:
 	world_name = str(opts.get("world_name", ""))
 	_local_player = _session().register(_identity_key(), _local_name, "host", preferred_color())
 	_hook_game()
+	# A world already running (tests, a loaded save): the host gets its start too.
+	_game_player_joined(_local_player)
 	if _announce_lan:
 		_start_lan_broadcast()
 	if bool(opts.get("upnp", true)):
@@ -575,6 +582,12 @@ static func parse_server_args(args: PackedStringArray) -> Dictionary:
 			opts["world"] = v.strip_edges()
 		elif a.begins_with("--max-players=") and v.is_valid_int():
 			opts["max_players"] = clampi(int(v), 1, MAX_PLAYERS)
+		elif (a.begins_with("--start-when=") or a.begins_with("--autostart=")) and v.is_valid_int() and int(v) > 0:
+			opts["start_when"] = clampi(int(v), 1, MAX_PLAYERS)
+		elif a.begins_with("--towns=") and (v == "own" or v == "shared"):
+			opts["towns"] = v
+		elif a.begins_with("--preset=") and (v == "wagon" or v == "big_valley"):
+			opts["preset"] = v
 		elif a == "--no-upnp":
 			opts["upnp"] = false
 		elif a == "--no-lan":
@@ -727,14 +740,54 @@ func _hook_session(s: Node) -> void:
 	if _hooked_session != null and is_instance_valid(_hooked_session) \
 			and _hooked_session.players_changed.is_connected(_on_session_changed):
 		_hooked_session.players_changed.disconnect(_on_session_changed)
+	if _hooked_session != null and is_instance_valid(_hooked_session) and _hooked_session.has_signal("clock_changed") \
+			and _hooked_session.is_connected("clock_changed", _on_session_clock):
+		_hooked_session.disconnect("clock_changed", _on_session_clock)
 	_hooked_session = s
 	s.players_changed.connect(_on_session_changed)
+	if s.has_signal("clock_changed"):
+		s.connect("clock_changed", _on_session_clock)
 
 
 func _on_session_changed() -> void:
 	if _is_hosting():
 		_session_dirty = true
 	players_changed.emit()
+
+
+func _on_session_clock() -> void:
+	if _is_hosting():
+		_session_dirty = true
+	elif is_client():
+		_push_clock_to_game()
+
+
+## Client: Game mirrors the host's clock (paused, waiting, speed).
+func _push_clock_to_game() -> void:
+	var game := _game()
+	var s := _session()
+	if game != null and game.has_method("apply_remote_clock") and s != null and "clock" in s:
+		game.call("apply_remote_clock", s.get("clock"))
+
+
+## Host: Game's clock into the Session (saved with the world, sent to clients).
+func _on_game_clock(_a: Variant = null) -> void:
+	if not is_host():
+		return
+	var game := _game()
+	var s := _session()
+	if game != null and game.has_method("clock_state") and s != null and s.has_method("set_clock"):
+		s.call("set_clock", game.call("clock_state"))
+
+
+## Host: tells Game a player is in (own start in own-town worlds, autostart).
+func _game_player_joined(pid: int) -> void:
+	var game := _game()
+	if pid == 0 or game == null or not game.has_method("player_joined"):
+		return
+	var s := _session()
+	game.call("player_joined", pid, {"name": s.player_name(pid), "role": s.role_of(pid),
+			"connected": _connected_remote_count() + (1 if _local_player != 0 else 0)})
 
 
 func _hook_game() -> void:
@@ -746,6 +799,9 @@ func _hook_game() -> void:
 		game.connect("world_started", _on_world_started)
 	if game.has_signal("command_applied") and not game.is_connected("command_applied", _on_command_applied):
 		game.connect("command_applied", _on_command_applied)
+	if game.has_signal("clock_changed") and not game.is_connected("clock_changed", _on_game_clock):
+		game.connect("clock_changed", _on_game_clock)
+	_on_game_clock()
 
 
 func _unhook_game() -> void:
@@ -757,6 +813,8 @@ func _unhook_game() -> void:
 		game.disconnect("world_started", _on_world_started)
 	if game.has_signal("command_applied") and game.is_connected("command_applied", _on_command_applied):
 		game.disconnect("command_applied", _on_command_applied)
+	if game.has_signal("clock_changed") and game.is_connected("clock_changed", _on_game_clock):
+		game.disconnect("clock_changed", _on_game_clock)
 
 
 func _on_world_started(_a: Variant = null, _b: Variant = null) -> void:
@@ -900,6 +958,9 @@ func _admit(peer: int, player_name: String, key: String, token: String, last_seq
 	_session_dirty = true
 	_log("%s %s (player %d, peer %d, %s)" % [s.player_name(pid), "is back" if resumed else "joined",
 			pid, peer, sync])
+	# Before the world goes out: while the world waits or is paused the
+	# player's start is placed at once and is part of their snapshot.
+	_game_player_joined(pid)
 	if backlog != null:
 		for d in backlog:
 			_send_world(peer, "delta", d)
@@ -1045,6 +1106,10 @@ func _execute_command(pid: int, cmd: Variant) -> Dictionary:
 	if reason != "":
 		return _fail(reason)
 	var game := _game()
+	if CLOCK_COMMANDS.has(str(cmd["type"])):
+		if game == null or not game.has_method("control_command"):
+			return _fail("NET_ERR_NO_GAME")
+		return game.call("control_command", pid, cmd)
 	if game == null or not game.has_method("submit_command"):
 		return _fail("NET_ERR_NO_GAME")
 	var res: Variant = game.call("submit_command", pid, cmd)
@@ -1254,6 +1319,7 @@ func _adopt_world(world: World) -> void:
 			game.call("adopt_remote_world", world)
 		elif "world" in game:
 			game.set("world", world)
+	_push_clock_to_game()
 	world_received.emit(world)
 
 
@@ -1417,6 +1483,7 @@ func _rpc_00_welcome(player_id: Variant, token: Variant, session_state: Variant,
 		var s := _session()
 		_hook_session(s)
 		s.apply_public_state(session_state)
+		_push_clock_to_game()
 	_save_last_server()
 	var pc := preferred_color()
 	if pc >= 0:

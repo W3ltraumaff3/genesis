@@ -5,6 +5,8 @@ extends RefCounted
 ##
 ## Every command has "type". Fields per type:
 ##   found_town           site: int, name: String (optional, generated if empty)
+##   join_player          player: int, name: String (host/world only, acting
+##                        player 0): own start for a joining player (SimSetup.join_player)
 ##   place_blueprint      building: String (catalog id), tile: Vector2i | [x, y],
 ##                        rotation: int 0..3 (optional), town: int
 ##   cancel_blueprint     structure: int
@@ -19,7 +21,7 @@ extends RefCounted
 ## for the UI (wrap in tr()). Successful results may carry "id" (new entity).
 
 const TYPES: Array[String] = ["found_town", "place_blueprint", "cancel_blueprint", "demolish", "prioritize_blueprint", "assign_job",
-	"accept_settlers", "decline_settlers", "set_auto_accept", "hold_festival", "upgrade", "move_household"]
+	"accept_settlers", "decline_settlers", "set_auto_accept", "hold_festival", "upgrade", "move_household", "join_player"]
 const MAX_SITES_PER_TOWN := 250
 const MAX_NAME := 32
 
@@ -29,6 +31,7 @@ const REASONS := {
 	"unknown_type": "Unknown command",
 	"unknown_player": "Unknown player",
 	"no_site": "There is no such town site",
+	"system_only": "Only the world itself can do that",
 	"site_taken": "A town already stands here",
 	"already_founded": "You already lead a town; founding more comes later",
 	"bad_name": "Town names need 1 to 32 characters",
@@ -120,7 +123,8 @@ static func to_tile(v: Variant) -> Vector2i:
 ## replay log and network peers see one canonical form.
 static func normalize(cmd: Dictionary) -> Dictionary:
 	var c := cmd.duplicate(true)
-	for k in ["site", "town", "structure", "person", "workplace", "rotation", "priority", "group", "household", "home"]:
+	for k in ["site", "town", "structure", "person", "workplace", "rotation", "priority", "group", "household", "home",
+			"player"]:
 		if c.has(k):
 			c[k] = as_int(c[k])
 	if c.has("tile"):
@@ -145,6 +149,12 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 	match str(c["type"]):
 		"found_town":
 			return _check_found(w, player, c)
+		"join_player":
+			if player != 0:
+				return fail("system_only")
+			if int(c.get("player", -1)) <= 0:
+				return fail("bad_command")
+			return result(true)
 		"place_blueprint":
 			if not c.has("building") or not c.has("tile") or not c.has("town"):
 				return fail("bad_command")
@@ -225,6 +235,8 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			SimSetup.ensure_player(w, player)
 			var town := SimSetup.found_wagon_town(w, int(c["site"]), name, player)
 			out["id"] = town.id
+		"join_player":
+			out.merge(SimSetup.join_player(w, int(c["player"]), str(c.get("name", ""))), true)
 		"place_blueprint":
 			var town: Town = w.towns[int(c["town"])]
 			var s := SimConstruction.create(w, town, str(c["building"]), c["tile"], int(c.get("rotation", 0)), player)
@@ -282,7 +294,8 @@ static func _may_act(w: World, player: int, town: Town) -> bool:
 	if town == null:
 		return false
 	if w.mode == "rivals":
-		return town.founder_player == player
+		# Their own town, or the town they joined as a builder (world full).
+		return town.founder_player == player or int(w.player_homes.get(player, 0)) == town.id
 	return true
 
 

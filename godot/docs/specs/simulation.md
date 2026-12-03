@@ -52,6 +52,7 @@ Dictionaries with `type`; the acting player (Session id, 0 = world) is passed se
 | type | fields | effect |
 |---|---|---|
 | `found_town` | `site`, `name`? | Town at a free site with the wagon (one town per player for now) |
+| `join_player` | `player`, `name`? | World only (acting player 0, else `system_only`; NET: `admin`): a player's own start in an own-town world (§11a) |
 | `place_blueprint` | `building`, `tile` (top-left of the rotated footprint; Vector2i, `[x, y]` or `{x, y}`), `rotation` 0..3, `town` | New PLANNED structure, returns `id` |
 | `cancel_blueprint` | `structure` | Removes a site, refunds delivered materials |
 | `demolish` | `structure` | Removes a finished building, refunds half the cost, evicts |
@@ -64,7 +65,7 @@ Dictionaries with `type`; the acting player (Session id, 0 = world) is passed se
 NET permissions (`session.gd`): `upgrade` and `move_household` need `build`.
 
 Placement codes: `unknown_building, bad_rotation, locked, out_of_bounds, outside_territory, other_territory, water, rock, occupied, on_road, slope, blocks_door, door_blocked, no_road, needs_forest, needs_rock, too_many_sites`. Others: `bad_command, unknown_type, unknown_player, no_world, no_site, site_taken, already_founded, bad_name, no_town, not_your_town, no_structure, not_blueprint, not_finished, no_person, too_young, not_workplace, other_town, no_free_slot, bad_profession`. Texts in `SimCommands.REASONS` (wrap in `tr()`).
-Permissions: solo/co-op any player in any town; `rivals` only in the player's own town. NET checks Session roles before.
+Permissions: solo/co-op any player in any town; `rivals` only in the player's own town (or the town they joined as a builder when the valley was full, `World.player_homes`). NET checks Session roles before.
 
 ## 5. Construction
 
@@ -80,20 +81,27 @@ Needs 0..100 decay per hour (`balance.json` `needs`); happiness follows a weight
 
 - All randomness from `World.rng` streams; iteration by ascending id; caches are transient (`World.cache`, `navs`, `occupancy`).
 - `World.state_hash()` / `SimCodec.state_hash(world)`: MD5-based 64-bit hash of entities, meta, rng states and a cached terrain hash. The replay log is not hashed.
-- `Game.replay(size, seed, mode, players, preset, log, until_tick)` reproduces a run from `World.command_log`.
+- `Game.replay(size, seed, mode, players, preset, log, until_tick, own_towns=false)` reproduces a run from `World.command_log` (joins are `join_player` commands, so late starts replay too).
 - Saves: `user://worlds/<slug>.genesis` = `GNSW`, u32 version (1), u32 + Session state, `SimCodec.encode` (zstd). Loading restores the Session state.
 - NET: fields listed in each class's `NET_SKIP` are host-only.
 
 ## 8. Game autoload API
 
 ```text
-signals world_started, world_closed, tick_advanced(tick), command_applied(cmd, result), speed_changed(speed)
-world: World, world_name, speed, simulating, tick_ms
-start_new_world(size, seed, mode="solo", players=[1], preset="wagon", name="") -> World   mode "big_valley" = solo preset
-submit_command(player_id, cmd) -> {ok, code, reason}   validated now, applied at the next tick
-set_speed(v), tick_fraction(), advance(n), step_tick(), state_hash()
-save_current(name=""), load_saved(name) -> bool, close_world()
-adopt_remote_world(world)  (NET client)    host_world(opts)  (dedicated server)
+signals world_started, world_closed, tick_advanced(tick), command_applied(cmd, result), speed_changed(speed), clock_changed
+world: World, world_name, speed, simulating, tick_ms, waiting, paused_by, resume_speed, autostart_players
+start_new_world(size, seed, mode="solo", players=[1], preset="wagon", name="", difficulty="normal", own_towns=false) -> World
+                                             mode "big_valley" = solo preset
+submit_command(player_id, cmd) -> {ok, code, reason}   validated now, applied at the next tick (at once while
+                                             paused or waiting: that is a tick boundary too)
+set_speed(v, by=0)   by = who paused; v > 0 also ends waiting
+begin_waiting(), start_play(by=0), is_running(), clock_state() -> {speed, waiting, by}
+tick_fraction(), advance(n), step_tick(), state_hash()
+save_current(name=""), load_saved(name) -> bool (resume_speed from the saved Session clock), close_world()
+adopt_remote_world(world), apply_remote_clock(state)  (NET client)
+host_world(opts)  (dedicated server: towns own|shared, preset, start_when)
+player_joined(id, {name, role, connected}) (NET host: own start, autostart)
+control_command(id, cmd) (NET host: set_speed / pause / resume / start_game after the Session admin check)
 is_authority() -> false on Net clients: they never tick
 ```
 
@@ -148,6 +156,14 @@ Settler group (UI card): `{id, town, kind, family_name, arrived_tick, expires_ti
 **Tier pacing (Normal, greedy bot, wagon start, 1x = 5 ticks/s, 1 hour = 12.5 game days; `tools/balance_pacing.gd`).** Targets: Hamlet within about 1 hour, Village in 3-4 hours, Town by 8-10 hours. Rules: Hamlet 12 people, everyone housed, 3 days of food; Village 30 people, happiness 55, shrine, well and storehouse, 5 days of food; Town **80** people (plan: 70), happiness 60, chapel, market and school, and **2** families with three living generations (`goals.json town_generations.families`, was 3).
 
 Measured (greedy bot, wagon, Normal; days, and hours at 1x): first settlers day 2 (0.2 h); Hamlet day 11-16 (0.9-1.3 h); Village day 33-39 (2.6-3.1 h); Town with 2 families and 70 people day 55-82 (4.4-6.6 h). With 3 families Town came on day 76 in one seed and never within 170 days in another (grandparents die before enough grandchildren are born), so 2 families it is; the 80-person rule adds roughly another week of growth toward the 8-10 hour target. Population levels off at the 150-person town cap around day 90-100.
+
+## 11a. Multiplayer starts and waiting for players
+
+**Own start per player.** `SimSetup.start_new_world(..., own_towns)`: in rival gods (always) and co-op with "Own town per player" (`World.own_towns`, the New World default; `false` = "One shared town", the old behaviour: one town founded by the first player, or by the world on a dedicated server) every player gets their own start of the world's preset (`World.start_preset`: `wagon` or `big_valley`, the full village for everyone) at their own site. `SimSetup.start_sites(w, n)` picks fair sites: free sites (no town) of the best, most similar value (`town_sites` score, best first; ids are in score order) whose territory does not overlap a town or an earlier pick (overlapping ones only when nothing else is left); never one site twice. World sizes bound the count: Valley 3-4 sites, Region 6-8, Highlands 10-12.
+
+**Joining later.** `SimSetup.join_player(w, player, name)` (command `join_player`, issued by Game for the world, player 0): a player who already has a home keeps it (returning players: no second start); otherwise the best free site gets their start; for the wagon preset the families stand on the old trail at the town's edge (`SimMigration.entry_point`) and walk in. Event `player_arrived` (town, the new people, `data {player, site, preset}`, text "Ben's wagon arrives at Willowbrook"). No free site left: the player's home becomes the host's town (the lowest player id with a town), event `player_joined_town` (`data {player, reason: "world_full"}`); in rival gods they may act in that town. Shared-town worlds: nothing changes. `World.player_homes` (player id -> town id) records every player's town; `SimSetup.home_town_id(w, player)`, `town_of_player`, `host_town_id`. A player's town stays when they leave and keeps being simulated. `start_preset`, `own_towns` and `player_homes` are saved, hashed and synced.
+
+**Waiting for players and pause (Game).** A new or loaded multiplayer world that is hosted waits (`Game.waiting`): nothing ticks, but joins and commands apply at once (between ticks, so replays match). The host starts with `start_play()` at any time, alone or with others (`n/max` is information only); a speed above 0 starts too. `autostart_players` N > 0 starts it once N players are connected (dedicated `--start-when=N`, also a host's command line). The dedicated server without `--start-when` runs at once. `set_speed(0, by)` records who paused (`paused_by`). `clock_state()` = `{speed, waiting, by}` goes through Net into `Session.clock`, which is saved with the world (a loaded multiplayer save waits again and resumes at the saved speed) and sent to clients, whose Game mirrors it (`apply_remote_clock`). Solo is unchanged.
 
 ## 12. Weather and miracle data (wave 3)
 

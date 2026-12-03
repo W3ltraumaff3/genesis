@@ -1,8 +1,10 @@
 class_name LobbyPanel
 extends ShellDialog
-## "Players and invites" for the host: everyone in the world with colour,
-## role and permissions (Session), kick and ban, plus how friends can join:
-## LAN and internet addresses with copy buttons and the UPnP status.
+## "Players and invites": everyone in the world with colour, town, role and
+## permissions (Session), kick and ban (host only), plus how friends can join:
+## LAN and internet addresses with copy buttons and the UPnP status. While a
+## new multiplayer world waits for players (Game.waiting) a header shows
+## "Waiting for players (n/max)" and, for the host, Start (any time, even alone).
 
 const ROLE_NAMES := {"host": "Host", "builder": "Builder", "visitor": "Visitor"}
 const PERM_NAMES := [["build", "Build"], ["demolish", "Demolish"], ["spend", "Spend stock"], ["powers", "Powers"]]
@@ -10,6 +12,10 @@ const PERM_NAMES := [["build", "Build"], ["demolish", "Demolish"], ["spend", "Sp
 var players_box: VBoxContainer
 var invite_box: VBoxContainer
 var upnp_label: Label
+var waiting_box: PanelContainer
+var waiting_title: Label
+var waiting_caption: Label
+var start_button: Button
 var _hooked: Array = []
 var _confirm_kick := -1
 var _confirm_ban := false
@@ -27,6 +33,22 @@ func build() -> void:
 	var left := UiKit.vbox(UiTokens.SPACE_M)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 1.6
+	waiting_box = PanelContainer.new()
+	waiting_box.theme_type_variation = "InsetPanel"
+	var wrow := UiKit.hbox(UiTokens.SPACE_M)
+	var wtext := UiKit.vbox(2)
+	wtext.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	waiting_title = UiKit.label("", "HeaderSmall")
+	waiting_caption = UiKit.label("", "Caption", true)
+	wtext.add_child(waiting_title)
+	wtext.add_child(waiting_caption)
+	wrow.add_child(wtext)
+	start_button = UiKit.button(tr("Start"), "PrimaryButton", start_world)
+	start_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	start_button.custom_minimum_size = Vector2(150, 0)
+	wrow.add_child(start_button)
+	waiting_box.add_child(wrow)
+	left.add_child(waiting_box)
 	left.add_child(UiKit.section(tr("In this world")))
 	players_box = UiKit.vbox(UiTokens.SPACE_S)
 	left.add_child(players_box)
@@ -39,10 +61,11 @@ func build() -> void:
 	cols.add_child(right)
 	add_footer_spacer()
 	add_footer_button(tr("Done"), "PrimaryButton", back, 140)
-	for pair in [["Session", "players_changed"], ["Net", "players_changed"], ["Net", "upnp_status_changed"]]:
+	for pair in [["Session", "players_changed"], ["Net", "players_changed"], ["Net", "upnp_status_changed"],
+			["Game", "clock_changed"], ["Game", "command_applied"]]:
 		var n := ShellApi.node(pair[0])
 		if n != null and n.has_signal(pair[1]):
-			var cb := func(_a: Variant = null) -> void: refresh()
+			var cb := func(_a: Variant = null, _b: Variant = null) -> void: refresh()
 			n.connect(pair[1], cb)
 			_hooked.append([n, pair[1], cb])
 	refresh()
@@ -58,9 +81,71 @@ func _exit_tree() -> void:
 func refresh() -> void:
 	if players_box == null:
 		return
+	_build_waiting()
 	_build_players()
 	_build_invites()
 	refit()
+
+
+## True on the host (or solo/dedicated): role, permission and kick controls.
+static func is_host() -> bool:
+	return not ShellApi.is_client()
+
+
+static func is_waiting() -> bool:
+	return bool(ShellApi.prop("Game", "waiting", false))
+
+
+func connected_count() -> int:
+	var n := 0
+	var me := ShellApi.local_player_id()
+	for p in players():
+		if bool(p.get("connected", false)) or int(p.get("id", 0)) == me:
+			n += 1
+	return n
+
+
+func _build_waiting() -> void:
+	waiting_box.visible = is_waiting()
+	if not waiting_box.visible:
+		return
+	waiting_title.text = tr("Waiting for players (%d/%d)") % [connected_count(), int(ShellApi.prop("Net", "max_players", 8))]
+	waiting_caption.text = tr("Start whenever you like, alone or together. Players who join later get their own start too.") \
+			if is_host() else tr("The host starts the world. Look around meanwhile.")
+	start_button.visible = is_host()
+
+
+## Host: ends waiting for players (any number of players) and closes the panel.
+func start_world() -> void:
+	if not is_host():
+		return
+	if ShellApi.has(ShellApi.game(), "start_play"):
+		ShellApi.call_on("Game", "start_play", [ShellApi.local_player_id()])
+	else:
+		ShellApi.call_on("Game", "set_speed", [1])
+	app_call("toast", [tr("The world is running.")])
+	back()
+
+
+## Name of the town a player plays from ("" when none), for the player list.
+static func town_text(id: int) -> String:
+	var w: Object = ShellApi.world()
+	if w == null or not ("towns" in w):
+		return ""
+	var towns: Dictionary = w.get("towns")
+	var homes: Variant = w.get("player_homes") if "player_homes" in w else {}
+	var tid := int((homes as Dictionary).get(id, 0)) if homes is Dictionary else 0
+	if tid == 0 or not towns.has(tid):
+		for k in World.sorted_ids(towns):
+			if int((towns[k] as Object).get("founder_player")) == id:
+				tid = int(k)
+				break
+	if tid == 0 or not towns.has(tid):
+		return ""
+	var t: Object = towns[tid]
+	if int(t.get("founder_player")) == id:
+		return str(t.get("name"))
+	return TranslationServer.translate("builds in %s") % str(t.get("name"))
 
 
 # --- players ------------------------------------------------------------------------
@@ -105,12 +190,13 @@ func _player_row(p: Dictionary, is_me: bool) -> Control:
 	name_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_col.add_child(UiKit.label(str(p.get("name", "?")) + ("  " + tr("(you)") if is_me else ""), "HeaderSmall"))
 	var online := bool(p.get("connected", false)) or is_me
-	var st := UiKit.label(tr("Online") if online else tr("Away"), "Caption")
+	var town := town_text(id)
+	var st := UiKit.label((tr("Online") if online else tr("Away")) + ("  ·  " + town if town != "" else ""), "Caption")
 	st.add_theme_color_override("font_color", UiTokens.LEAF if online else UiTokens.INK_FAINT)
 	name_col.add_child(st)
 	top.add_child(name_col)
 	var role := str(p.get("role", "builder"))
-	if is_me or role == "host":
+	if is_me or role == "host" or not is_host():
 		top.add_child(UiKit.label(tr(ROLE_NAMES.get(role, role)), "KeyHint"))
 	else:
 		var roles: Array = ["builder", "visitor"]
@@ -137,7 +223,7 @@ func _player_row(p: Dictionary, is_me: bool) -> Control:
 				_confirm_ban = true
 				refresh()))
 	v.add_child(top)
-	if not is_me and role != "host":
+	if not is_me and role != "host" and is_host():
 		var perms := UiKit.hbox(UiTokens.SPACE_L)
 		var given: Dictionary = p.get("perms", {}) if p.get("perms") is Dictionary else {}
 		for pr in PERM_NAMES:
