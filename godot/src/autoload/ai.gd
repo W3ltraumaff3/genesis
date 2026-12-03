@@ -43,6 +43,12 @@ var _net_hooked: Node = null
 const REMOTE_TIMEOUT_MS := 100_000
 const REMOTE_KINDS: Array[String] = ["dialogue", "group_backstory"]
 
+## Book of the Valley chapters written in the background (ai.md §12). Host
+## only; polled every BOOK_POLL_MS while Game runs a world here.
+var book_scribe := AiBookScribe.new()
+const BOOK_POLL_MS := 2_000
+var _book_next_ms: int = 0
+
 var _probing: bool = false
 var _probe_gen: int = 0
 var _next_probe_ms: int = 0
@@ -89,6 +95,29 @@ func _process(_delta: float) -> void:
 		scheduler.pump()
 	if not _remote.is_empty():
 		_check_remote()
+	_book_poll()
+
+
+## Host: lets the scribe pick the next chapter of the Book of the Valley.
+func _book_poll() -> void:
+	var t: int = clock.call()
+	if t < _book_next_ms:
+		return
+	_book_next_ms = t + BOOK_POLL_MS
+	if not is_host() or scheduler == null or scheduler.provider.kind == "disabled" or not is_inside_tree():
+		return
+	var game := get_node_or_null("/root/Game")
+	if game == null or not game.has_method("is_authority") or not bool(game.call("is_authority")):
+		return
+	var w: World = game.get("world")
+	if w == null:
+		return
+	if book_scribe.ai == null:
+		book_scribe.ai = self
+		book_scribe.clock = clock
+	if not book_scribe.submit.is_valid():
+		book_scribe.submit = func(cmd: Dictionary) -> Dictionary: return game.call("submit_command", 0, cmd)
+	book_scribe.poll(w)
 
 
 # --- reachability -------------------------------------------------------------
@@ -486,6 +515,17 @@ func chronicle(world: World, town_id: int, events: Array) -> AiTicket:
 	var fallback := AiPrompts.chronicle_fallback(world, town_id, events)
 	var spec := AiPrompts.chronicle(world, town_id, events)
 	return _run(spec, 0, fallback, _field_parser(spec, true))
+
+
+## A chapter of the Book of the Valley (P5, ai.md §12): `chapter` is a
+## SimBook chapter ({key, kind, title, subtitle, facts, fallback}). Ends ok
+## with prose; source "ai" or "fallback" (the chapter's templated prose).
+func book_chapter(_world: World, chapter: Dictionary) -> AiTicket:
+	var fallback := str(chapter.get("fallback", ""))
+	if not is_host():
+		return _finished(fallback, CLIENT_MESSAGE)
+	var spec := AiBookPrompts.chapter(chapter)
+	return _run(spec, 0, fallback, func(raw: String) -> String: return AiBookPrompts.parse(raw))
 
 
 func _field_parser(spec: Dictionary, newlines := false) -> Callable:
