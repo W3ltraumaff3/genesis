@@ -23,7 +23,7 @@ uniform float normal_strength = 0.6;
 // grass, meadow, dirt, sand, forest, tilled, path, cobble, rock
 const float SCALE[9] = float[](5.0, 5.5, 4.0, 3.5, 4.5, 3.0, 3.2, 2.4, 7.0);
 // Metres per repeat when the layer is a real (ASSETS) texture.
-const float TEX_SCALE[9] = float[](4.0, 5.0, 4.5, 4.0, 4.5, 9.0, 4.5, 5.5, 9.0);
+const float TEX_SCALE[9] = float[](3.5, 4.0, 3.5, 3.5, 3.5, 7.0, 3.0, 2.5, 7.0);
 const vec3 C_DARK[9] = vec3[](
 	vec3(0.20, 0.36, 0.07), vec3(0.34, 0.47, 0.11), vec3(0.33, 0.24, 0.15),
 	vec3(0.66, 0.58, 0.42), vec3(0.20, 0.21, 0.09), vec3(0.27, 0.18, 0.11),
@@ -56,6 +56,12 @@ vec4 layer_albedo(int i, vec2 p, float macro) {
 	}
 	vec4 t = texture(albedo_arr, vec3(uv, float(i)));
 	if (textured) {
+		// Anti-tiling: blend with a second, rotated and offset sample.
+		vec2 uv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv * 0.87 + vec2(0.37, 0.71);
+		vec4 t2 = texture(albedo_arr, vec3(uv2, float(i)));
+		// (Structured layers - furrows, cobbles - keep one sample: no ghosting.)
+		float k = (i == 5 || i == 7) ? 0.0 : smoothstep(0.35, 0.65, texture(noise_tex, p * 0.031 + float(i) * 0.17).r);
+		t = mix(t, t2, k);
 		float l = dot(t.rgb, vec3(0.3, 0.5, 0.2));
 		vec3 c = t.rgb;
 		if (i <= 1) {

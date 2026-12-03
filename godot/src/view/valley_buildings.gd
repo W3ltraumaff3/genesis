@@ -170,8 +170,16 @@ func _build(st: Structure) -> Node3D:
 			_road_cache[key] = BuildingKit.build(st.type, 3, st.variant_seed & 7)
 		kit = _road_cache[key]
 	else:
-		var opts := {"near_water": _near_water(st) if st.type == "mill_bakery" else false, "ruin": st.state == Structure.State.RUIN}
-		kit = BuildingKit.build(st.type, st.stage, st.variant_seed, opts)
+		var fenced := (st.type == "farm_field" or st.type == "garden") and ViewModels.has("fence")
+		var opts := {"near_water": _near_water(st) if st.type == "mill_bakery" else false, "ruin": st.state == Structure.State.RUIN,
+			"no_fence": fenced and st.stage >= 1}
+		var model := _model_for(st)
+		if model != "":
+			kit = _model_kit(st, model)
+		else:
+			kit = BuildingKit.build(st.type, st.stage, st.variant_seed, opts)
+		if fenced and st.stage >= 1:
+			_add_model_fence(st, node, xf)
 	var mesh: ArrayMesh = kit["mesh"]
 	if HUG.has(st.type) and not road:
 		mesh = _drape(mesh, xf)
@@ -427,3 +435,77 @@ func _update_banners() -> void:
 		var node: Node3D = _banners[id]["node"]
 		if is_instance_valid(node):
 			node.visible = show_banners
+
+
+
+# --- ASSETS models -----------------------------------------------------------------
+
+## Finished decorations drawn with an ASSETS model instead of the kit.
+const MODEL_TYPES := {"bench": "bench", "lantern": "lantern_post"}
+
+
+func _model_for(st: Structure) -> String:
+	if st.stage < 3 or not MODEL_TYPES.has(st.type):
+		return ""
+	var m: String = MODEL_TYPES[st.type]
+	return m if ViewModels.has(m) else ""
+
+
+## A kit-like result for a model structure (mesh + anchors).
+func _model_kit(st: Structure, model: String) -> Dictionary:
+	var info := ViewModels.get_model(model)
+	var size := ViewCatalog.size_of(st.type)
+	var c := Vector3(float(size.x), 0.0, float(size.y))
+	var xf := Transform3D(Basis.IDENTITY, c) * (info["xform"] as Transform3D)
+	var mesh := ArrayMesh.new()
+	var src: Mesh = info["mesh"]
+	for si in src.get_surface_count():
+		var arrays := src.surface_get_arrays(si)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in verts.size():
+			verts[i] = xf * verts[i]
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		var norms: Variant = arrays[Mesh.ARRAY_NORMAL]
+		if norms is PackedVector3Array:
+			var nn: PackedVector3Array = norms
+			for i in nn.size():
+				nn[i] = (xf.basis * nn[i]).normalized()
+			arrays[Mesh.ARRAY_NORMAL] = nn
+		arrays[Mesh.ARRAY_TANGENT] = null
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(si, src.surface_get_material(si))
+	var glows := PackedVector3Array()
+	if model == "lantern_post":
+		glows.append(c + Vector3(0, float((info["size"] as Vector3).y) * 0.85, 0))
+	return {"mesh": mesh, "lights": PackedVector3Array(), "glows": glows, "smoke": PackedVector3Array(), "spinners": [], "height": float((info["size"] as Vector3).y)}
+
+
+## Fence segments (ASSETS model) around a field or garden, gate at the front.
+func _add_model_fence(st: Structure, node: Node3D, xf: Transform3D) -> void:
+	var size := ViewCatalog.size_of(st.type)
+	var w := float(size.x) * World.TILE_SIZE
+	var d := float(size.y) * World.TILE_SIZE
+	var inset := 0.15
+	var info := ViewModels.get_model("fence")
+	var seg_len: float = (info["size"] as Vector3).x
+	var sides := [[Vector3(inset, 0, inset), Vector3(w - inset, 0, inset), false], [Vector3(w - inset, 0, d - inset), Vector3(inset, 0, d - inset), true],
+		[Vector3(inset, 0, d - inset), Vector3(inset, 0, inset), false], [Vector3(w - inset, 0, inset), Vector3(w - inset, 0, d - inset), false]]
+	var inv := xf.affine_inverse()
+	for side in sides:
+		var a: Vector3 = side[0]
+		var e: Vector3 = side[1]
+		var length := a.distance_to(e)
+		var n := maxi(1, roundi(length / seg_len))
+		var dir := (e - a) / length
+		var yaw := atan2(-dir.z, dir.x)
+		for i in n:
+			if bool(side[2]) and i == n / 2:
+				continue   # gate
+			var mid := a + dir * (length * (float(i) + 0.5) / float(n))
+			var wp := xf * mid
+			mid.y = terrain.height_at(wp.x, wp.z) - xf.origin.y
+			var stretch := (length / float(n)) / seg_len
+			var place := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(stretch, 1, 1)), mid)
+			var mi := ViewModels.instance("fence", place)
+			if mi != null:
+				node.add_child(mi)

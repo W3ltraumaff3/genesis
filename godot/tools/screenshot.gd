@@ -133,6 +133,7 @@ func _setup_shot(name: String) -> void:
 	rig.set_view(target, deg_to_rad(float(s["yaw"])), float(s["dist"]), deg_to_rad(float(s["tilt"])))
 	rig.snap()
 	_valley.set("time_override", float(s["hour"]))
+	(_valley.get("effects") as ValleyEffects).clear()
 	_valley.call("set_weather", str(s.get("weather", _args.get("weather", ""))), 1.0, true)
 	_valley.set("hand_enabled", bool(s.get("hand", false)))
 	var hand: ValleyHand = _valley.get("hand")

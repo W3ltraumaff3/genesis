@@ -37,6 +37,7 @@ class Ctx:
 	var smoke := PackedVector3Array()
 	var spinners: Array[Dictionary] = []
 	var height := 0.0
+	var no_fence := false
 	var _stack: Array[Transform3D] = []
 
 	func push(origin: Vector3, yaw := 0.0) -> void:
@@ -68,6 +69,7 @@ static func build(type: String, stage: int, variant_seed: int, opts: Dictionary 
 	c.stone = STONES[c.rng.randi_range(0, STONES.size() - 1)]
 	c.shutter = SHUTTERS[c.rng.randi_range(0, SHUTTERS.size() - 1)]
 	c.door = DOORS[c.rng.randi_range(0, DOORS.size() - 1)]
+	c.no_fence = bool(opts.get("no_fence", false))
 	var size := ViewCatalog.size_of(type)
 	var w := float(size.x) * T
 	var d := float(size.y) * T
@@ -1335,12 +1337,13 @@ static func _field(c: Ctx, w: float, d: float, stage: int) -> void:
 	if stage == 0:
 		_stakes(c, 0.2, 0.2, w - 0.4, d - 0.4)
 		return
-	# Fence around (with a gate gap at the front).
+	# Fence around (with a gate gap at the front) unless model fences are used.
 	var m := 0.15
-	_fence(c, Vector3(m, 0, m), Vector3(w - m, 0, m))
-	_fence(c, Vector3(m, 0, d - m), Vector3(w - m, 0, d - m), 0.5)
-	_fence(c, Vector3(m, 0, m), Vector3(m, 0, d - m))
-	_fence(c, Vector3(w - m, 0, m), Vector3(w - m, 0, d - m))
+	if not c.no_fence:
+		_fence(c, Vector3(m, 0, m), Vector3(w - m, 0, m))
+		_fence(c, Vector3(m, 0, d - m), Vector3(w - m, 0, d - m), 0.5)
+		_fence(c, Vector3(m, 0, m), Vector3(m, 0, d - m))
+		_fence(c, Vector3(w - m, 0, m), Vector3(w - m, 0, d - m))
 	# Furrow ridges.
 	var rows := int((w - 0.8) / 0.55)
 	for i in rows:
@@ -1405,10 +1408,11 @@ static func _garden(c: Ctx, w: float, d: float, stage: int) -> void:
 		_stakes(c, 0.2, 0.2, w - 0.4, d - 0.4)
 		return
 	var b := c.b
-	_fence(c, Vector3(0.15, 0, 0.15), Vector3(w - 0.15, 0, 0.15))
-	_fence(c, Vector3(0.15, 0, d - 0.15), Vector3(w - 0.15, 0, d - 0.15), 0.5)
-	_fence(c, Vector3(0.15, 0, 0.15), Vector3(0.15, 0, d - 0.15))
-	_fence(c, Vector3(w - 0.15, 0, 0.15), Vector3(w - 0.15, 0, d - 0.15))
+	if not c.no_fence:
+		_fence(c, Vector3(0.15, 0, 0.15), Vector3(w - 0.15, 0, 0.15))
+		_fence(c, Vector3(0.15, 0, d - 0.15), Vector3(w - 0.15, 0, d - 0.15), 0.5)
+		_fence(c, Vector3(0.15, 0, 0.15), Vector3(0.15, 0, d - 0.15))
+		_fence(c, Vector3(w - 0.15, 0, 0.15), Vector3(w - 0.15, 0, d - 0.15))
 	for i in 3:
 		var z := 0.6 + float(i) * 1.0
 		b.box("plain", Vector3(0.5, -0.1, z - 0.3), Vector3(w - 0.5, 0.12, z + 0.3), Color(0.33, 0.23, 0.14), 0.8)
@@ -1595,7 +1599,7 @@ static func _cemetery(c: Ctx, w: float, d: float, stage: int) -> void:
 
 
 ## Loose props for yard scatter (origin at the base centre).
-const PROPS := ["barrel", "crate", "cart", "haybale", "sack", "firewood"]
+const PROPS := ["barrel", "crate", "cart", "haybale", "sack", "firewood", "wheelbarrow"]
 
 
 static func prop_mesh(name: String) -> ArrayMesh:
@@ -1614,5 +1618,6 @@ static func prop_mesh(name: String) -> ArrayMesh:
 			_sack(c, Vector3.ZERO)
 			_sack(c, Vector3(0.35, 0, 0.1))
 		"firewood": _woodpile(c, Vector3.ZERO, 0.0)
+		"wheelbarrow": _cart(c, Vector3.ZERO, 0.0)
 		_: _crate(c, Vector3.ZERO, 0.5, 0.0)
 	return c.b.commit(ViewMaterials.building_materials())

@@ -182,6 +182,13 @@ func _data_pos(data: Dictionary) -> Vector3:
 	return Vector3.INF
 
 
+## Removes every running one-shot effect (tools, world switches).
+func clear() -> void:
+	for c in get_children():
+		if str(c.name).begins_with("Fx_"):
+			c.queue_free()
+
+
 ## Rain miracle: fertility rose around a spot (called on terrain changes).
 func on_fertility_changed(old: PackedByteArray, now: PackedByteArray) -> void:
 	if old.size() != now.size() or world == null:

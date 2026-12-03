@@ -81,7 +81,7 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = mix(alpha_cut, 0.18, far_k);
 	if (use_leaf_tex) {
 		ALPHA_ANTIALIASING_EDGE = 0.25;
-		ALPHA_TEXTURE_COORDINATE = UV * vec2(128.0);
+		ALPHA_TEXTURE_COORDINATE = UV * vec2(256.0);
 	}
 	if (keep_normals && !FRONT_FACING) {
 		NORMAL = -NORMAL;
