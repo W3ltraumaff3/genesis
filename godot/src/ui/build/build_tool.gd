@@ -1,0 +1,557 @@
+class_name BuildTool
+extends Node
+## The active world tool: placing a building (ghost with reason, R rotates,
+## Shift keeps placing), dragging roads in straight or L-shaped segments,
+## demolish (click twice), upgrade, and targeting for god powers.
+## Commands go through GameUi.submit (Net in game, Game in tests).
+
+const MAX_ROAD := 96
+const VOLUME := {"homes": 4.6, "industry": 3.6, "services": 4.2, "faith": 5.2, "food": 0.0, "roads": 0.0, "decoration": 0.9}
+
+var ui: GameUi
+
+var building: String = ""
+var rotation: int = 0
+var hover := Vector2i(-1, -1)
+var power: Dictionary = {}       ## {id, target: "structure"|"person"|"tile"|"household"|"town", cost, name}
+var power_done: Callable = Callable()
+
+var _drag_from := Vector2i(-1, -1)
+var _dragging := false
+var _last_check: Dictionary = {}
+var _armed := 0                  ## structure id awaiting a second demolish click
+var _tip: PanelContainer
+var _tip_icon: TextureRect
+var _tip_title: Label
+var _tip_text: Label
+var _mouse := Vector2.ZERO
+
+
+func _ready() -> void:
+	_tip = PanelContainer.new()
+	_tip.theme_type_variation = "HudFloat"
+	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip.visible = false
+	var h := GameUiStyle.hbox(8)
+	_tip_icon = TextureRect.new()
+	_tip_icon.custom_minimum_size = Vector2(26, 26)
+	_tip_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_tip_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	h.add_child(_tip_icon)
+	var v := GameUiStyle.vbox(0)
+	_tip_title = GameUiStyle.label("", "HudValue")
+	_tip_text = GameUiStyle.label("", "HudCaption")
+	v.add_child(_tip_title)
+	v.add_child(_tip_text)
+	h.add_child(v)
+	_tip.add_child(h)
+
+
+## The floating hint near the cursor (GameUi adds it on top of the panels).
+func tip_panel() -> Control:
+	return _tip
+
+
+func active() -> bool:
+	return ui != null and ui.tool != ""
+
+
+func start_place(id: String) -> void:
+	if ui.world() == null:
+		return
+	cancel()
+	building = id
+	var b := SimCatalog.building(id)
+	ui.set_tool("road" if SimCatalog.is_road(b) else "place")
+	_update_ghost()
+
+
+func start_tool(t: String) -> void:
+	if ui.tool == t:
+		cancel()
+		return
+	cancel()
+	if t == "upgrade" and GameUi.command_type(["upgrade", "upgrade_structure"]) == "":
+		ui.toast(tr("Upgrades arrive with the economy update"), "info")
+		return
+	ui.set_tool(t)
+	_update_ghost()
+
+
+## Targeting mode for a god power; `done` gets {kind, id, tile}.
+func start_power(p: Dictionary, done: Callable) -> void:
+	cancel()
+	power = p
+	power_done = done
+	ui.set_tool("power")
+	_update_ghost()
+
+
+func cancel() -> void:
+	building = ""
+	power = {}
+	power_done = Callable()
+	_dragging = false
+	_armed = 0
+	if ui != null:
+		if ui.tool != "":
+			ui.set_tool("")
+		if ui.ghost != null:
+			ui.ghost.clear_ghost()
+			ui.ghost.clear_hover()
+	if _tip != null:
+		_tip.visible = false
+
+
+func rotate(step: int = 1) -> void:
+	rotation = (rotation + step + 4) % 4
+	_update_ghost()
+
+
+func refresh() -> void:
+	if active():
+		_update_ghost()
+
+
+# --- input ------------------------------------------------------------------------------
+
+func handle_input(event: InputEvent) -> bool:
+	if not active():
+		return false
+	if event is InputEventMouseMotion:
+		_mouse = (event as InputEventMouseMotion).position
+		var t := ui.ghost.pick_tile(_mouse)
+		if t != hover:
+			hover = t
+			if _armed != 0:
+				var s := ui.world().structure_at(t.x, t.y) if t.x >= 0 else null
+				if s == null or s.id != _armed:
+					_armed = 0
+			_update_ghost()
+		else:
+			_place_tip()
+		return false
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		_mouse = mb.position
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			cancel()
+			return true
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return false
+		hover = ui.ghost.pick_tile(_mouse)
+		if mb.pressed:
+			return _click(mb.shift_pressed)
+		if _dragging:
+			_finish_road(mb.shift_pressed)
+			return true
+		return false
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k := event as InputEventKey
+		if k.keycode == KEY_R and (ui.tool == "place" or ui.tool == "road"):
+			rotate(-1 if k.shift_pressed else 1)
+			return true
+	return false
+
+
+func _click(shift: bool) -> bool:
+	var w := ui.world()
+	if hover.x < 0 or w == null:
+		return true
+	match ui.tool:
+		"place":
+			var res := _check_at(hover)
+			if not bool(res["ok"]):
+				ui.toast(str(res["reason"]), "error")
+				return true
+			ui.submit(_place_cmd(building, res["tile"], rotation, int(res["town"])), func(r: Dictionary) -> void:
+				if bool(r.get("ok", false)):
+					ui.toast(tr("%s planned. Villagers will haul and build it.") % GameUiData.building_name(building), "ok"))
+			if not shift:
+				cancel()
+			return true
+		"road":
+			_drag_from = hover
+			_dragging = true
+			_update_ghost()
+			return true
+		"demolish":
+			var s := w.structure_at(hover.x, hover.y)
+			if s == null:
+				return true
+			if _armed != s.id:
+				_armed = s.id
+				_update_ghost()
+				return true
+			_armed = 0
+			demolish(s.id)
+			if not shift:
+				cancel()
+			return true
+		"upgrade":
+			var s := w.structure_at(hover.x, hover.y)
+			if s != null:
+				upgrade(s.id)
+				if not shift:
+					cancel()
+			return true
+		"power":
+			var target := _power_target(hover)
+			if target.is_empty():
+				ui.toast(tr("Pick a valid target for %s") % str(power.get("name", "")), "error")
+				return true
+			var done := power_done
+			cancel()
+			if done.is_valid():
+				done.call(target)
+			return true
+	return false
+
+
+# --- actions (also used by the inspector) -------------------------------------------------
+
+func demolish(sid: int) -> void:
+	var w := ui.world()
+	var s: Structure = w.structures.get(sid) if w != null else null
+	if s == null:
+		return
+	var name := GameUiData.building_name(s.type)
+	if s.state == Structure.State.DONE:
+		ui.submit({"type": "demolish", "structure": sid}, func(r: Dictionary) -> void:
+			if bool(r.get("ok", false)):
+				ui.toast(tr("%s will be torn down (half the materials come back)") % name, "ok"))
+	else:
+		ui.submit({"type": "cancel_blueprint", "structure": sid}, func(r: Dictionary) -> void:
+			if bool(r.get("ok", false)):
+				ui.toast(tr("%s cancelled, materials returned") % name, "ok"))
+	if ui.selection["kind"] == "structure" and int(ui.selection["id"]) == sid:
+		ui.select("", 0)
+
+
+## Catalog entry this structure upgrades to ("" = none).
+static func upgrade_target(type: String) -> String:
+	for id in SimCatalog.building_ids():
+		if str(SimCatalog.building(id).get("upgrade_of", "")) == type:
+			return id
+	if type == "road_dirt":
+		return "road_paved"
+	return ""
+
+
+func upgrade(sid: int) -> void:
+	var w := ui.world()
+	var s: Structure = w.structures.get(sid) if w != null else null
+	if s == null:
+		return
+	var to := upgrade_target(s.type)
+	var type := GameUi.command_type(["upgrade", "upgrade_structure"])
+	if to == "" or type == "":
+		ui.toast(tr("%s can't be upgraded") % GameUiData.building_name(s.type) if to == "" else tr("Upgrades arrive with the economy update"), "info")
+		return
+	ui.submit({"type": type, "structure": sid, "building": to}, func(r: Dictionary) -> void:
+		if bool(r.get("ok", false)):
+			ui.toast(tr("Upgrading to %s") % GameUiData.building_name(to), "ok"))
+
+
+func _place_cmd(id: String, tile: Vector2i, rot: int, town_id: int) -> Dictionary:
+	return {"type": "place_blueprint", "building": id, "tile": [tile.x, tile.y], "rotation": rot, "town": town_id}
+
+
+## Town that owns a tile: the nearest one whose territory holds it, else the selected town.
+func town_for_tile(tile: Vector2i) -> int:
+	var w := ui.world()
+	var best := ui.town_id
+	var best_d := INF
+	for tid in GameUiData.town_ids(w):
+		var t: Town = w.towns[tid]
+		var d := Vector2(tile - t.center).length_squared()
+		if d <= float(t.radius * t.radius) and d < best_d:
+			if w.mode == "rivals" and t.founder_player != ui.player_id():
+				continue
+			best_d = d
+			best = tid
+	return best
+
+
+## Top-left tile for a footprint centred on the cursor.
+func anchor_tile(center: Vector2i, id: String, rot: int) -> Vector2i:
+	var fp := SimCatalog.footprint(SimCatalog.building(id), rot)
+	return center - Vector2i((fp.x - 1) / 2, (fp.y - 1) / 2)
+
+
+## Placement check at the cursor: {ok, code, reason, tile, town, short (missing goods)}.
+func _check_at(center: Vector2i) -> Dictionary:
+	var w := ui.world()
+	var tile := anchor_tile(center, building, rotation)
+	var tid := town_for_tile(center)
+	var town: Town = w.towns.get(tid)
+	if town == null:
+		return {"ok": false, "code": "no_town", "reason": tr("Found a town first"), "tile": tile, "town": tid, "short": []}
+	var res := SimCommands.check_placement(w, town, building, tile, rotation)
+	res["tile"] = tile
+	res["town"] = tid
+	res["reason"] = tr(str(res.get("reason", "")))
+	var short: Array[String] = []
+	var cost: Dictionary = SimCatalog.building(building).get("cost_int", {})
+	for g in cost:
+		var have := SimTowns.stock(town, str(g))
+		if have < int(cost[g]):
+			short.append("%d %s" % [int(cost[g]) - have, tr(str(g))])
+	res["short"] = short
+	return res
+
+
+# --- ghost --------------------------------------------------------------------------------
+
+func _update_ghost() -> void:
+	var w := ui.world()
+	if w == null or hover.x < 0:
+		ui.ghost.clear_ghost()
+		ui.ghost.clear_hover()
+		_tip.visible = false
+		return
+	match ui.tool:
+		"place":
+			_ghost_building()
+		"road":
+			_ghost_road()
+		"demolish":
+			_ghost_target(GameUiStyle.BERRY_LIGHT, "x")
+		"upgrade":
+			_ghost_target(GameUiStyle.LEAF_LIGHT, "up")
+		"power":
+			_ghost_power()
+
+
+func _ghost_building() -> void:
+	var res := _check_at(hover)
+	_last_check = res
+	var b := SimCatalog.building(building)
+	var fp := SimCatalog.footprint(b, rotation)
+	var ok := bool(res["ok"])
+	var short: Array = res["short"]
+	var col := GameUiStyle.LEAF_LIGHT
+	if not ok:
+		col = GameUiStyle.BERRY_LIGHT
+	elif not short.is_empty():
+		col = GameUiStyle.AMBER_LIGHT
+	var door := Vector2i(-1, -1)
+	if not SimCatalog.is_walkable(b):
+		door = SimConstruction.entrance_for(res["tile"], fp, rotation)
+	ui.ghost.show_ghost([{"rect": Rect2i(res["tile"], fp), "color": col}], float(VOLUME.get(str(b.get("category", "")), 3.0)), door)
+	var title := GameUiData.building_name(building)
+	var text := ""
+	if not ok:
+		text = str(res["reason"])
+		_tip_icon.texture = UiIcons.glyph("x", 32)
+	elif not short.is_empty():
+		text = tr("Short of %s: villagers will wait for it") % ", ".join(short)
+		_tip_icon.texture = UiIcons.glyph("hourglass", 32)
+	else:
+		text = tr("Click to place · R rotate · Shift place more")
+		_tip_icon.texture = UiIcons.building(building, 48)
+	_show_tip(title, text, col)
+
+
+func _road_path(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var horizontal_first := absi(b.x - a.x) >= absi(b.y - a.y)
+	if rotation % 2 == 1:
+		horizontal_first = not horizontal_first
+	var corner := Vector2i(b.x, a.y) if horizontal_first else Vector2i(a.x, b.y)
+	for seg: Array in [[a, corner], [corner, b]]:
+		var from: Vector2i = seg[0]
+		var to: Vector2i = seg[1]
+		var d := Vector2i(signi(to.x - from.x), signi(to.y - from.y))
+		var p := from
+		while true:
+			if out.is_empty() or out[out.size() - 1] != p:
+				out.append(p)
+			if p == to or out.size() > MAX_ROAD:
+				break
+			p += d
+	return out
+
+
+func road_tiles() -> Array[Vector2i]:
+	if _dragging:
+		return _road_path(_drag_from, hover)
+	return [hover]
+
+
+func _is_road_tile(w: World, t: Vector2i) -> bool:
+	var g := w.ground[w.index(t.x, t.y)]
+	if g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED:
+		return building != "road_paved" or g == World.Ground.ROAD_PAVED
+	var s := w.structure_at(t.x, t.y)
+	return s != null and SimCatalog.is_road(SimCatalog.building(s.type))
+
+
+func _ghost_road() -> void:
+	var w := ui.world()
+	var cells: Array = []
+	var ok_n := 0
+	var bad_reason := ""
+	for t in road_tiles():
+		if not w.in_bounds(t.x, t.y):
+			continue
+		if _is_road_tile(w, t):
+			cells.append({"rect": Rect2i(t, Vector2i.ONE), "color": GameUiStyle.CREAM_SOFT})
+			continue
+		var town: Town = w.towns.get(town_for_tile(t))
+		var res := SimCommands.check_placement(w, town, building, t, 0) if town != null else {"ok": false, "reason": "no_town"}
+		if bool(res["ok"]):
+			ok_n += 1
+			cells.append({"rect": Rect2i(t, Vector2i.ONE), "color": GameUiStyle.LEAF_LIGHT})
+		else:
+			if bad_reason == "":
+				bad_reason = tr(str(res.get("reason", "")))
+			cells.append({"rect": Rect2i(t, Vector2i.ONE), "color": GameUiStyle.BERRY_LIGHT})
+	ui.ghost.show_ghost(cells)
+	_tip_icon.texture = UiIcons.building(building, 48)
+	if _dragging:
+		var txt := tr("%d tiles to build") % ok_n
+		if bad_reason != "":
+			txt += " · " + tr("some blocked: %s") % bad_reason
+		_show_tip(GameUiData.building_name(building), txt + " · " + tr("R flips the corner"), GameUiStyle.LEAF_LIGHT if ok_n > 0 else GameUiStyle.BERRY_LIGHT)
+	else:
+		_show_tip(GameUiData.building_name(building), bad_reason if bad_reason != "" else tr("Drag to lay a road · R flips the corner"),
+			GameUiStyle.BERRY_LIGHT if bad_reason != "" else GameUiStyle.LEAF_LIGHT)
+
+
+func _finish_road(shift: bool) -> void:
+	var w := ui.world()
+	_dragging = false
+	var n := 0
+	for t in _road_path(_drag_from, hover):
+		if not w.in_bounds(t.x, t.y) or _is_road_tile(w, t):
+			continue
+		var tid := town_for_tile(t)
+		var town: Town = w.towns.get(tid)
+		if town == null or not bool(SimCommands.check_placement(w, town, building, t, 0)["ok"]):
+			continue
+		ui.submit(_place_cmd(building, t, 0, tid), Callable(), n > 0)
+		n += 1
+	if n > 0:
+		ui.toast(tr("%d road tiles planned") % n, "ok")
+	else:
+		ui.toast(tr("No road could be placed there"), "error")
+	if not shift:
+		cancel()
+	else:
+		_update_ghost()
+
+
+func _ghost_target(col: Color, glyph: String) -> void:
+	var w := ui.world()
+	ui.ghost.clear_ghost()
+	var s := w.structure_at(hover.x, hover.y)
+	if s == null:
+		ui.ghost.clear_hover()
+		_show_tip(tr("Demolish") if ui.tool == "demolish" else tr("Upgrade"), tr("Point at a building"), col)
+		_tip_icon.texture = UiIcons.glyph(glyph, 32)
+		return
+	ui.ghost.show_hover(s.id, col)
+	_tip_icon.texture = UiIcons.glyph(glyph, 32)
+	var name := GameUiData.building_name(s.type)
+	if ui.tool == "demolish":
+		var what := tr("Cancel this blueprint (materials return)") if s.state != Structure.State.DONE else tr("Half the materials come back")
+		if _armed == s.id:
+			_show_tip(tr("Click again to remove the %s") % name, what, GameUiStyle.BERRY_LIGHT)
+		else:
+			_show_tip(tr("Remove %s?") % name, what, col)
+	else:
+		var to := upgrade_target(s.type)
+		if to == "":
+			_show_tip(name, tr("No upgrade for this building"), GameUiStyle.CREAM_SOFT)
+		else:
+			_show_tip(tr("Upgrade to %s") % GameUiData.building_name(to), _cost_text(SimCatalog.building(to)), col)
+
+
+func _power_target(tile: Vector2i) -> Dictionary:
+	var w := ui.world()
+	var kind := str(power.get("target", "tile"))
+	match kind:
+		"structure", "field", "site":
+			var s := w.structure_at(tile.x, tile.y)
+			if s == null:
+				return {}
+			if kind == "field" and s.type != "farm_field":
+				return {}
+			if kind == "site" and s.state == Structure.State.DONE:
+				return {}
+			return {"kind": "structure", "id": s.id, "tile": tile}
+		"person":
+			var best := 0
+			var best_d := 1.6
+			for pid in w.person_ids():
+				var p: Person = w.people[pid]
+				if p.alive and p.inside == 0:
+					var d := p.pos.distance_to(Vector2(tile))
+					if d < best_d:
+						best_d = d
+						best = pid
+			if best == 0:
+				var s := w.structure_at(tile.x, tile.y)
+				if s != null:
+					return {"kind": "structure", "id": s.id, "tile": tile}
+				return {}
+			return {"kind": "person", "id": best, "tile": tile}
+		"household":
+			var s := w.structure_at(tile.x, tile.y)
+			if s == null:
+				return {}
+			for hid in World.sorted_ids(w.households):
+				if (w.households[hid] as Household).home_id == s.id:
+					return {"kind": "household", "id": hid, "tile": tile}
+			return {}
+	return {"kind": "tile", "id": 0, "tile": tile}
+
+
+func _ghost_power() -> void:
+	var target := _power_target(hover)
+	var col := GameUiStyle.GOLD_BRIGHT
+	_tip_icon.texture = UiIcons.glyph(str(power.get("glyph", "sparkle")), 32)
+	ui.ghost.clear_hover()
+	ui.ghost.clear_ghost()
+	if target.is_empty():
+		_show_tip(str(power.get("name", "")), tr("Pick a target: %s") % tr(str(power.get("target_text", ""))), GameUiStyle.CREAM_SOFT)
+		return
+	if str(target["kind"]) == "structure":
+		ui.ghost.show_hover(int(target["id"]), col)
+	elif str(target["kind"]) == "tile":
+		var r := int(power.get("radius", 4))
+		ui.ghost.show_ghost([{"rect": Rect2i(hover - Vector2i(r, r), Vector2i(2 * r + 1, 2 * r + 1)), "color": col}])
+	var cost := str(power.get("cost_text", ""))
+	_show_tip(str(power.get("name", "")), tr("Click to use · %s") % cost, col)
+
+
+static func _cost_text(b: Dictionary) -> String:
+	var parts: Array[String] = []
+	var cost: Dictionary = b.get("cost_int", {})
+	for g in SimCatalog.GOODS:
+		if cost.has(g):
+			parts.append("%d %s" % [int(cost[g]), TranslationServer.translate(g)])
+	return ", ".join(parts) if not parts.is_empty() else TranslationServer.translate("Free")
+
+
+func _show_tip(title: String, text: String, col: Color) -> void:
+	if _tip == null:
+		return
+	_tip_title.text = title
+	_tip_text.text = text
+	_tip_title.add_theme_color_override("font_color", col.lightened(0.15))
+	_tip.visible = true
+	_tip.reset_size()
+	_place_tip()
+
+
+func _place_tip() -> void:
+	if _tip == null or not _tip.visible:
+		return
+	var vp := ui.view_size()
+	var pos := ui.to_local_ui(_mouse) + Vector2(22, 18)
+	var sz := _tip.get_combined_minimum_size()
+	pos.x = minf(pos.x, vp.x - sz.x - 8.0)
+	pos.y = minf(pos.y, vp.y - sz.y - 8.0)
+	_tip.position = pos

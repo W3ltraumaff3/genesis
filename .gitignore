@@ -43,3 +43,4 @@ Thumbs.db
 
 # The Godot game keeps its content data in godot/src/data (tracked).
 !godot/src/data/
+!godot/src/ui/build/
