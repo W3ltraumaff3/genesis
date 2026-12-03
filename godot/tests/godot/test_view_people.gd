@@ -288,3 +288,22 @@ func test_expression_from_mood() -> void:
 	assert_true(float(ValleyPeople.expression(95.0, "idle", 0.0)["expr_smile"]) > 0.8, "happy villagers smile")
 	assert_true(float(ValleyPeople.expression(10.0, "idle", 0.0)["expr_sad"]) > 0.9, "unhappy villagers frown")
 	assert_true(ValleyPeople.expression(50.0, "sleep", 0.0).is_empty(), "sleepers are neutral")
+
+
+func test_alerts_are_few_and_focused() -> void:
+	var d := DemoWorld.create(3)
+	var t := ValleyTerrain.new()
+	t.build(d.world)
+	var pv := ValleyPeople.new()
+	pv.setup(d.world, t)
+	for id in d.world.people:
+		var p: Person = d.world.people[id]
+		p.needs["hunger"] = 5.0
+	var cam := Vector3(d.world.size, 40.0, d.world.size)
+	pv.update(0.5, 0.016, cam)
+	assert_true(pv.visible_alerts() <= ValleyPeople.MAX_ALERTS, "at most %d alerts (%d)" % [ValleyPeople.MAX_ALERTS, pv.visible_alerts()])
+	pv.show_alerts = false
+	pv.update(0.5, 1.1, cam)
+	assert_eq(pv.visible_alerts(), 0, "toggle hides alerts")
+	pv.free()
+	t.free()
