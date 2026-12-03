@@ -24,7 +24,7 @@ const DEFAULTS := {
 			"music_style": "medieval"},
 	"gameplay": {"ui_scale": 1.0, "edge_pan": true, "auto_accept_settlers": false, "autosave_minutes": 5,
 			"tutorial": true},
-	"display": {"window_mode": "windowed", "vsync": true, "fps_cap": 144},
+	"display": {"window_mode": "windowed", "vsync": true, "fps_cap": 60},
 	"player": {"color": 0},
 	"host": {"port": 24713, "max_players": 8, "upnp": true, "lan": true},
 	"join": {"last_address": ""},
@@ -32,7 +32,9 @@ const DEFAULTS := {
 
 ## Audio bus names (created by the AUDIO stream; missing buses are skipped).
 const BUSES := {"master": "Master", "music": "Music", "ambience": "Ambience", "sfx": "SFX", "ui": "UI"}
-const FPS_CAPS: Array[int] = [30, 60, 90, 120, 144, 0]
+## The game never needs more than 60 fps (owner decision); older saved values are clamped.
+const FPS_CAPS: Array[int] = [30, 60]
+const MAX_FPS := 60
 const WINDOW_MODES: Array[String] = ["windowed", "borderless", "fullscreen"]
 
 ## false in tests: nothing is read from or written to disk. Set it with
@@ -159,7 +161,7 @@ static func apply_audio() -> void:
 ## Window mode, vsync and fps cap. Skipped in headless runs.
 static func apply_display() -> void:
 	if DisplayServer.get_name() == "headless":
-		Engine.max_fps = int(get_value("display", "fps_cap"))
+		Engine.max_fps = fps_cap()
 		return
 	match str(get_value("display", "window_mode")):
 		"fullscreen":
@@ -171,7 +173,13 @@ static func apply_display() -> void:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(get_value("display", "vsync"))
 			else DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps = int(get_value("display", "fps_cap"))
+	Engine.max_fps = fps_cap()
+
+
+## The frame cap in use: the saved choice, clamped to 1..MAX_FPS (0 or above 60 means 60).
+static func fps_cap() -> int:
+	var cap := int(get_value("display", "fps_cap"))
+	return MAX_FPS if cap <= 0 or cap > MAX_FPS else cap
 
 
 ## UI scale on top of the 1080p reference (canvas_items stretch).

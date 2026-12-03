@@ -62,8 +62,10 @@ func _initialize() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(res)
 	root.size = res
+	# Never render above 60 fps, also in tools and benchmarks (owner rule; the GPU
+	# is shared with local AI and image generation). Benchmarks report <= 60.
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps = 0
+	Engine.max_fps = 60
 	_wait = int(_args.get("frames", "120"))
 	_out = _args.get("out", _out)
 	_bench = float(_args.get("bench", "0"))

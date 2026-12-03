@@ -126,7 +126,7 @@ Stored in `user://settings.cfg` beside the sections `Settings` writes (`graphics
 |---|---|---|
 | `audio` | `master` 0.5 (first start at half volume), `music` 0.5, `ambience` 0.8, `sfx` 0.8, `ui` 0.8 (linear 0..1, gain dB = 20 log10 v, 0 mutes), `mute_unfocused` true, `music_style` medieval | AUDIO (buses `Master`, `Music`, `Ambience`, `SFX`, `UI`; `ShellPrefs.apply_audio()` asks `Audio.apply_settings()` to re-apply, else sets the buses itself) |
 | `gameplay` | `ui_scale` 1.0, `edge_pan` true, `auto_accept_settlers` false, `autosave_minutes` 5, `tutorial` true | HUD (settler cards, goal cards), VIEW (edge pan, applied by the shell to `camera_rig.edge_pan`) |
-| `display` | `window_mode` windowed/borderless/fullscreen, `vsync` true, `fps_cap` 144 (0 = unlimited) | shell |
+| `display` | `window_mode` windowed/borderless/fullscreen, `vsync` true, `fps_cap` 60 (choices 30 or 60; older saved values above 60 or 0 are clamped to 60 by `ShellPrefs.fps_cap()`) | shell |
 | `player` | `color` index into `Session.COLORS` | NET (preferred colour) |
 | `host` | `port` 24713, `max_players` 8, `upnp` true, `lan` true | shell |
 | `join` | `last_address` | shell |

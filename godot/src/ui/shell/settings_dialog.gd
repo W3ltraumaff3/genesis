@@ -190,7 +190,7 @@ func _graphics_page() -> VBoxContainer:
 	for i in ShellPrefs.FPS_CAPS.size():
 		var cap: int = ShellPrefs.FPS_CAPS[i]
 		caps.append(tr("Unlimited") if cap == 0 else tr("%d fps") % cap)
-		if cap == int(ShellPrefs.get_value("display", "fps_cap")):
+		if cap == ShellPrefs.fps_cap():
 			cap_index = i
 	fps_option = UiKit.option(caps, cap_index)
 	fps_option.item_selected.connect(func(i: int) -> void: _set_pref("display", "fps_cap", ShellPrefs.FPS_CAPS[i]))
