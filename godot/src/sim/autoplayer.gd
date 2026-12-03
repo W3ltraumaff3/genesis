@@ -24,6 +24,7 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 	if style == "greedy":
 		out.append_array(maybe_festival(w, town))
 		out.append_array(use_powers(w, town))
+		out.append_array(maybe_upgrade(w, town))
 	if (idx["sites"] as Array).size() >= 3:
 		return out
 	var want := _next_building(w, town, style)
@@ -102,6 +103,27 @@ static func use_powers(w: World, town: Town) -> Array[Dictionary]:
 		if bool(SimCommands.validate(w, god, cmd)["ok"]):
 			out.append(cmd)
 			break   # one miracle per hour at most
+	return out
+
+
+## Rebuilds a full cottage as a house once the Village can afford it
+## (one upgrade at a time).
+static func maybe_upgrade(w: World, town: Town) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if town.tier < Town.Tier.VILLAGE or SimTowns.stock(town, "wood") < 60 or SimTowns.stock(town, "stone") < 40:
+		return out
+	for sid in SimTowns.index(w, town.id)["sites"]:
+		if not (w.structures[sid] as Structure).upgrade_from.is_empty():
+			return out
+	var loads := SimTowns.home_loads(w, town.id)
+	for sid in SimTowns.index(w, town.id)["homes"]:
+		var s: Structure = w.structures[sid]
+		var load: Vector2i = loads.get(sid, Vector2i.ZERO)
+		if s.type == "cottage" and load.x >= int(SimCatalog.building("cottage").get("beds", 4)):
+			var cmd := {"type": "upgrade", "structure": sid, "building": "house"}
+			if bool(SimCommands.validate(w, town.founder_player if town.founder_player != 0 else 1, cmd)["ok"]):
+				out.append(cmd)
+				return out
 	return out
 
 
