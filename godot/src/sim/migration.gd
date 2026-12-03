@@ -21,7 +21,13 @@ static func attractiveness(w: World, town: Town) -> float:
 	var happy := float(town.stats.get("happiness", 50.0))
 	terms.append({"label": "Happy people", "value": SimCatalog.balf("migration.w_happiness", 20.0) * clampf((happy - 30.0) / 50.0, 0.0, 1.0)})
 	if town.homeless > 0:
-		terms.append({"label": "Homeless (%d)" % town.homeless, "value": -SimCatalog.balf("migration.homeless_penalty", 4.0) * float(town.homeless)})
+		var camping := 0
+		for hid in World.sorted_ids(w.households):
+			var hh: Household = w.households[hid]
+			if hh.town_id == town.id and hh.home_id == 0 and not SimTowns.members(w, hh).is_empty():
+				camping += 1
+		var pen := minf(SimCatalog.balf("migration.homeless_penalty", 5.0) * float(camping), SimCatalog.balf("migration.homeless_penalty_cap", 25.0))
+		terms.append({"label": "Families without a home (%d)" % camping, "value": -pen})
 	for t in SimHooks.attractiveness_terms(w, town):
 		terms.append({"label": str(t.get("label", "")), "value": float(t.get("value", 0.0))})
 	var total := 0.0

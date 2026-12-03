@@ -56,9 +56,13 @@ static func run_case(label: String, w: World, days: int, report: bool) -> void:
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
 	print("\n== %s: %d people, stock %s" % [label, w.people.size(), town.stock])
 	var total_us := 0
+	var worst_us := 0
 	for d in days:
 		var t0 := Time.get_ticks_usec()
-		Sim.run(w, World.TICKS_PER_DAY)
+		for k in World.TICKS_PER_DAY:
+			var ts := Time.get_ticks_usec()
+			Sim.step(w)
+			worst_us = maxi(worst_us, Time.get_ticks_usec() - ts)
 		var us := Time.get_ticks_usec() - t0
 		total_us += us
 		if report:
@@ -77,4 +81,4 @@ static func run_case(label: String, w: World, days: int, report: bool) -> void:
 				d + 1, World.TICKS_PER_DAY / (us / 1e6), town.stock, town.food_days, built, sites, town.homeless,
 				float(town.stats.get("happiness", 0.0)), meals])
 	var tps := float(days * World.TICKS_PER_DAY) / (float(total_us) / 1e6)
-	print("  => %.0f ticks/s (%.1fx of the 100 ticks/s needed at 20x), %.3f ms/tick" % [tps, tps / 100.0, 1000.0 / tps])
+	print("  => %.0f ticks/s (%.1fx of the 100 ticks/s needed at 20x), %.3f ms/tick, worst tick %.1f ms" % [tps, tps / 100.0, 1000.0 / tps, worst_us / 1000.0])

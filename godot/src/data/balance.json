@@ -266,7 +266,7 @@
     "w_open_jobs": 15.0,
     "w_food": 20.0,
     "w_happiness": 20.0,
-    "homeless_penalty": 4.0,
+    "homeless_penalty": 5.0,
     "group_kinds": {
       "single": 35,
       "couple": 20,
@@ -278,7 +278,8 @@
     "emigration_mood": 25.0,
     "emigration_days": 3,
     "grace_hours": 24,
-    "recover_margin": 5.0
+    "recover_margin": 5.0,
+    "homeless_penalty_cap": 25.0
   },
   "festival": {
     "food_per_person": 2,

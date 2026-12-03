@@ -132,6 +132,7 @@ static func hourly(w: World, town: Town) -> void:
 			for j in range(i + 1, pick.size()):
 				_contact(w, town, w.people[pick[i]], w.people[pick[j]], weight, kind, gossip_here, r)
 	_crime(w, town, r)
+	_decay_slice(w, town)
 
 
 static func _near_hub(w: World, hubs: Array, p: Person) -> bool:
@@ -275,15 +276,25 @@ static func _crime(w: World, town: Town, r: RandomNumberGenerator) -> void:
 
 static func daily(w: World) -> void:
 	var r := w.rng.stream("social")
-	_decay(w)
 	_weddings(w, r)
 	_feuds_daily(w)
 
 
-static func _decay(w: World) -> void:
-	var decay := SimCatalog.balf("social.decay_per_day", 1.0)
+## Relationship decay and pruning, spread over the day: each hour handles the
+## residents whose id falls in that hour's slice (once per person per day).
+static func _decay_slice(w: World, town: Town) -> void:
+	var slice := (w.tick / World.TICKS_PER_HOUR) % 24
+	var ids := PackedInt32Array()
+	for pid in SimTowns.residents(w, town.id):
+		if pid % 24 == slice:
+			ids.append(pid)
+	decay(w, ids)
+
+
+static func decay(w: World, ids: PackedInt32Array) -> void:
+	var decay_v := SimCatalog.balf("social.decay_per_day", 1.0)
 	var cap := SimCatalog.bali("social.max_relations", 20)
-	for pid in w.person_ids():
+	for pid in ids:
 		var p: Person = w.people[pid]
 		if not p.alive or p.relations.is_empty():
 			continue
@@ -297,8 +308,8 @@ static func _decay(w: World) -> void:
 				continue
 			var rr: Dictionary = p.relations[oid]
 			var a := float(rr["affection"])
-			rr["affection"] = snappedf(a - signf(a) * minf(absf(a), decay), 0.1)
-			rr["resentment"] = snappedf(maxf(0.0, float(rr["resentment"]) - decay * 0.5), 0.1)
+			rr["affection"] = snappedf(a - signf(a) * minf(absf(a), decay_v), 0.1)
+			rr["resentment"] = snappedf(maxf(0.0, float(rr["resentment"]) - decay_v * 0.5), 0.1)
 			var strength := absf(float(rr["affection"])) + float(rr["resentment"]) + float(rr["trust"]) * 0.3
 			if strength < 1.0 and int(rr["courtship"]) == 0:
 				p.relations.erase(oid)

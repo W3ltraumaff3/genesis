@@ -20,8 +20,16 @@ func _check_invariants(w: World, label: String) -> void:
 				fail("%s: household %d lives in a missing home" % [label, hid])
 	for pid in w.person_ids():
 		var p: Person = w.people[pid]
+		if not p.alive:
+			if in_household.has(pid):
+				fail("%s: dead person %d still in a household" % [label, pid])
+			continue
 		if int(in_household.get(pid, -1)) != p.household_id:
 			fail("%s: person %d household mismatch" % [label, pid])
+		if p.partner_id != 0:
+			var q: Person = w.people.get(p.partner_id)
+			if q != null and q.alive and q.partner_id != p.id:
+				fail("%s: partner links not symmetric (%d, %d)" % [label, pid, q.id])
 		for n in p.needs:
 			var v := float(p.needs[n])
 			if is_nan(v) or v < 0.0 or v > 100.0:
@@ -30,6 +38,19 @@ func _check_invariants(w: World, label: String) -> void:
 			fail("%s: negative carry" % label)
 		if is_nan(p.pos.x) or p.pos.x < 0.0 or p.pos.y < 0.0 or p.pos.x >= w.size or p.pos.y >= w.size:
 			fail("%s: %s outside the world at %s" % [label, p.first_name, p.pos])
+	if w.events.size() > SimEvents.MAX_EVENTS:
+		fail("%s: event log unbounded" % label)
+	var last_id := 0
+	for e in w.events:
+		if int(e["id"]) <= last_id:
+			fail("%s: event ids not increasing" % label)
+		last_id = int(e["id"])
+	for f in w.feuds:
+		if not w.households.has(int(f["a"])) or not w.households.has(int(f["b"])):
+			fail("%s: feud with a missing household" % label)
+	for hid in w.households:
+		if (w.households[hid] as Household).member_ids.is_empty():
+			fail("%s: empty household %d kept" % [label, hid])
 	for tid in w.towns:
 		var town: Town = w.towns[tid]
 		for g in town.stock:
@@ -44,6 +65,10 @@ func _check_invariants(w: World, label: String) -> void:
 				fail("%s: site %d over/under-delivered %s" % [label, sid, g])
 		if s.progress < 0.0 or s.progress > 1.0:
 			fail("%s: progress out of range" % label)
+		for g in s.graves:
+			var dead: Person = w.people.get(g)
+			if dead == null or dead.alive:
+				fail("%s: grave %d holds no dead person" % [label, g])
 		if SimCatalog.is_home(b):
 			var load := SimTowns.home_load(w, sid)
 			if load.y > int(b.get("households", 0)) or load.x > int(b.get("beds", 0)):
@@ -60,6 +85,7 @@ func _check_invariants(w: World, label: String) -> void:
 func test_ten_day_soak_invariants() -> void:
 	var w := SimSetup.start_new_world(192, 51, "big_valley", [1])
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	w.auto_accept[1] = true
 	var builds := ["cottage", "cottage", "farm_field", "cottage", "well", "garden", "cottage", "farm_field", "storehouse", "cottage"]
 	var r := RandomNumberGenerator.new()
 	r.seed = 5
