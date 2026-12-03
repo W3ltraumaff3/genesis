@@ -106,6 +106,12 @@ func _bird(species: String, index: int) -> Array:
 
 
 func _place_camera() -> void:
+	# hide=a,b: debug, hide ambient children by name (Birds, Pollen, Fireflies) or "ambient".
+	for h in str(_args.get("hide", "")).split(",", false):
+		var amb0 := _ambient()
+		var n: Node = amb0 if h == "ambient" else (amb0.get_node_or_null(h) if amb0 != null else null)
+		if n is Node3D:
+			(n as Node3D).visible = false
 	if str(_args.get("pollen", "1")) == "0":
 		var amb := _ambient()
 		var pol: Node = amb.get_node_or_null("Pollen") if amb != null else null
