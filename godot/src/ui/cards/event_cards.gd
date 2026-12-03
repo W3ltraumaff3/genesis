@@ -177,7 +177,10 @@ func _deciding() -> bool:
 	return false
 
 
-## Pixels the cards stick out below the right column (0 = fits).
+## Pixels the cards stick out below the right column (0 = fits). The room
+## comes from the column's anchors and offsets: a container grows to fit its
+## children, so its own size never shows the overflow (QA: a settler card
+## hung below the screen although this check existed).
 func overflow() -> float:
 	var col := get_parent() as Control
 	if col == null:
@@ -186,7 +189,11 @@ func overflow() -> float:
 	for c in col.get_children():
 		if (c as Control).visible:
 			used += (c as Control).get_combined_minimum_size().y + 10.0
-	return maxf(0.0, used - col.size.y)
+	var room := col.size.y
+	var holder := col.get_parent() as Control
+	if holder != null:
+		room = holder.size.y * (col.anchor_bottom - col.anchor_top) + col.offset_bottom - col.offset_top
+	return maxf(0.0, used - room)
 
 
 func refresh() -> void:

@@ -162,10 +162,13 @@ func test_cards_stay_above_the_quick_bar() -> void:
 	ui.feed.poll(w)
 	assert_eq(ui.cards.shown.size(), 1, "the settler card is shown")
 	var card: Dictionary = ui.cards.shown[0]
-	var before := ui.cards.overflow()
+	# In the game the column grows to fit its children: overflow must come
+	# from the room the anchors give, not from the column's own size.
+	ui.size = Vector2(1920, 1080)
+	assert_true(ui.cards.overflow() > 0.0, "the settler card under tutorial and goals does not fit at 1080p")
 	for i in 8:
 		ui.cards.refresh()
-	assert_true(before <= 0.0 or ui.goals_panel.collapsed, "goals fold for the decision card (overflow %s)" % before)
+	assert_true(ui.cards.overflow() <= 0.0 or ui.goals_panel.collapsed, "room made for the decision card (overflow %s)" % ui.cards.overflow())
 	assert_eq(ui.cards.shown.size(), 1, "the decision card stays")
 	ui.cards.dismiss(str(card["key"]))
 	ui.cards.refresh()
@@ -179,3 +182,24 @@ func test_help_lists_every_game_key() -> void:
 		keys.append(str(k[0]))
 	for want in ["Esc", "F5", "F11", "Delete", "Space", "P", "M", "G", "F", "O", "B", "X", "U", "R", "F1"]:
 		assert_true(keys.has(want), "help lists %s" % want)
+
+
+## QA: overflow() compared against the column's own size, but a container
+## grows to fit its children, so a tall card never counted as overflowing.
+func test_card_overflow_uses_the_columns_room() -> void:
+	var holder := Control.new()
+	holder.size = Vector2(400, 1000)
+	var col := VBoxContainer.new()
+	holder.add_child(col)
+	var tall := Control.new()
+	tall.custom_minimum_size = Vector2(300, 800)
+	col.add_child(tall)
+	var cards := EventCards.new()
+	col.add_child(cards)
+	# The room the layout gives (anchors top = bottom = 0): 500 px. The
+	# container still grows to its children's 800+ px, as in the game.
+	col.offset_top = 0
+	col.offset_bottom = 500
+	assert_true(col.size.y > 800.0, "the column grew to fit (%s)" % col.size.y)
+	assert_true(cards.overflow() > 300.0, "overflow against the room, not the grown size: %s" % cards.overflow())
+	holder.free()
