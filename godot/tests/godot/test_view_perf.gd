@@ -454,13 +454,16 @@ func test_finished_buildings_merge_into_blocks() -> void:
 	assert_false(b.merge_busy(), "setup merges everything at once")
 	assert_true(b.instance_count() * 4 < solo.instance_count(), "far fewer instances (%d vs %d)" % [b.instance_count(), solo.instance_count()])
 	assert_true(_block_triangles(b) > 0, "blocks hold geometry")
-	# Every finished structure is in a block; construction sites and bridges
-	# draw themselves.
+	# Every finished structure is in a block, bridges too (graphics.md §6);
+	# construction sites draw themselves.
+	var bridges := 0
 	for id in w.structures:
 		var st: Structure = w.structures[id]
-		var own := st.state == Structure.State.BUILDING or b.bridge_decks.has(st.tile)
-		assert_eq(b._parts.has(id), not own, "structure %d merged unless a site or bridge" % id)
+		var own := st.state == Structure.State.BUILDING
+		bridges += 1 if b.bridge_decks.has(st.tile) else 0
+		assert_eq(b._parts.has(id), not own, "structure %d merged unless a site" % id)
 		assert_false(b._solo.has(id), "nothing waits for its block after setup (%d)" % id)
+	assert_true(bridges > 0, "the demo valley has a bridge to merge")
 	solo.free()
 	b.free()
 	t.free()

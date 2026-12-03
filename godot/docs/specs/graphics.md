@@ -256,12 +256,13 @@ that had shown up as 1-2 s "frames" at the start of share phases.
     another bridge tile; ties keep the structure's `rotation` (0 east-west,
     1 north-south). Arches open along the river, piers stand across it.
   - Connected bridge tiles (4-neighbours) form one bridge with **one deck
-    height**: the highest water surface under it plus 1.2 m, at least the
+    height**: the highest water surface under it plus 1.0 m, at least the
     bank height at its land ends. Neighbouring bridge tiles join without
-    gaps or repeated end pieces; parapets run only along open water; an
+    gaps or repeated end pieces; parapets run along the sides of the
+    crossing (open water, or a bank beside the deck: retaining wall); an
     end piece (abutment into the bank, a ramp of 1.6 m down to the bank
-    with low kerbs) only where a tile meets land. An end over open water
-    (a bridge still growing tile by tile) stays open.
+    with wing walls and end posts) only where the crossing axis meets land.
+    An end over open water (a bridge still growing tile by tile) stays open.
   - `ValleyBuildings.bridge_decks` (tile -> walking height) holds the deck
     for finished tiles and for the deck stage; villagers walk on it
     (`walk_height`, also over the ramps) and picking hits the deck.
