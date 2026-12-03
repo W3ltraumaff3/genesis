@@ -249,7 +249,7 @@
       "setup": "village",
       "steps": [
         {"id": "tiers", "kind": "info", "title": "Stages",
-          "text": "Towns grow through ten stages: Camp, Hamlet, Village, Market town, Town, City and later ones. Each stage unlocks buildings, research, more settlers and more land, and has a landmark the next stage needs. The bar under the town name shows the way to the next one.",
+          "text": "Towns grow through ten stages: Camp, Hamlet, Village, Market town, Town, City and later ones. Each unlocks buildings, research, settlers and land; its landmark opens the next one. The bar under the town name shows the way to the next one.",
           "target": "town_button", "guide": "tiers"},
         {"id": "goals", "kind": "do", "title": "Open the goals",
           "text": "Press G or click the goals panel on the right. It lists what the next stage still needs and a few milestone goals.",

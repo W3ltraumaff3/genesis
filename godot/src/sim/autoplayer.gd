@@ -68,7 +68,7 @@ static func answer_settlers(w: World, town: Town, style: String) -> Array[Dictio
 	for g: Dictionary in w.pending_settlers.get(town.id, []):
 		var fits := SimMigration.group_fits(w, town, g)
 		# Greedy also takes people into tents when it can build them a home soon.
-		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0 			and SimTowns.stock(town, "wood") >= 20
+		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0 			and SimTowns.stock(town, "wood") >= int(SimCatalog.building("cottage")["cost_int"].get("wood", 16))
 		if (fits and town.food_days > 1.5) or bold:
 			out.append({"type": "accept_settlers", "town": town.id, "group": g["id"]})
 			break   # one group per think: the next answer sees the new beds
@@ -379,6 +379,10 @@ static func _affordable(w: World, town: Town, building_id: String) -> bool:
 		return false
 	if SimCatalog.is_landmark(SimCatalog.building(building_id)):
 		return true   # built phase by phase: materials come as they are made
+	# Buildings the next stage asks for are staked out early: the waiting
+	# site gets its stone gathered by hand before quarries exist.
+	if (SimProgress.stage_req(town.tier + 1).get("buildings", []) as Array).has(building_id) and _count(w, town, building_id) == 0:
+		return true
 	var cost: Dictionary = SimDifficulty.scaled_cost(w, building_id)
 	for g in cost:
 		var reserved := 0

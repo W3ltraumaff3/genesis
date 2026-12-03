@@ -196,10 +196,10 @@ func test_build_bar_locks() -> void:
 	assert_false(BuildBar.is_locked("cottage", t), "hamlet buildings are open at camp")
 	assert_true(BuildBar.is_locked("market", t), "village buildings locked at camp")
 	assert_true(BuildBar.is_locked("chapel", t), "village buildings locked at camp")
-	t.tier = Town.Tier.VILLAGE
-	assert_false(BuildBar.is_locked("market", t), "unlocked at village")
-	# School and chapel are Village buildings (the Town tier asks for them; SIM wave 3).
-	assert_false(BuildBar.is_locked("school", t), "school opens at village")
+	t.tier = Town.Tier.MARKET_TOWN
+	assert_false(BuildBar.is_locked("market", t), "unlocked at the market town")
+	# School is a market-town building (the town stage asks for it, simulation.md §14).
+	assert_false(BuildBar.is_locked("school", t), "school opens at the market town")
 	assert_true(BuildBar.is_locked("town_hall", t), "the town hall waits for town")
 	t.tier = Town.Tier.CAMP
 	ui.build_bar.set_category("services")
@@ -208,7 +208,8 @@ func test_build_bar_locks() -> void:
 	assert_true((d["lock"] as Control).visible, "lock icon on market")
 	assert_true((d["button"] as Button).tooltip_text.contains("Locked"), "unlock hint in the tooltip")
 	var desc := BuildBar.describe("cottage")
-	assert_true(desc.contains("20 wood") and desc.contains("beds"), "cost and function in the tooltip: %s" % desc)
+	var wood := int((SimCatalog.building("cottage")["cost"] as Dictionary).get("wood", 0))
+	assert_true(desc.contains("%d wood" % wood) and desc.contains("beds"), "cost and function in the tooltip: %s" % desc)
 	ui.build_bar._pick("market")
 	assert_eq(ui.tool, "", "locked item does not start placing")
 

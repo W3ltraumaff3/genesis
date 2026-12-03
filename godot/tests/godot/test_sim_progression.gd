@@ -201,7 +201,7 @@ func test_landmark_phases_and_chosen_bonus() -> void:
 	assert_true(bool(res["ok"]), "placed: %s" % res)
 	var s: Structure = w.structures[int(res["id"])]
 	assert_eq(s.phase, 0, "phase 1")
-	assert_eq(SimConstruction.cost_of(s), {"wood": 12}, "phase 1 materials")
+	assert_eq(SimConstruction.cost_of(s), {"wood": 6}, "phase 1 materials")
 	assert_true(SimConstruction.status_text(w, s).contains("phase 1 of 2"), "status names the phase")
 	var spot2 := SimSetup.find_spot(w, town, "founders_totem", town.center + Vector2i(8, 8), 24)
 	if bool(spot2["ok"]):

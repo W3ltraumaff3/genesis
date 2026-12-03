@@ -265,9 +265,9 @@ func test_difficulty_food_costs_and_start() -> void:
 	var spot := SimSetup.find_spot(hard, ht, "cottage", ht.center, 20)
 	var res := SimCommands.execute(hard, 1, {"type": "place_blueprint", "building": "cottage", "tile": spot["tile"], "rotation": spot["rotation"], "town": ht.id})
 	var s: Structure = hard.structures[int(res["id"])]
-	assert_eq(SimConstruction.cost_of(s), {"wood": 25, "stone": 5}, "hard cottages cost 25 %")
+	assert_eq(SimConstruction.cost_of(s), {"wood": 20, "stone": 5}, "hard cottages cost 25 %")
 	var gs := SimConstruction.create(gentle, gt, "cottage", Vector2i(5, 5), 0, 1)
-	assert_eq(SimConstruction.cost_of(gs), {"wood": 15, "stone": 3}, "gentle cottages cost 25 % less")
+	assert_eq(SimConstruction.cost_of(gs), {"wood": 12, "stone": 3}, "gentle cottages cost 25 % less")
 	Sim.run(hard, 2 * World.TICKS_PER_DAY)
 	Sim.run(gentle, 2 * World.TICKS_PER_DAY)
 	assert_true(int(ht.stats.get("food_spoiled", 0)) > 0, "hard: people eat more")

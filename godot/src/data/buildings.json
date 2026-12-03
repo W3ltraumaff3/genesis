@@ -57,7 +57,7 @@
         2
       ],
       "cost": {
-        "wood": 20,
+        "wood": 16,
         "stone": 4,
         "tools": 0
       },
@@ -831,8 +831,8 @@
         3
       ],
       "cost": {
-        "wood": 18,
-        "stone": 6
+        "wood": 10,
+        "stone": 4
       },
       "work_hours": 12,
       "landmark": true,
@@ -841,17 +841,17 @@
         {
           "name": "Carve the pole",
           "cost": {
-            "wood": 12
+            "wood": 6
           },
-          "work_hours": 6
+          "work_hours": 5
         },
         {
           "name": "Lay the fire ring",
           "cost": {
-            "wood": 6,
-            "stone": 6
+            "wood": 4,
+            "stone": 4
           },
-          "work_hours": 6
+          "work_hours": 5
         }
       ]
     },
