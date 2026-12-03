@@ -231,6 +231,9 @@ func _card_widget(card: Dictionary) -> PanelContainer:
 			auto.add_theme_font_size_override("font_size", GameUiStyle.FONT_CAPTION)
 			auto.button_pressed = bool(w.get("auto_accept").get(ui.player_id(), false)) if "auto_accept" in w else false
 			auto.toggled.connect(func(on: bool) -> void:
+				if GameUi.set_pref("gameplay", "auto_accept_settlers", on):
+					ui.toast(tr("Settlers are welcomed automatically when a home fits") if on else tr("You decide about every settler group"), "info")
+					return
 				ui.submit({"type": "set_auto_accept", "enabled": on}, func(r: Dictionary) -> void:
 					if bool(r.get("ok", false)):
 						ui.toast(tr("Settlers are welcomed automatically when a home fits") if on else tr("You decide about every settler group"), "info")))

@@ -28,6 +28,8 @@ var session: Node = null
 var ai: Node = null
 
 var town_id: int = 0
+## False while a SHELL menu is open (main.gd sets it): no hotkeys or picking.
+var input_enabled := true
 var selection := {"kind": "", "id": 0}
 var follow_id: int = 0
 var tool: String = ""
@@ -62,6 +64,7 @@ var _cam_rig: Node = null
 
 func _ready() -> void:
 	name = "GameUi"
+	add_to_group("ui_cancel_handler")
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_apply_scale()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -450,6 +453,19 @@ func reason_text(res: Dictionary) -> String:
 	return tr(r) if r != "" else tr("That did not work")
 
 
+## A SHELL preference (ShellPrefs) or `fallback` without SHELL.
+static func pref(section: String, key: String, fallback: Variant) -> Variant:
+	var v: Variant = GameUiData.sim_call("ShellPrefs", "get_value", [section, key], null)
+	return fallback if v == null else v
+
+
+static func set_pref(section: String, key: String, value: Variant) -> bool:
+	if not GameUiData.has_sim("ShellPrefs", "set_value"):
+		return false
+	GameUiData.sim_call("ShellPrefs", "set_value", [section, key, value])
+	return true
+
+
 ## True when the simulation knows a command type (SIM-LIFE / ECON add some now).
 static func has_command(type: String) -> bool:
 	return type in SimCommands.TYPES
@@ -471,7 +487,7 @@ func toast(text: String, kind: String = "info") -> void:
 # --- input -----------------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if world() == null:
+	if world() == null or not input_enabled:
 		return
 	if build_tool.handle_input(event):
 		get_viewport().set_input_as_handled()
@@ -559,6 +575,9 @@ func _hotkey(k: InputEventKey) -> bool:
 		KEY_F1:
 			help.visible = not help.visible
 		KEY_ESCAPE:
+			# With SHELL, Esc comes through consume_cancel() instead.
+			if is_inside_tree() and get_tree().get_first_node_in_group("app_shell") != null:
+				return false
 			return close_top()
 		KEY_DELETE:
 			if selection["kind"] == "structure":
@@ -568,9 +587,20 @@ func _hotkey(k: InputEventKey) -> bool:
 	return true
 
 
+## SHELL: Esc goes to HUD cancel handlers first; true = consumed here.
+func consume_cancel() -> bool:
+	if world() == null:
+		return false
+	return _close_top(false)
+
+
 ## Esc: closes the topmost thing; returns false when nothing was open (SHELL
 ## may then open its pause menu).
 func close_top() -> bool:
+	return _close_top(true)
+
+
+func _close_top(ask_menu: bool) -> bool:
 	if help.visible:
 		help.visible = false
 	elif world_map.visible:
@@ -587,7 +617,8 @@ func close_top() -> bool:
 	elif selection["kind"] != "":
 		select("", 0)
 	else:
-		menu_requested.emit()
+		if ask_menu:
+			menu_requested.emit()
 		return false
 	return true
 

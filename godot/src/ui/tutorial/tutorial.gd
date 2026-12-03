@@ -102,6 +102,8 @@ func on_world_started() -> void:
 	if w == null or t == null:
 		return
 	var skipped := bool(_cfg().get_value("tutorial", "skipped", false)) if persist else false
+	if persist and not bool(GameUi.pref("gameplay", "tutorial", true)):
+		skipped = true
 	# Only for fresh starts: the first two game days of a wagon town.
 	if skipped or t.tier > Town.Tier.CAMP or w.tick - t.founded_tick > World.TICKS_PER_DAY * 2:
 		return
@@ -120,6 +122,7 @@ func skip_all() -> void:
 		var c := _cfg()
 		c.set_value("tutorial", "skipped", true)
 		c.save(CFG)
+		GameUi.set_pref("gameplay", "tutorial", false)
 	if ui != null:
 		ui.toast(tr("Tutorial hidden. Press F1 for keys and help."), "info")
 

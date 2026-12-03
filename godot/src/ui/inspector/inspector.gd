@@ -348,10 +348,19 @@ func _build_person(w: World, p: Person) -> void:
 	var dev := GameUiData.devotion(p)
 	if not dev.is_empty():
 		var dsec := _section(tr("Devotion"))
+		var multi := dev.size() > 1
+		var fear: Variant = GameUiData.field(p, "fear")
+		var grudge: Variant = GameUiData.field(p, "god_resentment")
 		for god in dev:
 			var col := ui.player_color(int(god)) if int(god) != 0 else GameUiStyle.GOLD
-			var name := ui.player_name(int(god)) if int(god) != 0 else tr("The gods")
+			var name := (ui.player_name(int(god)) if int(god) != 0 else tr("The gods")) if multi else tr("Belief")
 			_bar_row(dsec, name, float(dev[god]), col)
+			if fear is Dictionary and float((fear as Dictionary).get(god, 0.0)) >= 5.0:
+				_bar_row(dsec, tr("Fear"), float(fear[god]), GameUiStyle.SKY)
+			if grudge is Dictionary and float((grudge as Dictionary).get(god, 0.0)) >= 5.0:
+				_bar_row(dsec, tr("Resentment"), float(grudge[god]), GameUiStyle.BERRY_LIGHT)
+		if bool(GameUiData.field(p, "has_tool", false)):
+			dsec.add_child(GameUiStyle.label(tr("Works with a tool (+25%)"), "Caption"))
 	# Bonds.
 	var bonds := GameUiData.bonds(w, p)
 	if not bonds.is_empty():
@@ -795,6 +804,19 @@ func _build_town(w: World, t: Town) -> void:
 	_kv(ov, tr("Food"), tr("%d stored, %.1f days") % [int(s["food"]), float(s["food_days"])])
 	_kv(ov, tr("Happiness"), str(int(s["happiness"])))
 	_kv(ov, tr("Appeal"), str(int(s["attractiveness"])))
+	var diff: Variant = GameUiData.field(w, "difficulty")
+	if diff != null and str(diff) != "":
+		_kv(ov, tr("Difficulty"), tr(str(diff).capitalize()))
+	var ledger: Variant = GameUiData.field(t, "ledger")
+	if ledger is Dictionary and not (ledger as Dictionary).is_empty():
+		var lsec := _section(tr("Treasury"))
+		_kv(lsec, tr("Coins"), str(t.treasury))
+		var keys: Array = (ledger as Dictionary).keys()
+		keys.sort()
+		for k in keys:
+			var v: Variant = ledger[k]
+			if (v is int or v is float) and int(v) != 0:
+				_kv(lsec, tr(str(k).replace("_", " ").capitalize()), str(int(v)))
 	var st := _section(tr("Stores"))
 	var f := _flow()
 	for g in ["food", "wood", "stone", "tools", "coins"]:

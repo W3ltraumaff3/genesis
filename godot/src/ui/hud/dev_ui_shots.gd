@@ -79,7 +79,7 @@ func _run() -> void:
 	ui.bind_game(game)
 	root.add_child(ui)
 	ui.tutorial.persist = false
-	_look_at(Vector2(t.center) + Vector2(0, 4), 62.0)
+	_look_at(Vector2(t.center) + Vector2(0, 4), 80.0)
 	await _frames(40)
 	await _scenes(w, t)
 	quit(0)
@@ -141,13 +141,17 @@ func _look_at(tile: Vector2, dist: float) -> void:
 	for k in 12:
 		var yaw := deg_to_rad(30.0 * k)
 		var pitch := deg_to_rad(42.0)
+		if rig != null and rig.has_method("pitch_for"):
+			pitch = float(rig.call("pitch_for", dist))
 		var worst := -INF
-		for i in range(1, 6):
-			var f := float(i) / 5.0
+		var trees := w.tree_mask()
+		for i in range(1, 11):
+			var f := float(i) / 10.0
 			var p := pos + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * dist * f
-			var tx := int(p.x / World.TILE_SIZE)
-			var tz := int(p.z / World.TILE_SIZE)
-			worst = maxf(worst, w.height_at(tx, tz) - p.y)
+			var tx := clampi(int(p.x / World.TILE_SIZE), 0, w.size - 1)
+			var tz := clampi(int(p.z / World.TILE_SIZE), 0, w.size - 1)
+			var top := w.height_at(tx, tz) + (14.0 if trees[w.index(tx, tz)] != 0 else 0.0)
+			worst = maxf(worst, top - p.y)
 		if worst < best:
 			best = worst
 			best_yaw = yaw
@@ -198,19 +202,19 @@ func _scenes(w: World, t: Town) -> void:
 	var spot := SimSetup.find_spot(w, t, "cottage", t.center + Vector2i(-4, 8), 18)
 	ui.build_tool.start_place("cottage")
 	var anchor: Vector2i = spot.get("tile", t.center) + Vector2i(0, 0)
-	_look_at(Vector2(anchor), 44.0)
+	_look_at(Vector2(anchor), 56.0)
 	await _frames(10)
 	_move_mouse(anchor)
 	await _shot("03_build_ghost_valid")
 	var bad := _find_bad_tile(w, t)
-	_look_at(Vector2(bad), 44.0)
+	_look_at(Vector2(bad), 56.0)
 	await _frames(10)
 	_move_mouse(bad)
 	await _shot("04_build_ghost_blocked")
 	# 4. Road drag.
 	ui.build_tool.start_place("road_dirt")
 	var a := t.center + Vector2i(-6, 12)
-	_look_at(Vector2(a + Vector2i(4, 0)), 48.0)
+	_look_at(Vector2(a + Vector2i(4, 0)), 60.0)
 	await _frames(10)
 	_move_mouse(a)
 	var press := InputEventMouseButton.new()
@@ -221,7 +225,7 @@ func _scenes(w: World, t: Town) -> void:
 	_move_mouse(a + Vector2i(9, 5))
 	await _shot("05_road_drag")
 	ui.build_tool.cancel()
-	_look_at(Vector2(t.center) + Vector2(0, 4), 62.0)
+	_look_at(Vector2(t.center) + Vector2(0, 4), 80.0)
 	await _frames(10)
 	# 5. Construction queue.
 	ui.build_bar._toggle_sites()

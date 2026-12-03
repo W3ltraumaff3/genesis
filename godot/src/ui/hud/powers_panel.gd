@@ -27,6 +27,10 @@ const POWERS: Array[Dictionary] = [
 		"text": "+15 affection between two people. They may refuse.", "target_text": "the first villager"},
 	{"id": "mediate", "cmd": "power_mediate", "name": "Mediate feud", "cost": 25, "target": "person", "second": "person", "glyph": "speech",
 		"text": "Ends a feud between two households if both trust you enough.", "target_text": "someone from one family"},
+	{"id": "move", "cmd": "power_move_structure", "name": "Lift and move", "cost": 5, "target": "structure", "second": "tile", "glyph": "up",
+		"text": "Pick up a finished building and set it down somewhere else.", "target_text": "a finished building"},
+	{"id": "lift", "cmd": "power_move_person", "name": "Lift a person", "cost": 0, "target": "person", "second": "tile", "glyph": "person",
+		"text": "Carry someone across the valley. Free, but it frightens those who see it.", "target_text": "a villager"},
 	{"id": "command", "cmd": "power_command", "name": "Command", "cost": 10, "target": "person", "second": "structure", "glyph": "exclaim",
 		"text": "Order someone to a job, even a full one. Breeds fear and resentment.", "target_text": "a villager"},
 	{"id": "smite", "cmd": "power_smite", "name": "Smite", "cost": 0, "target": "person", "glyph": "bolt",
@@ -267,12 +271,17 @@ func _cast(d: Dictionary, target: Dictionary, extra: Dictionary = {}) -> void:
 		var d2 := d.duplicate()
 		d2.erase("second")
 		d2["target"] = second
-		d2["target_text"] = tr("the second villager") if second == "person" else tr("the workplace")
-		ui.toast(tr("Now pick the second villager") if second == "person" else tr("Now pick the workplace"), "info")
+		d2["radius"] = 0
+		var what := {"person": tr("the second villager"), "structure": tr("the workplace"), "tile": tr("where to set it down")}
+		d2["target_text"] = str(what.get(second, ""))
+		ui.toast(tr("Now pick %s") % str(what.get(second, "")), "info")
 		ui.build_tool.start_power(d2, func(t2: Dictionary) -> void:
 			var more := {"_second": true}
 			if second == "person":
 				more["other"] = int(t2.get("id", 0))
+			elif second == "tile":
+				var tt: Vector2i = t2.get("tile", Vector2i(-1, -1))
+				more["tile"] = [tt.x, tt.y]
 			else:
 				more["workplace"] = int(t2.get("id", 0))
 			_cast(d, target, more))
