@@ -5,7 +5,7 @@ extends VBoxContainer
 ## icons. Quick filters: needs attention, unemployed, children, elders,
 ## leaving, single (free to court), feuding, by town, plus a name search.
 ## Click a row to focus the camera and open the inspector; double-click to
-## follow; the row's faith button opens Miracles with them as the target.
+## follow; the row's sparkle button opens Miracles with them as the target.
 
 enum Col { NAME, AGE, HOUSEHOLD, HOME, JOB, HAPPY, NEED, STATUS }
 const TITLES: Array[String] = ["Name", "Age", "Household", "Home", "Job", "Happiness", "Top need", "Status"]
@@ -266,7 +266,7 @@ func rebuild() -> void:
 		it.set_metadata(0, pid)
 		_fill(w, it, w.people[pid])
 		if (w.people[pid] as Person).alive:
-			it.add_button(Col.NAME, UiIcons.icon("faith", 32), BTN_MIRACLES, false, tr("Miracles for %s") % (w.people[pid] as Person).first_name)
+			it.add_button(Col.NAME, UiIcons.glyph("sparkle", 24), BTN_MIRACLES, false, tr("Miracles for %s") % (w.people[pid] as Person).first_name)
 		_items[pid] = it
 		if pid == sel:
 			it.select(0)
@@ -280,7 +280,7 @@ func _update_count(w: World) -> void:
 		var p: Person = w.people[pid]
 		if p.alive and (tid == 0 or p.town_id == tid):
 			total += 1
-	_count.text = tr("%d of %d villagers shown · click a row to inspect, double-click to follow, the faith icon opens Miracles · click a column to sort") % [_rows.size(), total]
+	_count.text = tr("%d of %d villagers shown · click a row to inspect, double-click to follow, the sparkle opens Miracles · click a column to sort") % [_rows.size(), total]
 
 
 func _fill(w: World, it: TreeItem, p: Person) -> void:

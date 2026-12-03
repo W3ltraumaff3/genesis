@@ -802,16 +802,18 @@ func _show_choice(w: World) -> void:
 	var scale := ui.scale.x if ui != null else 1.0
 	m.content_scale_factor = scale
 	m.max_size = Vector2i(0, int(get_viewport().get_visible_rect().size.y * 0.7))
+	m.add_theme_color_override("font_separator_color", GameUiStyle.WOOD)
 	m.reset_size()
+	m.popup()
+	# Its size is known once shown: left of the panel (which sits at the
+	# right edge), level with the power's button, inside the window.
 	var btn := button(str(_choice_power.get("id", "")))
 	var at := btn.get_screen_position() if btn != null and btn.is_visible_in_tree() else get_screen_position()
 	var win := get_viewport().get_visible_rect().size
 	var sz := Vector2(m.size)
-	# Left of the panel (it sits at the right edge), level with the button.
 	at.x = clampf(get_screen_position().x - sz.x - 8.0, 8.0, maxf(8.0, win.x - sz.x - 8.0))
 	at.y = clampf(at.y, 8.0, maxf(8.0, win.y - sz.y - 8.0))
 	m.position = Vector2i(at)
-	m.popup()
 
 
 ## Picks entry `index` of the open chooser (CHOICE_MAP: pick on the map).
@@ -878,7 +880,7 @@ func refresh() -> void:
 	for d in defs():
 		var id := str(d["id"])
 		var st := status(w, player, id, ui.town_id)
-		var on_target := tp != null and MiracleTargets.applies(d) and bool(st["visible"])
+		var on_target := tp != null and visible and MiracleTargets.applies(d) and bool(st["visible"])
 		var tc: Dictionary = {}
 		if on_target:
 			# Checked against the chosen person: the real commands, their price.

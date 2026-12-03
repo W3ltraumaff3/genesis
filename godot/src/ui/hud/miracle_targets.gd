@@ -136,7 +136,7 @@ static func nudge_partners(w: World, p: Person) -> Array[Dictionary]:
 		var family := GameUiData.household_name(w, q)
 		var text := "%s, %d" % [GameUiData.display_name(q), GameUiData.age_years(w, q)]
 		if family != "":
-			text += " · " + _t("the %s") % family
+			text += " · " + _t("%s family") % family
 		text += " · %s · %s (%d)" % [hint, affection_word(aff), int(round(aff))]
 		out.append({"id": q.id, "person": q.id, "affection": aff, "short": _t("%s and %s") % [p.first_name, q.first_name], "hint": hint, "family": family,
 			"sort": (q.family_name + " " + q.first_name).to_lower(), "text": text, "extra": {"other": q.id},

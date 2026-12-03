@@ -250,6 +250,8 @@ func _build_person(w: World, p: Person) -> void:
 		mb.name = "MiraclesFor"
 		mb.icon = UiIcons.icon("faith", 48)
 		mb.add_theme_constant_override("icon_max_width", 18)
+		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+			mb.add_theme_color_override(k, Color.WHITE)
 		actions.add_child(mb)
 	for b in actions.get_children():
 		(b as Button).add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)

@@ -266,7 +266,7 @@ func test_nudge_partners_follow_the_courtship_rules() -> void:
 	assert_false(got.has(m1.id) or got.has(m2.id), "no married")
 	assert_false(got.has(kid.id) or got.has(elder.id), "no children or elders")
 	assert_false(got.has(away.id), "same town only")
-	assert_has(str(list[0]["text"]), "Cole", "family in the row")
+	assert_has(str(list[0]["text"]), "Cole family", "family in the row")
 	assert_has(str(list[0]["text"]), "Fond of each other", "affection word")
 	assert_has(str(list[1]["text"]), "Also looking", "b1 has no crush yet")
 	# B2's crush is A: the hint says so.
