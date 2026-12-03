@@ -957,18 +957,52 @@ const TEMPERAMENT_WORDS := {
 }
 
 
+## The trait words a person shows at their life stage (SimLife.traits_for:
+## babies none, children their strongest, adults up to three). Never read
+## from the raw temperament, which holds traits that have not shown yet.
+static func shown_traits(p: Person) -> Array[String]:
+	var out: Array[String] = []
+	if p == null:
+		return out
+	if GameUiData.has_sim("SimLife", "traits_shown") and int(SimLife.traits_shown(p.stage)) <= 0:
+		return out
+	if GameUiData.has_sim("SimLife", "traits_for") and not p.temperament.is_empty():
+		return SimLife.traits_for(p.temperament, p.stage)
+	out.assign(p.traits)
+	return out
+
+
+## Temperament words ("Hard-working", "Calm") for the strongest leanings,
+## no more than the person shows traits at their stage (none for babies).
+static func temperament_lines(p: Person) -> Array[String]:
+	var out: Array[String] = []
+	if p == null or p.temperament.is_empty():
+		return out
+	var limit := 3
+	if GameUiData.has_sim("SimLife", "traits_shown"):
+		limit = int(SimLife.traits_shown(p.stage))
+	if limit <= 0:
+		return out
+	# Strongest first (sorted keys: 50 - distance, then the name).
+	var strong := {}
+	for k in p.temperament:
+		var v := int(p.temperament[k])
+		if v <= 30 or v >= 70:
+			strong["%03d|%s" % [50 - absi(v - 50), str(k)]] = [absi(v - 50), str(k), v]
+	var keys := strong.keys()
+	keys.sort()
+	for i in mini(limit, keys.size()):
+		var e: Array = strong[keys[i]]
+		var pair: Array = TEMPERAMENT_WORDS.get(str(e[1]), [str(e[1]), str(e[1])])
+		out.append(TranslationServer.translate(str(pair[0] if int(e[2]) <= 30 else pair[1])))
+	return out
+
+
 func _build_character(p: Person) -> void:
-	var words: Array[String] = []
-	var raw: Variant = p.get("traits")
-	if raw is Array:
-		for t in raw:
-			words.append(str(t))
-	elif raw is Dictionary:
-		for k in raw:
-			words.append(str(k))
-	var temp: Variant = GameUiData.field(p, "temperament")
+	var words := shown_traits(p)
 	var skills: Variant = GameUiData.field(p, "skills")
-	if words.is_empty() and not (temp is Dictionary and not (temp as Dictionary).is_empty()) and not (skills is Dictionary and not (skills as Dictionary).is_empty()):
+	var lines := temperament_lines(p)
+	if words.is_empty() and lines.is_empty() and not (skills is Dictionary and not (skills as Dictionary).is_empty()):
 		return
 	var sec := _section(tr("Character"))
 	if not words.is_empty():
@@ -979,26 +1013,10 @@ func _build_character(p: Person) -> void:
 			chip.add_child(GameUiStyle.label(wd.capitalize(), "Hint"))
 			f.add_child(chip)
 		sec.add_child(f)
-	if temp is Dictionary and not (temp as Dictionary).is_empty():
-		var keys: Array = (temp as Dictionary).keys()
-		keys.sort()
-		var lines: Array[String] = []
-		for k in keys:
-			var v := int(temp[k])
-			var pair: Array = TEMPERAMENT_WORDS.get(str(k), [str(k), str(k)])
-			if v <= 30:
-				lines.append(tr(str(pair[0])))
-			elif v >= 70:
-				lines.append(tr(str(pair[1])))
-		if not lines.is_empty():
-			var l := GameUiStyle.label(", ".join(lines), "Caption", true)
-			var tip := ""
-			for k in keys:
-				tip += "%s %d
-" % [str(k).capitalize(), int(temp[k])]
-			l.tooltip_text = tip.strip_edges()
-			l.mouse_filter = Control.MOUSE_FILTER_PASS
-			sec.add_child(l)
+	if not lines.is_empty():
+		var l := GameUiStyle.label(", ".join(lines), "Caption", true)
+		l.name = "Temperament"
+		sec.add_child(l)
 	if skills is Dictionary and not (skills as Dictionary).is_empty():
 		var pairs: Array = []
 		for k in skills:

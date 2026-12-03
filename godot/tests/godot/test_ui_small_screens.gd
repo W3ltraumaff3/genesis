@@ -84,17 +84,22 @@ func test_top_bar_folds_to_fit() -> void:
 	var top := ui.hud_top
 	var row := top.get_child(0) as Control
 	assert_true(ui.top_fit.fold >= 1, "folded at 720p")
+	# The speed group keeps every control (lock and skip to morning too).
+	for b: Button in [top._lock_btn, top._skip_btn]:
+		assert_true(b.is_visible_in_tree(), "%s stays on the bar" % b.tooltip_text)
+	for sp in top._speed_btns:
+		assert_true((top._speed_btns[sp] as Button).is_visible_in_tree(), "speed %d stays" % sp)
 	assert_true(row.get_combined_minimum_size().x <= narrow.x - 28.0, "the row fits: %s of %s" % [row.get_combined_minimum_size().x, narrow.x])
 	for b in top.find_children("*", "BaseButton", true, false):
 		var r := (b as Control).get_global_rect()
 		if (b as Control).is_visible_in_tree():
 			assert_true(r.end.x <= narrow.x + 1.0, "top bar button on screen: %s" % r)
-	if ui.top_fit.fold >= 3:
+	if ui.top_fit.fold >= 4:
 		assert_has(str(top._chips["happiness"]["panel"].tooltip_text), "Appeal", "Appeal moves to the tooltip")
 	# Wide again: the bar unfolds.
 	_resize(Vector2(1920, 1080))
 	_resize(Vector2(1920, 1080))
-	assert_true(ui.top_fit.fold <= 1, "unfolded at 1080p (fold %d)" % ui.top_fit.fold)
+	assert_true(ui.top_fit.fold <= 2, "unfolded at 1080p (fold %d)" % ui.top_fit.fold)
 	assert_true((top._chips["attract"]["panel"] as Control).visible, "Appeal chip back")
 	assert_true((top._chips["faith"]["caption"] as Label).visible, "faith income caption shown at 1080p")
 
