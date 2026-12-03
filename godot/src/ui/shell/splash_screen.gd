@@ -88,6 +88,7 @@ func close() -> void:
 	if _closing:
 		return
 	_closing = true
+	release_mouse()
 	closed.emit()
 	if not is_inside_tree():
 		queue_free()
