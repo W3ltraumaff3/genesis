@@ -10,7 +10,15 @@ extends Node
 ##   signal command_applied(cmd, result)
 ##   Game.tick_fraction()            0..1 between the last tick and the next
 ##                                   (lerp Person.prev_pos -> pos with it)
-##   Game.set_speed(v) / Game.speed  0 = paused, else 1, 2, 5, 20
+##   Game.set_speed(v, by=0) / Game.speed  0 = paused, else 1, 2, 5, 20
+##   Game.waiting                    a new multiplayer world waits for players:
+##                                   joins are placed, nothing ticks (start_play)
+##   Game.paused_by                  player id who paused (0 = nobody / the server)
+##   signal clock_changed            speed, waiting or paused_by changed (also on
+##                                   clients, mirrored from the host through Net)
+## For NET also: player_joined(id, info) (own start for a joining player),
+##   control_command(id, cmd) (set_speed/pause/resume/start_game after the
+##   Session admin check), clock_state() / apply_remote_clock(state).
 ##   Game.start_new_world(...), save_current(), load_saved(name)
 ## For NET: submit_command(player_id, cmd) -> {ok, code, reason, ...} (plain
 ##   data), adopt_remote_world(world) on clients, host_world(opts) for the
@@ -22,6 +30,7 @@ signal world_closed
 signal tick_advanced(tick: int)
 signal command_applied(cmd: Dictionary, result: Dictionary)
 signal speed_changed(speed: int)
+signal clock_changed
 
 const SPEEDS: Array[int] = [0, 1, 2, 5, 20]
 const DEDICATED_SIZE := World.SIZE_REGION
@@ -32,6 +41,16 @@ var world_name: String = ""
 ## True on the host/solo: this process runs the rules. False on clients.
 var simulating: bool = true
 var speed: int = 1
+## Waiting for players (new or loaded multiplayer world): no ticks; queued
+## commands and joins still apply. Cleared by start_play() / set_speed(> 0).
+var waiting: bool = false
+## Player id who paused the world (0 = nobody, the server or solo).
+var paused_by: int = 0
+## Speed start_play() resumes at (the last speed above 0, or the saved one).
+var resume_speed: int = 1
+## Start by itself once this many players are connected while waiting
+## (--start-when=N on a dedicated server or a host); -1 = only by hand.
+var autostart_players: int = -1
 var ticks_per_second: float = 5.0
 var max_steps_per_frame: int = 40
 ## Last measured simulation cost (ms per tick, smoothed).
@@ -74,10 +93,11 @@ func is_authority() -> bool:
 
 ## Creates a world and starts it. `mode`: "solo", "coop", "rivals" (or
 ## "big_valley" for the solo preset). `players`: Session ids or {id, name}.
+## `own_towns`: co-op gives every player their own start (rival gods always).
 func start_new_world(size: int, seed_value: int, mode: String = "solo", players: Array = [1], preset: String = "wagon",
-		name: String = "", difficulty: String = "normal") -> World:
+		name: String = "", difficulty: String = "normal", own_towns: bool = false) -> World:
 	var t0 := Time.get_ticks_msec()
-	var w := SimSetup.start_new_world(size, seed_value, mode, players, preset, difficulty)
+	var w := SimSetup.start_new_world(size, seed_value, mode, players, preset, difficulty, own_towns)
 	w.gen_ms = Time.get_ticks_msec() - t0
 	world_name = name
 	set_world(w, true)
@@ -90,6 +110,10 @@ func set_world(w: World, simulate: bool = true) -> void:
 	simulating = simulate
 	_accum = 0.0
 	_queue.clear()
+	if simulate and (waiting or paused_by != 0):
+		waiting = false
+		paused_by = 0
+		clock_changed.emit()
 	world_started.emit()
 
 
@@ -101,21 +125,31 @@ func adopt_remote_world(w: World) -> void:
 
 ## NET (dedicated server): load `opts.world` if saved, else create a Region
 ## world (seed `opts.seed` or derived from the name). Session state stored
-## with the save is restored.
+## with the save is restored. `opts.towns` "own" (default: every player gets
+## their own start when they join) or "shared" (co-op: one town founded by
+## the world); `opts.preset` "wagon" (default) or "big_valley".
+## `opts.start_when` N > 0: wait for players until N are connected; else the
+## world runs at once.
 func host_world(opts: Dictionary) -> void:
 	var name := str(opts.get("world", "server"))
-	if load_saved(name):
-		return
-	var seed_value := int(opts.get("seed", absi(name.hash())))
-	var session := _session()
-	var mode := str(opts.get("mode", "coop"))
-	if session != null and "mode" in session:
-		mode = str(session.get("mode"))
-	# Nobody plays yet: co-op gets a shared founding town (founder 0), rival
-	# gods found their own towns with found_town when they join.
-	var players: Array = []
-	start_new_world(int(opts.get("size", DEDICATED_SIZE)), seed_value, mode, players, "wagon", name)
-	save_current()
+	var start_when := int(opts.get("start_when", -1))
+	if not load_saved(name):
+		var seed_value := int(opts.get("seed", absi(name.hash())))
+		var session := _session()
+		var mode := str(opts.get("mode", "coop"))
+		if session != null and "mode" in session:
+			mode = str(session.get("mode"))
+		# Nobody plays yet: towns come as players join (own starts), or co-op
+		# shares one town founded by the world (player 0).
+		var players: Array = []
+		start_new_world(int(opts.get("size", DEDICATED_SIZE)), seed_value, mode, players,
+				str(opts.get("preset", "wagon")), name, "normal", str(opts.get("towns", "own")) != "shared")
+		save_current()
+	if start_when > 0:
+		autostart_players = start_when
+		begin_waiting()
+	else:
+		start_play(0)
 
 
 ## Saves the running world under `world_name` (or `name`). Host only.
@@ -142,6 +176,11 @@ func load_saved(name: String) -> bool:
 		return false
 	world_name = name
 	set_world(w, true)
+	# The saved clock: the speed to resume at after waiting for players.
+	var last: Variant = save.get("last_session") if "last_session" in save else null
+	if last is Dictionary and (last as Dictionary).get("clock") is Dictionary:
+		var saved := int(((last as Dictionary)["clock"] as Dictionary).get("speed", 1))
+		resume_speed = saved if saved > 0 and SPEEDS.has(saved) else maxi(resume_speed, 1)
 	return true
 
 
@@ -150,6 +189,9 @@ func close_world() -> void:
 	world_name = ""
 	_queue.clear()
 	_accum = 0.0
+	waiting = false
+	paused_by = 0
+	autostart_players = -1
 	world_closed.emit()
 
 
@@ -164,17 +206,111 @@ func _on_session_ended(_reason: String = "") -> void:
 		close_world()
 
 
-func set_speed(index_or_value: int) -> void:
+## Sets the speed (host/solo; clients mirror the host). `by`: the player who
+## paused (shown to everyone as "Paused by ..."). A speed above 0 while
+## waiting for players starts the world.
+func set_speed(index_or_value: int, by: int = 0) -> void:
 	var v := index_or_value
 	if not SPEEDS.has(v) and index_or_value >= 0 and index_or_value < SPEEDS.size():
 		v = SPEEDS[index_or_value]
 	if not SPEEDS.has(v):
 		return
 	speed = v
+	if v > 0:
+		resume_speed = v
+		waiting = false
+		paused_by = 0
+	else:
+		paused_by = by
 	speed_changed.emit(speed)
+	clock_changed.emit()
 	var ai := get_node_or_null("/root/Ai") if is_inside_tree() else null
 	if ai != null and ai.has_method("set_game_speed"):
 		ai.call("set_game_speed", speed)
+
+
+## Waits for players: joins and commands apply, the world does not tick.
+func begin_waiting() -> void:
+	waiting = true
+	paused_by = 0
+	clock_changed.emit()
+
+
+## Ends waiting (the host pressed Start, or enough players joined) and runs
+## at the resume speed. Works with any number of players.
+func start_play(by: int = 0) -> void:
+	set_speed(maxi(resume_speed, 1), by)
+
+
+## True while the world advances (a world, not waiting, not paused).
+func is_running() -> bool:
+	return world != null and not waiting and speed > 0
+
+
+## What clients see: {speed, waiting, by}.
+func clock_state() -> Dictionary:
+	return {"speed": speed, "waiting": waiting, "by": paused_by}
+
+
+## Client: mirror the host's clock (from the Session state). Ignored where
+## this process simulates.
+func apply_remote_clock(state: Dictionary) -> void:
+	if simulating and world != null and is_authority():
+		return
+	var v := int(state.get("speed", speed))
+	if not SPEEDS.has(v):
+		v = speed
+	var w := bool(state.get("waiting", false))
+	var by := int(state.get("by", 0))
+	if v == speed and w == waiting and by == paused_by:
+		return
+	speed = v
+	waiting = w
+	paused_by = by
+	speed_changed.emit(speed)
+	clock_changed.emit()
+
+
+## NET (host): a player is in (new or returning). In own-town worlds they get
+## their start (command join_player, applied at once while the world waits or
+## is paused, else at the next tick); visitors get none. `info`: {name, role,
+## connected (players connected now)}. While waiting, autostart_players
+## starts the world. Returns the join result ({} when nothing was done).
+func player_joined(player_id: int, info: Dictionary = {}) -> Dictionary:
+	if world == null or not simulating or player_id <= 0:
+		return {}
+	var res := {}
+	if str(info.get("role", "builder")) != "visitor" and SimSetup.uses_own_towns(world):
+		var cmd := {"type": "join_player", "player": player_id, "name": str(info.get("name", ""))}
+		if is_running():
+			res = submit_command(0, cmd)
+		else:
+			apply_pending()
+			res = SimCommands.execute(world, 0, cmd)
+			command_applied.emit(SimCommands.normalize(cmd), res)
+	if waiting and autostart_players > 0 and int(info.get("connected", 0)) >= autostart_players:
+		start_play(0)
+	return res
+
+
+## NET (host): clock commands after the Session admin check: set_speed
+## {speed}, pause, resume, start_game. Not simulation commands (never logged).
+func control_command(player_id: int, cmd: Dictionary) -> Dictionary:
+	if world == null or not simulating:
+		return SimCommands.fail("no_world")
+	match str(cmd.get("type", "")):
+		"set_speed":
+			var v := SimCommands.as_int(cmd.get("speed", -1))
+			if not SPEEDS.has(v):
+				return SimCommands.fail("bad_command")
+			set_speed(v, player_id)
+		"pause":
+			set_speed(0, player_id)
+		"resume", "start_game":
+			start_play(player_id)
+		_:
+			return SimCommands.fail("unknown_type")
+	return {"ok": true, "code": "", "reason": "", "speed": speed, "waiting": waiting}
 
 
 func tick_fraction() -> float:
@@ -220,7 +356,13 @@ func advance(n: int) -> void:
 
 
 func _process(delta: float) -> void:
-	if world == null or speed == 0 or not is_authority():
+	if world == null or not is_authority():
+		return
+	if waiting or speed == 0:
+		# Between ticks anyway: commands (blueprints, joins) apply right away,
+		# exactly as they would at the next tick boundary.
+		if not _queue.is_empty():
+			apply_pending()
 		return
 	_accum += delta * ticks_per_second * float(speed)
 	var steps := mini(int(_accum), max_steps_per_frame)
@@ -234,8 +376,9 @@ func _process(delta: float) -> void:
 
 ## Replays a command log on a fresh world of the same size/seed/mode/preset.
 ## Returns the replayed world (compare SimCodec.state_hash with the original).
-static func replay(size: int, seed_value: int, mode: String, players: Array, preset: String, cmd_log: Array, until_tick: int) -> World:
-	var w := SimSetup.start_new_world(size, seed_value, mode, players, preset)
+static func replay(size: int, seed_value: int, mode: String, players: Array, preset: String, cmd_log: Array, until_tick: int,
+		own_towns: bool = false) -> World:
+	var w := SimSetup.start_new_world(size, seed_value, mode, players, preset, "normal", own_towns)
 	var k := 0
 	while w.tick < until_tick:
 		while k < cmd_log.size() and int(cmd_log[k]["tick"]) == w.tick:

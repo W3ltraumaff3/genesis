@@ -12,14 +12,19 @@ const MODES: Array[String] = ["solo", "coop", "rivals"]
 ## Mode "big_valley" is accepted as solo + the big_valley preset.
 ## `difficulty` ("gentle", "normal", "hard") is applied at the first tick
 ## (starting materials) and logged for replays by SimEcon.
+## `own_towns` (co-op only; rival gods always): every player gets their own
+## start of `preset` at their own fair site (start_sites); false = one shared
+## town founded by the first player (or the world, player 0, without players).
 static func start_new_world(size: int, seed_value: int, mode: String, players: Array, preset: String = "wagon",
-		difficulty: String = "normal") -> World:
+		difficulty: String = "normal", own_towns: bool = false) -> World:
 	if mode == "big_valley":
 		mode = "solo"
 		preset = "big_valley"
 	var w := WorldGen.generate(size, seed_value)
 	SimWeather.ensure(w)
 	w.mode = mode if MODES.has(mode) else "solo"
+	w.start_preset = preset if PRESETS.has(preset) else "wagon"
+	w.own_towns = w.mode == "rivals" or (w.mode == "coop" and own_towns)
 	for pl in players:
 		if pl is Dictionary:
 			w.players.append({"id": int(pl.get("id", 1)), "name": str(pl.get("name", "Player"))})
@@ -27,20 +32,179 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 			w.players.append({"id": int(pl), "name": "Player %d" % int(pl)})
 	if w.town_sites.is_empty():
 		return w
-	# Without players (dedicated server) co-op gets a shared town founded by
-	# the world (player 0); rival gods found their own when they join.
-	var founders: Array = [w.players[0]] if not w.players.is_empty() else [{"id": 0}]
-	if w.mode == "rivals":
-		founders = w.players.slice(0, mini(w.players.size(), w.town_sites.size()))
-	for k in founders.size():
-		var pid := int(founders[k]["id"])
-		if preset == "big_valley" and k == 0:
-			populate_big_valley(w, k, pid)
-		else:
-			found_wagon_town(w, k, "", pid)
+	if w.own_towns:
+		# Each player their own start at fair, distinct sites; without players
+		# (dedicated server) towns come as players join (join_player).
+		var ids: Array[int] = []
+		for pl in w.players:
+			ids.append(int(pl["id"]))
+		var sites := start_sites(w, ids.size())
+		for k in ids.size():
+			if k < sites.size():
+				var town := start_town(w, sites[k], ids[k], w.start_preset)
+				w.player_homes[ids[k]] = town.id
+			else:
+				w.player_homes[ids[k]] = host_town_id(w)
+	else:
+		# One shared town: the first player's (co-op without players: the world's).
+		var pid := int(w.players[0]["id"]) if not w.players.is_empty() else 0
+		start_town(w, 0, pid, w.start_preset)
 	# After the start buildings, so they keep catalog costs (like a replay).
 	w.difficulty = difficulty if SimDifficulty.is_valid(difficulty) else "normal"
 	return w
+
+
+## True when players get their own start towns (rival gods always).
+static func uses_own_towns(w: World) -> bool:
+	return w.mode == "rivals" or (w.mode == "coop" and w.own_towns)
+
+
+## Founds a town of `preset` ("wagon" or "big_valley") at `site_id` for `player`.
+static func start_town(w: World, site_id: int, player: int, preset: String) -> Town:
+	if preset == "big_valley":
+		return populate_big_valley(w, site_id, player)
+	return found_wagon_town(w, site_id, "", player)
+
+
+## Fair start sites for `count` players: free sites (no town) of the best,
+## most similar value (best score first), whose territories don't overlap a
+## town or an earlier pick (overlapping ones only when nothing else is left).
+## Never one site twice; fewer when the world is full. Deterministic.
+static func start_sites(w: World, count: int) -> Array[int]:
+	var out: Array[int] = []
+	var centers: Array = []   # [tile, radius] of towns and picks
+	var taken: Dictionary = {}
+	for tid in World.sorted_ids(w.towns):
+		var t: Town = w.towns[tid]
+		taken[t.site_id] = true
+		centers.append([t.center, t.radius])
+	var order: Array = []
+	for s in w.town_sites:
+		order.append(s)
+	order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["score"]) > float(b["score"]) if float(a["score"]) != float(b["score"]) else int(a["id"]) < int(b["id"]))
+	for pass_k in 2:
+		for s: Dictionary in order:
+			if out.size() >= count:
+				return out
+			var id := int(s["id"])
+			if taken.has(id) or out.has(id):
+				continue
+			if pass_k == 0:
+				var near := false
+				for c: Array in centers:
+					if Vector2((s["tile"] as Vector2i) - (c[0] as Vector2i)).length() < float(int(s["radius"]) + int(c[1])):
+						near = true
+						break
+				if near:
+					continue
+			out.append(id)
+			centers.append([s["tile"], int(s["radius"])])
+	return out
+
+
+## The first town a player founded, else null.
+static func town_of_player(w: World, player: int) -> Town:
+	if player == 0:
+		return null
+	for tid in World.sorted_ids(w.towns):
+		if (w.towns[tid] as Town).founder_player == player:
+			return w.towns[tid]
+	return null
+
+
+## The town a player plays from: their home (own start or the town they
+## joined), else the first town they founded, else 0.
+static func home_town_id(w: World, player: int) -> int:
+	var h := int(w.player_homes.get(player, 0))
+	if h != 0 and w.towns.has(h):
+		return h
+	var own := town_of_player(w, player)
+	return own.id if own != null else 0
+
+
+## Where players go when the world is full: the town of the lowest player id
+## that has one (the host), else the first town (0 without towns).
+static func host_town_id(w: World) -> int:
+	var best := 0
+	var best_player := 1 << 30
+	for tid in World.sorted_ids(w.towns):
+		var t: Town = w.towns[tid]
+		if t.founder_player > 0 and t.founder_player < best_player:
+			best_player = t.founder_player
+			best = tid
+	if best == 0 and not w.towns.is_empty():
+		best = int(World.sorted_ids(w.towns)[0])
+	return best
+
+
+## A player joins a running world (command `join_player`, host only).
+## Own-town worlds: a returning player keeps their town; a new one gets their
+## start of the world's preset at the best free site (the wagon rolls in from
+## the trail: event `player_arrived`); with no free site left they join the
+## host's town as a builder (event `player_joined_town`, reason "world_full").
+## Shared-town worlds: the player builds in the shared town.
+## Returns { town, site, existing, full } (town 0 = none yet).
+static func join_player(w: World, player: int, player_name: String = "") -> Dictionary:
+	ensure_player(w, player, player_name)
+	var shown := player_name if not player_name.is_empty() else _player_label(w, player)
+	var home := home_town_id(w, player)
+	if home != 0:
+		w.player_homes[player] = home
+		return {"town": home, "site": (w.towns[home] as Town).site_id, "existing": true, "full": false}
+	if not uses_own_towns(w):
+		var shared := host_town_id(w)
+		return {"town": shared, "site": (w.towns[shared] as Town).site_id if shared != 0 else -1, "existing": false,
+			"full": false}
+	var sites := start_sites(w, 1)
+	if sites.is_empty():
+		var host := host_town_id(w)
+		w.player_homes[player] = host
+		if host != 0:
+			var ht: Town = w.towns[host]
+			SimEvents.add(w, "player_joined_town", host, "The valley is full: %s builds in %s" % [shown, ht.name], [], [],
+				{"player": player, "reason": "world_full"})
+		return {"town": host, "site": -1, "existing": false, "full": true}
+	var town := start_town(w, sites[0], player, w.start_preset)
+	w.player_homes[player] = town.id
+	var text := "%s's wagon arrives at %s" % [shown, town.name]
+	if w.start_preset == "wagon":
+		_roll_in(w, town)
+	else:
+		text = "%s's people settle %s" % [shown, town.name]
+	SimEvents.add(w, "player_arrived", town.id, text, town_people(w, town), [], {"player": player, "site": sites[0],
+		"preset": w.start_preset})
+	return {"town": town.id, "site": sites[0], "existing": false, "full": false}
+
+
+static func _player_label(w: World, player: int) -> String:
+	for pl in w.players:
+		if int(pl.get("id", -1)) == player:
+			return str(pl.get("name", "Player %d" % player))
+	return "Player %d" % player
+
+
+## Ids of a town's people (ascending).
+static func town_people(w: World, town: Town) -> Array:
+	var out: Array = []
+	for pid in w.person_ids():
+		if (w.people[pid] as Person).town_id == town.id:
+			out.append(pid)
+	return out
+
+
+## The wagon's families start on the old trail at the town's edge and walk in.
+static func _roll_in(w: World, town: Town) -> void:
+	var entry := SimMigration.entry_point(w, town)
+	var nav := SimNav.for_town(w, town.id)
+	var k := 0
+	for pid in town_people(w, town):
+		var p: Person = w.people[pid]
+		var t := nav.nearest_walkable(w, entry + Vector2i(k % 2, k / 2), 4)
+		p.pos = Vector2(t)
+		p.prev_pos = p.pos
+		k += 1
+	w.mark_people_changed()
 
 
 ## Adds a player to `World.players` if missing (Session id).
