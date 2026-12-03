@@ -106,6 +106,15 @@ static func income_factor(w: World, player: int) -> float:
 	return lerpf(1.0, at_cap, (fill - lo) / maxf(0.001, 1.0 - lo))
 
 
+## A town's prayers yield less per head as it grows past `crowd_full`
+## people: income grows with the square root of the population beyond it.
+static func crowd_factor(population: int) -> float:
+	var full := rv("crowd_full", 30.0)
+	if float(population) <= full:
+		return 1.0
+	return pow(full / float(population), rv("crowd_exponent", 0.5))
+
+
 ## Hourly: unspent faith above 80 % of the cap slowly fades (1 % of the
 ## excess per hour). Returns the faith lost.
 static func fade(w: World, player: int) -> float:
@@ -173,10 +182,11 @@ static func yield_of(p: Person, god: int) -> float:
 ## Every 10 ticks: drains the towns' prayer buffers into the god pools.
 static func fine(w: World) -> void:
 	var all_gods := gods(w)
-	var mult := fv("prayer_yield", 3.0) * SimDifficulty.mult(w, "faith")
+	var mult0 := fv("prayer_yield", 3.0) * SimDifficulty.mult(w, "faith")
 	for tid in World.sorted_ids(w.towns):
 		var town: Town = w.towns[tid]
 		var res := SimTowns.residents(w, tid)
+		var mult := mult0 * crowd_factor(res.size())
 		for pid in res:
 			ensure_person(w, w.people[pid], all_gods)
 		var raw := town.faith

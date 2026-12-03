@@ -20,6 +20,7 @@ Without limits, pools grow forever (SIM's 200-day soak reached ~41 000 per god),
 
 - **Devotees:** every living person counts `clamp(devotion / 50, 0, 1)` for each god (a believer at 50+ counts fully, a doubter at 25 half), in every town: poaching believers raises a rival god's cap.
 - **Holy weight:** finished shrine 1, chapel 3, +2 when consecrated, a holy site (consecrated garden or fountain) 4. In rival gods a town's holy places count for its founder; in solo and co-op for every god.
+- **Crowds:** a town's prayer income is multiplied by `crowd_factor = min(1, (30 / residents)^0.5)`: full up to 30 people, then it grows with the square root of the population (80 people 0.61, 150 people 0.45). Many small towns or devout believers pay off more than sheer size.
 - **Diminishing income:** new prayer faith is multiplied by `income_factor`: 1.0 while the pool is below 60 % of the cap, falling linearly to 0.25 at the cap and 0.1 above it (`SimFaith.income_factor`). Goal and tier rewards are paid in full.
 - **Fading:** every hour 1 % of the part of the pool above 80 % of the cap fades (`SimFaith.fade`, total in `World.econ.faith_faded`). A hoard melts to around the cap within days; unspent faith is wasted faith.
 - **Early game unchanged:** a 6-person camp with a shrine has a cap of ~160 and rarely holds more than 60-100, so it earns in full. A 60-person village with a shrine sits near 380, a 150-person town with a consecrated chapel and shrine near 1 000.
@@ -60,6 +61,13 @@ Codes: `not_enough_faith, no_materials, not_field, not_site, bad_amount, same_pe
 | `power_convert` | `town` (a rival's) | 12 per resident (min 100) | rival gods | A sermon: people within 14 tiles of the centre gain +10 devotion to the preacher and lose 5 to their current god. Cooldown 2 days per town and god (`too_soon`, `own_town`, `not_rivals`) |
 
 SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless the town, holy site, sermons in rival gods).
+
+### 3c. Faith balance (validated with the bots)
+
+- **Before the reservoir:** SIM's 200-day soak (4 rival towns) reached ~41 000 faith per god.
+- **After** (`tools/balance_soak.gd -- days=200`, 4 rival gods, ~630 people): pool / cap / income per day per god at day 20: 27-168 / ~250 / ~20; day 60: 67-459 / 550-950 / 90-186; day 100: 180-620 / 900-1 400 / 190-280; day 200: 240-1 800 / 1 400-2 800 / 280-350. A big work costs 3-6 days of income (bless a 150-person town 900, a sermon there 1 800, consecrations 120-400), small miracles (10-25) stay cheap. 840 powers used over 200 days; the god whose sermons won believers has the largest cap.
+- **Rival gods** (`tools/balance_rivals.gd -- gods=3 years=20 days=120`): pools 150-1 100 at day 120, devotee shares 29-37 %, still contested.
+- **Early game unchanged:** `balance_econ` Normal greedy (60 days): 6 -> 59 people, Village, 2 000 faith earned and 1 900 spent (before: 6 -> 63, 1 770 / 1 710); pools stay under 60 % of the cap until the Village tier.
 
 ## 4. Petitions
 

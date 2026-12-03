@@ -172,3 +172,9 @@ func test_sermons_convert_rival_believers() -> void:
 	assert_eq(str(SimCommands.validate(w, 1, {"type": "power_convert", "town": theirs.id})["code"]), "too_soon", "cooldown")
 	var solo := SimSetup.start_new_world(192, 36, "solo", [1], "wagon")
 	assert_eq(str(SimCommands.validate(solo, 1, {"type": "power_convert", "town": _town(solo).id})["code"]), "not_rivals", "rivals only")
+
+
+func test_crowds_yield_less_per_head() -> void:
+	assert_eq(SimFaith.crowd_factor(6), 1.0, "a hamlet prays in full")
+	assert_eq(SimFaith.crowd_factor(30), 1.0, "up to 30 people")
+	assert_near(SimFaith.crowd_factor(120), 0.5, 0.001, "four times the people, twice the faith")

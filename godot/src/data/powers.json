@@ -137,7 +137,9 @@
     "income_at_cap": 0.25,
     "income_over_cap": 0.1,
     "decay_above": 0.8,
-    "decay_per_hour": 0.01
+    "decay_per_hour": 0.01,
+    "crowd_full": 30.0,
+    "crowd_exponent": 0.5
   },
   "tier_cost": [
     1.0,
