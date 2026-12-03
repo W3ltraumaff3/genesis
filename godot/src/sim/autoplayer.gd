@@ -36,7 +36,15 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 	var near := town.center
 	if want == "farm_field" or want == "woodcutter":
 		near = town.center + Vector2i(SimRng.hash_ints(town.id, w.tick) % 13 - 6, SimRng.hash_ints(w.tick, town.id) % 13 - 6)
-	var spot := SimSetup.find_spot(w, town, want, near, town.radius)
+	# A failed search is remembered until something changes (structures,
+	# terrain, territory): bots call this every hour.
+	var miss_key := "nospot_%d_%s" % [town.id, want]
+	var sig := "%d_%d_%d" % [w.structures_revision, w.terrain_revision, town.radius]
+	var spot: Dictionary = {"ok": false}
+	if str(w.cache.get(miss_key, "")) != sig:
+		spot = SimSetup.find_spot(w, town, want, near, town.radius)
+		if not bool(spot["ok"]) and want != "farm_field" and want != "woodcutter":
+			w.cache[miss_key] = sig
 	if bool(spot["ok"]):
 		out.append({"type": "place_blueprint", "building": want, "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})
 	elif (idx["roads"] as Array).size() < 12 + 2 * ((idx["all"] as Array).size() - (idx["roads"] as Array).size()):
