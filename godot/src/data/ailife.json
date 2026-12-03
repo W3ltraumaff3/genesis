@@ -1,7 +1,6 @@
 {
   "version": 1,
   "petitions": {
-    "hours": [7, 16],
     "urgency": {
       "heal": 5, "hunger": 5, "home": 4, "grief": 4, "feud": 3, "inspire": 3, "work": 3,
       "harvest": 2, "partner": 2, "water": 2, "bigger_home": 2, "child": 1, "marriage": 1

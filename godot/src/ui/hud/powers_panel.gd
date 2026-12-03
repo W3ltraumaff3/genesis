@@ -268,6 +268,14 @@ func _on_open() -> void:
 	refresh()
 
 
+## Opens the panel on the Prayers tab (prayer cards that hold several prayers).
+func open_prayers() -> void:
+	visible = true
+	_tab_prayers.button_pressed = true
+	_tab_prayers.pressed.emit()
+	_on_open()
+
+
 ## Opens the panel with `pid` selected as the miracle target (the register's
 ## and the inspector's Miracles buttons).
 func open_for(pid: int) -> void:

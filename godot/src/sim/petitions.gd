@@ -51,16 +51,6 @@ static func power_for(kind: String) -> String:
 	return str(POWER.get(kind, ""))
 
 
-## True at the hours new prayers are raised (07:00 and 16:00).
-static func is_petition_hour(hour: int) -> bool:
-	var hours: Variant = SimEconData.get_value("ailife.petitions.hours", [7])
-	if hours is Array:
-		for h in hours:
-			if int(h) == hour:
-				return true
-	return false
-
-
 # --- Candidates -----------------------------------------------------------------
 
 ## The prayers people's lives raise: [kind, person, household, text, data].

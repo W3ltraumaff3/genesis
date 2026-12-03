@@ -203,6 +203,30 @@ func test_prayers_sorted_by_urgency() -> void:
 	assert_eq(str(list[0]["kind"]), "heal", "most urgent first")
 
 
+func test_prayer_card_answers_through_the_card_queue() -> void:
+	var a := _person("Ash", Person.Sex.MALE, 40.0)
+	a.needs["health"] = 30.0
+	var pe := _petition("heal", a.id)
+	var card := {"key": "petition:test", "kind": "petition", "town": ui.town_id, "people": [a.id], "title": "x", "text": ""}
+	assert_eq(EventCards.PRIORITY["petition"], 2, "prayers come after danger, before big news")
+	assert_eq(ui.cards.prayer_of(card), int(pe["id"]), "the card knows its prayer")
+	var row := HBoxContainer.new()
+	ui.cards._add_actions(card, row)
+	var btn := row.find_child("CardAnswer", true, false) as Button
+	assert_true(btn != null and not btn.disabled, "the card has Answer")
+	_record()
+	btn.pressed.emit()
+	assert_eq(rec.sent.size(), 0, "nothing cast before the pick")
+	assert_eq(str(ui.powers.choice_options[0]["cmd"]["type"]), "power_heal", "the heal miracle is ready")
+	row.free()
+	var merged := card.duplicate()
+	merged["batch"] = ["a", "b"]
+	var row2 := HBoxContainer.new()
+	ui.cards._add_actions(merged, row2)
+	assert_true(row2.find_child("CardAnswer", true, false) == null, "a merged card opens the Prayers tab instead")
+	row2.free()
+
+
 func test_card_art_falls_back_until_painted() -> void:
 	var art := EventFeed.art_for("petition_answered")
 	assert_true(art == "prayer_answered" or art == "petition", "prayer_answered or its stand-in")

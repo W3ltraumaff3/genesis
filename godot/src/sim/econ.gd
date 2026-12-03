@@ -22,7 +22,7 @@ static func step(w: World) -> void:
 		return
 	var hour := (t % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR
 	# The daily rules (daily_late, SimFaith.daily) are scheduled by Sim.step
-	# over the morning so no single tick carries the whole day's work.
+	# over the day so no single tick carries the whole day's work.
 	SimFaith.world_hourly(w)
 	# Per-town hourly rules run staggered from Sim.step (town_hourly).
 	if hour == 9:
@@ -40,7 +40,7 @@ static func town_hourly(w: World, town: Town, hour: int) -> void:
 
 
 ## All daily rules at once (tests, tools). The tick loop runs them spread
-## over the morning: SimFaith.daily in slices, then daily_late (Sim.step).
+## over the day: SimFaith.daily in slices, daily_late at 12:49 (Sim.step).
 static func daily(w: World) -> void:
 	SimFaith.daily(w)
 	daily_late(w)

@@ -229,9 +229,9 @@ func test_open_prayers_stay_capped() -> void:
 		seen[key] = true
 
 
-func test_prayers_come_twice_a_day() -> void:
-	assert_true(SimPetitions.is_petition_hour(7) and SimPetitions.is_petition_hour(16), "07:00 and 16:00")
-	assert_false(SimPetitions.is_petition_hour(12), "not at noon")
+func test_prayers_use_the_town_petition_hour() -> void:
+	var h := SimFaith.petition_hour(w, town)
+	assert_true(h >= 7 and h <= 17, "a daytime hour (%d)" % h)
 
 
 func test_expired_prayer_disappoints() -> void:

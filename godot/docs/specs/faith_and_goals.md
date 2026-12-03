@@ -72,7 +72,7 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 
 ## 4. Petitions (prayers to answer)
 
-`Town.petitions: Array[Dictionary]` `{id, kind, text, person, household, god, created, expires, state ("open"|"answered"|"fulfilled"|"expired"|"declined"), cost, power, urgency, data}`. `data` names the people and places the prayer is about (`target` person or field, `other` suggested partner, `feud`, `workplace`, `lost`). At most `faith.max_petitions` (3) are open per town, so the list stays readable. New ones come at **07:00 and 16:00** (`ailife.json petitions.hours`; stream `faith`, chance `faith.petition_chance + population/60`): of the candidates without an open prayer of the same kind for the same household (`partner`, `work`, `grief`: the same person), the **most urgent** win (`ailife.json petitions.urgency`), a random one among equals. Candidates from real state (`SimFaith.candidates` plus `SimPetitions.candidates`):
+`Town.petitions: Array[Dictionary]` `{id, kind, text, person, household, god, created, expires, state ("open"|"answered"|"fulfilled"|"expired"|"declined"), cost, power, urgency, data}`. `data` names the people and places the prayer is about (`target` person or field, `other` suggested partner, `feud`, `workplace`, `lost`). At most `faith.max_petitions` (3) are open per town, so the list stays readable. New ones come once a day at the town's petition hour (stream `faith`, chance `faith.petition_chance + population/60`; `SimFaith.petition_hour`: 08:00-17:00, from the town id and the day, so prayers and their expiry two days later do not all land in one morning hour; 07:00 on the day an old save is loaded on and on a new world's first day): of the candidates without an open prayer of the same kind for the same household (`partner`, `work`, `grief`: the same person), the **most urgent** wins (`ailife.json petitions.urgency`), a random one among equals. Candidates from real state (`SimFaith.candidates` plus `SimPetitions.candidates`):
 
 | kind | condition | text (template) | urgency | answered by (`power`) |
 |---|---|---|---|---|
@@ -102,7 +102,7 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 
 ## 6. Scenarios (`scenarios.json`, `configure_world {scenario}` at tick 0)
 
-`World.scenario = {id, state: "running"|"won"|"lost", day_limit, text, result}`; checked daily at 06:00 and hourly for wins. Sandbox (no scenario) never ends.
+`World.scenario = {id, state: "running"|"won"|"lost", day_limit, text, result}`; checked daily with ECON's late rules (12:49, simulation.md §2) and hourly for wins. Sandbox (no scenario) never ends.
 
 | id | start | win | fail |
 |---|---|---|---|
