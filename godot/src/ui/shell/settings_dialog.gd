@@ -53,6 +53,8 @@ var toggles: Dictionary = {}   ## key -> CheckButton
 # Audio.
 var volume_rows: Dictionary = {}   ## bus key -> UiSliderRow
 var mute_check: BaseButton
+var music_seg: UiSegmented
+var music_hint: Label
 # Gameplay.
 var ui_scale: UiSliderRow
 var edge_pan_check: BaseButton
@@ -259,21 +261,88 @@ func _graphics_changed() -> void:
 
 # --- audio ---------------------------------------------------------------------------
 
+const VOLUMES := [["master", "Master"], ["music", "Music"], ["ambience", "Ambience"], ["sfx", "Effects"],
+		["ui", "Interface sounds"]]
+
+
 func _audio_page() -> VBoxContainer:
 	var v := _page()
 	v.add_child(UiKit.section(tr("Volume")))
-	for row in [["master", "Master"], ["music", "Music"], ["ambience", "Ambience"], ["sfx", "Effects"]]:
+	for row in VOLUMES:
 		var r := UiSliderRow.new().setup(tr(row[1]), 0.0, 1.0, 0.01, float(ShellPrefs.get_value("audio", row[0])), "%d %%", 100.0, 200)
 		r.changed.connect(func(val: float) -> void:
 			ShellPrefs.set_value("audio", row[0], val)
 			ShellPrefs.apply_audio()
 			settings_changed.emit("audio"))
+		r.slider.drag_ended.connect(func(_changed: bool) -> void: preview_volume(row[0]))
 		volume_rows[row[0]] = r
 		v.add_child(r)
 	mute_check = UiKit.check(tr("Mute when the game is in the background"), bool(ShellPrefs.get_value("audio", "mute_unfocused")))
 	mute_check.toggled.connect(func(on: bool) -> void: _set_pref("audio", "mute_unfocused", on))
 	v.add_child(mute_check)
+	v.add_child(UiKit.separator())
+	v.add_child(UiKit.section(tr("Music")))
+	var styles := music_styles()
+	var opts: Array = []
+	for st in styles:
+		opts.append([str(st["id"]), tr(str(st["name"])),
+				"" if bool(st.get("available", true)) else tr("Import the licensed pack to enable")])
+	music_seg = UiSegmented.new().setup(opts, current_music_style())
+	for st in styles:
+		music_seg.set_option_disabled(str(st["id"]), not bool(st.get("available", true)))
+	music_seg.changed.connect(set_music_style)
+	v.add_child(UiKit.row(tr("Music style"), UiKit.hbox(0, [music_seg, UiKit.spacer()]), "", 200))
+	music_hint = UiKit.label("", "Caption", true)
+	v.add_child(music_hint)
+	_update_music_hint()
 	return v
+
+
+## Audio.music_styles() ([{id, name, available}]), or the two known styles.
+func music_styles() -> Array:
+	var st: Variant = ShellApi.call_on("Audio", "music_styles", [], null)
+	if st is Array and not (st as Array).is_empty():
+		return st
+	return [{"id": "medieval", "name": "Medieval pack", "available": false},
+			{"id": "original", "name": "Original score", "available": true}]
+
+
+## The style that actually plays: the preference, or the first available one
+## when the preferred pack is not installed.
+func current_music_style() -> String:
+	var s := str(ShellApi.prop("Audio", "music_style", ""))
+	if s == "":
+		s = str(ShellPrefs.get_value("audio", "music_style"))
+	var first := ""
+	for st in music_styles():
+		if bool(st.get("available", true)):
+			if str(st["id"]) == s:
+				return s
+			if first == "":
+				first = str(st["id"])
+	return first if first != "" else s
+
+
+func set_music_style(id: String) -> void:
+	ShellApi.call_on("Audio", "set_music_style", [id])
+	ShellPrefs.set_value("audio", "music_style", id)
+	_update_music_hint()
+	settings_changed.emit("audio")
+
+
+func _update_music_hint() -> void:
+	var missing := false
+	for st in music_styles():
+		if not bool(st.get("available", true)):
+			missing = true
+	music_hint.text = tr("The Medieval pack is not installed. Import the licensed pack to enable it; the original score plays meanwhile.") if missing else ""
+	music_hint.visible = missing
+
+
+## A short sound on the bus the slider controls, so the level can be heard.
+func preview_volume(key: String) -> void:
+	if key in ["master", "sfx", "ui"]:
+		ShellApi.call_on("Audio", "play_ui", ["ui_confirm"])
 
 
 # --- gameplay ---------------------------------------------------------------------------
@@ -334,13 +403,9 @@ func _set_pref(section: String, key: String, value: Variant) -> void:
 
 # --- AI --------------------------------------------------------------------------------
 
-## The AI settings in use: Settings.ai, else what the Ai autoload runs with.
 func ai_settings() -> Dictionary:
-	var a: Variant = ShellApi.prop("Settings", "ai", null)
-	if a is Dictionary and not (a as Dictionary).is_empty():
-		return (a as Dictionary).duplicate()
-	var live: Variant = ShellApi.prop("Ai", "settings", {})
-	return (live as Dictionary).duplicate() if live is Dictionary else {}
+	var a: Variant = ShellApi.prop("Settings", "ai", {})
+	return (a as Dictionary).duplicate() if a is Dictionary else {}
 
 
 func _profile_list() -> Array[String]:
