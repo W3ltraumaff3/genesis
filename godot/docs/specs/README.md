@@ -3,6 +3,19 @@
 Product plan: [`plans/CITY_BUILDER_PLAN.md`](../../../plans/CITY_BUILDER_PLAN.md) (sections 4-10). Decision: [ADR 0007](../../../docs/decisions/0007-godot-city-builder.md).
 Specs in this folder are the source of truth for the Godot build: **change the spec first, then the code.**
 
+## Spec index
+
+| Spec | Covers |
+|---|---|
+| [simulation.md](simulation.md) | World generation, commands, construction, people, life cycle, social life, migration, saves |
+| [economy.md](economy.md) | Coverage, coins, wages, traders, tools, alerts, trade between towns |
+| [faith_and_goals.md](faith_and_goals.md) | Faith pools, god powers, petitions, tiers, goals, difficulty, scenarios, rival gods |
+| [networking.md](networking.md) | Hosting, UPnP, LAN, handshake, sync, permissions, AI requests from clients |
+| [ai.md](ai.md) | Host-only local AI, scheduler (player-first, fair share), prompts, fallbacks |
+| [audio.md](audio.md) | Buses, music, ambience, SFX, footsteps, licensed packs |
+| [ui.md](ui.md) | App shell, screens, theme, input conventions, HUD hooks |
+| [release.md](release.md) | Export presets, local public releases with licensed assets, CI artifacts |
+
 ## 1. Conventions
 
 - **Godot 4.7.2, GDScript, static typing everywhere** (`var x: int`, typed arrays, return types). No `:=` on Variant results (a parse error takes the whole script down).
