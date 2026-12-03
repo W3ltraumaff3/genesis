@@ -170,3 +170,12 @@ func test_cards_stay_above_the_quick_bar() -> void:
 	ui.cards.dismiss(str(card["key"]))
 	ui.cards.refresh()
 	assert_false(ui.goals_panel.collapsed, "goals unfold again when the card is gone")
+
+
+## QA: F1 help left out keys the player guide promises (F5, F11, Delete, Esc).
+func test_help_lists_every_game_key() -> void:
+	var keys: Array[String] = []
+	for k in HelpOverlay.KEYS:
+		keys.append(str(k[0]))
+	for want in ["Esc", "F5", "F11", "Delete", "Space", "P", "M", "G", "F", "O", "B", "X", "U", "R", "F1"]:
+		assert_true(keys.has(want), "help lists %s" % want)

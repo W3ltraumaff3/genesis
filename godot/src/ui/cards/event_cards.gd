@@ -168,6 +168,14 @@ func _update_bar() -> void:
 	_more.text = tr("%d more") % queue.size()
 
 
+## A card waiting for the player's answer is on screen.
+func _deciding() -> bool:
+	for c in shown:
+		if bool(c.get("actionable", false)):
+			return true
+	return false
+
+
 ## Pixels the cards stick out below the right column (0 = fits).
 func overflow() -> float:
 	var col := get_parent() as Control
@@ -199,19 +207,20 @@ func refresh() -> void:
 				break
 	if _over >= 2 and not shown.is_empty():
 		# QA: one tall card (a settler offer under the tutorial and goals) ran
-		# below the screen, its buttons out of reach. Fold the goals panel
-		# while a card needs the room, then drop the card's picture.
+		# below the screen, its buttons out of reach. Drop the pictures first;
+		# for a decision, fold the goals panel while the card is shown.
 		_over = 0
-		if ui != null and ui.goals_panel != null and not ui.goals_panel.collapsed:
+		var dropped := false
+		for k in _widgets:
+			var art: Control = (_widgets[k] as Control).get_meta("art", null)
+			if art != null and is_instance_valid(art) and art.visible:
+				art.visible = false
+				dropped = true
+				break
+		if not dropped and _deciding() and ui != null and ui.goals_panel != null and not ui.goals_panel.collapsed:
 			ui.goals_panel.set_collapsed(true)
 			_folded_goals = true
-		else:
-			for k in _widgets:
-				var art: Control = (_widgets[k] as Control).get_meta("art", null)
-				if art != null and is_instance_valid(art) and art.visible:
-					art.visible = false
-					break
-	if _folded_goals and shown.is_empty() and ui != null and ui.goals_panel != null:
+	if _folded_goals and not _deciding() and ui != null and ui.goals_panel != null:
 		_folded_goals = false
 		ui.goals_panel.set_collapsed(false)
 	# Informational cards retire on their own.

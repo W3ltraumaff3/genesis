@@ -5,8 +5,10 @@ extends UiWindow
 const KEYS: Array = [
 	["Camera", ""], ["W A S D / edges", "Move"], ["Q / E, middle drag", "Turn"], ["Wheel", "Zoom"], ["Home", "Back to the town"],
 	["Time", ""], ["Space", "Pause / resume"], ["1 2 3 4", "Speed 1× 2× 5× 20×"],
+	["Game", ""], ["Esc", "Back; with nothing open, the menu"], ["F5", "Quick save"], ["F11", "Fullscreen"],
 	["Building", ""], ["Click a card", "Pick a building"], ["R", "Rotate (roads: flip the corner)"], ["Shift + click", "Place several"],
-	["Drag", "Lay a road"], ["X", "Demolish / cancel"], ["U", "Upgrade"], ["Right click / Esc", "Cancel"],
+	["Drag", "Lay a road"], ["X", "Demolish / cancel"], ["U", "Upgrade"], ["Delete", "Demolish the selected building"],
+	["Right click / Esc", "Cancel"],
 	["Panels", ""], ["P", "Village register"], ["M", "World map"], ["G", "Goals"], ["F", "Miracles and prayers"],
 	["O", "Overlays"], ["B", "Fold the build bar"], ["[ ]", "Switch town"], ["Double-click", "Follow a villager"], ["F1", "This help"],
 ]
