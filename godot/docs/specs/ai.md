@@ -34,14 +34,14 @@ Priority 0 is a player waiting for an answer; higher numbers are background work
 | Purpose id | Priority | Subject key | Output | Fallback |
 |---|---|---|---|---|
 | `dialogue` (chat with a villager) | P0 | `person:<id>:p<player>:<question hash>` | `{"reply": str}` ≤ 400 chars | Template reply from needs, family, job, activity |
-| `god_console` (god speaks to the valley) | P0 | `player:<id>` | `{"reply": str}` | Template |
-| `nl_command` (natural-language build/god commands, always previewed) | P0 | `player:<id>` | typed intents (later, P7) | Local intent parser |
+| `god_console` (god speaks to the valley; reserved, P7) | P0 | `player:<id>` | `{"reply": str}` | Template |
+| `nl_command` (natural-language build/god commands, always previewed; reserved, P7) | P0 | `player:<id>` | typed intents | Local intent parser |
 | `backstory` (settler card) | P1 | `person:<id>` | `{"backstory": str}` ≤ 600 chars | Seeded backstory grammar |
 | `petition` (petition wording, vows, eulogies) | P1 | `household:<id>:<need>` | `{"text": str}` ≤ 240 chars | Templates per need |
-| `strategy` (villager intentions) | P2 | `person:<id>` | whitelisted goal ids | SIM utility AI |
+| `strategy` (villager intentions; reserved, SIM decides when) | P2 | `person:<id>` | whitelisted goal ids | SIM utility AI |
 | `chronicle` (weekly newsletter) | P4 | `town:<id>:<day>` | `{"text": str}` ≤ 900 chars | Event-log summary |
 
-`purpose` is cut to 80 chars, `subject_key` to 120 chars.
+`purpose` is cut to 80 chars, `subject_key` to 120 chars. Reserved purposes have no helper yet; they go through `Ai.request()` with the priority above. Response bodies over 2 MB are refused.
 
 ## 4. Scheduler rules
 

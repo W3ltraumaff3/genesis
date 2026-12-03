@@ -12,6 +12,8 @@ extends RefCounted
 ## answer within the probe timeout). The Ai autoload keys its probing on it.
 const UNREACHABLE := "Cannot reach the model server."
 const PROBE_TIMEOUT_S := 3.0
+## Model answers are short; anything larger is a misbehaving server.
+const MAX_BODY_BYTES := 2 * 1024 * 1024
 
 var kind: String = "disabled"
 var model: String = ""
@@ -107,6 +109,7 @@ func http_call(url: String, method: int, headers: PackedStringArray, body: Strin
 	var http := HTTPRequest.new()
 	http.timeout = maxf(1.0, timeout_s)
 	http.accept_gzip = true
+	http.body_size_limit = MAX_BODY_BYTES
 	host.add_child(http)
 	http.request_completed.connect(_on_http_completed.bind(http, on_done, track))
 	var err := http.request(url, headers, method, body)
