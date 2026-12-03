@@ -55,6 +55,8 @@ var world_map: WorldMapWindow
 var tutorial: TutorialCards
 var help: HelpOverlay
 var session_banner: SessionBanner
+## The finale and the Book of the Valley (victory screen, reader, export).
+var book: BookUi
 var left_column: VBoxContainer
 var right_column: VBoxContainer
 ## Folds the top bar on narrow screens (runs after every hud_top refresh).
@@ -202,6 +204,9 @@ func _build() -> void:
 	add_child(powers.quick_panel)
 	move_child(powers.quick_panel, powers.get_index())
 	add_child(build_tool.tip_panel())
+	book = BookUi.new()
+	book.ui = self
+	add_child(book)
 
 
 func world() -> World:
