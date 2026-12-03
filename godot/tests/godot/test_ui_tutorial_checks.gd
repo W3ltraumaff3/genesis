@@ -110,8 +110,9 @@ func test_pure_checks() -> void:
 	var panel := {"type": "panel", "panel": "register", "tab": 1}
 	assert_false(bool(TutorialChecks.evaluate(panel, {"panels": {"register": true, "register_tab": 0}}, {})["done"]))
 	assert_true(bool(TutorialChecks.evaluate(panel, {"panels": {"register": true, "register_tab": 1}}, {})["done"]))
-	assert_eq(TutorialChecks.next_morning(0), 6 * World.TICKS_PER_HOUR)
-	assert_eq(TutorialChecks.next_morning(7 * World.TICKS_PER_HOUR), World.TICKS_PER_DAY + 6 * World.TICKS_PER_HOUR)
+	assert_eq(TutorialChecks.next_morning(0), 7 * World.TICKS_PER_HOUR, "where a skip to morning ends")
+	assert_eq(TutorialChecks.next_morning(7 * World.TICKS_PER_HOUR), World.TICKS_PER_DAY + 7 * World.TICKS_PER_HOUR)
+	assert_eq(TutorialChecks.next_morning(21 * World.TICKS_PER_HOUR), World.TICKS_PER_DAY + 7 * World.TICKS_PER_HOUR)
 
 
 func test_world_checks_count_from_the_step_start() -> void:
@@ -289,3 +290,55 @@ func test_panel_and_tip_fit_small_and_large_screens() -> void:
 	ui.toggle_register()
 	g.place()
 	assert_eq(g.position.x, 16.0, "at the left while the register is open")
+
+
+## Chapter 9 on SIM's speed API (Game.SPEEDS [0, 1, 2, 5, 10], speed lock,
+## skip to morning at night, signal slowed_down): no step is dropped, the
+## tutorial's own pauses work while the speed is locked, and the night step
+## runs the world on to the evening so the skip can be played.
+func test_time_chapter_with_the_real_speed_api() -> void:
+	_start("village", "time")
+	var g := ui.tutorial.guided
+	assert_true(g.is_running())
+	var f := g.features()
+	for k in f:
+		assert_true(bool(f[k]), "%s found on Game" % k)
+	assert_eq(g.director.step_count(), 7, "every time step on this build")
+	assert_eq(TutorialChecks.fastest(g.speeds()), 10, "4 = 10x is the fastest")
+	assert_eq(g.director.step_id(), "pause")
+	assert_eq(int(game.get("speed")), 1, "the pause step starts running")
+	# The lock only stops automatic slow-downs: the tutorial still pauses.
+	game.call("set_speed_lock", true)
+	g._set_speed(0)
+	assert_eq(int(game.get("speed")), 0, "paused while locked")
+	g._set_speed(10)
+	assert_eq(int(game.get("speed")), 10)
+	game.call("set_speed_lock", false)
+	while g.director.step_id() != "lock":
+		g.director.skip_step()
+	g.do_action({"do": "lock"})
+	assert_true(bool(game.get("speed_locked")), "Show me locks the speed")
+	g._process(0.3)
+	assert_true(g._completing > 0.0, "locking passes the step")
+	g.director.complete_step()
+	assert_eq(g.director.step_id(), "morning")
+	var w := ui.world()
+	var hour := (w.tick % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR
+	assert_true(hour >= 5 and hour < 20, "the tutorial valley is in daylight here (%d:00)" % hour)
+	assert_true(g.evening_pending(), "the night step runs on to the evening")
+	assert_eq(int(game.get("speed")), 0, "paused meanwhile")
+	assert_false(bool((game.call("can_skip") as Dictionary)["ok"]), "no skip by day")
+	g.run_to_evening(0.0)
+	assert_false(g.evening_pending())
+	assert_eq((w.tick % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR, 20, "evening")
+	assert_eq(int(game.get("speed")), 1, "running again")
+	assert_true(bool((game.call("can_skip") as Dictionary)["ok"]), "skip to morning possible now")
+	g.do_action({"do": "skip"})
+	assert_true(bool(game.get("skipping")), "Show me skips to morning")
+	var guard := 0
+	while bool(game.get("skipping")) and guard < 5000:
+		game.call("_process", 0.016)
+		guard += 1
+	assert_eq(w.tick % World.TICKS_PER_DAY, 7 * World.TICKS_PER_HOUR, "the skip ends at 07:00")
+	g._process(0.3)
+	assert_true(g._completing > 0.0, "the morning passes the step")

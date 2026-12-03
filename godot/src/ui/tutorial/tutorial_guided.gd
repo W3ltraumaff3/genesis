@@ -21,6 +21,7 @@ var director := TutorialDirector.new()
 
 var _base: Dictionary = {}
 var _step_time := 0.0
+var _evening_to := -1               ## fast-forward target tick ("evening" pre), -1: none
 var _acc := 0.0
 var _commands: Array[String] = []
 var _spot: Dictionary = {}           ## marker spot of the current step {tile: Vector2i, size: Vector2i}
@@ -151,6 +152,7 @@ func begin(chapter_id: String) -> bool:
 
 ## Ends the guided mode (the world keeps running at 1x).
 func stop() -> void:
+	_evening_to = -1
 	_lift_gates()
 	if overlay != null:
 		overlay.clear()
@@ -174,7 +176,7 @@ func is_running() -> bool:
 func features() -> Dictionary:
 	var g: Object = ui.game if ui != null else null
 	return {
-		"game.auto_slow": g != null and "auto_slow" in g,
+		"game.auto_slow": g != null and g.has_signal("slowed_down"),
 		"game.speed_locked": g != null and "speed_locked" in g,
 		"game.skip_to_morning": g != null and g.has_method("skip_to_morning"),
 	}
@@ -221,6 +223,7 @@ func _enter_step() -> void:
 	_commands.clear()
 	_spot = {}
 	_shown_hint = false
+	_evening_to = -1
 	if not director.in_review():
 		_pre(s.get("pre", {}))
 	var ctx := context(_needs_save_info(s))
@@ -280,6 +283,8 @@ func _process(delta: float) -> void:
 		return
 	if _want_speed >= 0 and ui.input_enabled and (_step_time < 0.6 or back_from_menu):
 		_set_speed(_want_speed)
+	if _evening_to >= 0:
+		run_to_evening(0.012)
 	_step_time += delta
 	_enforce_gates()
 	if _completing > 0.0:
@@ -375,14 +380,14 @@ func context(with_save: bool = false) -> Dictionary:
 	return ctx
 
 
-## Game.SPEEDS (SIM's list; tests and old builds: [0, 1, 2, 5, 20]).
+## Game.SPEEDS (SIM's list; fallback without it: [0, 1, 2, 5, 10]).
 func speeds() -> Array:
 	var g: Object = ui.game if ui != null else null
 	if g != null and g.get_script() != null:
 		var v: Variant = (g.get_script() as Script).get_script_constant_map().get("SPEEDS")
 		if v is Array:
 			return v
-	return [0, 1, 2, 5, 20]
+	return [0, 1, 2, 5, 10]
 
 
 ## Sets the speed through the top bar (keeps its buttons in step); a speed
@@ -627,6 +632,12 @@ func do_action(a: Dictionary) -> void:
 				_set_speed(TutorialChecks.fastest(speeds()))
 			else:
 				_set_speed(int(arg))
+		"lock":
+			if ui.hud_top != null and not bool(ui.game.get("speed_locked")):
+				ui.hud_top.toggle_lock()
+		"skip":
+			if ui.hud_top != null:
+				ui.hud_top.skip_to_morning()
 		"camera_move":
 			if rig != null and "target" in rig:
 				rig.set("target", Vector3(rig.get("target")) + Vector3(0, 0, -24))
@@ -655,6 +666,33 @@ func _pre(a: Dictionary) -> void:
 			ui.build_bar.set_category(str(a.get("arg", "homes")))
 		"speed":
 			_set_speed(int(a.get("arg", 1)))
+		"evening":
+			# Skip to morning works only at night (Game.can_skip): run the
+			# world on to the evening, a slice per frame, paused meanwhile.
+			var w := ui.world()
+			_evening_to = TutorialWorld.evening_tick(w) if w != null and not ui.is_client() else -1
+			if _evening_to >= 0:
+				_set_speed(0)
+
+
+## Advances the world towards `_evening_to` for at most `budget` seconds (all
+## of it when budget <= 0), through Game.step_tick so the view and the event
+## feed see every tick; then runs on at 1x.
+func run_to_evening(budget: float) -> void:
+	var w := ui.world() if ui != null else null
+	if w == null or ui.game == null or not ui.game.has_method("step_tick"):
+		_evening_to = -1
+		return
+	var t0 := Time.get_ticks_usec()
+	while w.tick < _evening_to and (budget <= 0.0 or float(Time.get_ticks_usec() - t0) < budget * 1e6):
+		ui.game.call("step_tick")
+	if w.tick >= _evening_to:
+		_evening_to = -1
+		_set_speed(1)
+
+
+func evening_pending() -> bool:
+	return _evening_to >= 0
 
 
 func _focus_marker() -> void:

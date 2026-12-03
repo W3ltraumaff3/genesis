@@ -94,7 +94,7 @@ Checks read the world replica and the HUD state only (`TutorialChecks`, pure fun
 | `settlers_answered` | - | no settler group waits in the town any more |
 | `speed` | `speed` (`fastest`, a number, `paused`, `faster`: > 1) | `Game.speed` matches |
 | `speed_locked` | - | `Game.speed_locked` is true |
-| `morning` | - | the world clock passed the next 06:00 after the step started |
+| `morning` | - | the world clock reached the next 07:00 after the step started (where a skip to morning ends, `speed.wake_hour`) |
 | `saved` | - | the world was saved after the step started (`Save.world_info(name).modified`) |
 | `menu_open` | - | the pause menu is open |
 | `tier` | `tier` | the town reached that tier |
@@ -111,7 +111,7 @@ Checks read the world replica and the HUD state only (`TutorialChecks`, pure fun
 
 - Info steps pause the world (`HudTop.set_speed(0)`); do steps run at `speed` (default 1x; waits such as construction use 5x). The speed before the tutorial is restored on exit. Chapter 9 leaves the speed to the player.
 - `allow` disables the other build categories (their tabs greyed with the tooltip "Not in this lesson"); placement tools of other categories are cancelled. Lifted when the step ends.
-- "Show me" (`show.do`): `category` (open the build category), `pick` (open its category and pick the building, ready to place at the marker), `focus` (move the camera to the marker), `open` (open a panel), `select_town` (open the town overview), `select_person` (select and look at the first villager), `prayers` (open Miracles > Prayers), `speed` (set a speed). The hint text replaces the step text's last line while shown.
+- "Show me" (`show.do`): `category` (open the build category), `pick` (open its category and pick the building, ready to place at the marker), `focus` (move the camera to the marker), `open` (open a panel), `select_town` (open the town overview), `select_person` (select and look at the first villager), `prayers` (open Miracles > Prayers), `speed` (set a speed), `lock` (lock the speed), `skip` (skip to morning). Step `pre` actions (run when a step starts, not in review): `camera_away`, `category`, `speed`, `evening` (§1.6). The hint text replaces the step text's last line while shown.
 
 ### 1.5 End of a chapter
 
@@ -119,18 +119,18 @@ Chapters close what they opened (Miracles, register, world map, guide, overlay, 
 
 **Exit tutorial** (panel menu) asks: **Keep playing here** or **Main menu**.
 
-### 1.6 Time chapter and SIM's speed API (assumptions)
+### 1.6 Time chapter and SIM's speed API
 
-Chapter 9 is written against the speed features stream SIM is adding; every feature-specific step carries `requires` and is dropped when the feature is missing, so the chapter works before and after SIM's change:
+Chapter 9 uses SIM's speed controls (simulation.md §2a). Feature-specific steps carry `requires` and are dropped when a build lacks the feature; on the current build all seven steps run (test `test_time_chapter_with_the_real_speed_api`):
 
-| Feature | Detected by | Step check |
-|---|---|---|
-| Speeds | `Game.SPEEDS` (script constant; today `[0, 1, 2, 5, 20]`, a 10x maximum works the same) | `speed: fastest` = the largest entry |
-| Auto slow-down on interesting events | `Game.auto_slow` property (bool) | info only |
-| Lock speed | `Game.speed_locked` property (bool) | `speed_locked` |
-| Skip to morning | `Game.skip_to_morning()` method | `morning` |
+| Feature | Detected by | Step | Keys |
+|---|---|---|---|
+| Speeds | `Game.SPEEDS` `[0, 1, 2, 5, 10]` | `pause` (`speed: paused`), `faster` (2x), `fastest` (`speed: fastest` = the largest entry, 10x) | Space, 1-4 (4 = 10x) |
+| Auto slow-down | signal `Game.slowed_down(text)` (`game.auto_slow`; table `balance.json speed.slow_down`) | `autoslow`, info only | - |
+| Lock speed | `Game.speed_locked` / `set_speed_lock(on)` (`game.speed_locked`) | `lock`, check `speed_locked`; Show me: `lock` | lock button |
+| Skip to morning | `Game.skip_to_morning()` (`game.skip_to_morning`; `can_skip()` only 20:00-05:00, ends at 07:00, `cancel_skip()`) | `morning`, check `morning`; Show me: `skip` | N, moon button |
 
-HUD highlights for the lock and skip buttons search the top bar for a button whose tooltip contains "lock" / "morning". Reconcile after merging if SIM picks other names: the names live in `tutorial.json` (`requires`) and `TutorialChecks`.
+The lock only stops automatic slow-downs: the tutorial's own pauses (`HudTop.set_speed`) still apply while it is on. Skipping works only at night, so the `morning` step's `pre: {do: "evening"}` runs the world on to 20:30 when it starts by day (`TutorialWorld.evening_tick`), through `Game.step_tick` a 12 ms slice per frame while paused, then resumes at 1x; the player then presses N or clicks the moon button. HUD highlights for the lock and skip buttons search the top bar for a button whose tooltip contains "lock" / "morning".
 
 ### 1.7 Solo only
 
