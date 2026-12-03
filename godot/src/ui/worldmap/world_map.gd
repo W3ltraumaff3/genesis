@@ -135,7 +135,7 @@ static func believers(w: World, town_id: int) -> Dictionary:
 
 ## Trade routes from ECON: [{from, to, good, amount}].
 static func trade_routes(w: World) -> Array:
-	for name in ["trade_routes", "trades", "trade"]:
+	for name in ["caravans", "trade_routes", "trades", "trade"]:
 		var v: Variant = GameUiData.field(w, name)
 		if v is Array:
 			return v
@@ -297,6 +297,16 @@ func _fill_side(w: World) -> void:
 		row.add_child(dot)
 		row.add_child(GameUiStyle.label("%s: %d" % [ui.player_name(int(g)) if int(g) != 0 else tr("The gods"), int(gods[g])], "Small"))
 		_side.add_child(row)
+	var standings: Variant = GameUiData.sim_call("SimRivals", "standings", [w]) if w.mode == "rivals" else null
+	if standings is Array and not (standings as Array).is_empty():
+		_side.add_child(HSeparator.new())
+		_side.add_child(GameUiStyle.label(tr("Rival gods"), "SectionTitle"))
+		var rank := 1
+		for st in standings:
+			if st is Dictionary:
+				_side.add_child(GameUiStyle.label("%d. %s · %d %s · %s" % [rank, str(st.get("name", "")), int(st.get("devotees", 0)), tr("devotees"),
+					GameUiData.tier_name(int(st.get("best_tier", 0)))], "Small", true))
+				rank += 1
 	_side.add_child(HSeparator.new())
 	_side.add_child(GameUiStyle.label(tr("Trade"), "SectionTitle"))
 	var routes := trade_routes(w)

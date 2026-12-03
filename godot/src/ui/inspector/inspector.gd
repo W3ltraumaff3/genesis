@@ -623,11 +623,11 @@ func _build_structure(w: World, s: Structure) -> void:
 
 
 func _hasten_button(row: HBoxContainer, s: Structure) -> void:
-	var type := GameUi.command_type(["use_power", "power", "cast_power"])
+	var type := PowersPanel.command_for(PowersPanel.def("hasten"))
 	if type == "":
 		return
 	var hours := float(SimCatalog.building(s.type).get("work_hours", 0)) * (1.0 - s.progress)
-	var cost := int(ceil(hours))
+	var cost := maxi(1, int(ceil(hours * float(PowersPanel.def("hasten")["cost"]))))
 	var sid := s.id
 	var b := GameUiStyle.button(tr("Hasten (%d faith)") % cost, "PrimaryButton", func() -> void:
 		ui.submit({"type": type, "power": "hasten", "structure": sid, "target": sid, "town": s.town_id}), tr("Finish it now with a golden flash"))
@@ -816,17 +816,30 @@ func _build_town(w: World, t: Town) -> void:
 	if policies is Dictionary and not (policies as Dictionary).is_empty():
 		for k in policies:
 			var row := GameUiStyle.hbox(8)
-			var l := GameUiStyle.label(str(k).capitalize(), "Small")
+			var names := {"tax": "Taxes and rent", "auto_trade": "Trade with travelling merchants", "trade_open": "Open borders for trade"}
+			var l := GameUiStyle.label(tr(str(names.get(str(k), str(k).capitalize()))), "Small")
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(l)
 			var val := GameUiStyle.label(str(policies[k]), "Value")
 			row.add_child(val)
+			var key := str(k)
 			if pol_type != "" and (policies[k] is bool):
-				var key := str(k)
+				val.visible = false
 				var cb := CheckButton.new()
 				cb.button_pressed = bool(policies[k])
+				cb.focus_mode = Control.FOCUS_NONE
 				cb.toggled.connect(func(on: bool) -> void: ui.submit({"type": pol_type, "town": t.id, "policy": key, "value": on}))
 				row.add_child(cb)
+			elif pol_type != "" and key == "tax":
+				val.visible = false
+				var opt := OptionButton.new()
+				opt.focus_mode = Control.FOCUS_NONE
+				var levels := ["low", "normal", "high"]
+				for lv in levels:
+					opt.add_item(tr(str(lv).capitalize()))
+				opt.select(maxi(0, levels.find(str(policies[k]))))
+				opt.item_selected.connect(func(i: int) -> void: ui.submit({"type": pol_type, "town": t.id, "policy": "tax", "value": levels[i]}))
+				row.add_child(opt)
 			pol.add_child(row)
 	else:
 		pol.add_child(GameUiStyle.label(tr("Policies (taxes, rations, work hours) come with the town hall at the Town tier."), "Caption", true))

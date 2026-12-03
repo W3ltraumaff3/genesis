@@ -12,6 +12,7 @@ var _tier_title: Label
 var _tier_list: VBoxContainer
 var _arrow: Button
 var _sig := ""
+var _scenario: Label
 
 
 func _ready() -> void:
@@ -36,6 +37,10 @@ func _ready() -> void:
 	v.add_child(head)
 	_body = GameUiStyle.vbox(8)
 	v.add_child(_body)
+	_scenario = GameUiStyle.label("", "Small", true)
+	_scenario.add_theme_color_override("font_color", GameUiStyle.WOOD)
+	_scenario.visible = false
+	_body.add_child(_scenario)
 	_goals = GameUiStyle.vbox(8)
 	_body.add_child(_goals)
 	_body.add_child(HSeparator.new())
@@ -64,6 +69,25 @@ func refresh() -> void:
 	var all := GameUiData.goals(w, t, s)
 	var active := GameUiData.active_goals(all, 3)
 	var checks := GameUiData.tier_checklist(w, t, s)
+	# Scenario (ECON: World.scenario {id, state, day_limit, text}).
+	var sc: Variant = GameUiData.field(w, "scenario")
+	if sc is Dictionary and not (sc as Dictionary).is_empty() and str((sc as Dictionary).get("id", "")) != "":
+		var d: Dictionary = sc
+		var state := str(d.get("state", "running"))
+		var line := tr("Scenario: %s") % tr(str(d.get("text", d["id"])))
+		if state == "won":
+			line += "
+" + tr("Won! %s") % str(d.get("result", ""))
+		elif state == "lost":
+			line += "
+" + tr("Lost: %s") % str(d.get("result", ""))
+		elif int(d.get("day_limit", 0)) > 0:
+			line += "
+" + tr("Day %d of %d") % [w.day() + 1, int(d["day_limit"])]
+		_scenario.text = line
+		_scenario.visible = true
+	else:
+		_scenario.visible = false
 	var sig := str(active) + str(checks)
 	if sig == _sig:
 		return

@@ -60,11 +60,18 @@ static func build(w: World, kind: String, player_colors: Callable = Callable()) 
 	var ny := int(ceil(float(rect.size.y) / stride))
 	var img := Image.create(maxi(1, nx), maxi(1, ny), false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
+	var econ := GameUiData.has_sim("SimCoverage", "grid")
 	match kind:
 		"water", "faith", "market", "health", "school":
-			_coverage(w, kind, rect, stride, img)
+			if econ:
+				_econ_coverage(w, kind, rect, stride, img)
+			else:
+				_coverage(w, kind, rect, stride, img)
 		"beauty":
-			_heat(w, rect, stride, img, beauty_grid(w), 12.0, Color("#6a5a8a"), COLORS["beauty"])
+			if econ:
+				_econ_beauty(w, rect, stride, img)
+			else:
+				_heat(w, rect, stride, img, beauty_grid(w), 12.0, Color("#6a5a8a"), COLORS["beauty"])
 		"happiness":
 			_happiness(w, rect, stride, img)
 		"jobs":
@@ -102,6 +109,11 @@ static func providers(w: World, kind: String) -> Array[Dictionary]:
 
 ## Coverage value 0..1 at a tile (ECON's grid when present).
 static func coverage_at(w: World, kind: String, tile: Vector2i, provs: Array[Dictionary] = []) -> float:
+	if GameUiData.has_sim("SimCoverage", "at"):
+		var best := 0
+		for tid in World.sorted_ids(w.towns):
+			best = maxi(best, int(GameUiData.sim_call("SimCoverage", "at", [w, int(tid), kind, tile], 0)))
+		return float(best) / 255.0
 	var grids: Variant = GameUiData.field(w, "coverage")
 	if grids is Dictionary and (grids as Dictionary).has(kind):
 		var g: Variant = grids[kind]
@@ -278,3 +290,50 @@ static func _territory(w: World, rect: Rect2i, stride: int, img: Image, player_c
 			if int(top) != 0 and player_colors.is_valid():
 				col = player_colors.call(int(top))
 			_fill_rect(img, rect, stride, Rect2i(s.tile, s.footprint), Color(col, 0.9))
+
+
+## ECON's coverage grids (SimCoverage.grid: origin, size, data 0..255).
+static func _econ_coverage(w: World, kind: String, rect: Rect2i, stride: int, img: Image) -> void:
+	var col: Color = COLORS[kind]
+	for tid in World.sorted_ids(w.towns):
+		var g: Dictionary = GameUiData.sim_call("SimCoverage", "grid", [w, int(tid), kind], {})
+		var o: Vector2i = g.get("origin", Vector2i.ZERO)
+		var sz: Vector2i = g.get("size", Vector2i.ZERO)
+		var data: PackedByteArray = g.get("data", PackedByteArray())
+		for y in range(0, sz.y, stride):
+			for x in range(0, sz.x, stride):
+				var i := y * sz.x + x
+				if i < data.size() and data[i] > 0:
+					_px(img, rect, stride, o + Vector2i(x, y), Color(col, 0.18 + 0.32 * float(data[i]) / 255.0))
+		for sid in SimTowns.index(w, int(tid))["homes"]:
+			var h: Structure = w.structures[sid]
+			var ok := int(GameUiData.sim_call("SimCoverage", "at", [w, int(tid), kind, h.entrance], 0)) > 0 				or int(GameUiData.sim_call("SimCoverage", "at", [w, int(tid), kind, Vector2i(Vector2(h.tile) + Vector2(h.footprint) * 0.5)], 0)) > 0
+			_fill_rect(img, rect, stride, Rect2i(h.tile, h.footprint), Color(GameUiStyle.LEAF_LIGHT, 0.85) if ok else Color(GameUiStyle.BERRY_LIGHT, 0.85))
+	for pv in providers(w, kind):
+		var s: Structure = w.structures[int(pv["id"])]
+		_fill_rect(img, rect, stride, Rect2i(s.tile, s.footprint), Color(col.lightened(0.3), 0.95))
+
+
+## ECON's beauty 0..100 (base 30; 70+ counts as beautiful).
+static func _econ_beauty(w: World, rect: Rect2i, stride: int, img: Image) -> void:
+	for tid in World.sorted_ids(w.towns):
+		var g: Dictionary = GameUiData.sim_call("SimCoverage", "grid", [w, int(tid), "beauty"], {})
+		var o: Vector2i = g.get("origin", Vector2i.ZERO)
+		var sz: Vector2i = g.get("size", Vector2i.ZERO)
+		var data: PackedByteArray = g.get("data", PackedByteArray())
+		for y in range(0, sz.y, stride):
+			for x in range(0, sz.x, stride):
+				var i := y * sz.x + x
+				if i >= data.size():
+					continue
+				var v := float(data[i])
+				if absf(v - 30.0) < 4.0:
+					continue
+				var c: Color
+				if v >= 70.0:
+					c = Color(COLORS["beauty"], 0.6)
+				elif v > 30.0:
+					c = Color(Color("#e0a0d8"), 0.15 + 0.35 * (v - 30.0) / 40.0)
+				else:
+					c = Color(Color("#7a5a3a"), 0.2 + 0.4 * (30.0 - v) / 30.0)
+				_px(img, rect, stride, o + Vector2i(x, y), c)

@@ -339,8 +339,9 @@ func _add_actions(card: Dictionary, row: HBoxContainer) -> void:
 			row.add_child(b_no)
 			row.add_child(b_yes)
 		"feud":
-			var type := GameUi.command_type(["mediate_feud", "use_power", "power"])
-			var cost := 25
+			var md := PowersPanel.def("mediate")
+			var type := PowersPanel.command_for(md)
+			var cost := int(md.get("cost", 25))
 			var b := GameUiStyle.button(tr("Mediate (%d faith)") % cost, "PrimaryButton", func() -> void:
 				var cmd := {"type": type, "feud": card.get("feud", 0), "power": "mediate", "town": int(card.get("town", ui.town_id))}
 				var ppl: Array = card.get("people", [])

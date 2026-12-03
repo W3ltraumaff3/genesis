@@ -37,6 +37,59 @@ static func t(text: String) -> String:
 	return TranslationServer.translate(text)
 
 
+# --- bridge to simulation classes that may not exist yet (ECON) -------------------
+
+static var _scripts: Dictionary = {}
+
+
+## A global script class by name, or null when the project does not have it.
+static func sim_script(name: String) -> GDScript:
+	if _scripts.has(name):
+		return _scripts[name]
+	var s: GDScript = null
+	for c in ProjectSettings.get_global_class_list():
+		if str(c.get("class", "")) == name:
+			s = load(str(c["path"])) as GDScript
+			break
+	_scripts[name] = s
+	return s
+
+
+## True when `cls.method` exists as a static function.
+static func has_sim(cls: String, method: String) -> bool:
+	var s := sim_script(cls)
+	if s == null:
+		return false
+	for m in s.get_script_method_list():
+		if str(m["name"]) == method:
+			return true
+	return false
+
+
+## Calls a static simulation function; `fallback` when it does not exist.
+static func sim_call(cls: String, method: String, args: Array, fallback: Variant = null) -> Variant:
+	if not has_sim(cls, method):
+		return fallback
+	return sim_script(cls).callv(method, args)
+
+
+## A data file under res://src/data (cached), {} when missing.
+static var _data: Dictionary = {}
+
+
+static func data_file(name: String) -> Dictionary:
+	if _data.has(name):
+		return _data[name]
+	var path := "res://src/data/%s.json" % name
+	var d: Dictionary = {}
+	if FileAccess.file_exists(path):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if parsed is Dictionary:
+			d = parsed
+	_data[name] = d
+	return d
+
+
 ## Reads a field that may not exist yet (SIM-LIFE / ECON additions).
 static func field(obj: Object, name: String, fallback: Variant = null) -> Variant:
 	if obj == null or not (name in obj):
@@ -89,6 +142,9 @@ static func faith_of(w: World, town: Town, player: int) -> float:
 
 ## Faith income per game day (ECON adds it; -1 = unknown).
 static func faith_income(w: World, town: Town, player: int) -> float:
+	var v0: Variant = sim_call("SimFaith", "income_per_day", [w, player])
+	if v0 != null:
+		return float(v0)
 	for name in ["faith_income", "faith_per_day"]:
 		var v: Variant = field(town, name)
 		if v is Dictionary:
@@ -181,6 +237,19 @@ static func tier_checklist(w: World, town: Town, sm: Dictionary = {}) -> Array[D
 	var out: Array[Dictionary] = []
 	if w == null or town == null or town.tier >= Town.Tier.TOWN:
 		return out
+	var tp: Variant = sim_call("SimGoals", "tier_progress", [w, town])
+	if tp is Dictionary and (tp as Dictionary).get("requirements") is Array:
+		for r in tp["requirements"]:
+			if r is Dictionary:
+				var have := float(r.get("have", 0))
+				var need := float(r.get("need", 1))
+				var hv: Variant = r.get("have", 0)
+				var text := ("%.1f / %d" % [have, int(need)]) if hv is float else ("%d / %d" % [int(have), int(need)])
+				if need == 1.0 and str(r.get("id", "")).begins_with("building_"):
+					text = t("Built") if bool(r.get("ok", false)) else t("Missing")
+				out.append({"label": t(str(r.get("text", ""))), "done": bool(r.get("ok", false)), "value": text,
+					"fraction": clampf(have / need, 0.0, 1.0) if need > 0.0 else 1.0})
+		return out
 	var s := sm if not sm.is_empty() else summary(w, town)
 	var next := town.tier + 1
 	var req: Dictionary = SimCatalog.bal("tiers." + SimCatalog.TIER_IDS[next], {})
@@ -257,6 +326,20 @@ static func goals(w: World, town: Town, sm: Dictionary = {}) -> Array[Dictionary
 	if w == null or town == null:
 		return out
 	var src: Variant = field(town, "goals")
+	# ECON: Town.goals = {active, done, progress} with definitions in goals.json.
+	if src is Dictionary and (src as Dictionary).has("active"):
+		var act: Variant = sim_call("SimGoals", "active", [w, town], [])
+		for g in act:
+			if g is Dictionary:
+				var target := float(g.get("target", 1.0))
+				var value := float(g.get("progress", 0.0))
+				var vt := ("%.1f / %d" % [value, int(target)]) if target < 10.0 and value != floor(value) else ("%d / %d" % [int(value), int(target)])
+				if target <= 1.0 and value <= 1.0:
+					vt = "%d%%" % int(value / maxf(target, 0.001) * 100.0)
+				out.append({"id": str(g.get("id", "")), "title": t(str(g.get("text", ""))), "text": "",
+					"progress": clampf(value / target, 0.0, 1.0) if target > 0.0 else 0.0, "value": vt,
+					"reward": t("+%d faith") % int(g.get("reward", 0)), "done": bool(g.get("done", false))})
+		return out
 	if src == null:
 		src = field(w, "goals")
 	if src is Array and not (src as Array).is_empty():
@@ -353,10 +436,19 @@ static func alerts(w: World, town: Town, sm: Dictionary = {}) -> Array[Dictionar
 				var d: Dictionary = a
 				if d.has("town") and int(d["town"]) != town.id:
 					continue
-				var chain: Array = d.get("chain", d.get("causes", []))
-				out.append({"id": str(d.get("id", d.get("kind", ""))), "severity": str(d.get("severity", "warn")),
-					"glyph": str(d.get("glyph", _alert_glyph(str(d.get("kind", ""))))), "title": str(d.get("text", d.get("title", ""))),
-					"chain": chain, "focus": d.get("focus", {})})
+				var chain: Array = (d.get("chain", d.get("causes", [])) as Array).duplicate()
+				if str(d.get("fix", "")) != "":
+					chain.append(t("Fix: %s") % str(d["fix"]))
+				var title := str(d.get("title", d.get("text", "")))
+				# ECON writes the whole chain in one line: "Food for 1.5 days: 2 of 4 farm slots empty; ...".
+				if not d.has("title") and title.contains(": ") and not chain.is_empty():
+					title = title.split(": ")[0]
+				var sev := str(d.get("severity", d.get("level", "warn")))
+				if sev == "danger":
+					sev = "alert"
+				var id := str(d.get("id", d.get("kind", "")))
+				out.append({"id": id, "severity": sev, "glyph": str(d.get("glyph", _alert_glyph(id))), "title": title,
+					"chain": chain, "focus": d.get("focus", {"kind": "town", "id": town.id})})
 		return out
 	var s := sm if not sm.is_empty() else summary(w, town)
 	var idx := SimTowns.index(w, town.id)
@@ -477,6 +569,10 @@ static func _alert_glyph(kind: String) -> String:
 			return "drop"
 		"faith":
 			return "flame"
+		"tools":
+			return "tools"
+		"wages":
+			return "coins"
 	return "exclaim"
 
 

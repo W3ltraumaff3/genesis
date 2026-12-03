@@ -11,24 +11,26 @@ extends PanelContainer
 ## matching power can answer.
 
 const POWERS: Array[Dictionary] = [
-	{"id": "hasten", "name": "Hasten construction", "cost": 1, "per": "per work hour", "target": "site", "glyph": "hourglass",
+	{"id": "hasten", "cmd": "power_hasten", "name": "Hasten construction", "cost": 1, "per": "per work hour", "target": "site", "glyph": "hourglass",
 		"text": "Finish a building site at once with a golden flash.", "target_text": "a building site"},
-	{"id": "bless", "name": "Bless field", "cost": 15, "target": "field", "glyph": "sparkle",
+	{"id": "bless", "cmd": "power_bless_field", "name": "Bless field", "cost": 15, "target": "field", "glyph": "sparkle",
 		"text": "+50% harvest from a field for 2 days.", "target_text": "a farm field"},
-	{"id": "rain", "name": "Gentle rain", "cost": 20, "target": "tile", "radius": 6, "glyph": "rain",
-		"text": "Soft rain raises the fertility of the land and puts out fires.", "target_text": "a place"},
-	{"id": "heal", "name": "Heal", "cost": 10, "target": "person", "glyph": "cross",
+	{"id": "rain", "cmd": "power_rain", "name": "Gentle rain", "cost": 20, "target": "tile", "radius": 6, "glyph": "rain",
+		"text": "Soft rain makes the soil around fields more fertile.", "target_text": "a place near fields"},
+	{"id": "heal", "cmd": "power_heal", "name": "Heal", "cost": 10, "target": "person", "glyph": "cross",
 		"text": "Cures sickness; health back to full.", "target_text": "a villager"},
-	{"id": "provide", "name": "Provide", "cost": 20, "per": "10 food", "target": "household", "glyph": "bread",
+	{"id": "provide", "cmd": "power_provide", "name": "Provide", "cost": 2, "per": "per food", "amount": 10, "target": "household", "glyph": "bread",
 		"text": "10 food appears in a household's pantry.", "target_text": "a home"},
-	{"id": "inspire", "name": "Inspire", "cost": 15, "target": "person", "glyph": "sun",
+	{"id": "inspire", "cmd": "power_inspire", "name": "Inspire", "cost": 15, "target": "person", "glyph": "sun",
 		"text": "A villager's mood rises by 25 for a day.", "target_text": "a villager"},
-	{"id": "nudge", "name": "Nudge hearts", "cost": 20, "target": "person", "glyph": "heart",
+	{"id": "nudge", "cmd": "power_nudge_hearts", "name": "Nudge hearts", "cost": 20, "target": "person", "second": "person", "glyph": "heart",
 		"text": "+15 affection between two people. They may refuse.", "target_text": "the first villager"},
-	{"id": "command", "name": "Command", "cost": 10, "target": "person", "glyph": "exclaim",
-		"text": "Turn a suggestion into an order. Breeds fear and resentment.", "target_text": "a villager"},
-	{"id": "smite", "name": "Smite", "cost": 0, "target": "tile", "radius": 1, "glyph": "bolt",
-		"text": "Free, but fear-based faith yields less and drives people away.", "target_text": "a place"},
+	{"id": "mediate", "cmd": "power_mediate", "name": "Mediate feud", "cost": 25, "target": "person", "second": "person", "glyph": "speech",
+		"text": "Ends a feud between two households if both trust you enough.", "target_text": "someone from one family"},
+	{"id": "command", "cmd": "power_command", "name": "Command", "cost": 10, "target": "person", "second": "structure", "glyph": "exclaim",
+		"text": "Order someone to a job, even a full one. Breeds fear and resentment.", "target_text": "a villager"},
+	{"id": "smite", "cmd": "power_smite", "name": "Smite", "cost": 0, "target": "person", "glyph": "bolt",
+		"text": "Free, but fear-based faith yields less and drives people away.", "target_text": "a villager"},
 ]
 
 var ui: GameUi
@@ -179,17 +181,21 @@ func _power_button(p: Dictionary) -> Button:
 
 
 ## The power definitions with ECON's costs when it has them.
+## The power definitions with ECON's costs (powers.json) when present.
 static func defs() -> Array[Dictionary]:
-	var bal: Variant = SimCatalog.bal("powers", {})
+	var table: Dictionary = GameUiData.data_file("powers").get("powers", {})
 	var out: Array[Dictionary] = []
 	for p in POWERS:
 		var d := p.duplicate()
-		if bal is Dictionary and (bal as Dictionary).has(d["id"]):
-			var e: Variant = bal[d["id"]]
-			if e is Dictionary:
-				d["cost"] = int((e as Dictionary).get("cost", d["cost"]))
-			elif e is int or e is float:
-				d["cost"] = int(e)
+		var e: Variant = table.get(str(d["cmd"]))
+		if e is Dictionary:
+			var ed: Dictionary = e
+			if ed.has("cost"):
+				d["cost"] = int(ed["cost"])
+			elif ed.has("per_hour"):
+				d["cost"] = int(ed["per_hour"])
+			elif ed.has("per_food"):
+				d["cost"] = int(ed["per_food"])
 		out.append(d)
 	return out
 
@@ -201,13 +207,22 @@ static func def(id: String) -> Dictionary:
 	return {}
 
 
-static func command_kind() -> String:
+## Command type for a power: ECON's own ("power_heal") or a generic one.
+static func command_for(d: Dictionary) -> String:
+	if GameUi.has_command(str(d.get("cmd", ""))):
+		return str(d["cmd"])
 	return GameUi.command_type(["use_power", "power", "cast_power"])
+
+
+static func command_kind() -> String:
+	return command_for(POWERS[3])
 
 
 func cost_text(d: Dictionary) -> String:
 	var c := int(d["cost"])
 	if d.has("per"):
+		if d.has("amount"):
+			return tr("%d faith") % (c * int(d["amount"]))
 		return tr("%d faith %s") % [c, tr(str(d["per"]))]
 	return tr("Free") if c == 0 else tr("%d faith") % c
 
@@ -216,7 +231,7 @@ func use(id: String) -> void:
 	var d := def(id)
 	if d.is_empty():
 		return
-	if command_kind() == "":
+	if command_for(d) == "":
 		ui.toast(tr("Miracles arrive with the faith update"), "info")
 		return
 	d["cost_text"] = cost_text(d)
@@ -225,7 +240,8 @@ func use(id: String) -> void:
 
 
 func _cast(d: Dictionary, target: Dictionary, extra: Dictionary = {}) -> void:
-	var cmd := {"type": command_kind(), "power": d["id"], "town": ui.town_id, "target_kind": target["kind"],
+	var type := command_for(d)
+	var cmd := {"type": type, "power": d["id"], "town": ui.town_id, "target_kind": target["kind"],
 		"target": int(target.get("id", 0))}
 	var tile: Vector2i = target.get("tile", Vector2i(-1, -1))
 	if tile.x >= 0:
@@ -233,21 +249,45 @@ func _cast(d: Dictionary, target: Dictionary, extra: Dictionary = {}) -> void:
 	match str(target["kind"]):
 		"person":
 			cmd["person"] = int(target["id"])
+			var p: Person = ui.world().people.get(int(target["id"]))
+			if p != null:
+				cmd["town"] = p.town_id
 		"structure":
 			cmd["structure"] = int(target["id"])
+			var s: Structure = ui.world().structures.get(int(target["id"]))
+			if s != null:
+				cmd["town"] = s.town_id
 		"household":
 			cmd["household"] = int(target["id"])
+	if d.has("amount"):
+		cmd["amount"] = int(d["amount"])
 	cmd.merge(extra, true)
-	if str(d["id"]) == "nudge" and not extra.has("other"):
-		var second := d.duplicate()
-		second["target_text"] = tr("the second villager")
-		ui.toast(tr("Now pick the second villager"), "info")
-		ui.build_tool.start_power(second, func(t2: Dictionary) -> void:
-			_cast(d, target, {"other": int(t2.get("id", 0)), "person_b": int(t2.get("id", 0))}))
+	var second := str(d.get("second", ""))
+	if second != "" and not extra.has("_second"):
+		var d2 := d.duplicate()
+		d2.erase("second")
+		d2["target"] = second
+		d2["target_text"] = tr("the second villager") if second == "person" else tr("the workplace")
+		ui.toast(tr("Now pick the second villager") if second == "person" else tr("Now pick the workplace"), "info")
+		ui.build_tool.start_power(d2, func(t2: Dictionary) -> void:
+			var more := {"_second": true}
+			if second == "person":
+				more["other"] = int(t2.get("id", 0))
+			else:
+				more["workplace"] = int(t2.get("id", 0))
+			_cast(d, target, more))
 		return
+	cmd.erase("_second")
 	ui.submit(cmd, func(r: Dictionary) -> void:
 		if bool(r.get("ok", false)):
-			ui.toast(tr("%s!") % tr(str(d["name"])), "ok"))
+			if r.has("accepted") and not bool(r["accepted"]):
+				ui.toast(tr("They did not take the hint this time"), "info")
+			else:
+				ui.toast(tr("%s!") % tr(str(d["name"])), "ok")
+			var audio := ui.get_node_or_null("/root/Audio") if ui.is_inside_tree() else null
+			var snd := {"bless": "miracle_bless", "heal": "miracle_heal", "rain": "miracle_rain", "hasten": "miracle_hasten"}
+			if audio != null and audio.has_method("on_event") and snd.has(str(d["id"])):
+				audio.call("on_event", snd[str(d["id"])], {}))
 
 
 func refresh() -> void:
@@ -257,8 +297,8 @@ func refresh() -> void:
 	var faith := float(ui.summary().get("faith", 0.0))
 	var inc := float(ui.summary().get("faith_income", -1.0))
 	_faith.text = tr("%d faith") % int(faith) + (("  (+%d/day)" % int(inc)) if inc >= 0.0 else "")
-	var available := command_kind() != ""
 	for d in defs():
+		var available := command_for(d) != ""
 		var b: Button = _btns[d["id"]]
 		var c := int(d["cost"])
 		(b.find_child("Cost", true, false) as Label).text = cost_text(d)
@@ -305,10 +345,12 @@ func petitions(w: World) -> Array[Dictionary]:
 			if not (e is Dictionary):
 				continue
 			var d: Dictionary = e
-			if bool(d.get("answered", false)) or (d.has("town") and t != null and int(d["town"]) != t.id):
+			var state := str(d.get("state", "open"))
+			if state != "open" or bool(d.get("answered", false)) or (d.has("town") and t != null and int(d["town"]) != t.id):
 				continue
-			out.append({"id": d.get("id", 0), "person": int(d.get("person", d.get("person_id", 0))), "need": str(d.get("need", "")),
-				"text": str(d.get("text", "")), "power": _power_for(str(d.get("need", ""))), "derived": false,
+			var need := str(d.get("kind", d.get("need", "")))
+			out.append({"id": d.get("id", 0), "person": int(d.get("person", d.get("person_id", 0))), "need": need,
+				"text": str(d.get("text", "")), "power": _power_for(need), "derived": false, "cost": int(d.get("cost", -1)),
 				"expires": int(d.get("expires", d.get("expires_tick", 0)))})
 		return out
 	if t == null:
@@ -335,8 +377,12 @@ static func _power_for(need: String) -> String:
 			return "heal"
 		"hunger", "food":
 			return "provide"
-		"rain", "harvest":
+		"rain":
 			return "rain"
+		"harvest":
+			return "bless"
+		"inspire", "marriage":
+			return "inspire"
 		"fun", "social", "comfort", "faith", "mood":
 			return "inspire"
 	return ""
@@ -388,13 +434,22 @@ func _prayer_row(w: World, pt: Dictionary) -> Control:
 	var answer := GameUi.command_type(["answer_petition", "grant_petition"])
 	if not bool(pt["derived"]) and answer != "":
 		var pet_id: Variant = pt["id"]
-		row.add_child(GameUiStyle.button(tr("Answer"), "PrimaryButton", func() -> void:
+		var cost := int(pt.get("cost", -1))
+		var label := tr("Answer (%d faith)") % cost if cost > 0 else tr("Answer")
+		row.add_child(GameUiStyle.button(label, "PrimaryButton", func() -> void:
 			ui.submit({"type": answer, "petition": pet_id, "town": ui.town_id}, func(r: Dictionary) -> void:
 				if bool(r.get("ok", false)):
 					ui.toast(tr("Your answer is felt. Devotion grows."), "ok")
-					_sig = ""), tr("Grant the prayer (costs faith)")))
+					_sig = ""), tr("Grant the prayer") if cost <= 0 else tr("Grant the prayer: costs %d faith") % cost))
+		row.add_child(GameUiStyle.button(tr("Decline"), "SecondaryButton", func() -> void:
+			ui.submit({"type": answer, "petition": pet_id, "decline": true, "town": ui.town_id}, func(r: Dictionary) -> void:
+				if bool(r.get("ok", false)):
+					_sig = ""), tr("Close the prayer unanswered (devotion drops a little)")))
+		if int(pt.get("expires", 0)) > w.tick:
+			var left := float(int(pt["expires"]) - w.tick) / float(World.TICKS_PER_HOUR)
+			v.add_child(GameUiStyle.label(tr("Waits %d more hours") % int(ceil(left)), "Hint"))
 	var pw := str(pt["power"])
-	if pw != "" and command_kind() != "":
+	if pw != "" and bool(pt["derived"]) and command_for(def(pw)) != "":
 		var d := def(pw)
 		var b := GameUiStyle.button("%s (%s)" % [tr(str(d["name"])), cost_text(d)], "PrimaryButton" if bool(pt["derived"]) or answer == "" else "SecondaryButton",
 			func() -> void: _direct(d, pid))
