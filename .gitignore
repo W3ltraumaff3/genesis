@@ -51,3 +51,9 @@ godot/assets/audio/licensed/**
 !godot/assets/audio/licensed/.gitignore
 !godot/assets/audio/licensed/README.md
 licensed-audio/
+
+# Purchased character/animal packs, converted by godot/tools/blender/build_licensed_*.py:
+# licensed, never committed. Only the README and .gitignore there are tracked.
+godot/assets/licensed/**
+!godot/assets/licensed/README.md
+!godot/assets/licensed/.gitignore

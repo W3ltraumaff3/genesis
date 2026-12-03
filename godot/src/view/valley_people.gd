@@ -1,133 +1,75 @@
 class_name ValleyPeople
 extends Node3D
-## Villagers: one small rig of shared low-poly parts per person (tinted per
-## instance), placed by interpolating prev_pos -> pos and animated
-## procedurally from the `anim` hint (walk, carry, work_hoe, work_axe,
-## work_pick, build, sit, sleep, pray, talk, eat, play, idle, dead).
+## Villagers: one rigged, animated character per person (CharacterRig from
+## the active CharacterLibrary: our Blender kit, or a licensed pack), placed
+## by interpolating prev_pos -> pos. SIM's `anim` hint is turned into a clip
+## and props by VillagerAnimMap; the look comes from VillagerLook (matches
+## the register portrait).
+##
+## Performance: mesh LOD by distance, animation LOD (far rigs advance every
+## few frames with the summed delta), off-screen rigs don't animate, hidden
+## rigs cost nothing.
 
-const FAR := 150.0
 ## Villagers are drawn slightly larger than life so they read from the strategy camera.
 const READABILITY := 1.15
 const HIDE := 280.0
+## Mesh LOD switch distances (metres from the camera).
+const LOD_NEAR := 32.0
+const LOD_FAR := 75.0
+## Animation update rate by distance: [max distance, update every n frames].
+const ANIM_RATE := [[40.0, 1], [80.0, 2], [140.0, 3], [INF, 6]]
+const SOUND_RANGE := 40.0
 
 var world: World
 var terrain: ValleyTerrain
 var buildings: ValleyBuildings
 ## Audio autoload (optional): work hits play near the camera.
 var audio: Node
-const SOUND_RANGE := 40.0
-var _rigs: Dictionary = {}   ## id -> Dictionary
 ## Floating alert icons (hungry, sick, homeless) above villagers.
 var show_alerts := true
-## Face details are dropped beyond this distance (head LOD).
-const FACE_LOD := 45.0
+var library: CharacterLibrary
+var _rigs: Dictionary = {}   ## id -> Dictionary
 var _holders: Dictionary = {}   ## parent id -> baby id carried this frame
+var _held: Dictionary = {}      ## baby id -> true while carried
 var _alert_timer := 0.0
 var _icons: Dictionary = {}     ## icon name -> Texture2D
 var _time := 0.0
 var _frame := 0
+## Counters of the last update (tests, benchmarks).
+var stats := {"visible": 0, "animated": 0, "lod": [0, 0, 0]}
 
 
 func setup(w: World, t: ValleyTerrain) -> void:
 	world = w
 	terrain = t
-
-
-func _part(parent: Node3D, mesh_name: String, color: Color, pos := Vector3.ZERO, shadow := true) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = PersonKit.mesh(mesh_name)
-	mi.position = pos
-	mi.set_instance_shader_parameter("tint", color)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	parent.add_child(mi)
-	return mi
+	if library == null:
+		library = CharacterLibrary.active()
 
 
 func _make_rig(p: Person) -> Dictionary:
-	var a := PersonKit.appearance(p)
-	var root := Node3D.new()
+	var look := VillagerLook.of(p)
+	look["scale"] = float(look["scale"]) * READABILITY
+	var rig: CharacterRig = library.create(look) if library != null and library.is_ready() else null
+	var root: Node3D = rig if rig != null else Node3D.new()
 	root.name = "P%d" % p.id
 	add_child(root)
-	var s: float = float(a["scale"]) * READABILITY
-	var wd: float = a["width"]
-	var figure := Node3D.new()
-	figure.scale = Vector3(s * wd, s, s * wd)
-	root.add_child(figure)
-	var body := Node3D.new()
-	body.position = Vector3(0, 0.9, 0)
-	figure.add_child(body)
-	var top: Color = a["top"]
-	var skin: Color = a["skin"]
-	var bottom: Color = a["bottom"]
-	_part(body, "torso", top, Vector3(0, 0.05, 0))
-	_part(body, a["lower"], bottom if a["lower"] == "hem" else (top if a["lower"] == "robe" else bottom), Vector3(0, 0.05, 0))
-	if a["apron"] != null:
-		_part(body, "apron", a["apron"], Vector3(0, 0.05, 0), false)
-	var head := Node3D.new()
-	head.position = Vector3(0, 0.66, 0)
-	var hs: float = a["head_scale"]
-	head.scale = Vector3(hs, hs, hs)
-	body.add_child(head)
-	var head_mi := _part(head, "head", skin)
-	if a["hair"] != "":
-		_part(head, a["hair"], a["hair_color"], Vector3.ZERO, false)
-	if a["beard"]:
-		_part(head, "beard", (a["hair_color"] as Color).darkened(0.1), Vector3.ZERO, false)
-	if a["hat"] != "":
-		_part(head, a["hat"], a["hat_color"])
-	var arms: Array[Node3D] = []
-	for side in [-1.0, 1.0]:
-		var arm := Node3D.new()
-		arm.position = Vector3(side * 0.205, 0.6, 0)
-		body.add_child(arm)
-		_part(arm, "arm", top.darkened(0.05))
-		_part(arm, "hand", skin, Vector3(0, -0.62, 0), false)
-		arms.append(arm)
-	var legs: Array[Node3D] = []
-	for side in [-1.0, 1.0]:
-		var leg := Node3D.new()
-		leg.position = Vector3(side * 0.085, 0.86, 0)
-		figure.add_child(leg)
-		_part(leg, "leg", bottom.darkened(0.15))
-		legs.append(leg)
-	var tool := MeshInstance3D.new()
-	tool.material_override = null
-	tool.set_instance_shader_parameter("tint", Color.WHITE)
-	tool.visible = false
-	arms[1].add_child(tool)
-	tool.position = Vector3(0, -0.62, 0.02)
-	var carried := MeshInstance3D.new()
-	carried.mesh = PersonKit.mesh("tool_crate")
-	carried.set_instance_shader_parameter("tint", Color.WHITE)
-	carried.position = Vector3(0, 0.35, 0.32)
-	carried.visible = false
-	body.add_child(carried)
-	var baby := MeshInstance3D.new()
-	baby.mesh = PersonKit.mesh("baby_bundle")
-	baby.set_instance_shader_parameter("tint", Color.WHITE)
-	baby.position = Vector3(-0.05, 0.38, 0.2)
-	baby.rotation = Vector3(0, 0.9, 0)
-	baby.visible = false
-	body.add_child(baby)
 	var alert := Sprite3D.new()
 	alert.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	alert.no_depth_test = true
 	alert.fixed_size = true
 	alert.pixel_size = 0.00012
-	alert.position = Vector3(0, 2.6, 0)
+	alert.position = Vector3(0, 2.6 * float(look["scale"]) / READABILITY, 0)
 	alert.visible = false
 	alert.render_priority = 10
 	root.add_child(alert)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = p.appearance_seed
 	return {
-		"root": root, "figure": figure, "body": body, "head": head, "arm_l": arms[0], "arm_r": arms[1],
-		"leg_l": legs[0], "leg_r": legs[1], "tool": tool, "carried": carried, "tool_name": "",
-		"phase": rng.randf() * TAU, "yaw": PI * 0.5 - p.facing, "last": Vector3.INF, "speed": 0.0,
-		"cycle": 0.0, "scale": s, "head_mi": head_mi, "far": false, "baby": baby, "alert": alert,
-		"cane": bool(a.get("cane", false)), "carry_mesh": "tool_crate", "hl": 0.0,
+		"root": root, "rig": rig, "look": look, "alert": alert, "yaw": PI * 0.5 - p.facing,
+		"last": Vector3.INF, "speed": 0.0, "hl": 0.0, "key": _look_key(p),
 	}
+
+
+static func _look_key(p: Person) -> String:
+	return "%d:%d:%s:%d" % [p.stage, p.sex, p.profession, p.appearance_seed]
 
 
 func update(alpha: float, delta: float, cam: Vector3) -> void:
@@ -140,33 +82,32 @@ func update(alpha: float, delta: float, cam: Vector3) -> void:
 	var alerts_now := _alert_timer <= 0.0
 	if alerts_now:
 		_alert_timer = 1.0
+	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	stats = {"visible": 0, "animated": 0, "lod": [0, 0, 0]}
 	for id in world.people:
 		var p: Person = world.people[id]
+		if _rigs.has(id) and str(_rigs[id]["key"]) != _look_key(p):
+			# Grew up or changed profession: rebuild the character.
+			_drop(id)
 		if not _rigs.has(id):
 			_rigs[id] = _make_rig(p)
-		_update_one(p, _rigs[id], alpha, delta, cam)
+		_update_one(p, _rigs[id], alpha, delta, cam, camera)
 		if alerts_now:
 			_update_alert(p, _rigs[id])
 	if _rigs.size() != world.people.size():
 		for id in _rigs.keys():
 			if not world.people.has(id):
-				(_rigs[id]["root"] as Node3D).queue_free()
-				_rigs.erase(id)
+				_drop(id)
 
 
-func _set_tool(r: Dictionary, name: String) -> void:
-	if r["tool_name"] == name:
-		return
-	r["tool_name"] = name
-	var t: MeshInstance3D = r["tool"]
-	if name == "":
-		t.visible = false
-	else:
-		t.mesh = PersonKit.mesh(name)
-		t.visible = true
+func _drop(id: int) -> void:
+	var root: Node3D = _rigs[id]["root"]
+	remove_child(root)
+	root.queue_free()
+	_rigs.erase(id)
 
 
-func _update_one(p: Person, r: Dictionary, alpha: float, delta: float, cam: Vector3) -> void:
+func _update_one(p: Person, r: Dictionary, alpha: float, delta: float, cam: Vector3, camera: Camera3D) -> void:
 	var root: Node3D = r["root"]
 	var pos2 := p.prev_pos.lerp(p.pos, alpha)
 	var wx := pos2.x * World.TILE_SIZE + 1.0
@@ -177,211 +118,177 @@ func _update_one(p: Person, r: Dictionary, alpha: float, delta: float, cam: Vect
 	var wp := Vector3(wx, gy, wz)
 	var dist := wp.distance_to(cam)
 	var inside: Variant = p.get("inside")
-	var hidden := (not p.alive and p.anim != "dead") or (p.anim == "sleep" and p.stage != Person.Stage.BABY)
-	hidden = hidden or (inside is int and int(inside) != 0)
-	hidden = hidden or (p.stage == Person.Stage.BABY and _holders.values().has(p.id))
+	# Sleepers indoors are hidden with everyone inside; outdoor sleepers (camps) lie on the ground.
+	var hidden := (not p.alive and p.anim != "dead") or (inside is int and int(inside) != 0)
+	hidden = hidden or (p.stage == Person.Stage.BABY and _held.has(p.id))
 	root.visible = not hidden and dist < HIDE
-	if not root.visible:
-		r["last"] = wp
-		return
 	var last: Vector3 = r["last"]
-	var moved := 0.0 if last == Vector3.INF else Vector2(wp.x - last.x, wp.z - last.z).length()
 	r["last"] = wp
+	if not root.visible:
+		return
+	stats["visible"] = int(stats["visible"]) + 1
+	var moved := 0.0 if last == Vector3.INF else Vector2(wp.x - last.x, wp.z - last.z).length()
 	var spd := moved / maxf(delta, 1e-4)
-	r["speed"] = lerpf(float(r["speed"]), minf(spd, 6.0), 1.0 - exp(-delta * 6.0))
+	r["speed"] = lerpf(float(r["speed"]), minf(spd, 8.0), 1.0 - exp(-delta * 6.0))
 	root.position = wp
 	var target := PI * 0.5 - p.facing
 	if moved > 0.002:
 		target = atan2(wp.x - last.x, wp.z - last.z)
 	r["yaw"] = lerp_angle(float(r["yaw"]), target, 1.0 - exp(-delta * 10.0))
 	root.rotation.y = r["yaw"]
-	var far := dist > FACE_LOD
-	if far != bool(r["far"]):
-		r["far"] = far
-		(r["head_mi"] as MeshInstance3D).mesh = PersonKit.mesh("head_far" if far else "head")
-	if dist > FAR and (_frame + p.id) % 4 != 0:
+	var rig: CharacterRig = r["rig"]
+	if rig == null:
 		return
-	_animate(p, r, delta)
-	if audio != null and dist < SOUND_RANGE:
-		_work_sound(p, r, wp)
+	var lod := 0 if dist < LOD_NEAR else (1 if dist < LOD_FAR else 2)
+	rig.set_lod(lod)
+	(stats["lod"] as Array)[lod] = int((stats["lod"] as Array)[lod]) + 1
+	_drive(p, r, rig)
+	var on_screen := camera == null or camera.is_position_in_frustum(wp + Vector3(0, 0.9, 0))
+	if not on_screen:
+		return
+	var every := 1
+	for step in ANIM_RATE:
+		if dist < float(step[0]):
+			every = int(step[1])
+			break
+	# Spread far updates over frames.
+	if every > 1 and (_frame + p.id) % every != 0:
+		rig.tick(delta, 1000000)
+		return
+	rig.tick(delta, 1)
+	stats["animated"] = int(stats["animated"]) + 1
+	if dist < SOUND_RANGE:
+		if audio == null and is_inside_tree():
+			audio = get_node_or_null("/root/Audio")
+		if audio != null:
+			_work_sound(p, r, rig, wp)
+			_footsteps(r, rig)
 
 
-func _animate(p: Person, r: Dictionary, delta: float) -> void:
-	var t := _time + float(r["phase"])
-	var body: Node3D = r["body"]
-	var head: Node3D = r["head"]
-	var al: Node3D = r["arm_l"]
-	var ar: Node3D = r["arm_r"]
-	var ll: Node3D = r["leg_l"]
-	var lr: Node3D = r["leg_r"]
-	var figure: Node3D = r["figure"]
-	var carried: MeshInstance3D = r["carried"]
-	# Reset pose.
-	figure.rotation = Vector3.ZERO
-	figure.position = Vector3.ZERO
-	body.position = Vector3(0, 0.9, 0)
-	body.rotation = Vector3.ZERO
-	head.rotation = Vector3.ZERO
-	al.rotation = Vector3(0, 0, -0.08)
-	ar.rotation = Vector3(0, 0, 0.08)
-	ll.rotation = Vector3.ZERO
-	lr.rotation = Vector3.ZERO
-	carried.visible = false
-	var anim := p.anim
-	var cg: Variant = p.get("carry_good")
-	if anim == "walk" and cg is String and str(cg) != "":
-		anim = "carry"
+## Picks clip, playback speed and props from the SIM hint.
+func _drive(p: Person, r: Dictionary, rig: CharacterRig) -> void:
 	var speed: float = r["speed"]
 	var moving := speed > 0.15
-	if (anim == "walk" or anim == "carry" or anim == "play") and not moving:
-		anim = "idle" if anim != "carry" else "carry_idle"
-	var tool := ""
-	match anim:
-		"walk", "play", "carry":
-			var stride := 0.75 * float(r["scale"])
-			var run := anim == "play"
-			r["cycle"] = float(r["cycle"]) + delta * speed / maxf(stride, 0.2) * (0.5 if not run else 0.6)
-			var s := sin(float(r["cycle"]) * TAU)
-			var amp := 0.85 if run else 0.55
-			ll.rotation.x = s * amp
-			lr.rotation.x = -s * amp
-			body.position.y = 0.9 + absf(cos(float(r["cycle"]) * TAU)) * (0.07 if run else 0.035)
-			body.rotation.x = 0.06 if not run else 0.18
-			if anim == "carry":
-				al.rotation = Vector3(-1.15, 0, 0.25)
-				ar.rotation = Vector3(-1.15, 0, -0.25)
-				carried.visible = true
-				body.rotation.x = -0.04
-			else:
-				al.rotation.x = -s * amp * 0.8
-				ar.rotation.x = s * amp * 0.8
-				if p.profession == "baker" or p.profession == "merchant":
-					tool = "tool_basket"
-					ar.rotation = Vector3(-0.25, 0, 0.12)
-			head.rotation.y = sin(t * 0.4) * 0.15
-		"carry_idle":
-			al.rotation = Vector3(-1.15, 0, 0.25)
-			ar.rotation = Vector3(-1.15, 0, -0.25)
-			carried.visible = true
-		"work_hoe":
-			tool = "tool_hoe"
-			var k := sin(t * 2.6)
-			body.rotation.x = 0.35 + 0.15 * k
-			al.rotation = Vector3(-0.9 - 0.45 * k, 0, 0.35)
-			ar.rotation = Vector3(-0.7 - 0.55 * k, 0, -0.2)
-			ll.rotation = Vector3(-0.25, 0, -0.08)
-			lr.rotation = Vector3(0.25, 0, 0.08)
-			head.rotation.x = 0.2
-		"work_axe", "work_pick":
-			tool = "tool_axe" if anim == "work_axe" else "tool_pick"
-			var ph := fmod(t * 0.8, 1.0)
-			var swing := smoothstep(0.0, 0.6, ph) if ph < 0.6 else 1.0 - smoothstep(0.6, 0.75, ph)
-			ar.rotation = Vector3(-0.4 - 2.4 * swing, 0, -0.1)
-			al.rotation = Vector3(-0.4 - 2.2 * swing, 0, 0.35)
-			body.rotation.x = 0.35 - 0.45 * swing
-			ll.rotation = Vector3(-0.3, 0, -0.1)
-			lr.rotation = Vector3(0.2, 0, 0.1)
-		"build":
-			tool = "tool_hammer"
-			var hk := absf(sin(t * 4.5))
-			ar.rotation = Vector3(-1.0 - 0.9 * hk, 0, -0.1)
-			al.rotation = Vector3(-0.9, 0, 0.3)
-			body.rotation.x = 0.22
-		"sit":
-			body.position.y = 0.5
-			ll.position.y = 0.48
-			lr.position.y = 0.48
-			ll.rotation.x = -1.35
-			lr.rotation.x = -1.3
-			al.rotation = Vector3(-0.5, 0, -0.1)
-			ar.rotation = Vector3(-0.5, 0, 0.1)
-			head.rotation.y = sin(t * 0.3) * 0.4
-			body.rotation.x = -0.05
-		"sleep", "dead":
-			figure.rotation = Vector3(-PI * 0.5, 0, 0)
-			figure.position = Vector3(0, 0.15, -0.9)
-		"pray":
-			body.position.y = 0.48
-			ll.position.y = 0.5
-			lr.position.y = 0.5
-			ll.rotation.x = 1.45
-			lr.rotation.x = 1.45
-			al.rotation = Vector3(-0.85 - 0.08 * sin(t), 0, -0.35)
-			ar.rotation = Vector3(-0.85 - 0.08 * sin(t), 0, 0.35)
-			head.rotation.x = 0.35
-		"talk":
-			ar.rotation = Vector3(-0.5 - 0.35 * sin(t * 2.3), 0, -0.25 - 0.2 * sin(t * 1.7))
-			head.rotation = Vector3(0.08 * sin(t * 3.0), 0.25 * sin(t * 0.7), 0)
-			body.rotation.z = 0.03 * sin(t * 0.9)
-		"eat":
-			var e := maxf(sin(t * 1.2), 0.0)
-			ar.rotation = Vector3(-0.3 - 1.9 * e, 0, -0.35 * e)
-			head.rotation.x = -0.1 * e
-		_:
-			body.rotation.z = sin(t * 0.6) * 0.03
-			al.rotation.x = sin(t * 0.8) * 0.05
-			ar.rotation.x = -sin(t * 0.8) * 0.05
-			head.rotation.y = sin(t * 0.25) * 0.35
-	if p.stage == Person.Stage.ELDER and anim != "sleep" and anim != "dead":
-		body.rotation.x += 0.15
-		if tool == "" and bool(r["cane"]) and not carried.visible:
-			tool = "tool_cane"
-			ar.rotation = Vector3(-0.35 + 0.1 * sin(float(r["cycle"]) * TAU), 0, 0.15)
-	if carried.visible:
-		var cm := _carry_mesh(p)
-		if cm != str(r["carry_mesh"]):
-			r["carry_mesh"] = cm
-			carried.mesh = PersonKit.mesh(cm)
-		if cm == "carry_logs":
-			# Logs ride on the right shoulder.
-			carried.position = Vector3(0.16, 0.66, 0.05)
-			carried.rotation = Vector3(0, 0.25, 0)
-			al.rotation = Vector3(-0.2, 0, 0.1)
-			ar.rotation = Vector3(-2.6, 0, -0.25)
-		else:
-			carried.position = Vector3(0, 0.35, 0.32)
-			carried.rotation = Vector3.ZERO
-	# A parent carrying their baby on the left arm.
+	var cg: Variant = p.get("carry_good")
+	var good := str(cg) if cg is String else ""
 	var holds := _holders.has(p.id)
-	(r["baby"] as MeshInstance3D).visible = holds
-	if holds:
-		al.rotation = Vector3(-1.1, 0, 0.55)
-	_set_tool(r, tool)
+	var look: Dictionary = r["look"]
+	var m := VillagerAnimMap.resolve(p.anim, p.stage, p.profession, moving, speed, good, holds,
+		bool(look.get("cane", false)))
+	var clip: String = m["clip"]
+	var stride := float(m["stride"])
+	var rate := 1.0
+	if stride > 0.0 and moving:
+		var size := float(look.get("scale", 1.0))
+		var info := _variant_height(str(look.get("variant", "adult_m")))
+		rate = clampf(speed / (stride * size * info), 0.45, 2.4)
+	elif clip == "play_jump" or clip == "talk" or clip == "idle":
+		rate = 0.9 + 0.2 * float(look.get("blink", 0.5))
+	rig.play(clip, rate)
+	rig.set_hand(str(m["hand"]))
+	rig.set_carry(str(m["carry"]))
+	rig.set_eyes_closed(bool(m["eyes_closed"]))
+	if rig.lod == 0:
+		rig.set_expression(expression(p.happiness, clip, _time + float(look.get("blink", 0.0)) * 10.0))
 
 
-## Plays one hit per work cycle (matches the procedural swing rates).
-const WORK_SOUNDS := {"work_axe": ["axe_chop", 0.8], "work_pick": ["pickaxe", 0.8], "work_hoe": ["hoe", 0.4138], "build": ["hammer", 1.4324]}
+## Face for a mood (happiness 0..100) and activity: weights for the expr_* shape keys.
+static func expression(happiness: float, clip: String, t: float) -> Dictionary:
+	if clip in ["sleep", "dead", "pray"]:
+		return {}
+	var w := {}
+	w["expr_smile"] = clampf((happiness - 55.0) / 35.0, 0.0, 1.0) * 0.9
+	w["expr_sad"] = clampf((42.0 - happiness) / 30.0, 0.0, 1.0)
+	w["expr_angry"] = clampf((20.0 - happiness) / 20.0, 0.0, 1.0)
+	if clip == "talk" or clip == "sit_talk":
+		w["expr_open"] = 0.15 + 0.35 * absf(sin(t * 9.0) * sin(t * 3.7 + 1.0))
+	elif clip == "eat":
+		w["expr_open"] = 0.3 * maxf(0.0, sin(t * 5.0))
+	elif clip == "play_jump" or clip == "play_skip" or clip == "wave":
+		w["expr_smile"] = 1.0
+		w["expr_open"] = 0.25
+	return w
 
 
-func _work_sound(p: Person, r: Dictionary, wp: Vector3) -> void:
-	if not WORK_SOUNDS.has(p.anim) or not audio.has_method("play_sfx"):
+## Leg length relative to the reference adult (stride scales with it).
+func _variant_height(v: String) -> float:
+	match v:
+		"adult_f", "elder_f":
+			return 0.95
+		"child_m", "child_f":
+			return 0.62
+		"baby":
+			return 0.4
+	return 1.0
+
+
+## Plays one hit per work cycle, at the moment the tool lands.
+const WORK_SOUNDS := {"hoe": ["hoe", 0.58], "chop": ["axe_chop", 0.64], "pick": ["pickaxe", 0.6], "hammer": ["hammer", 0.76]}
+
+
+func _work_sound(p: Person, r: Dictionary, rig: CharacterRig, wp: Vector3) -> void:
+	if not WORK_SOUNDS.has(rig.clip) or not audio.has_method("play_sfx"):
 		return
-	var spec: Array = WORK_SOUNDS[p.anim]
-	var cycle := floori((_time + float(r["phase"])) * float(spec[1]) + 0.35)
-	if int(r.get("hit", -1)) != cycle:
-		if int(r.get("hit", -1)) >= 0:
-			audio.call("play_sfx", spec[0], wp)
-		r["hit"] = cycle
+	var spec: Array = WORK_SOUNDS[rig.clip]
+	var length := rig.anim_length()
+	if length <= 0.0:
+		return
+	var ph := rig.anim_position() / length
+	var hit_at := float(spec[1])
+	var prev := float(r.get("ph", ph))
+	r["ph"] = ph
+	if _crossed(prev, ph, hit_at):
+		audio.call("play_sfx", spec[0], wp)
 
 
+## True when the phase moved past `at` (wrapping at 1).
+static func _crossed(prev: float, ph: float, at: float) -> bool:
+	if prev <= ph:
+		return prev < at and at <= ph
+	return at > prev or at <= ph
 
-static func _carry_mesh(p: Person) -> String:
-	var g: Variant = p.get("carry_good")
-	match str(g) if g != null else "":
-		"wood":
-			return "carry_logs"
-		"stone":
-			return "carry_stone"
-		"food", "grain", "flour", "bread":
-			return "carry_sack"
-		"tools":
-			return "tool_crate"
-	return "tool_crate"
+
+## Clips whose left foot lands at phase 0 and the right at 0.5 (villager_anims.walk_legs).
+const STEP_CLIPS := {"walk": "walk", "carry_walk": "walk", "shoulder_walk": "walk", "baby_walk": "walk",
+	"cane_walk": "walk", "run": "run", "play_skip": "run"}
+
+
+## Foot-plant sounds for walkers near the camera (Audio.footstep caps and culls voices).
+func _footsteps(r: Dictionary, rig: CharacterRig) -> void:
+	if not STEP_CLIPS.has(rig.clip) or not audio.has_method("footstep"):
+		r.erase("fph")
+		return
+	var length := rig.anim_length()
+	if length <= 0.0:
+		return
+	var ph := rig.anim_position() / length
+	var prev := float(r.get("fph", ph))
+	r["fph"] = ph
+	for foot in [[0.0, "LeftFoot"], [0.5, "RightFoot"]]:
+		if _crossed(prev, ph, float(foot[0])):
+			# People live at the valley origin: rig -> model -> skeleton transforms give world space.
+			var xf := rig.transform * rig.model.transform * rig.skeleton.transform
+			var pos := xf.origin
+			var b := rig.skeleton.find_bone(str(foot[1]))
+			if b >= 0:
+				pos = xf * rig.skeleton.get_bone_global_pose(b).origin
+			audio.call("footstep", pos, ground_at(pos), STEP_CLIPS[rig.clip])
+
+
+## World.Ground under a world position; Audio.GROUND_WOOD (100) on bridge decks.
+func ground_at(pos: Vector3) -> int:
+	var t := Vector2i(int(pos.x / World.TILE_SIZE), int(pos.z / World.TILE_SIZE))
+	if buildings != null and buildings.bridge_decks.has(t):
+		return 100
+	if world == null or not world.in_bounds(t.x, t.y) or world.ground.is_empty():
+		return World.Ground.GRASS
+	return int(world.ground[world.index(t.x, t.y)])
 
 
 ## Babies ride in the arms of a parent standing next to them.
 func _find_holders() -> void:
 	_holders.clear()
+	_held.clear()
 	for id in world.people:
 		var b: Person = world.people[id]
 		if b.stage != Person.Stage.BABY or not b.alive:
@@ -393,25 +300,36 @@ func _find_holders() -> void:
 			var pin: Variant = par.get("inside")
 			if pin is int and int(pin) != 0:
 				continue
-			if par.pos.distance_to(b.pos) < 1.6 and par.anim != "sleep":
+			if par.pos.distance_to(b.pos) < 1.6 and par.anim != "sleep" and par.anim != "dead":
 				_holders[pid] = b.id
+				_held[b.id] = true
 				break
 
 
-## Hover / selection glow on a villager (0 off .. 1 full).
+func holders() -> Dictionary:
+	return _holders
+
+
+func rig_of(id: int) -> CharacterRig:
+	var r: Variant = _rigs.get(id)
+	return null if r == null else r["rig"]
+
+
+## Hover / selection glow on a villager (0 off .. 1 full). Selected villagers wave.
 func set_highlight(id: int, v: float) -> void:
 	var r: Variant = _rigs.get(id)
 	if r == null:
 		return
+	var was := float(r["hl"])
 	r["hl"] = v
-	_apply_highlight(r["root"], v)
-
-
-func _apply_highlight(n: Node, v: float) -> void:
-	if n is MeshInstance3D:
-		(n as MeshInstance3D).set_instance_shader_parameter("highlight", v)
-	for c in n.get_children():
-		_apply_highlight(c, v)
+	var rig: CharacterRig = r["rig"]
+	if rig == null:
+		return
+	rig.set_highlight(v)
+	if v >= 0.99 and was < 0.99 and rig.clip in ["idle", "walk", "talk", "sit"]:
+		var p: Person = world.people.get(id)
+		if p != null and p.stage >= Person.Stage.CHILD and p.anim != "sit":
+			rig.play_once("wave")
 
 
 # --- alert icons ------------------------------------------------------------------
