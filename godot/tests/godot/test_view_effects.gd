@@ -206,6 +206,7 @@ func test_camera_focus_and_follow() -> void:
 	assert_near(rig.distance, 30.0, 0.001, "focus zoom")
 	var w: World = v.get("world")
 	var pid: int = w.people.keys()[0]
+	rig.input_enabled = false   # no edge pan from the headless mouse at (0, 0)
 	v.call("follow", pid)
 	rig._process(0.016)
 	var pp: Vector3 = v.call("person_world_position", pid)
