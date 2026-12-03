@@ -20,7 +20,8 @@ var _more: Button
 var _hist_btn: Button
 var _hist_pop: PanelContainer
 var _hist_list: VBoxContainer
-var _stories: Dictionary = {}          ## offer key -> backstory text
+var _stories: Dictionary = {}
+var _over := 0          ## offer key -> backstory text
 
 
 func _ready() -> void:
@@ -93,10 +94,6 @@ func push(card: Dictionary) -> void:
 
 
 func _show(card: Dictionary) -> void:
-	if shown.size() >= 1 and overflow() > 0.0 and not bool(card.get("actionable", false)):
-		queue.push_front(card)
-		_update_bar()
-		return
 	shown.append(card)
 	var w := _card_widget(card)
 	_widgets[str(card["key"])] = w
@@ -167,8 +164,11 @@ func overflow() -> float:
 
 
 func refresh() -> void:
-	# Too tall for the column: the oldest small news wait in the queue.
-	if overflow() > 0.0 and shown.size() > 1:
+	# Too tall for the column (twice in a row, so freshly wrapped text has
+	# been measured): the oldest small news wait in the queue.
+	_over = _over + 1 if overflow() > 0.0 else 0
+	if _over >= 2 and shown.size() > 1:
+		_over = 0
 		for c in shown:
 			if not bool(c.get("actionable", false)):
 				var key := str(c["key"])
