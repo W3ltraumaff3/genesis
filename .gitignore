@@ -51,3 +51,6 @@ godot/assets/audio/licensed/**
 !godot/assets/audio/licensed/.gitignore
 !godot/assets/audio/licensed/README.md
 licensed-audio/
+
+# Purchased character/asset packs: licensed, never committed (see src/view/characters/pack_character_library.gd)
+godot/assets/licensed/

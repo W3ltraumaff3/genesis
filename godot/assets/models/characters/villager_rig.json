@@ -1,0 +1,175 @@
+{
+ "anims": {
+  "baby_idle": {
+   "loop": true,
+   "seconds": 4.0
+  },
+  "baby_walk": {
+   "loop": true,
+   "seconds": 1.1
+  },
+  "cane_idle": {
+   "loop": true,
+   "seconds": 4.0
+  },
+  "cane_walk": {
+   "loop": true,
+   "seconds": 1.3
+  },
+  "carry_idle": {
+   "loop": true,
+   "seconds": 4.0
+  },
+  "carry_walk": {
+   "loop": true,
+   "seconds": 1.1
+  },
+  "chop": {
+   "loop": true,
+   "seconds": 1.25
+  },
+  "dead": {
+   "loop": true,
+   "seconds": 1.0
+  },
+  "eat": {
+   "loop": true,
+   "seconds": 3.0
+  },
+  "hammer": {
+   "loop": true,
+   "seconds": 0.7
+  },
+  "hoe": {
+   "loop": true,
+   "seconds": 1.6
+  },
+  "idle": {
+   "loop": true,
+   "seconds": 4.0
+  },
+  "pick": {
+   "loop": true,
+   "seconds": 1.25
+  },
+  "play_jump": {
+   "loop": true,
+   "seconds": 0.8
+  },
+  "play_skip": {
+   "loop": true,
+   "seconds": 0.6
+  },
+  "pray": {
+   "loop": true,
+   "seconds": 4.0
+  },
+  "run": {
+   "loop": true,
+   "seconds": 0.62
+  },
+  "shoulder_idle": {
+   "loop": true,
+   "seconds": 4.0
+  },
+  "shoulder_walk": {
+   "loop": true,
+   "seconds": 1.1
+  },
+  "sit": {
+   "loop": true,
+   "seconds": 5.0
+  },
+  "sit_talk": {
+   "loop": true,
+   "seconds": 3.0
+  },
+  "sleep": {
+   "loop": true,
+   "seconds": 4.5
+  },
+  "talk": {
+   "loop": true,
+   "seconds": 3.2
+  },
+  "walk": {
+   "loop": true,
+   "seconds": 1.0
+  },
+  "wave": {
+   "loop": false,
+   "seconds": 2.0
+  }
+ },
+ "fps": 30,
+ "ref": "adult_m",
+ "variants": {
+  "adult_f": {
+   "hand_scale": 0.9,
+   "head_scale": 0.97,
+   "height": 1.6318,
+   "hip": 0.8,
+   "outfits": [
+    "dress",
+    "robe"
+   ]
+  },
+  "adult_m": {
+   "hand_scale": 1.0,
+   "head_scale": 1.0,
+   "height": 1.695,
+   "hip": 0.84,
+   "outfits": [
+    "tunic",
+    "robe"
+   ]
+  },
+  "baby": {
+   "hand_scale": 0.55,
+   "head_scale": 0.74,
+   "height": 0.7885,
+   "hip": 0.34,
+   "outfits": [
+    "smock"
+   ]
+  },
+  "child_f": {
+   "hand_scale": 0.7,
+   "head_scale": 0.86,
+   "height": 1.1085,
+   "hip": 0.52,
+   "outfits": [
+    "dress"
+   ]
+  },
+  "child_m": {
+   "hand_scale": 0.72,
+   "head_scale": 0.86,
+   "height": 1.1085,
+   "hip": 0.52,
+   "outfits": [
+    "tunic"
+   ]
+  },
+  "elder_f": {
+   "hand_scale": 0.9,
+   "head_scale": 0.97,
+   "height": 1.5908,
+   "hip": 0.776,
+   "outfits": [
+    "dress",
+    "robe"
+   ]
+  },
+  "elder_m": {
+   "hand_scale": 1.0,
+   "head_scale": 1.0,
+   "height": 1.6595,
+   "hip": 0.819,
+   "outfits": [
+    "tunic",
+    "robe"
+   ]
+  }
+ }
+}

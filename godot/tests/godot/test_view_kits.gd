@@ -1,6 +1,6 @@
 extends TestCase
 ## VIEW: procedural kits produce geometry for every catalog building and
-## construction stage, every tree kind, and every villager part (headless).
+## construction stage and every tree kind (villagers: test_view_people.gd).
 
 const AREAS := ["view"]
 
@@ -54,35 +54,6 @@ func test_tree_kit_meshes() -> void:
 	for f in 5:
 		assert_true(_verts(TreeKit.flower(f)) > 0, "flower %d" % f)
 	assert_true(_verts(TreeKit.grass_clump(7, 0.5, 0.2)) == 35, "grass clump has 7 blades of 5 vertices")
-
-
-func test_person_parts_and_appearance() -> void:
-	for part in ["torso", "skirt", "hem", "robe", "apron", "leg", "arm", "hand", "head", "hair_short", "hair_long", "hair_bun", "hair_braid", "beard", "hat_straw", "hat_cap", "hat_hood", "tool_hoe", "tool_axe", "tool_pick", "tool_hammer", "tool_crate", "tool_basket"]:
-		assert_true(_verts(PersonKit.mesh(part)) > 0, "person part %s" % part)
-	var professions := PersonKit.STYLE.keys()
-	for prof in professions:
-		for stage in 5:
-			var p := Person.new()
-			p.profession = prof
-			p.stage = stage
-			p.sex = stage % 2
-			p.appearance_seed = 1000 + stage
-			var a := PersonKit.appearance(p)
-			assert_true(float(a["scale"]) > 0.3, "scale for %s/%d" % [prof, stage])
-			if stage == Person.Stage.CHILD:
-				assert_true(float(a["scale"]) < 0.7, "children are smaller")
-
-
-func test_people_rigs_follow_world() -> void:
-	var d := DemoWorld.create(3)
-	var t := ValleyTerrain.new()
-	t.build(d.world)
-	var pv := ValleyPeople.new()
-	pv.setup(d.world, t)
-	pv.update(0.5, 0.016, Vector3(190, 60, 260))
-	assert_eq(pv.get_child_count(), d.world.people.size(), "one rig per person")
-	pv.free()
-	t.free()
 
 
 func test_graphics_presets() -> void:
