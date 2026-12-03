@@ -19,6 +19,7 @@ var _t := 0.0
 var _target_rect := Rect2()
 var _has_target := false
 var _marker: Dictionary = {}
+var _was_drawing := false
 
 
 func _ready() -> void:
@@ -68,8 +69,10 @@ func _process(delta: float) -> void:
 		var m: Variant = marker_fn.call()
 		if m is Dictionary:
 			_marker = m
-	if _has_target or not _marker.is_empty() or visible:
+	var drawing := _has_target or not _marker.is_empty()
+	if drawing or _was_drawing:
 		queue_redraw()
+	_was_drawing = drawing
 
 
 func _draw() -> void:

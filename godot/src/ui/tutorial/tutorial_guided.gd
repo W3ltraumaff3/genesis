@@ -24,6 +24,7 @@ var _input_was := true
 var _gated: Array[String] = []       ## build categories disabled by this step
 var _mode := "step"                  ## step | end | confirm_exit
 var _shown_hint := false
+var _want_speed := -1               ## the step's speed (-1: the player's choice)
 
 var _chapter_lbl: Label
 var _counter: Label
@@ -216,12 +217,12 @@ func _enter_step() -> void:
 	_shown_hint = false
 	if not director.in_review():
 		_pre(s.get("pre", {}))
-	var ctx := context()
+	var ctx := context(_needs_save_info(s))
 	_base = TutorialChecks.baseline(s.get("check", {}), ctx)
 	var info := str(s.get("kind", "info")) == "info"
-	var sp := int(s.get("speed", 0 if info else 1))
-	if sp >= 0:
-		_set_speed(sp)
+	_want_speed = int(s.get("speed", 0 if info else 1))
+	if _want_speed >= 0:
+		_set_speed(_want_speed)
 	var allow: Array = s.get("allow", [])
 	if not allow.is_empty() and not director.in_review():
 		_gate(allow)
@@ -262,14 +263,14 @@ func _draw_step() -> void:
 func _process(delta: float) -> void:
 	if not director.is_running() or ui == null or ui.world() == null:
 		return
-	# Coming back from a shell menu: info steps stay paused.
-	if ui.input_enabled and not _input_was and _mode == "step" and director.needs_continue():
-		var s := director.current()
-		if int(s.get("speed", 0)) == 0 or not s.has("speed"):
-			_set_speed(0)
+	# The step's speed holds at its start (entering the game sets 1x after
+	# the HUD) and after a shell menu closes (the pause menu resumes at 1x).
+	var back_from_menu := ui.input_enabled and not _input_was
 	_input_was = ui.input_enabled
 	if _mode != "step":
 		return
+	if _want_speed >= 0 and ui.input_enabled and (_step_time < 0.6 or back_from_menu):
+		_set_speed(_want_speed)
 	_step_time += delta
 	_enforce_gates()
 	if _completing > 0.0:
@@ -290,7 +291,7 @@ func _process(delta: float) -> void:
 		show_button.visible = s.has("show") or s.has("hint")
 		if not s.has("show"):
 			_reveal_hint()
-	var r := TutorialChecks.evaluate(s.get("check", {}), context(), _base)
+	var r := TutorialChecks.evaluate(s.get("check", {}), context(_needs_save_info(s)), _base)
 	if _bar_row.visible:
 		_bar.value = float(r.get("value", 0.0)) * 100.0
 		_value.text = str(r.get("text", ""))
@@ -309,8 +310,13 @@ func _step_done() -> void:
 	_completing = float(TutorialData.panel_cfg().get("advance_delay", 1.0))
 
 
+## Only the save step reads the save's header (file IO).
+static func _needs_save_info(s: Dictionary) -> bool:
+	return str((s.get("check", {}) as Dictionary).get("type", "")) == "saved"
+
+
 ## The check context (TutorialChecks) from the world and the HUD.
-func context() -> Dictionary:
+func context(with_save: bool = false) -> Dictionary:
 	var ctx := {"world": ui.world(), "town": ui.town(), "selection": ui.selection.duplicate(),
 		"category": ui.build_bar.category if ui.build_bar != null else "",
 		"overlay": ui.overlay_bar.current if ui.overlay_bar != null else "",
@@ -329,7 +335,7 @@ func context() -> Dictionary:
 		ctx["speed_locked"] = bool(g.get("speed_locked")) if "speed_locked" in g else false
 		var save := ShellApi.save()
 		var name := str(g.get("world_name")) if "world_name" in g else ""
-		if save != null and name != "" and save.has_method("world_info"):
+		if with_save and save != null and name != "" and save.has_method("world_info"):
 			ctx["save_info"] = save.call("world_info", name)
 	var app := TutorialLauncher.app_node()
 	ctx["menu_open"] = app != null and app.has_method("top_screen") and app.call("top_screen") is PauseMenu

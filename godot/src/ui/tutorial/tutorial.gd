@@ -329,7 +329,7 @@ func progress() -> Array:
 
 ## 1 Hz from GameUi: the cards' progress and the tips.
 func refresh() -> void:
-	if tips != null:
+	if tips != null and (guided == null or not guided.is_running()):
 		tips.covered = COVERED_TIPS if active else ([] as Array[String])
 		tips.poll()
 	if not active or ui == null or ui.world() == null:
