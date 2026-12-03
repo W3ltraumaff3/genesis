@@ -366,16 +366,18 @@ func ambience_at(focus: Vector3, cam_distance: float) -> Dictionary:
 			houses += 1
 	var alt := (focus.y - world.water_level) / 35.0
 	var rain := 0.0
-	var weather: Variant = world.get("weather")
-	if weather is String and str(weather).contains("rain"):
+	# `sim_weather` is SIM's synced state; `weather` (member) is VIEW's controller.
+	var sim_weather: Variant = world.get("weather")
+	if sim_weather is String and str(sim_weather).contains("rain"):
 		rain = 1.0
-	elif weather is Dictionary and str((weather as Dictionary).get("kind", "")).contains("rain"):
-		rain = float((weather as Dictionary).get("intensity", 1.0))
+	elif sim_weather is Dictionary and str((sim_weather as Dictionary).get("kind", "")).contains("rain"):
+		rain = float((sim_weather as Dictionary).get("intensity", 1.0))
+	var shown_rain: float = weather.rain if weather != null else 0.0
 	return {
 		"river": clampf(float(water) / maxf(float(samples) * 0.12, 1.0), 0.0, 1.0),
 		"village": clampf(float(houses) / 8.0, 0.0, 1.0),
 		"wind": clampf(0.25 + alt * 0.5 + cam_distance / 400.0, 0.0, 1.0),
-		"rain": clampf(maxf(rain, weather.rain if weather != null else 0.0), 0.0, 1.0),
+		"rain": clampf(maxf(rain, shown_rain), 0.0, 1.0),
 	}
 
 
