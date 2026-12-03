@@ -413,8 +413,8 @@ func _near_structure(x: int, y: int, r: int) -> bool:
 
 # --- people --------------------------------------------------------------
 
-const FIRST_F := ["Anna", "Mira", "Lena", "Greta", "Ilse", "Rosa", "Hanna", "Clara", "Elsa", "Tilda"]
-const FIRST_M := ["Bram", "Otto", "Jakob", "Emil", "Konrad", "Paul", "Lukas", "Hugo", "Karl", "Finn"]
+const FIRST_F := ["Alice", "Mabel", "Edith", "Grace", "Agnes", "Rose", "Hannah", "Clara", "Eleanor", "Matilda"]
+const FIRST_M := ["Bertram", "Oswald", "Thomas", "Edwin", "Godfrey", "Peter", "Hugh", "Walter", "George", "Owen"]
 const FAMILY := ["Miller", "Ashford", "Brook", "Thorne", "Fenwick", "Hale", "Linden", "Moss"]
 
 
