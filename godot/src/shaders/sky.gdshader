@@ -50,6 +50,7 @@ void sky() {
 	col += glow_color * horizon_band * 0.12 * glow_strength;
 
 	// Clouds on a virtual plane.
+	float cloud_dens = 0.0;
 	if (up > 0.0) {
 		// Fluffy cumulus on a virtual plane: billowy shape from two fbm layers,
 		// shaded by a fake "thickness" (sample towards the sun) so undersides
@@ -63,6 +64,7 @@ void sky() {
 		float thick = clamp((shape_s - shape) * 6.0 + 0.5, 0.0, 1.0);
 		float fade = smoothstep(0.0, 0.2, up);
 		dens *= fade;
+		cloud_dens = dens;
 		vec3 lit = mix(cloud_light * 1.15, cloud_shadow, clamp(thick * 0.8 + smoothstep(0.85, 1.25, shape) * 0.35, 0.0, 1.0));
 		lit += glow_color * pow(sd, 3.0) * 0.8 * glow_strength;
 		float rim = (1.0 - smoothstep(0.0, 0.4, dens)) * pow(sd, 6.0);
@@ -74,15 +76,30 @@ void sky() {
 	float disc = smoothstep(0.9993, 0.9997, sd) * sun_disc;
 	col += vec3(18.0, 14.0, 10.0) * disc * max(LIGHT0_ENERGY, 0.2);
 
-	// Stars and moon at night.
+	// Moon at night (also in the radiance map: it lights the night a little).
 	if (star_strength > 0.001 && up > 0.0) {
-		vec3 cell = floor(d * 220.0);
-		float h = hash(cell);
-		float star = step(0.9975, h) * (0.5 + 0.5 * sin(TIME * 2.0 + h * 50.0));
-		col += vec3(0.9, 0.95, 1.0) * star * star_strength * smoothstep(0.05, 0.3, up) * 2.5;
 		float md = dot(d, normalize(moon_dir));
 		col += vec3(0.9, 0.93, 1.0) * smoothstep(0.99955, 0.99975, md) * 3.0 * star_strength;
 		col += vec3(0.4, 0.5, 0.7) * pow(max(md, 0.0), 60.0) * 0.25 * star_strength;
+	}
+	// Stars: small, steady points of varied brightness, background pass only.
+	// No TIME here, so the sky's radiance map is not re-rendered every frame.
+	if (!AT_CUBEMAP_PASS && star_strength > 0.001 && up > 0.0) {
+		vec3 p = d * 320.0;
+		vec3 cell = floor(p);
+		float h = hash(cell);
+		if (h > 0.965) {
+			vec3 jit = vec3(hash(cell + 11.3), hash(cell + 27.1), hash(cell + 41.7));
+			vec3 off = p - (cell + 0.2 + 0.6 * jit);
+			off -= d * dot(off, d);
+			float dist = length(off);
+			float px = max(length(fwidth(p)) * 0.5, 0.02);
+			float mag = pow((h - 0.965) / 0.035, 4.0);
+			float core = 1.0 - smoothstep(px * 0.4, px * 1.5, dist);
+			vec3 tint = mix(vec3(1.0, 0.87, 0.72), vec3(0.78, 0.86, 1.0), hash(cell + 5.0));
+			float clear = smoothstep(0.08, 0.45, up) * (1.0 - cloud_dens);
+			col += tint * core * (0.12 + 1.5 * mag) * star_strength * clear;
+		}
 	}
 	COLOR = col * sky_energy;
 }
