@@ -101,6 +101,8 @@ static func status_text(w: World, s: Structure) -> String:
 			short.append("%d %s" % [need - SimTowns.stock(town, g), g])
 	if not short.is_empty() and s.progress >= material_fraction(s) - EPS:
 		return "Waiting for " + ", ".join(short)
+	if s.progress >= 1.0 - EPS and not SimContrib.may_finish(w, s):
+		return SimContrib.waiting_text(w, s)   # the Great Work's parts (economy.md §6b.4)
 	return "Building (%d%%)" % int(s.progress * 100.0)
 
 
@@ -229,7 +231,7 @@ static func add_work(w: World, s: Structure, hours: float) -> bool:
 	if stage != s.stage:
 		s.stage = stage
 		w.structures_revision += 1
-	if cap >= 1.0 and s.progress >= 1.0:
+	if cap >= 1.0 and s.progress >= 1.0 and SimContrib.may_finish(w, s):
 		_complete(w, s)
 		return true
 	return false

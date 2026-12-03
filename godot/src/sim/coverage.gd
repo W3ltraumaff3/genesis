@@ -223,14 +223,15 @@ static func home(w: World, home_id: int) -> Dictionary:
 		return {}
 	var homes: Dictionary = dd["homes"]
 	if homes.has(home_id):
-		return homes[home_id]
+		return SimShared.apply(w, home_id, homes[home_id])
 	var mid := s.tile + s.footprint / 2
 	var out := {}
 	for k in KINDS:
 		out[k] = at(w, s.town_id, k, s.entrance) > 0 or at(w, s.town_id, k, mid) > 0
 	out["beauty"] = maxi(at(w, s.town_id, "beauty", s.entrance), at(w, s.town_id, "beauty", mid))
 	homes[home_id] = out
-	return out
+	# Services shared by linked neighbour towns (economy.md §6b.5).
+	return SimShared.apply(w, home_id, out)
 
 
 ## Homes of a town served by `kind`: Vector2i(covered, total).
