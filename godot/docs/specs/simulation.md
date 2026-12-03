@@ -88,3 +88,31 @@ is_authority() -> false on Net clients: they never tick
 
 Worldgen 192/384/512: 0.25-0.3 / 0.9-1.2 / 1.7-2.7 s (budget 5 s). Ticks per second (20x needs 100): wagon ~25 000-40 000, big_valley ~5 000-7 000, one town of 150 people ~1 000-1 300, 4 towns with 612 people ~250-330 (~360 with 3 towns at `lod` 4). Ranges: the machine was shared with other jobs.
 Tools: `tools/balance_perf.gd`, `tools/balance_bot.gd` (styles greedy/passive/neglect), `tools/balance_worldmap.gd` (PNG maps).
+
+## 10. Life, society and migration (wave 2, plan §4.2, §4.4)
+
+Files: `life.gd` (`SimLife`), `social.gd` (`SimSocial`), `migration.gd` (`SimMigration`), `events.gd` (`SimEvents`), `hooks.gd` (`SimHooks`). Balance in `balance.json` sections `life`, `social`, `migration`, `festival`. Randomness: streams `life`, `social`, `migration`.
+
+**Schedule.** Hourly per town: relationship contacts, gossip, insults, crime, rival-at-work effects, settler expiry, departures. Daily at 06:00: aging and stages (event `coming_of_age`), natural death, births, young adults leaving home, weddings, relationship decay, feud cooling, attractiveness and immigration, emigration.
+
+**Life cycle.** Stages by age (6 days per year): baby 0-2 (stays home), child 3-12 (plays; learns at a school), teen 13-17 (apprentice at half output), adult, elder 60+ (works mornings only, half output). Death hazard per year rises from age 62 (table in `life.death_hazard`), x3 when health < 30, x0.6 with healer coverage; starving people (health at the floor) may die. The dead stay in `World.people` with `alive = false`, `death_tick`, `death_cause` (family tree) and lie in a `cemetery` plot (created at the first death, `Structure.graves`). Relatives get grief (`mood_effects`, memories). Inheritance: a household that dies out passes purse and pantry to the eldest adult child's household, else to the town.
+
+**Relationships.** `Person.relations[other_id] = {affection -100..100, trust, respect, resentment 0..100, courtship hours}`; at most `social.max_relations` entries (weakest pruned), decaying daily. Contacts happen in groups each hour: same workplace or site, same social spot, same home. Compatibility comes from `temperament` (sociable, kind, temper, diligent, pious, curious; 0..100). Friends: affection >= 60; rivals: resentment >= 50 and affection < 20.
+
+**Courtship and marriage.** Unmarried adults (18-60, not close kin) with mutual affection >= `social.court_affection` gain courtship hours when together. With enough hours and affection >= `social.marry_affection` they marry if a home has room: the independent partner's home, or a free home for a new household. Otherwise both get `status_note` "Waiting for a home with room to marry X" and a `wedding_delayed` event.
+
+**Births.** Daily chance per couple (mother 18-45) from age, health, free beds (none: no birth, status note), food security, happiness, children already born, healer coverage. The baby gets parents' blended temperament with noise, a family first name not used by siblings, the household name.
+
+**Leaving home.** Unmarried adult children may leave their parents' household (more likely when a home is free), forming a new household: demand for housing.
+
+**Immigration.** Daily `Town.attractiveness` 0..100 with `Town.attractiveness_terms` [{label, value}]: free beds, open jobs, food days, happiness, homeless penalty, plus `SimHooks.attractiveness_terms` (coverage, beauty, miracles from ECON). Groups per day = tier cap (1/1/2/3) x (attractiveness/100)^1.5, accumulated in `Town.immigration_progress`; at most 150 people per town. A group (single, couple, family, elder pair) waits in `World.pending_settlers[town_id]` for a day: `accept_settlers` / `decline_settlers`; `set_auto_accept` accepts automatically when a free home fits them. Accepted settlers walk in from the town's entry point; without a home they live in tents (`Household.tent`) and leave after 2 days.
+
+**Emigration.** A household with mood < `migration.emigration_mood` for 3 days announces it will leave (`leaving_tick`, `leave_reasons`, event `emigration_warning`); it stays if mood recovers within the day, else leaves (`left_town`): members walk to the entry point and are removed.
+
+**Society.** Feuds `World.feuds` [{id, a, b, cause, started, heat}] between households start from theft, insults (resentment >= 60 in company) and broken courtships; heat cools daily, festivals cool it a lot; members get a mood malus. Desperate people (hunger < 15, no food in stock) steal from a neighbour's pantry (`crime`). Gossip at the tavern or market pulls listeners' opinions toward the speaker's. `hold_festival` (food per resident + coins) gathers the town for 6 hours: social, fun, relationships up, feuds cool.
+
+**Happiness.** Recomputed hourly per person: a target from needs, housing, `mood_effects` [{label, value, until}], feuds, rivals and `SimHooks.happiness_modifiers`; `Person.happiness_reasons` [{label, value}] explains it (largest first). Happiness eases toward the target.
+
+**Events.** `World.events` (newest last, at most 200; ids from `World.next_event_id`, so peers can sync by id): `{id, tick, kind, town, text, people: [ids], households: [ids], data}`. Kinds: `birth, death, wedding, wedding_delayed, coming_of_age, left_home, settlers_waiting, settlers_arrived, settlers_declined, settlers_moved_on, emigration_warning, emigration_cancelled, left_town, feud_started, feud_ended, insult, crime, festival, cemetery`. Important events also go to `Person.memories` (text lines, newest last, at most 12).
+
+**Commands (new).** `accept_settlers {town, group}`, `decline_settlers {town, group}`, `set_auto_accept {enabled}` (per player), `hold_festival {town}`. Codes: `no_group, festival_running, festival_too_soon, not_enough_food, not_enough_coins`.

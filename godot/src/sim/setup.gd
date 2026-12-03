@@ -84,6 +84,7 @@ static func found_wagon_town(w: World, site_id: int, name: String, player: int) 
 	var wagon: Dictionary = SimCatalog.bal("wagon.stock", {})
 	for g in wagon:
 		town.stock[g] = int(wagon[g])
+	town.treasury = SimCatalog.bali("wagon.treasury", 50)
 	place_done(w, town, "stockpile", town.center, 8)
 	place_done(w, town, "shrine", town.center, 10)
 	var r := w.rng.stream("people")
@@ -103,6 +104,7 @@ static func populate_big_valley(w: World, site_id: int, player: int) -> Town:
 	var stock: Dictionary = SimCatalog.bal("big_valley.stock", {})
 	for g in stock:
 		town.stock[g] = int(stock[g])
+	town.treasury = SimCatalog.bali("big_valley.treasury", 150)
 	_lay_streets(w, town)
 	place_done(w, town, "stockpile", town.center, 10)
 	place_done(w, town, "shrine", town.center, 12)

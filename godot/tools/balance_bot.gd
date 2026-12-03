@@ -21,7 +21,7 @@ func _initialize() -> void:
 	var w := SimSetup.start_new_world(192, seed_value, "solo", [1], preset)
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
 	print("%s, style %s, seed %d: town %s at %s" % [preset, style, seed_value, town.name, town.center])
-	print("day | pop homeless | food wood stone tools | food_days | happy | built sites | tier | first harvest")
+	print("day | pop homeless | food wood stone tools | food_days | happy | built sites | tier | attr | born died wed settl left | feuds crime | first harvest")
 	var harvest_day := -1
 	for d in days:
 		for h in 24:
@@ -32,11 +32,21 @@ func _initialize() -> void:
 				harvest_day = d
 		SimTowns.update_stats(w, town)
 		var sites := (SimTowns.index(w, town.id)["sites"] as Array).size()
-		print("%3d | %3d %3d | %4d %4d %4d %3d | %5.1f | %3.0f | %3d %2d | %s | %s" % [d + 1, town.population, town.homeless,
+		var deaths := 0
+		for pid in w.people:
+			if not (w.people[pid] as Person).alive:
+				deaths += 1
+		print("%3d | %3d %3d | %4d %4d %4d %3d | %5.1f | %3.0f | %3d %2d | %-7s | %3.0f | %3d %3d %3d %3d %3d | %2d %3d | %s" % [d + 1, town.population, town.homeless,
 			SimTowns.stock(town, "food"), SimTowns.stock(town, "wood"), SimTowns.stock(town, "stone"), SimTowns.stock(town, "tools"),
 			town.food_days, float(town.stats.get("happiness", 0.0)), int(town.stats.get("built", 0)), sites,
-			SimCatalog.TIER_IDS[town.tier], ("day %d" % (harvest_day + 1)) if harvest_day >= 0 else "-"])
+			SimCatalog.TIER_IDS[town.tier], town.attractiveness, int(town.stats.get("births", 0)), deaths,
+			int(town.stats.get("weddings", 0)), int(town.stats.get("settlers", 0)), int(town.stats.get("emigrated", 0)),
+			w.feuds.size(), int(town.stats.get("crimes", 0)), ("day %d" % (harvest_day + 1)) if harvest_day >= 0 else "-"])
 	print("done in %d ms" % (Time.get_ticks_msec() - t0))
+	var kinds: Dictionary = {}
+	for e in w.events:
+		kinds[e["kind"]] = int(kinds.get(e["kind"], 0)) + 1
+	print("events (last %d): %s" % [w.events.size(), kinds])
 	var out := "user://maps"
 	DirAccess.make_dir_recursive_absolute(out)
 	var path := out.path_join("bot_%s_%s_%d.png" % [preset, style, seed_value])

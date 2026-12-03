@@ -2,7 +2,13 @@
   "version": 1,
   "time": {
     "ticks_per_second": 5,
-    "speeds": [0, 1, 2, 5, 20],
+    "speeds": [
+      0,
+      1,
+      2,
+      5,
+      20
+    ],
     "max_steps_per_frame": 40
   },
   "walk": {
@@ -69,10 +75,22 @@
     "stage_frame_at": 0.45
   },
   "production": {
-    "food": { "per_worker_hour": 1.0, "fertility_weight": 0.6 },
-    "wood": { "per_worker_hour": 0.8 },
-    "stone": { "per_worker_hour": 0.6 },
-    "tools": { "per_worker_hour": 0.25, "inputs": { "wood": 2 } }
+    "food": {
+      "per_worker_hour": 1.15,
+      "fertility_weight": 0.6
+    },
+    "wood": {
+      "per_worker_hour": 0.8
+    },
+    "stone": {
+      "per_worker_hour": 0.6
+    },
+    "tools": {
+      "per_worker_hour": 0.25,
+      "inputs": {
+        "wood": 2
+      }
+    }
   },
   "nearby": {
     "forest_radius": 8,
@@ -91,33 +109,183 @@
     "per_tier": 6
   },
   "social": {
-    "talk_per_hour": 22.0,
-    "company_radius": 3.0,
-    "company_bonus": 1.6,
-    "pray_faith_per_hour": 30.0,
-    "play_fun_per_hour": 25.0
+    "contact_base": 2.0,
+    "work_weight": 1.0,
+    "site_weight": 0.8,
+    "social_weight": 3.0,
+    "home_weight": 0.6,
+    "festival_weight": 2.5,
+    "group_cap": 6,
+    "decay_per_day": 0.5,
+    "max_relations": 20,
+    "friend_affection": 60.0,
+    "rival_resentment": 50.0,
+    "rival_affection": 20.0,
+    "court_affection": 45.0,
+    "marry_affection": 60.0,
+    "marry_courtship_hours": 12,
+    "marry_min_age": 18,
+    "marry_max_age": 60,
+    "wedding_delay_notice_days": 3,
+    "insult_resentment": 60.0,
+    "insult_chance": 0.25,
+    "insult_feud_chance": 0.5,
+    "feud_decay_per_day": 4.0,
+    "feud_start_heat": 60.0,
+    "feud_mood": -5.0,
+    "rival_work_mood": -6.0,
+    "crime_hunger": 15.0,
+    "crime_chance_per_hour": 0.3,
+    "theft_amount": 3,
+    "theft_feud_chance": 0.5,
+    "gossip": 0.1,
+    "crush_affection": 25.0,
+    "single_social_bonus": 12.0,
+    "spark": 1.2,
+    "spark_compatibility": 0.6
   },
   "wagon": {
-    "stock": { "wood": 60, "stone": 30, "tools": 10, "food": 80 },
+    "stock": {
+      "wood": 60,
+      "stone": 30,
+      "tools": 10,
+      "food": 80
+    },
     "households": 2,
     "people_min": 5,
     "people_max": 6,
-    "builders": 1
+    "builders": 1,
+    "treasury": 50
   },
   "big_valley": {
     "people": 30,
     "cottages": 5,
-    "stock": { "wood": 120, "stone": 80, "tools": 20, "food": 260 }
+    "stock": {
+      "wood": 120,
+      "stone": 80,
+      "tools": 20,
+      "food": 260
+    },
+    "treasury": 150
   },
   "tiers": {
-    "hamlet": { "people": 12, "food_days": 3.0 },
-    "village": { "people": 30, "happiness": 55.0, "food_days": 5.0, "buildings": ["shrine", "well", "storehouse"] },
-    "town": { "people": 70, "happiness": 60.0, "buildings": ["chapel", "market", "school"] }
+    "hamlet": {
+      "people": 12,
+      "food_days": 3.0
+    },
+    "village": {
+      "people": 30,
+      "happiness": 55.0,
+      "food_days": 5.0,
+      "buildings": [
+        "shrine",
+        "well",
+        "storehouse"
+      ]
+    },
+    "town": {
+      "people": 70,
+      "happiness": 60.0,
+      "buildings": [
+        "chapel",
+        "market",
+        "school"
+      ]
+    }
   },
   "ages": {
     "child_years": 3,
     "teen_years": 13,
     "adult_years": 18,
     "elder_years": 60
+  },
+  "life": {
+    "death_hazard": [
+      [
+        62,
+        0.02
+      ],
+      [
+        66,
+        0.05
+      ],
+      [
+        70,
+        0.1
+      ],
+      [
+        75,
+        0.22
+      ],
+      [
+        80,
+        0.45
+      ],
+      [
+        85,
+        0.8
+      ]
+    ],
+    "sick_factor": 3.0,
+    "sick_health": 30.0,
+    "healer_factor": 0.6,
+    "starving_death_per_day": 0.35,
+    "birth_per_day": 0.045,
+    "fertile_min": 18,
+    "fertile_max": 45,
+    "peak_min": 20,
+    "peak_max": 34,
+    "kid_factor": 0.65,
+    "low_food_days": 2.0,
+    "low_food_factor": 0.3,
+    "healer_birth_factor": 1.25,
+    "leave_home_age": 18,
+    "leave_home_free_home": 0.25,
+    "leave_home_no_home": 0.04,
+    "grief_value": -18.0,
+    "grief_days": 3,
+    "friend_grief_value": -7.0,
+    "friend_grief_days": 2,
+    "wedding_joy": 15.0,
+    "wedding_joy_days": 3,
+    "birth_joy": 12.0,
+    "birth_joy_days": 2,
+    "elder_work_end_hour": 12.0,
+    "learn_per_hour": 1.5,
+    "skill_per_work_hour": 0.4
+  },
+  "migration": {
+    "tier_caps": [
+      1.0,
+      1.0,
+      2.0,
+      3.0
+    ],
+    "max_population": 150,
+    "w_free_beds": 30.0,
+    "w_open_jobs": 15.0,
+    "w_food": 20.0,
+    "w_happiness": 20.0,
+    "homeless_penalty": 4.0,
+    "group_kinds": {
+      "single": 35,
+      "couple": 20,
+      "family": 35,
+      "elders": 10
+    },
+    "settler_wait_hours": 24,
+    "tent_days": 2,
+    "emigration_mood": 25.0,
+    "emigration_days": 3,
+    "grace_hours": 24,
+    "recover_margin": 5.0
+  },
+  "festival": {
+    "food_per_person": 2,
+    "coins": 10,
+    "hours": 6,
+    "joy": 10.0,
+    "feud_cooling": 30.0,
+    "cooldown_days": 2
   }
 }

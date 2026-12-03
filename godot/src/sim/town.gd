@@ -28,3 +28,8 @@ var founded_tick: int = 0
 var lod: int = 1
 ## Milestones and counters for goals (meals eaten, buildings finished, ...).
 var stats: Dictionary = {}
+## Explanation of `attractiveness`: [{ label, value }].
+var attractiveness_terms: Array[Dictionary] = []
+var immigration_progress: float = 0.0   ## settler groups owed (arrive at >= 1)
+var festival_until: int = -1
+var last_festival_tick: int = -100000

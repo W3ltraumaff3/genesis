@@ -15,6 +15,9 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 		return out
 	var idx := SimTowns.index(w, town.id)
 	out.append_array(staff(w, town))
+	out.append_array(answer_settlers(w, town, style))
+	if style == "greedy":
+		out.append_array(maybe_festival(w, town))
 	if (idx["sites"] as Array).size() >= 3:
 		return out
 	var want := _next_building(w, town, style)
@@ -30,6 +33,35 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 		out.append({"type": "place_blueprint", "building": want, "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})
 	else:
 		out.append_array(extend_roads(w, town, 8))
+	return out
+
+
+## Accepts waiting settlers who will find a bed (greedy also takes families
+## into tents while food is plentiful); lets the others move on.
+static func answer_settlers(w: World, town: Town, style: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for g: Dictionary in w.pending_settlers.get(town.id, []):
+		var size := (g["members"] as Array).size()
+		var fits := SimTowns.free_home(w, town, size) != 0
+		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0
+		if (fits and town.food_days > 1.5) or bold:
+			out.append({"type": "accept_settlers", "town": town.id, "group": g["id"]})
+			break   # one group per think: the next answer sees the new beds
+	return out
+
+
+## A festival when feuds simmer or spirits sag, if the town can afford it.
+static func maybe_festival(w: World, town: Town) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var feuding := false
+	for f in w.feuds:
+		if int(f["town"]) == town.id:
+			feuding = true
+	if not feuding and float(town.stats.get("happiness", 60.0)) >= 50.0:
+		return out
+	var cmd := {"type": "hold_festival", "town": town.id}
+	if bool(SimCommands.validate(w, town.founder_player, cmd)["ok"]) and town.food_days > 4.0:
+		out.append(cmd)
 	return out
 
 
@@ -79,13 +111,15 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		return "farm_field"
 	if style == "passive":
 		return ""
+	if _count(w, town, "workshop") == 0 and SimTowns.stock(town, "tools") < 6:
+		return "workshop"
+	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40:
+		return "cottage"   # room for newcomers
 	if pop >= 8 and _count(w, town, "well") == 0:
 		return "well"
 	if pop >= 8 and _count(w, town, "storehouse") == 0:
 		return "storehouse"
 	if town.tier >= Town.Tier.VILLAGE:
-		if _count(w, town, "workshop") == 0:
-			return "workshop"
 		if _count(w, town, "market") == 0:
 			return "market"
 	if SimTowns.stock(town, "wood") > 60 and _count(w, town, "garden") < pop / 8:

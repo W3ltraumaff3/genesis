@@ -18,7 +18,8 @@ extends RefCounted
 ## is machine-readable ("water", "occupied", ...) and `reason` is English text
 ## for the UI (wrap in tr()). Successful results may carry "id" (new entity).
 
-const TYPES: Array[String] = ["found_town", "place_blueprint", "cancel_blueprint", "demolish", "prioritize_blueprint", "assign_job"]
+const TYPES: Array[String] = ["found_town", "place_blueprint", "cancel_blueprint", "demolish", "prioritize_blueprint", "assign_job",
+	"accept_settlers", "decline_settlers", "set_auto_accept", "hold_festival"]
 const MAX_SITES_PER_TOWN := 250
 const MAX_NAME := 32
 
@@ -59,6 +60,11 @@ const REASONS := {
 	"other_town": "That workplace is in another town",
 	"no_free_slot": "No free job there",
 	"bad_profession": "Unknown profession",
+	"no_group": "Those settlers are no longer waiting",
+	"festival_running": "A festival is already under way",
+	"festival_too_soon": "The last festival was too recent",
+	"not_enough_food": "Not enough food in store",
+	"not_enough_coins": "Not enough coins in the treasury",
 }
 
 
@@ -105,7 +111,7 @@ static func to_tile(v: Variant) -> Vector2i:
 ## replay log and network peers see one canonical form.
 static func normalize(cmd: Dictionary) -> Dictionary:
 	var c := cmd.duplicate(true)
-	for k in ["site", "town", "structure", "person", "workplace", "rotation", "priority"]:
+	for k in ["site", "town", "structure", "person", "workplace", "rotation", "priority", "group"]:
 		if c.has(k):
 			c[k] = as_int(c[k])
 	if c.has("tile"):
@@ -113,6 +119,8 @@ static func normalize(cmd: Dictionary) -> Dictionary:
 	for k in ["type", "building", "name", "profession"]:
 		if c.has(k):
 			c[k] = str(c[k])
+	if c.has("enabled"):
+		c["enabled"] = bool(c["enabled"]) if typeof(c["enabled"]) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT] else false
 	return c
 
 
@@ -157,6 +165,33 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			return result(true)
 		"assign_job":
 			return _check_job(w, player, c)
+		"accept_settlers", "decline_settlers":
+			var town: Town = w.towns.get(int(c.get("town", -1)))
+			if town == null:
+				return fail("no_town")
+			if not _may_act(w, player, town):
+				return fail("not_your_town")
+			if SimMigration.find_group(w, town.id, int(c.get("group", -1))).is_empty():
+				return fail("no_group")
+			return result(true)
+		"set_auto_accept":
+			return result(true)
+		"hold_festival":
+			var town: Town = w.towns.get(int(c.get("town", -1)))
+			if town == null:
+				return fail("no_town")
+			if not _may_act(w, player, town):
+				return fail("not_your_town")
+			if town.festival_until > w.tick:
+				return fail("festival_running")
+			if w.tick - town.last_festival_tick < SimCatalog.bali("festival.cooldown_days", 2) * World.TICKS_PER_DAY:
+				return fail("festival_too_soon")
+			var cost := SimSocial.festival_cost(w, town)
+			if SimTowns.stock(town, "food") < int(cost["food"]):
+				return fail("not_enough_food", "%d needed" % int(cost["food"]))
+			if town.treasury < int(cost["coins"]):
+				return fail("not_enough_coins", "%d needed" % int(cost["coins"]))
+			return result(true)
 	return fail("unknown_type")
 
 
@@ -197,6 +232,16 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			else:
 				SimTowns.take_job(w, p, wp)
 			out["profession"] = p.profession
+		"accept_settlers":
+			var hh := SimMigration.accept(w, w.towns[int(c["town"])], int(c["group"]))
+			out["household"] = hh.id if hh != null else 0
+		"decline_settlers":
+			SimMigration.decline(w, w.towns[int(c["town"])], int(c["group"]))
+		"set_auto_accept":
+			w.auto_accept[player] = bool(c.get("enabled", true))
+			out["enabled"] = w.auto_accept[player]
+		"hold_festival":
+			SimSocial.hold_festival(w, w.towns[int(c["town"])])
 	w.command_log.append({"tick": w.tick, "player": player, "cmd": c})
 	return out
 

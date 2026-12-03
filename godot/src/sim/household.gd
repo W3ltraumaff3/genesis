@@ -15,3 +15,7 @@ var mood: float = 50.0          ## 0..100
 
 var founded_tick: int = 0
 var low_mood_days: int = 0      ## consecutive days with mood < threshold (emigration, plan §4.2)
+var leaving_tick: int = -1      ## announced departure tick (-1 = staying)
+var leave_reasons: Array[String] = []
+var tent: bool = false          ## newly arrived settlers camping in tents
+var arrived_tick: int = 0
