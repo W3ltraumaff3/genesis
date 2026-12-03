@@ -192,3 +192,15 @@ func test_garbage_commands_never_crash() -> void:
 		if not bool(res["ok"]):
 			assert_false(str(res["reason"]).is_empty(), "rejections explain why: %s" % [cmd])
 	assert_eq(SimCodec.state_hash(w), before, "validation never changes the world")
+
+
+func test_neighbouring_towns_keep_their_land() -> void:
+	var rw := SimSetup.start_new_world(192, 13, "rivals", [1, 2], "wagon")
+	var ids := World.sorted_ids(rw.towns)
+	var t1: Town = rw.towns[ids[0]]
+	var t2: Town = rw.towns[ids[1]]
+	t1.radius = 200   # pretend t1's land reaches everywhere
+	var near_t2 := SimSetup.find_spot(rw, t2, "garden", t2.center, 10)
+	assert_true(bool(near_t2["ok"]), "t2 can build at home")
+	var res := SimCommands.check_placement(rw, t1, "garden", near_t2["tile"], 0)
+	assert_eq(str(res["code"]), "other_territory", "t1 can't build next to t2's centre")

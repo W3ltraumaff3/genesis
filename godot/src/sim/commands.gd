@@ -38,6 +38,7 @@ const REASONS := {
 	"locked": "Unlocks at a higher tier",
 	"out_of_bounds": "Outside the world",
 	"outside_territory": "Outside the town's land",
+	"other_territory": "This land belongs to another town",
 	"water": "Can't build on water",
 	"rock": "Can't build on rock",
 	"slope": "Too steep here",
@@ -278,6 +279,14 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 	for corner: Vector2i in [tile, tile + Vector2i(fp.x - 1, 0), tile + Vector2i(0, fp.y - 1), tile + fp - Vector2i.ONE]:
 		if Vector2(corner - town.center).length_squared() > r2:
 			return fail("outside_territory")
+		# Where territories overlap, land belongs to the nearer town.
+		for tid in w.towns:
+			var other: Town = w.towns[tid]
+			if other.id == town.id:
+				continue
+			var d_other := Vector2(corner - other.center).length_squared()
+			if d_other <= float(other.radius * other.radius) and d_other < Vector2(corner - town.center).length_squared():
+				return fail("other_territory")
 	var is_road := SimCatalog.is_road(b)
 	var is_field := SimCatalog.is_field(b)
 	var rocks := w.rock_mask()

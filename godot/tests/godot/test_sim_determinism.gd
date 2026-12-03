@@ -95,3 +95,27 @@ func test_save_keeps_session_state() -> void:
 	assert_eq(script.session_from_bytes(bytes), session, "session state stored with the world")
 	var back: World = script.from_bytes(bytes)
 	assert_eq(SimCodec.state_hash(back), SimCodec.state_hash(w), "world unaffected")
+
+
+func _bot_hours(w: World, hours: int) -> void:
+	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	for h in hours:
+		for cmd in SimAutoPlayer.think(w, town, "greedy"):
+			SimCommands.execute(w, 1, cmd)
+		Sim.run(w, World.TICKS_PER_HOUR)
+
+
+func test_soak_with_mid_game_save_matches() -> void:
+	var a := SimSetup.start_new_world(192, 48, "solo", [1], "wagon")
+	var b := SimSetup.start_new_world(192, 48, "solo", [1], "wagon")
+	_bot_hours(a, 70)
+	_bot_hours(b, 70)
+	# Mid-action save/load (people are walking, carrying, building).
+	Sim.run(a, 17)
+	Sim.run(b, 17)
+	var save_script: GDScript = load("res://src/autoload/save.gd")
+	b = save_script.from_bytes(save_script.to_bytes(b))
+	_bot_hours(a, 74)
+	_bot_hours(b, 74)
+	assert_eq(a.tick, b.tick, "same tick")
+	assert_eq(SimCodec.state_hash(b), SimCodec.state_hash(a), "6 days with a save in the middle stay identical")
