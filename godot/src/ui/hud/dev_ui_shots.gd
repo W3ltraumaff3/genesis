@@ -29,7 +29,9 @@ func _shot(name: String) -> void:
 	var img := root.get_texture().get_image()
 	var path := out_dir.path_join("game_" + name + suffix + ".png")
 	img.save_png(path)
-	print("shot ", path)
+	var cam := root.get_viewport().get_camera_3d()
+	print("shot ", path, " cam ", cam.global_position if cam != null else Vector3.ZERO,
+		" target ", rig.get("target") if rig != null else null, " dist ", rig.get("distance") if rig != null else null)
 
 
 func _run() -> void:
@@ -135,7 +137,13 @@ func _stage_world(w: World, t: Town) -> void:
 func _look_at(tile: Vector2, dist: float) -> void:
 	var w: World = game.get("world")
 	var pos := w.tile_to_world(tile)
-	# The yaw with the clearest view: the camera over low ground, no hill in between.
+	# Look down steeply (the towns sit in valleys), then pick the yaw with the
+	# clearest view: the camera over low ground, no hill or tree in between.
+	if rig != null and "pitch_offset" in rig:
+		rig.set("pitch_offset", deg_to_rad(24.0))
+		rig.set("distance", dist)
+		if rig.has_method("snap"):
+			rig.call("snap")
 	var best_yaw := 0.0
 	var best := INF
 	for k in 12:

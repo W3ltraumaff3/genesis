@@ -179,6 +179,8 @@ func _build() -> void:
 	right_column.add_child(tutorial)
 	right_column.add_child(goals_panel)
 	right_column.add_child(cards)
+	for c: Control in [alerts, tutorial, goals_panel, cards]:
+		c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	for panel: Control in [powers, hud_top, register, world_map, help, toasts]:
 		add_child(panel)
 	add_child(powers.quick_panel)

@@ -334,7 +334,7 @@ static func goals(w: World, town: Town, sm: Dictionary = {}) -> Array[Dictionary
 				var target := float(g.get("target", 1.0))
 				var value := float(g.get("progress", 0.0))
 				var vt := ("%.1f / %d" % [value, int(target)]) if target < 10.0 and value != floor(value) else ("%d / %d" % [int(value), int(target)])
-				if target <= 1.0 and value <= 1.0:
+				if target <= 1.0 and value > 0.0 and value < 1.0:
 					vt = "%d%%" % int(value / maxf(target, 0.001) * 100.0)
 				out.append({"id": str(g.get("id", "")), "title": t(str(g.get("text", ""))), "text": "",
 					"progress": clampf(value / target, 0.0, 1.0) if target > 0.0 else 0.0, "value": vt,
