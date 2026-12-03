@@ -372,6 +372,9 @@ static func execute(w: World, player: int, c: Dictionary) -> Dictionary:
 				_grant(w, player, town, pe)
 				SimFaith.close(w, town, pe, "answered", player)
 			out["state"] = pe["state"]
+	if t != "answer_petition":
+		# A miracle that matches an open prayer answers it (faith_and_goals.md §4).
+		out["answered"] = SimPetitions.on_power(w, player, c)
 	var town: Town = w.towns.get(town_id)
 	if town != null:
 		town.stats["powers_used"] = int(town.stats.get("powers_used", 0)) + 1

@@ -271,7 +271,7 @@ static func hourly(w: World, town: Town, hour: int) -> void:
 		sum += float(v)
 	town.faith_per_day = sum
 	update_petitions(w, town)
-	if hour == 7:
+	if SimPetitions.is_petition_hour(hour):
 		new_petition(w, town)
 
 
@@ -465,6 +465,7 @@ static func candidates(w: World, town: Town) -> Array:
 					break
 			if asker != 0:
 				out.append(["harvest", asker, hid, "Let our field grow", {"target": sid}])
+	out.append_array(SimPetitions.candidates(w, town))
 	return out
 
 
@@ -482,7 +483,8 @@ static func petition_cost(kind: String) -> int:
 	return 0
 
 
-## 07:00: maybe one new petition per town (stream "faith").
+## 07:00 and 16:00: maybe one new petition per town (stream "faith"), the
+## most urgent candidate (SimPetitions.pick).
 static func new_petition(w: World, town: Town) -> Dictionary:
 	if open_petitions(town).size() >= SimEconData.i("powers.faith.max_petitions", 3) or town.population == 0:
 		return {}
@@ -492,11 +494,11 @@ static func new_petition(w: World, town: Town) -> Dictionary:
 		return {}
 	var list: Array = []
 	for c: Array in candidates(w, town):
-		if not _has_open(town, str(c[0]), int(c[2])):
+		if not SimPetitions.has_open(town, c):
 			list.append(c)
 	if list.is_empty():
 		return {}
-	var c: Array = list[r.randi_range(0, list.size() - 1)]
+	var c: Array = SimPetitions.pick(list, r)
 	return add_petition(w, town, str(c[0]), int(c[1]), int(c[2]), str(c[3]), c[4])
 
 
@@ -508,7 +510,8 @@ static func add_petition(w: World, town: Town, kind: String, person: int, househ
 		god = town.founder_player if w.mode == "rivals" else (gods(w)[0] if not gods(w).is_empty() else 0)
 	var pe := {"id": SimEcon.next_id(w), "kind": kind, "text": text, "person": person, "household": household, "god": god,
 		"created": w.tick, "expires": w.tick + SimEconData.i("powers.faith.petition_days", 2) * World.TICKS_PER_DAY,
-		"state": "open", "cost": petition_cost(kind), "power": str(GRANT_KINDS.get(kind, "")), "data": data.duplicate()}
+		"state": "open", "cost": petition_cost(kind), "power": str(GRANT_KINDS.get(kind, SimPetitions.power_for(kind))),
+		"urgency": SimPetitions.urgency(kind), "data": data.duplicate()}
 	town.petitions.append(pe)
 	var who := (p.first_name + " " + p.family_name) if p != null else "Someone"
 	SimEcon.event(w, "petition", town.id, "%s prays: \"%s\"" % [who, text], [person], [household])
@@ -531,7 +534,7 @@ static func update_petitions(w: World, town: Town) -> void:
 					change(p, "devotion", god, -fv("petition_ignored", 5.0))
 					change(p, "god_resentment", god, 3.0)
 				town.stats["petitions_ignored"] = int(town.stats.get("petitions_ignored", 0)) + 1
-				SimEcon.event(w, "petition_expired", town.id, "A prayer went unanswered: \"%s\"" % pe["text"], [int(pe["person"])])
+				SimPetitions.on_expired(w, town, pe)
 		if str(pe["state"]) == "open" or (closed < 8 and w.tick - int(pe.get("closed", pe["created"])) < World.TICKS_PER_DAY):
 			keep.push_front(pe)
 			if str(pe["state"]) != "open":
@@ -551,7 +554,7 @@ static func _fulfilled(w: World, _town: Town, pe: Dictionary) -> bool:
 			return home != null and SimTowns.members(w, hh).size() < int(SimCatalog.building(home.type).get("beds", 0))
 		"water":
 			return hh != null and hh.home_id != 0 and bool(SimCoverage.home(w, hh.home_id).get("water", false))
-	return false
+	return SimPetitions.fulfilled(w, pe)
 
 
 ## The petitioner and their household members (alive).
@@ -578,8 +581,5 @@ static func close(w: World, town: Town, pe: Dictionary, state: String, god: int)
 	for p in _petitioners(w, pe):
 		var main := p.id == int(pe["person"])
 		change(p, "devotion", god, fv("petition_devotion", 15.0) if main else fv("petition_household", 6.0))
-		if main:
-			SimEcon.remember(w, p, "The god answered my prayer")
-			SimEcon.add_mood(w, p, "Prayer answered", 10.0, 24)
 	town.stats["petitions_answered"] = int(town.stats.get("petitions_answered", 0)) + 1
-	SimEcon.event(w, "petition_answered", town.id, "A prayer was answered: \"%s\"" % pe["text"], [int(pe["person"])])
+	SimPetitions.on_answered(w, town, pe)

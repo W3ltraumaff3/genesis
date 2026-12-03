@@ -317,4 +317,4 @@ func test_daily_petitions_appear_from_needs() -> void:
 	assert_true(made > 0, "petitions appear over a few days")
 	for pe in town.petitions:
 		assert_true(str(pe["text"]).length() > 5, "readable text")
-		assert_true(SimFaith.GRANT_KINDS.has(str(pe["kind"])) or SimFaith.DEED_KINDS.has(str(pe["kind"])), "known kind %s" % pe["kind"])
+		assert_true(SimPetitions.POWER.has(str(pe["kind"])), "known kind %s" % pe["kind"])
