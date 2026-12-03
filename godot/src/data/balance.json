@@ -184,7 +184,7 @@
       ]
     },
     "town": {
-      "people": 70,
+      "people": 80,
       "happiness": 60.0,
       "buildings": [
         "chapel",
