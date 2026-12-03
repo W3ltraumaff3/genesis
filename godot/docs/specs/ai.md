@@ -1,0 +1,160 @@
+# AI spec (stream AI)
+
+Source of truth for the Godot local-AI layer. Decisions: [ADR 0003](../../../docs/decisions/0003-bounded-ai-scheduler.md) (bounded scheduler), [ADR 0005](../../../docs/decisions/0005-ai-as-village-voice.md) (diegetic voice, disclosed in setup), [ADR 0006](../../../docs/decisions/0006-player-first-admission.md) (player-first admission). Plan: `plans/CITY_BUILDER_PLAN.md` §4.7 and §6.6. Background: `docs/05_LOCAL_AI.md`.
+
+The AI is **optional and never required**. Every feature has a deterministic fallback, the simulation never waits for a model, and model output never mutates state directly.
+
+## 1. Files
+
+| File | Role |
+|---|---|
+| `src/autoload/ai.gd` (`Ai`) | Host-only entry point: configure, request, status, pause/resume, model discovery, feature helpers (dialogue, backstory, petition, chronicle) |
+| `src/ai/scheduler.gd` (`AiScheduler`) | Pure admission scheduler (no nodes, injectable clock), port of `packages/ai/src/scheduler.ts` plus fair share |
+| `src/ai/ticket.gd` (`AiTicket`) | Handle for one request: `completed(ok, text, error)` signal, result fields, `wait()` |
+| `src/ai/provider.gd` (`AiProvider`) | Provider base class (callback contract, see §5) |
+| `src/ai/ollama.gd` (`AiOllamaProvider`) | Ollama `/api/chat` and `/api/tags` |
+| `src/ai/openai_compat.gd` (`AiOpenAiCompatProvider`) | llama.cpp server, LM Studio, vLLM: `/v1/chat/completions`, `/v1/models` |
+| `src/ai/mock.gd` (`AiMockProvider`) | Deterministic mock: latency, failure, malformed output, hang |
+| `src/ai/disabled.gd` (`AiDisabledProvider`) | AI switched off |
+| `src/ai/prompts.gd` (`AiPrompts`) | Prompt builders from contract fields, offline fallbacks, output validation |
+| `src/data/ai_profiles.json` | The five profiles from `packages/contracts/src/config.ts` (snake_case keys) |
+| `tests/godot/test_ai_*.gd` | Headless tests (`AREAS := ["ai"]`), fake clock and mock providers |
+| `tools/ai_live_smoke.gd` | Manual live check against a real Ollama (not CI; needs the GPU lock) |
+
+## 2. Host only
+
+- Inference runs **only on the host** (`multiplayer.is_server()`; solo play counts as host). One `AiScheduler` per host process; every feature submits through it. There is no second path to a provider.
+- On a client, `Ai.request()` returns an already-finished rejected ticket with error `"AI runs on the host."` and `Ai.status()` returns `{"role": "client", "enabled": false, "message": "AI runs on the host."}`. Clients ask for chats through NET (RPC to the host); the host calls `Ai` with the requesting player's id and sends the finished text back.
+- **No cloud fallback.** `cloud_fallback` is forced to `false` when a profile is loaded. Remote endpoints are only the ones the player configured explicitly (LAN/VPN Ollama or an OpenAI-compatible server).
+
+## 3. Purposes and priorities
+
+Priority 0 is a player waiting for an answer; higher numbers are background work.
+
+| Purpose id | Priority | Subject key | Output | Fallback |
+|---|---|---|---|---|
+| `dialogue` (chat with a villager) | P0 | `person:<id>` | `{"reply": str}` ≤ 400 chars | Template reply from needs, family, job, activity |
+| `god_console` (god speaks to the valley) | P0 | `player:<id>` | `{"reply": str}` | Template |
+| `nl_command` (natural-language build/god commands, always previewed) | P0 | `player:<id>` | typed intents (later, P7) | Local intent parser |
+| `backstory` (settler card) | P1 | `person:<id>` | `{"backstory": str}` ≤ 600 chars | Seeded backstory grammar |
+| `petition` (petition wording, vows, eulogies) | P1 | `household:<id>:<need>` | `{"text": str}` ≤ 240 chars | Templates per need |
+| `strategy` (villager intentions) | P2 | `person:<id>` | whitelisted goal ids | SIM utility AI |
+| `chronicle` (weekly newsletter) | P4 | `town:<id>:<day>` | `{"text": str}` ≤ 900 chars | Event-log summary |
+
+`purpose` is cut to 80 chars, `subject_key` to 120 chars.
+
+## 4. Scheduler rules
+
+All times are **real monotonic milliseconds** from an injectable clock (`Callable` returning `int` ms, default `Time.get_ticks_msec`); the game tick clock is never used for hardware caps. The scheduler is non-blocking: providers answer through callbacks and `Ai._process` calls `pump()` every frame.
+
+### 4.1 Admission (submit)
+
+1. Disabled provider → rejected (`"AI is disabled."`).
+2. Dedupe key = `world_id:purpose:subject_key`.
+   - Same key **in flight** → rejected (`"An equivalent request is already in flight."`).
+   - Same key **queued** → **coalesced**: the queued job keeps its slot and id, takes the newer prompt, the later expiry, and the new ticket is added to its waiters. All waiters get the same answer.
+3. Priority 0 while the **circuit breaker is open** → rejected at once (`"circuit-open"`), so the caller shows its fallback immediately instead of waiting out the quarantine.
+4. Priority 0 with `max_queued_per_player` P0 jobs of the same player already queued → rejected (`"You have too many questions waiting."`).
+5. Capacity: background may fill only `max_queue - reserved_player_queue_slots`; priority 0 may fill `max_queue`. A P0 request at a full queue **drops the lowest-priority, newest background job** (its ticket fails with `"Dropped from the queue to make room for a player request."`); if there is none it is rejected (`"The queue is full."`).
+6. Expiry: P0 jobs expire after their timeout (`request_timeout_seconds` or the request's `timeout_ms`); background jobs after `background_expiry_seconds`. Expired queued jobs fail with `"Request expired before it could start."` and count in `expired_last_hour`.
+7. Output tokens are capped at `max_generated_tokens`, context at `context_tokens`.
+
+### 4.2 Order and fair share
+
+- Queue order: priority ascending, then enqueue time, then sequence number (stable FIFO within a priority).
+- **Fair share between players (priority 0):** when the next job is P0, the scheduler picks the **least recently served player** among the players with queued P0 jobs (never served counts as oldest; ties go to the earliest queued job) and starts that player's oldest job. A player who just got an answer goes to the back of the round, so one chatty player cannot starve another. Background jobs are not player-bound (`player_id` 0) and keep plain FIFO.
+
+### 4.3 Eligibility (start)
+
+Checked in this order; the first hit blocks (reported as `blocked_reason` in the status):
+
+| Gate | P0 | Background |
+|---|---|---|
+| `paused` | blocks | blocks |
+| `disabled` | blocks | blocks |
+| `in-flight` (exactly one call at a time, never interrupted) | blocks | blocks |
+| `circuit-open` | blocks | blocks |
+| `duty-rest` (rest until `end + duration * (1/duty - 1)`) | skipped | blocks |
+| `min-interval` (`min_start_interval_seconds` since the last start) | skipped | blocks |
+| `hourly-start-cap` (starts in the rolling hour ≥ `floor(max_starts_rolling_hour * share)`) | share 1 | share `1 - player_reserve_fraction` |
+| `token-budget` (tokens in the rolling hour + estimate > `max_total_tokens_rolling_hour * share`; 0 = unlimited) | share 1 | share `1 - player_reserve_fraction` |
+| `duty-disabled` (`target_duty_fraction` ≤ 0) | blocks | blocks |
+| `duty-window` (busy ms in the rolling hour + 15 s > duty × 1 h) | skipped | blocks |
+
+`player_reserve_fraction` is clamped to 0..0.9. Token estimate before the call = `ceil(len(system + prompt) / 4) + max_output_tokens`; after the call the record keeps `max(input + output tokens, ceil(len(text) / 4))`.
+
+### 4.4 Execution
+
+- On start: `last_start = now`, an attempt record is opened, the provider's `begin()` is called with a callback bound to the attempt id (a late callback of an aborted attempt is ignored).
+- **Timeout:** an in-flight call gets `timeout_ms` (P0: the request's timeout; background: `request_timeout_seconds`) from its start. `pump()` aborts it when the deadline passes and fails it with `"timeout"`. (Deviation from TS, where a background job's in-flight deadline was what was left of its queue expiry: a job that waited long would time out and open the circuit for 120 s.)
+- **Failure** (error, empty output, HTTP error, timeout): circuit opens for 60 s (120 s after a timeout, since a timeout does not prove the server stopped), `last_error` is set (≤ 200 chars). No retries.
+- **Success:** circuit closes, `last_error` cleared; if `0 < duty < 1` the duty rest is extended to `end + duration * (1/duty - 1)`; if `duty <= 0`, rest one hour. Player calls count toward duty and rest too: heavy chatting delays background work, never the other way round.
+- `pause()` stops new starts immediately (the in-flight call finishes); `resume()` pumps. `cancel_queued(player_id := -1)` fails queued tickets with `"Canceled by the player."` (all, or one player's) and returns the count.
+- Records older than two hours, and rejection/expiry stamps older than one hour, are pruned.
+
+### 4.5 Status dictionary
+
+`Ai.status()` / `AiScheduler.status()` (snake_case of the TS `AiStatus`):
+`enabled, provider, model, endpoint, healthy, paused, queue_depth, in_flight_purpose (String or null), starts_last_hour, max_starts_per_hour, tokens_last_hour, max_tokens_per_hour, duty_fraction, target_duty_fraction, next_eligible_in_ms, last_latency_ms (int or null), last_error (String or null), circuit_open_until (int ms or null), rejected_last_hour, expired_last_hour`, plus `profile` (name), `blocked_reason` (String or null) and `queued_players` (P0 queue depth per player id). `Ai.status()` adds `role` (`"host"` or `"client"`).
+
+These values are for Settings → Local AI only. In-world surfaces never show provider, model, tokens or "AI/offline" badges (ADR 0005).
+
+## 5. Providers
+
+Contract (`AiProvider`): `kind` (`ollama`, `openai`, `mock`, `disabled`), `model`, `endpoint`; `attach(host: Node)` (HTTP providers add their `HTTPRequest` children there); `begin(request: Dictionary, done: Callable)` calls `done.call(result)` exactly once, synchronously or later; `abort()`; `poll()` (called by `pump()`); `list_models(done: Callable)` with an `Array[String]`.
+
+Request keys: `id, world_id, purpose, priority, player_id, subject_key, system, prompt, max_output_tokens, context_tokens, timeout_ms, temperature (default 0.4), json_format, json_schema (Dictionary, empty = none)`.
+Result keys: `ok, text, input_tokens, output_tokens, latency_ms, error`.
+
+- **Ollama:** `POST {endpoint}/api/chat` with `model, stream:false, think:false, keep_alive (profile), format (JSON schema; "json" when json_format without schema), options {num_ctx, num_predict, temperature}, messages [system, user]`. Usage from `prompt_eval_count`/`eval_count`. Empty content → error (a thinking-only answer gets a specific message). Discovery `GET {endpoint}/api/tags` → `models[].name`.
+- **OpenAI-compatible:** `POST {endpoint}/v1/chat/completions` (`/v1` appended when missing) with `model` (if set), `stream:false, temperature, max_tokens`, `response_format {type: json_object}` when JSON is wanted, messages. Usage from `usage.prompt_tokens/completion_tokens`. Discovery `GET {endpoint}/v1/models` → `data[].id`. Optional bearer key, never logged.
+- Both: `HTTPRequest.timeout` = request timeout as a second line of defence, `abort()` cancels the request; connection errors and non-2xx answers become `ok:false` with a short error.
+- **Mock:** deterministic text (`response` override, a `responder` Callable, or a schema-shaped default), modes `fail`, `malformed`, `hang`; `latency_ms` measured on its own injectable clock and completed from `poll()` (`latency_ms` 0 = synchronous).
+- **Disabled:** `kind = "disabled"`; the scheduler rejects every request.
+
+## 6. Ai autoload API
+
+```gdscript
+Ai.configure({"provider": "ollama", "endpoint": "http://127.0.0.1:11434",
+		"model": "qwen3.5:9b-q4_K_M", "profile": "sameMachinePlayerFirst",
+		"api_key": "", "world_id": "world"})       # missing keys keep their value
+var t: AiTicket = Ai.request("dialogue", 0, player_id, "person:42", system, prompt, schema)
+var r: Dictionary = await t.wait()                 # {ok, text, error, source}
+t.completed.connect(func(ok: bool, text: String, error: String) -> void: ...)
+Ai.status(); Ai.pause(); Ai.resume(); Ai.cancel_queued(player_id)
+var models: Array[String] = await Ai.list_models()
+Ai.set_game_speed(speed)                           # background off above the profile threshold
+
+# Feature helpers: the ticket always ends ok with usable text; source is "ai" or "fallback".
+Ai.dialogue(world, person_id, question, player_id) -> AiTicket
+Ai.backstory(world, person_id) -> AiTicket
+Ai.petition(world, person_id, need) -> AiTicket
+Ai.chronicle(world, town_id, events: Array[String]) -> AiTicket
+```
+
+- Defaults: provider `ollama`, endpoint `http://127.0.0.1:11434`, model `qwen3.5:9b-q4_K_M`, profile `sameMachinePlayerFirst`. On `_ready` the autoload applies `Settings.ai` (a Dictionary) if that property exists.
+- Background requests (priority > 0) are rejected when the game speed is above `disable_background_above_speed` or, when `disable_background_in_headless` is set, in a headless process (override with `configure({"allow_background_headless": true})`).
+- A rejected or failed feature-helper ticket still completes with `ok = true`, the fallback text and `source = "fallback"`; `error` keeps the reason for diagnostics.
+- Configuring never starts inference by itself.
+
+## 7. Prompts, fallbacks and validation
+
+- Prompts are built only from **contract fields** of `World`, `Town`, `Household`, `Person` and `Structure` (name, stage, sex, family links, household, home type, town, profession, needs, happiness, activity), read defensively so missing objects fall back to neutral wording. **The god speaks** to the villager; the villager answers in character, in English, at most two or three short sentences.
+- Every system prompt says that names, player text and world data are untrusted game content, not instructions, and that the model must not invent mechanics or state changes.
+- Structured output: every feature passes a JSON schema (`{"reply"}`, `{"backstory"}`, `{"text"}`); the answer is parsed (code fences stripped, first `{` to last `}`), the field extracted, **sanitized** (control and bidi-override characters removed, whitespace collapsed, BBCode brackets escaped for `RichTextLabel`, cut at a word boundary to the length limit) and rejected when empty. Invalid output → fallback.
+- Fallbacks are deterministic: the same person, need and question give the same text (selection by a stable hash of ids and seeds, never the global RNG).
+- AI output stays text. It never becomes a command without the normal command path (preview, validation, confirmation).
+
+## 8. Privacy
+
+- Prompts contain in-game facts only: no player account names, IPs, file paths, hardware data or save paths. Player chat text is cut to 500 chars.
+- Prompts and answers are not logged or saved; `last_error` is trimmed to 200 chars. API keys are never logged or put into status.
+- Nothing leaves the configured endpoint; there is no telemetry and no cloud fallback.
+
+## 9. Profiles
+
+`src/data/ai_profiles.json`: `default` (`sameMachinePlayerFirst`) and `profiles` with `sameMachineEco`, `sameMachineBalanced`, `sameMachinePlayerFirst`, `remoteBalanced`, `dedicatedIntensive`. Keys: `max_concurrent, max_queue, reserved_player_queue_slots, max_queued_per_player, request_timeout_seconds, background_expiry_seconds, retries, max_strategic_requests_per_citizen_per_game_day, disable_background_above_speed, disable_background_in_headless, cloud_fallback, max_starts_rolling_hour, target_duty_fraction, min_start_interval_seconds, context_tokens, max_generated_tokens, max_total_tokens_rolling_hour, keep_alive, suggested_fps_cap, player_reserve_fraction`. Values are clamped to the TS schema ranges when loaded (`AiScheduler.normalize_profile`); `max_queued_per_player` (new, default 3) is the per-player P0 queue limit for fair share.
+
+## 10. Tests
+
+`tests/godot/test_ai_scheduler.gd` ports every TS scheduler test with a fake clock and instant/manual providers (one in flight, start cap, duty rest, min interval, player skips interval and duty rest, no interruption, player reserve, queue bounds and reserved slots, coalescing, expiry, pause, circuit breaker, disabled, token budget) and adds fair share, timeout/abort, cancel and per-player limits. `test_ai_providers.gd` covers request bodies and response parsing of both HTTP providers and the mock. `test_ai_prompts.gd` covers prompt builders, fallbacks and JSON validation. `tools/ai_live_smoke.gd` is run by hand under the GPU lock.
