@@ -63,7 +63,7 @@ Net then calls `Game.host_world(opts)` if Game has it (SIM loads or creates the 
 
 ## 4. Handshake
 
-`Net.PROTOCOL_VERSION` is 7 (7: the clock carries `locked`, `skipping`, `why`, `slow_n`; clock commands `set_speed_lock`, `skip_to_morning`, `cancel_skip`; 20x became 10x; 1: first version; 2: `water_surface` as a terrain array, snapshot and delta format 2; 3: entity parts with cadences, `World.events` by id, snapshot and delta format 3, world name in LAN announcements, `_rpc_set_color`; 4: AI requests; 5: the world clock in the session state, clock commands; 6: `World.max_players` / `reserved_sites` meta fields, `_rpc_player_status` with ping and connection state). Bump it with every wire-format change.
+`Net.PROTOCOL_VERSION` is 8 (8: co-op state (economy.md §6b): World meta `deposits`, `deals`, `contracts`, `merges`; Town `co_gods`, `radius_bonus`, `merged_from`, `shared_cut`; Structure `shared`, `contributions`; caravan `kind`/`pay_to`/`structure`; the co-op commands; 7: the clock carries `locked`, `skipping`, `why`, `slow_n`; clock commands `set_speed_lock`, `skip_to_morning`, `cancel_skip`; 20x became 10x; 1: first version; 2: `water_surface` as a terrain array, snapshot and delta format 2; 3: entity parts with cadences, `World.events` by id, snapshot and delta format 3, world name in LAN announcements, `_rpc_set_color`; 4: AI requests; 5: the world clock in the session state, clock commands; 6: `World.max_players` / `reserved_sites` meta fields, `_rpc_player_status` with ping and connection state). Bump it with every wire-format change.
 
 RPCs whose names sort first (`_rpc_00_*`) keep stable RPC ids across versions (Godot numbers RPCs by sorted name), so an old client always gets a readable rejection. Never rename them or change their arguments.
 
@@ -186,6 +186,9 @@ A fifth permission, **found** (found new towns), is ✔ for hosts, solo and riva
 | `accept_settlers`, `decline_settlers` | build; in rivals also the town's founding god (`PERM_TOWN`; Net passes the world to `check_command`, SIM checks it again) |
 | `set_auto_accept` | any player, not visitors (`player`, the player's own setting) |
 | `hold_festival` | spend (uses the town's food and coins) |
+| `offer_trade`, `accept_trade`, `decline_trade`, `cancel_trade`, `propose_contract`, `accept_contract`, `cancel_contract`, `contribute` | spend (SIM: only a god of the town decides for it, `SimDeals.may_deal`) |
+| `set_sharing` | build |
+| `propose_merge`, `accept_merge`, `cancel_merge` | build + spend |
 
   Game speed is host state, not a simulation command: the host's HUD calls `Game.set_speed(v, by)`; through Net the clock commands `set_speed {speed}`, `pause`, `resume`, `start_game`, `set_speed_lock {locked}`, `skip_to_morning`, `cancel_skip` need `admin` (host role only, so clients get `PERM_ADMIN`) and go to `Game.control_command(id, cmd)`, never to the simulation. `join_player` (a player's own start) needs `admin` too and SIM accepts it only from the world (player 0). Future types fall back to prefix rules (`place*`/`build*`/`plan*`/`road*`/`upgrade*` -> build, `found*` -> found, `demolish*`/`remove*` -> demolish, `spend*`/`trade*`/`transfer*`/`set_policy*` -> spend, `power*`/`miracle*` -> powers). Unknown types need no permission (SIM still validates them; in rivals SIM also restricts each god to their own town).
 - **Colours:** the local player's colour wish is `ShellPrefs.get_value("player", "color")` (an index into `Session.COLORS`; read only if the class exists). Clients send theirs after the welcome (`_rpc_set_color`); the host grants it when no other player has that colour (`Session.set_color`), else the player keeps an automatic free colour.
