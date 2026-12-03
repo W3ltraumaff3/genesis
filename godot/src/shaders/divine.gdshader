@@ -11,6 +11,7 @@ uniform float height = 10.0;
 uniform float scroll = 0.6;
 uniform float rim = 1.0;
 uniform float fade_top = 1.0;
+uniform float edge_soft = 0.0;   // 1 = bright core, fading silhouette edges (light pillars)
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 
 varying float v_h;
@@ -25,5 +26,6 @@ void fragment() {
 	float fv = 1.0 - smoothstep(height * 0.35, height, v_h) * fade_top;
 	float fres = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.0);
 	vec3 c = color * (0.55 + 0.9 * n * n2) + rim_color * fres * rim;
-	ALBEDO = c * strength * fv * (0.6 + 0.4 * fres);
+	float edge = mix(0.6 + 0.4 * fres, 1.0 - fres * 0.95, edge_soft);
+	ALBEDO = c * strength * fv * edge;
 }

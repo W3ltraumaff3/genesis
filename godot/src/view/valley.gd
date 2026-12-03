@@ -26,6 +26,7 @@ var buildings: ValleyBuildings
 var people: ValleyPeople
 var lights: NightLights
 var ambient: ValleyAmbient
+var props: ValleyProps
 var camera_rig: CameraRig
 var weather: ValleyWeather
 var effects: ValleyEffects
@@ -200,6 +201,10 @@ func show_world(w: World, keep_camera := false) -> void:
 	buildings.smoke_enabled = bool(quality.get("smoke", true))
 	_content.add_child(buildings)
 	buildings.setup(w, terrain)
+	props = ValleyProps.new()
+	props.name = "Props"
+	_content.add_child(props)
+	props.setup(w, terrain)
 	people = ValleyPeople.new()
 	people.name = "People"
 	_content.add_child(people)
@@ -280,6 +285,7 @@ func _process(delta: float) -> void:
 		_structures_rev = world.structures_revision
 		terrain.update_ground()
 		buildings.sync()
+		props.sync()
 		nature.refresh_masks()
 		_sync_site_loops()
 	_occ_timer -= delta

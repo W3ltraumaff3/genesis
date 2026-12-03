@@ -20,16 +20,12 @@ var _time := 0.0
 
 func _ready() -> void:
 	_mat = ShaderMaterial.new()
-	_mat.shader = ViewMaterials.shader("divine")
+	_mat.shader = ViewMaterials.shader("hand")
 	_mat.set_shader_parameter("noise_tex", ViewMaterials.noise_texture())
-	_mat.set_shader_parameter("color", Color(1.0, 0.78, 0.42))
-	_mat.set_shader_parameter("rim_color", Color(0.45, 0.7, 1.0))
-	_mat.set_shader_parameter("fade_top", 0.0)
-	_mat.set_shader_parameter("scroll", 0.25)
-	_mat.set_shader_parameter("strength", 1.0)
 	_hand = MeshInstance3D.new()
 	_hand.mesh = hand_mesh()
 	_hand.material_override = _mat
+	_hand.scale = Vector3(1.6, 1.6, 1.6)
 	_hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_hand)
 	_trail = _make_trail()
@@ -134,7 +130,7 @@ func _process(delta: float) -> void:
 	var fwd := (global_position - cam.global_position)
 	fwd.y = 0.0
 	if fwd.length() > 0.01:
-		_hand.global_transform = Transform3D(Basis.looking_at(fwd.normalized(), Vector3.UP).rotated(Vector3.UP, 0.0), global_position)
+		_hand.global_transform = Transform3D(Basis.looking_at(fwd.normalized(), Vector3.UP).scaled(Vector3(1.6, 1.6, 1.6)), global_position)
 		_hand.rotate_object_local(Vector3.RIGHT, -0.35)
 	_mat.set_shader_parameter("strength", (1.4 if grabbing else 0.9) + 0.15 * sin(_time * 3.0))
 	_trail.global_position = global_position

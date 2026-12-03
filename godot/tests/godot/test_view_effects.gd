@@ -171,3 +171,12 @@ func test_pick_and_selection() -> void:
 	v.call("set_selection", "", 0)
 	v.call("set_overlay_texture", null, 0.0)
 	_done(v)
+
+
+func test_yard_props_scatter() -> void:
+	var v := _valley()
+	var props: ValleyProps = v.get("props")
+	assert_true(props.count() > 10, "props around buildings (%d)" % props.count())
+	for name in BuildingKit.PROPS:
+		assert_true(BuildingKit.prop_mesh(name).get_surface_count() > 0, "prop %s" % name)
+	_done(v)

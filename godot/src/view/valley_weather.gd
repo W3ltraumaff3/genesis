@@ -132,11 +132,15 @@ func _make_rain() -> GPUParticles3D:
 	pm.particle_flag_align_y = true
 	ps.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.025, 0.75)
+	q.size = Vector2(0.018, 0.6)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.78, 0.84, 0.92, 0.32)
+	mat.albedo_color = Color(0.8, 0.85, 0.92, 0.22)
+	# Drops right in front of the lens would read as white bars: fade them.
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	mat.distance_fade_min_distance = 3.0
+	mat.distance_fade_max_distance = 14.0
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	mat.billboard_keep_scale = true
 	q.material = mat
