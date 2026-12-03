@@ -40,11 +40,7 @@ static func add_pool(w: World, player: int, amount: float) -> void:
 
 ## Faith a god earned over the last 24 hours.
 static func income_per_day(w: World, player: int) -> float:
-	var hours: Dictionary = w.econ.get("faith_hours", {})
-	var sum := 0.0
-	for v in hours.get(player, []):
-		sum += float(v)
-	return sum + float((w.econ.get("faith_hour", {}) as Dictionary).get(player, 0.0))
+	return float(w.faith_income.get(player, 0.0))
 
 
 # --- Devotion -----------------------------------------------------------------
@@ -173,6 +169,10 @@ static func world_hourly(w: World) -> void:
 		while list.size() > 24:
 			list.pop_front()
 		hours[g] = list
+		var sum := 0.0
+		for v in list:
+			sum += float(v)
+		w.faith_income[g] = sum
 	w.econ["faith_hours"] = hours
 	w.econ["faith_hour"] = {}
 

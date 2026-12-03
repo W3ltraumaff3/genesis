@@ -459,6 +459,7 @@ static func hourly(w: World, town: Town, hour: int) -> void:
 		_trader_arrives(w, town)
 	if hour == 18:
 		payday(w, town)
+	scavenge(w, town, hour)
 	update_alerts(w, town)
 	_money(w)["expected"] = money_total(w)
 
@@ -486,6 +487,38 @@ static func daily(w: World, town: Town) -> void:
 			hungry = true
 			break
 	town.stats["fed_days"] = 0 if hungry else int(town.stats.get("fed_days", 0)) + 1
+
+
+## A way out of a material deadlock: when a site has waited a whole day for
+## wood (stone) that the town has none of and no woodcutter (quarry) to
+## make, builders and idle adults gather deadwood (fieldstones) by hand
+## during work hours, slowly and only up to a small stock.
+static func scavenge(w: World, town: Town, hour: int) -> void:
+	var short := site_shortfall(w, town)
+	for pair: Array in [["wood", "woodcutter"], ["stone", "quarry"]]:
+		var g := str(pair[0])
+		var key := "stuck_" + g
+		if int(short.get(g, 0)) <= 0 or SimTowns.stock(town, g) > 0 or _has_done(w, town, str(pair[1])):
+			town.econ.erase(key)
+			continue
+		if not town.econ.has(key):
+			town.econ[key] = w.tick
+		if w.tick - int(town.econ[key]) < World.TICKS_PER_DAY:
+			continue
+		if hour < SimEconData.i("economy.scavenge.start_hour", 7) or hour >= SimEconData.i("economy.scavenge.end_hour", 18):
+			continue
+		var hands := 0
+		for pid in SimTowns.residents(w, town.id):
+			var p: Person = w.people[pid]
+			if p.stage == Person.Stage.ADULT and p.workplace_id == 0 and not p.leaving:
+				hands += 1
+		var acc := float(town.econ.get("scavenge_" + g, 0.0)) + float(hands) * SimEconData.f("economy.scavenge." + g, 0.5)
+		var n := int(acc)
+		town.econ["scavenge_" + g] = acc - float(n)
+		if n > 0:
+			SimTowns.add_stock(town, g, n)
+			town.stats["gathered_" + g] = int(town.stats.get("gathered_" + g, 0)) + n
+			town.econ[key] = w.tick - World.TICKS_PER_DAY   # keep gathering while stuck
 
 
 # --- Housing helpers ----------------------------------------------------------------
@@ -604,7 +637,8 @@ static func update_alerts(w: World, town: Town) -> void:
 			lacking.append("%d %s" % [need, g])
 			var maker := str({"wood": "woodcutter", "stone": "quarry", "tools": "workshop", "food": "farm_field"}[g])
 			if not _has_done(w, town, maker):
-				causes_m.append("no %s" % str(SimCatalog.building(maker).get("name", maker)).to_lower())
+				causes_m.append("no %s" % str(SimCatalog.building(maker).get("name", maker)).to_lower()
+					+ (" (after a day people gather some by hand)" if g == "wood" or g == "stone" else ""))
 	if not lacking.is_empty():
 		if trader_present(w, town):
 			causes_m.append("a trader is in town")

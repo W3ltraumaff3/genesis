@@ -230,7 +230,7 @@ func test_sim_added_fields_and_net_skip() -> void:
 	var src := """extends RefCounted
 const NET_SKIP: Array[String] = ["secret"]
 var id: int = 0
-var devotion: Dictionary = {}
+var zeal_sample: Dictionary = {}
 var secret: int = 0
 var _private: int = 0
 var rng := RandomNumberGenerator.new()
@@ -239,7 +239,7 @@ var rng := RandomNumberGenerator.new()
 	s.source_code = src
 	assert_eq(s.reload(), OK, "test script compiles")
 	var obj: Object = s.new()
-	obj.set("devotion", {1: 0.7})
+	obj.set("zeal_sample", {1: 0.7})
 	obj.set("secret", 5)
 	obj.set("id", 42)
 	# Encode with a schema computed from this subclass.
@@ -247,14 +247,14 @@ var rng := RandomNumberGenerator.new()
 	for p in obj.get_property_list():
 		if (int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0:
 			names.append(p["name"])
-	assert_has(names, "devotion")
+	assert_has(names, "zeal_sample")
 	NetCodec._schemas.erase("people")
 	NetCodec._plans.erase("people")
 	var saved: Array[String] = NetCodec.schema("people")
-	assert_false(saved.has("devotion"), "base Person has no devotion")
+	assert_false(saved.has("zeal_sample"), "base Person has no zeal_sample (ECON added a real devotion field)")
 	# The generic rules: emulate a schema for the subclass.
 	var sub := NetCodec.schema_of(obj, "people")
-	assert_has(sub, "devotion", "SIM field synced")
+	assert_has(sub, "zeal_sample", "SIM field synced")
 	assert_false(sub.has("secret"), "NET_SKIP honoured")
 	assert_false(sub.has("_private"), "underscore skipped")
 	assert_false(sub.has("rng"), "objects skipped")

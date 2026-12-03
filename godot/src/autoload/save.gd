@@ -4,15 +4,18 @@ extends Node
 ## `persist` is false in tests so nothing touches the user folder (saves then
 ## live in memory for the session).
 ##
-## File layout: "GNSW" magic, u32 save version, u32 length + var_to_bytes of
-## the Session state (players, roles; NET), then SimCodec.encode bytes.
+## File layout (version 2): "GNSW" magic, u32 save version, u32 length +
+## var_to_bytes of a small header (world_info: title, modified, mode, size,
+## towns, people, tick, difficulty), u32 length + var_to_bytes of the Session
+## state (players, roles; NET), then SimCodec.encode bytes. Version 1 files
+## (no header) still load.
 ## Loading restores the Session state through Session.import_state, so a host
 ## can continue with Net.host(name, {reset_session: false}).
 
 const DIR := "user://worlds"
 const EXT := ".genesis"
 const MAGIC := "GNSW"
-const VERSION := 1
+const VERSION := 2
 
 var persist := true
 ## Session state read with the last loaded world ({} when none was stored).
@@ -31,29 +34,62 @@ static func slug(name: String) -> String:
 	return out if not out.is_empty() else "world"
 
 
-static func to_bytes(w: World, session: Dictionary = {}) -> PackedByteArray:
+## The small header listed by world_info (no world decoding needed).
+static func header_of(w: World, title: String = "") -> Dictionary:
+	var people := 0
+	for pid in w.people:
+		if (w.people[pid] as Person).alive:
+			people += 1
+	return {"title": title, "modified": int(Time.get_unix_time_from_system()), "mode": w.mode, "size": w.size,
+		"towns": w.towns.size(), "people": people, "tick": w.tick, "difficulty": w.difficulty}
+
+
+static func to_bytes(w: World, session: Dictionary = {}, title: String = "") -> PackedByteArray:
 	var out := MAGIC.to_ascii_buffer()
+	var hb := var_to_bytes(header_of(w, title))
 	var sb := var_to_bytes(session)
 	var head := PackedByteArray()
 	head.resize(8)
 	head.encode_u32(0, VERSION)
-	head.encode_u32(4, sb.size())
+	head.encode_u32(4, hb.size())
 	out.append_array(head)
+	out.append_array(hb)
+	var sl := PackedByteArray()
+	sl.resize(4)
+	sl.encode_u32(0, sb.size())
+	out.append_array(sl)
 	out.append_array(sb)
 	out.append_array(SimCodec.encode(w))
 	return out
 
 
-## Offset of the world bytes, or -1 when the data is not a readable save.
-static func _world_offset(bytes: PackedByteArray) -> int:
+## Where the parts of a save are: { version, header: [off, len] (v2+),
+## session: [off, len], world: off }; {} when not a readable save.
+static func _layout(bytes: PackedByteArray) -> Dictionary:
 	if bytes.size() < 12 or bytes.slice(0, 4).get_string_from_ascii() != MAGIC:
-		return -1
+		return {}
 	var version := bytes.decode_u32(4)
 	if version > VERSION:
 		push_warning("Save: version %d is newer than this game (%d)" % [version, VERSION])
-		return -1
-	var off := 12 + int(bytes.decode_u32(8))
-	return off if off <= bytes.size() else -1
+		return {}
+	var first := int(bytes.decode_u32(8))
+	if version < 2:
+		var off1 := 12 + first
+		return {"version": version, "session": [12, first], "world": off1} if off1 <= bytes.size() else {}
+	var s_at := 12 + first
+	if s_at + 4 > bytes.size():
+		return {}
+	var s_len := int(bytes.decode_u32(s_at))
+	var off := s_at + 4 + s_len
+	if off > bytes.size():
+		return {}
+	return {"version": version, "header": [12, first], "session": [s_at + 4, s_len], "world": off}
+
+
+## Offset of the world bytes, or -1 when the data is not a readable save.
+static func _world_offset(bytes: PackedByteArray) -> int:
+	var l := _layout(bytes)
+	return int(l["world"]) if not l.is_empty() else -1
 
 
 ## Decodes a save; null when the data is not a save or too new.
@@ -69,9 +105,26 @@ static func from_bytes(bytes: PackedByteArray) -> World:
 
 ## The Session state stored in a save ({} when none or unreadable).
 static func session_from_bytes(bytes: PackedByteArray) -> Dictionary:
-	if _world_offset(bytes) < 0:
+	var l := _layout(bytes)
+	if l.is_empty():
 		return {}
-	var d: Variant = bytes_to_var(bytes.slice(12, 12 + int(bytes.decode_u32(8))))
+	var at: Array = l["session"]
+	var d: Variant = bytes_to_var(bytes.slice(int(at[0]), int(at[0]) + int(at[1])))
+	return d if d is Dictionary else {}
+
+
+## The header of a save ({} for version 1 saves or unreadable data).
+## Needs only the first bytes of the file (magic, version, header).
+static func header_from_bytes(bytes: PackedByteArray) -> Dictionary:
+	if bytes.size() < 12 or bytes.slice(0, 4).get_string_from_ascii() != MAGIC:
+		return {}
+	var version := bytes.decode_u32(4)
+	if version < 2 or version > VERSION:
+		return {}
+	var n := int(bytes.decode_u32(8))
+	if 12 + n > bytes.size():
+		return {}
+	var d: Variant = bytes_to_var(bytes.slice(12, 12 + n))
 	return d if d is Dictionary else {}
 
 
@@ -89,7 +142,7 @@ func save_world(name: String, w: World) -> Error:
 	var s := _session_node()
 	if s != null and s.has_method("export_state"):
 		session = s.call("export_state")
-	var bytes := to_bytes(w, session)
+	var bytes := to_bytes(w, session, name)
 	var key := slug(name)
 	if not persist:
 		_memory[key] = bytes
@@ -160,3 +213,48 @@ func list_worlds() -> PackedStringArray:
 			out.append(f.trim_suffix(EXT))
 	out.sort()
 	return out
+
+
+## Save list info without decoding the world: { title, modified (unix), mode,
+## size, towns, people, tick, difficulty, bytes }. Reads only the header of
+## version 2 files; older saves are decoded once. {} when missing.
+func world_info(name: String) -> Dictionary:
+	var key := slug(name)
+	var head := PackedByteArray()
+	var total := 0
+	var mtime := 0
+	if not persist:
+		if not _memory.has(key):
+			return {}
+		head = _memory[key]
+		total = head.size()
+	else:
+		var path := DIR.path_join(key + EXT)
+		if not FileAccess.file_exists(path):
+			return {}
+		mtime = int(FileAccess.get_modified_time(path))
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f == null:
+			return {}
+		total = int(f.get_length())
+		head = f.get_buffer(12)
+		if head.size() == 12 and head.slice(0, 4).get_string_from_ascii() == MAGIC and head.decode_u32(4) >= 2:
+			var n := int(head.decode_u32(8))
+			if n > 0 and n < 1 << 20:
+				head.append_array(f.get_buffer(n + 4))
+		else:
+			head = FileAccess.get_file_as_bytes(path)
+		f.close()
+	var info := header_from_bytes(head)
+	if info.is_empty():
+		var w := from_bytes(head if not persist else FileAccess.get_file_as_bytes(DIR.path_join(key + EXT)))
+		if w == null:
+			return {}
+		info = header_of(w, "")
+		info["modified"] = mtime
+	if str(info.get("title", "")).is_empty():
+		info["title"] = key.replace("_", " ").capitalize()
+	if mtime > 0:
+		info["modified"] = mtime
+	info["bytes"] = total
+	return info

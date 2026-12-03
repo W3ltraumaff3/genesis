@@ -10,6 +10,8 @@ const FINE := 10
 
 static func step(w: World) -> void:
 	var t := w.tick
+	if t == 0:
+		_log_start_difficulty(w)
 	if t % FINE == 0:
 		for tid in World.sorted_ids(w.towns):
 			SimEconomy.ensure_town(w, w.towns[tid])
@@ -41,6 +43,18 @@ static func daily(w: World) -> void:
 	SimFaith.daily(w)
 	SimRivals.daily(w)
 	SimScenarios.check(w, true)
+
+
+## A difficulty set on the world before the first tick (New World dialog,
+## SimSetup param) goes into the replay log like a configure_world command,
+## so Game.replay reproduces the run.
+static func _log_start_difficulty(w: World) -> void:
+	if w.difficulty == "normal":
+		return
+	for e in w.command_log:
+		if int(e["tick"]) == 0 and str(e["cmd"].get("type", "")) == "configure_world" and (e["cmd"] as Dictionary).has("difficulty"):
+			return
+	w.command_log.push_front({"tick": 0, "player": 0, "cmd": {"type": "configure_world", "difficulty": w.difficulty}})
 
 
 # --- Ids, events, moods, memories -----------------------------------------

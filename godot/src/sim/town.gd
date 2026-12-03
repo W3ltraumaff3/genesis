@@ -16,7 +16,7 @@ var attractiveness: float = 0.0 ## 0..100
 ## --- SIM additions ----------------------------------------------------------
 
 ## Host-only bookkeeping NET must not sync.
-const NET_SKIP: Array[String] = ["immigration_progress", "lod"]
+const NET_SKIP: Array[String] = ["immigration_progress", "lod", "econ"]
 
 var site_id: int = 0            ## index into World.town_sites (-1 = none)
 var radius: int = 22            ## territory radius in tiles around `center`

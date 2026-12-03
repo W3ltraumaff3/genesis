@@ -54,7 +54,7 @@ var next_id: int = 1
 ## --- SIM additions (not renamed contract fields) ---------------------------
 
 ## Host-only fields NET must not sync (replay log, caches, transient grids).
-const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "gen_ms", "people_rev"]
+const NET_SKIP: Array[String] = ["command_log", "occupancy", "navs", "cache", "gen_ms", "people_rev", "econ"]
 
 ## Game mode: "solo", "coop" or "rivals" (plan §6.5).
 var mode: String = "solo"
@@ -72,7 +72,9 @@ var faith_pools: Dictionary = {}
 var caravans: Array[Dictionary] = []
 ## Rival gods: { win: "tier"|"devotees"|"open", years: int, winner: int, reason: String }.
 var rivals: Dictionary = {}
-## Economy bookkeeping: money totals ("money": {start, trader_in, trader_out, life}),
+## Faith income of each god over the last day: player id -> float (UI).
+var faith_income: Dictionary = {}
+## Host-only economy bookkeeping (not synced): money totals ("money": {start, trader_in, trader_out, life}),
 ## faith income per god, ids for petitions/caravans, ECON events without SIM-LIFE.
 var econ: Dictionary = {}
 ## Water surface height (m) per tile; 0.0 on dry land. Rivers descend, so one

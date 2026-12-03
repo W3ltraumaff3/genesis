@@ -46,6 +46,8 @@ const COMMAND_PERMS := {
 	"spend": "spend", "trade": "spend", "transfer": "spend", "set_policy": "spend", "set_wage": "spend",
 	"power": "powers", "miracle": "powers", "cast": "powers",
 	"set_speed": "admin", "pause": "admin", "save": "admin", "set_permission": "admin",
+	# ECON (economy.md §7, faith_and_goals.md §3).
+	"configure_world": "admin", "send_founders": ["found", "spend"], "answer_petition": "powers",
 }
 ## Prefix rules for types not listed above (checked in order).
 const PREFIX_PERMS: Array = [

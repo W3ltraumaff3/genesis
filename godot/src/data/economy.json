@@ -29,6 +29,7 @@
   "tools": { "wear_per_hour": 1.0, "bonus": 0.25 },
   "bonus": { "blessing": 0.5, "bakery": 0.5 },
   "unpaid_mood": -6.0,
+  "scavenge": { "wood": 0.5, "stone": 0.25, "start_hour": 7, "end_hour": 18 },
   "alerts": { "food_warn_days": 3.0, "food_danger_days": 1.5, "max": 6 },
   "trade": {
     "target": { "wood": 80, "stone": 80, "tools": 15 },

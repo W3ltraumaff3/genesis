@@ -760,7 +760,7 @@ static func dialogue_fallback(world: World, person_id: int, question: String) ->
 		line = _worry_line(f, str(w[0]), key)
 	elif not (f["household_leaving"] as Array).is_empty() and (topic == "" or topic == "mood" or topic == "home" or topic == "town"):
 		line = _pick(["We are thinking of leaving the valley. %s." % str(f["household_leaving"][0]).trim_suffix("."),
-				"Forgive us, but we may go. %s." % str(f["household_leaving"][0]).trim_suffix(".")], key)
+				"Forgive us, but we may leave. %s." % str(f["household_leaving"][0]).trim_suffix(".")], key)
 	else:
 		match topic:
 			"family":

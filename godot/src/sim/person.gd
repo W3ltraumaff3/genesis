@@ -50,7 +50,7 @@ var wages_owed: int = 0
 
 ## Host-only AI state NET must not sync (plans, paths, timers).
 const NET_SKIP: Array[String] = ["steps", "path", "path_i", "timer", "act_acc", "need_acc", "camp_tile",
-	"mood_effects", "mood_target", "arrived_tick", "backstory_seed"]
+	"mood_effects", "mood_target", "arrived_tick", "backstory_seed", "wage_acc", "paid_minutes"]
 
 ## Current action ("sleep", "eat", "work", "haul", "build", "socialize",
 ## "pray", "wander", "play", "stock_pantry", "idle") and its remaining steps:
