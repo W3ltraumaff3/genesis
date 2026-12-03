@@ -59,11 +59,11 @@ godot/tests/godot    headless tests;        godot/tools   smoke, balance, asset 
 
 ### Release builds
 
-`godot/export_presets.cfg` has four presets: **Windows Desktop** (single exe, embedded data), **Linux**, and **Windows Server** / **Linux Server** (dedicated-server export: no graphics or audio data).
+`godot/export_presets.cfg` has four presets: **Windows Desktop** (single exe, embedded data), **Linux**, and **Windows Server** / **Linux Server** (dedicated-server export: no graphics or audio data). How releases are made: [`godot/docs/specs/release.md`](godot/docs/specs/release.md).
 
-- **Locally:** install the 4.7.2 export templates, then `godot --headless --path godot --export-release "Windows Desktop" ../build/windows/GENESIS.exe` (likewise for the other presets), `python godot/tools/release/package.py --version 0.2.0` and `python godot/tools/release/smoke_export.py --game build/windows/GENESIS.exe` (headless boot, then the exported dedicated server with a real client joining and reconnecting).
-- **CI:** every push and pull request runs the headless tests and an export smoke (Linux game and server export, boot, LAN join).
-- **Releases:** pushing a tag `v*` runs [`.github/workflows/release.yml`](.github/workflows/release.yml): tests, version stamp from the tag, all four exports, zips with the player guide, license and credits, a smoke test of the packaged Linux builds, and a **draft** GitHub Release with generated notes for a maintainer to publish. A manual run builds the zips as a workflow artifact only.
+- **Public releases are built locally** by the maintainer with `python godot/tools/release/release_local.py --version vX.Y.Z`: it checks the git state, imports the purchased asset packs when needed (licensed music, footsteps, characters; git-ignored, never committed or uploaded as files), runs the tests, exports all presets, smoke-tests the Windows builds, packages the zips plus a bare `GENESIS-<version>-windows.exe`, and creates a **draft** GitHub Release. The licensed assets travel only inside the exported game data.
+- **Builds from the repository** (yours, CI, or the manual workflow "Release (fallback assets, artifacts only)") contain no purchased assets and use the game's own fallback music, footsteps and characters. To export one yourself, install the 4.7.2 export templates, then `godot --headless --path godot --export-release "Windows Desktop" ../build/windows/GENESIS.exe`, `python godot/tools/release/package.py --version dev --allow-missing` and `python godot/tools/release/smoke_export.py --game build/windows/GENESIS.exe`.
+- **CI** runs the headless tests and an export smoke (Linux game and server export, boot, LAN join) on every push and pull request.
 
 ### Status
 

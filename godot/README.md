@@ -28,13 +28,14 @@ Get the latest version from the project's **Releases** page on GitHub.
 
 | You have | Download | Start |
 |---|---|---|
-| Windows 10/11 (64-bit) | `GENESIS-<version>-windows.zip` | Unzip anywhere (for example `Documents\GENESIS`), double-click **`GENESIS.exe`** |
+| Windows 10/11 (64-bit) | `GENESIS-<version>-windows.exe` (just the game, one file) or `GENESIS-<version>-windows.zip` (game, this guide and credits) | Put the exe in a folder of its own (for example `Documents\GENESIS`) and double-click it; or unzip the zip and double-click **`GENESIS.exe`** |
 | Linux (x86_64) | `GENESIS-<version>-linux.zip` | Unzip, then `./GENESIS.x86_64` (or double-click it in your file manager) |
 
 - **No installer, no account, no internet needed.** The game is one file; delete the folder to uninstall (your saves stay, see [section 9](#9-saves-settings-and-logs)).
 - **Windows SmartScreen** may say "Windows protected your PC" because the game is not signed by a paid certificate. Click **More info -> Run anyway**. Only do this for a zip you downloaded from the official Releases page; you can compare its SHA-256 with `SHA256SUMS.txt` there (`certutil -hashfile GENESIS-<version>-windows.zip SHA256`).
 - **Linux:** if double-clicking does nothing, make it executable once: `chmod +x GENESIS.x86_64`.
 - **Everyone who plays together needs the same version.** A different version is refused with a clear message when joining.
+- **Official downloads vs. building it yourself:** the downloads on the Releases page include licensed music, footsteps and character art inside the game data, used under their licenses (see `CREDITS.md`). A build made from the source code has none of these purchased assets and uses the game's own original score, synthesised footsteps and built-in villagers instead; everything else is the same, and both builds of the same version play together.
 
 ## 2. System requirements and graphics
 
@@ -243,4 +244,5 @@ Full credits and license texts are in `CREDITS.md` and the `licenses/` folder ne
 - **Fonts:** Cinzel, Alegreya and Alegreya Sans, all under the **SIL Open Font License 1.1**.
 - **Art:** textures, portraits, icons and menu art were generated locally for GENESIS with the **Flux 3 Klein** image model and post-processed by project scripts; the model's license terms apply to these images (GENESIS is free and non-commercial; check that license before any commercial use). 3D buildings, people, trees and terrain are built procedurally by the game's code. No stock or third-party artwork.
 - **Sound and music:** sound effects, ambience and the original score are synthesised from scratch for GENESIS by the project's own generators. Official release builds also contain the **"Medieval Music" pack by INeedMusic.co** and the **"Footsteps Sound FX – Essential Collection Bundle" by TomWinandySFX**, licensed for use in this game only (Settings -> Audio -> Music style switches between the pack and the original score). The pack is not part of the source repository: if you build the game yourself you get the original score, and synthesised footsteps, unless you own the packs and import them with `godot/tools/audio/import_licensed_music.py` / `import_licensed_sfx.py` (see `godot/assets/audio/licensed/README.md`).
+- **Characters:** official downloads may include purchased **Superhive** (formerly Blender Market) character packs, credited by creator in `CREDITS.md`; builds from the source use the game's own villagers.
 - **AI:** optional, runs on your own machine through Ollama; no model is bundled.
