@@ -2,8 +2,8 @@
   "version": 1,
   "default": "normal",
   "presets": {
-    "gentle": { "name": "Gentle", "food": 0.75, "construction": 0.75, "faith": 1.5, "emigration_mood": 15.0, "immigration": 12.0, "start": 1.5, "trader_premium": 0.85 },
-    "normal": { "name": "Normal", "food": 1.0, "construction": 1.0, "faith": 1.0, "emigration_mood": 25.0, "immigration": 0.0, "start": 1.0, "trader_premium": 1.0 },
-    "hard": { "name": "Hard", "food": 1.25, "construction": 1.25, "faith": 0.75, "emigration_mood": 35.0, "immigration": -12.0, "start": 0.75, "trader_premium": 1.2 }
+    "gentle": { "name": "Gentle", "food": 0.75, "construction": 0.75, "faith": 1.5, "emigration_mood": 15.0, "immigration": 12.0, "start": 1.5, "start_goods": 1.5, "trader_premium": 0.85 },
+    "normal": { "name": "Normal", "food": 1.0, "construction": 1.0, "faith": 1.0, "emigration_mood": 25.0, "immigration": 0.0, "start": 1.0, "start_goods": 1.0, "trader_premium": 1.0 },
+    "hard": { "name": "Hard", "food": 1.25, "construction": 1.25, "faith": 0.75, "emigration_mood": 35.0, "immigration": -12.0, "start": 0.75, "start_goods": 1.0, "trader_premium": 1.2 }
   }
 }

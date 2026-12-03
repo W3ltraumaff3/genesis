@@ -95,7 +95,7 @@ func test_goals_progress_and_rewards() -> void:
 
 func test_difficulty_presets() -> void:
 	var w := SimSetup.start_new_world(192, 21, "solo", [1], "wagon")
-	var expect := {"gentle": [0.75, 0.75, 1.5, 15.0, 1.5], "normal": [1.0, 1.0, 1.0, 25.0, 1.0], "hard": [1.25, 1.25, 0.75, 35.0, 0.75]}
+	var expect := {"gentle": [0.75, 0.75, 1.5, 15.0, 1.5, 1.5], "normal": [1.0, 1.0, 1.0, 25.0, 1.0, 1.0], "hard": [1.25, 1.25, 0.75, 35.0, 0.75, 1.0]}
 	for id in expect:
 		w.difficulty = id
 		var e: Array = expect[id]
@@ -104,6 +104,7 @@ func test_difficulty_presets() -> void:
 		assert_eq(SimDifficulty.mult(w, "faith"), e[2], "%s faith" % id)
 		assert_eq(SimDifficulty.mult(w, "emigration_mood"), e[3], "%s emigration" % id)
 		assert_eq(SimDifficulty.mult(w, "start"), e[4], "%s start" % id)
+		assert_eq(SimDifficulty.mult(w, "start_goods"), e[5], "%s start goods" % id)
 	w.difficulty = "gentle"
 	var labels: Array = []
 	for t in SimHooks.attractiveness_terms(w, _town(w)):

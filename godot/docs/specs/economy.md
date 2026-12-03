@@ -108,10 +108,13 @@ Codes: `bad_difficulty, too_late, unknown_scenario, bad_policy, bad_value, no_tr
 | Faith income | x1.5 | x1 | x0.75 |
 | Emigration threshold (`SimHooks.emigration_mood`) | 15 | 25 | 35 |
 | Immigration (attractiveness term) | +12 | 0 | -12 |
-| Starting materials and coins | x1.5 | x1 | x0.75 |
+| Starting coins (`start`) | x1.5 | x1 | x0.75 |
+| Starting materials, the founders' cart (`start_goods`) | x1.5 | x1 | x1 |
 | Trader premium | x0.85 | x1 | x1.2 |
 
 `World.difficulty` holds the preset id; `SimDifficulty.mult(w, key)`. Normal's emigration threshold follows `balance.json migration.emigration_mood`.
+
+**Hard is never a dead end.** Hard used to scale the cart by x0.75 as well: 60 wood paid two cottages (25 each) and a field (8), and the first woodcutter (15) was out of reach, so the greedy bot sat at 6 people for 15-30 days. Hard now keeps the cart whole (its costs, food, faith, migration and traders stay harder): two cottages and a field leave 22 wood for the woodcutter. Should a player still spend the cart, a woodcutter site waiting for wood starts deadlock gathering (§4); SimAutoPlayer always stakes out its first woodcutter, affordable or not, and prices its plans at the difficulty's costs (`SimDifficulty.scaled_cost`).
 
 ## 9. Hooks (`hooks.gd`, called by SIM-LIFE)
 

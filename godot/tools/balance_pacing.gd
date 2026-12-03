@@ -3,7 +3,7 @@ extends SceneTree
 ## reports the game day of each tier-up, the first settler, the first
 ## harvest, and how many 3-generation families exist over time.
 ## 1x = 5 ticks/s: 1 hour of play = 12.5 game days.
-##   godot --headless --path godot -s res://tools/balance_pacing.gd -- [days=140] [seed=1] [preset=wagon] [difficulty=normal]
+##   godot --headless --path godot -s res://tools/balance_pacing.gd -- [days=140] [seed=1] [preset=wagon] [difficulty=normal] [size=192]
 
 
 func _initialize() -> void:
@@ -11,6 +11,7 @@ func _initialize() -> void:
 	var seed_value := 1
 	var preset := "wagon"
 	var difficulty := "normal"
+	var size := 192
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() != 2:
@@ -24,7 +25,9 @@ func _initialize() -> void:
 				preset = kv[1]
 			"difficulty":
 				difficulty = kv[1]
-	var w := SimSetup.start_new_world(192, seed_value, "solo", [1], preset, difficulty)
+			"size":
+				size = int(kv[1])
+	var w := SimSetup.start_new_world(size, seed_value, "solo", [1], preset, difficulty)
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
 	var marks := {}
 	var line := ""
@@ -45,12 +48,12 @@ func _initialize() -> void:
 			marks["town"] = d + 1
 		if town.stats.has("first_settlers") and not marks.has("first_settlers"):
 			marks["first_settlers"] = d + 1
-		if d % 10 == 9:
+		if d % 10 == 9 or d == 14:
 			line += " d%d:pop%d/t%d/f%d" % [d + 1, town.population, town.tier, fam]
 		if marks.has("town"):
 			break
 	var hours := {}
 	for k in marks:
 		hours[k] = "%.1fh" % (float(marks[k]) / 12.5)
-	print("seed %d %s %s: days %s | at 1x %s |%s" % [seed_value, preset, difficulty, marks, hours, line])
+	print("size %d seed %d %s %s: days %s | at 1x %s |%s" % [size, seed_value, preset, difficulty, marks, hours, line])
 	quit()

@@ -5,16 +5,22 @@ extends TestCase
 const AREAS := ["sim"]
 
 
-func _play(style: String, days: int, preset: String = "wagon") -> World:
-	var w := SimSetup.start_new_world(192, 71, "solo", [1], preset)
+func _play(style: String, days: int, preset: String = "wagon", difficulty: String = "normal", wood: int = -1) -> World:
+	var w := SimSetup.start_new_world(192, 71, "solo", [1], preset, difficulty)
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	if wood >= 0:
+		town.stock["wood"] = wood
+	_bot(w, town, style, days)
+	return w
+
+
+func _bot(w: World, town: Town, style: String, days: int) -> void:
 	for h in days * 24:
 		for cmd in SimAutoPlayer.think(w, town, style):
 			var res := SimCommands.execute(w, 1, cmd)
 			assert_true(bool(res["ok"]), "bot command accepted: %s %s" % [cmd, res])
 		Sim.run(w, World.TICKS_PER_HOUR)
 	SimTowns.update_stats(w, town)
-	return w
 
 
 func test_wagon_start_reaches_first_harvest() -> void:
@@ -29,6 +35,36 @@ func test_wagon_start_reaches_first_harvest() -> void:
 	assert_true(int(town.stats.get("made_wood", 0)) > 0, "woodcutter delivers")
 	assert_true(town.food_days > 3.0, "food is secure (%.1f days)" % town.food_days)
 	assert_true(float(town.stats.get("happiness", 0.0)) > 55.0, "people are content")
+
+
+func test_hard_start_builds_a_woodcutter() -> void:
+	# Hard keeps the founders' cart whole: two cottages and a field leave
+	# enough for the first woodcutter, so wood never stays at zero.
+	var w := _play("greedy", 6, "wagon", "hard")
+	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	assert_true(_done(w, town, "woodcutter") >= 1, "a woodcutter stands by day 6")
+	assert_true(int(town.stats.get("made_wood", 0)) > 0, "it delivers wood")
+	assert_true(town.population > 6 or SimTowns.stock(town, "wood") > 0, "the town is not stuck")
+
+
+func test_spent_cart_gathers_wood_for_the_first_woodcutter() -> void:
+	# Two cottages and a field take the whole cart: the bot still stakes out a
+	# woodcutter and the stalled site starts deadlock gathering (economy.md §4).
+	var cost := 2 * int(SimCatalog.building("cottage")["cost_int"]["wood"]) + int(SimCatalog.building("farm_field")["cost_int"]["wood"])
+	var w := _play("greedy", 7, "wagon", "normal", cost)
+	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	assert_true(int(town.stats.get("gathered_wood", 0)) > 0, "wood gathered by hand")
+	assert_true(_done(w, town, "woodcutter") >= 1, "the first woodcutter got built")
+	assert_true(int(town.stats.get("made_wood", 0)) > 0, "and delivers wood")
+
+
+func _done(w: World, town: Town, building_id: String) -> int:
+	var n := 0
+	for sid in SimTowns.index(w, town.id)["all"]:
+		var s: Structure = w.structures[sid]
+		if s.type == building_id and s.state == Structure.State.DONE:
+			n += 1
+	return n
 
 
 func test_neglected_town_starves_without_breaking() -> void:

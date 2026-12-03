@@ -16,7 +16,8 @@ static func preset(w: World) -> Dictionary:
 
 
 ## Multiplier or value of the current preset: "food", "construction",
-## "faith", "emigration_mood", "immigration", "start", "trader_premium".
+## "faith", "emigration_mood", "immigration", "start" (coins),
+## "start_goods" (the founders' cart), "trader_premium".
 static func mult(w: World, key: String) -> float:
 	var fallback := 0.0 if key == "immigration" else 1.0
 	if key == "emigration_mood":
