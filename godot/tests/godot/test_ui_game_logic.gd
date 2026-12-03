@@ -23,8 +23,18 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	silence_audio((Engine.get_main_loop() as SceneTree).root)
 	ui.free()
 	game.free()
+
+
+## Miracles play sounds through the Audio autoload; a playback still running
+## when the test process quits keeps its stream alive ("resources still in use").
+static func silence_audio(root: Node) -> void:
+	for type in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
+		for n in root.find_children("*", type, true, false):
+			n.call("stop")
+			n.set("stream", null)
 
 
 func _w() -> World:
