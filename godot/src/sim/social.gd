@@ -274,10 +274,11 @@ static func _crime(w: World, town: Town, r: RandomNumberGenerator) -> void:
 
 # --- Daily ------------------------------------------------------------------
 
-## All daily social rules at once (tests, tools); the tick loop slices them.
+## All daily social rules at once (tests, tools); the tick loop spreads them
+## (weddings in the afternoon, Sim.WEDDING_SLOTS; feuds cool at Sim.FEUD_MINUTE).
 static func daily(w: World) -> void:
-	for k in Sim.DAILY_SLICES:
-		weddings_slice(w, k, Sim.DAILY_SLICES)
+	for k in Sim.WEDDING_SLOTS:
+		weddings_slice(w, k, Sim.WEDDING_SLOTS)
 	feuds_daily(w)
 
 
@@ -342,9 +343,7 @@ static func r_chance(w: World, a: int, b: int) -> float:
 static func _weddings(w: World, _r: RandomNumberGenerator, slice: int = 0, slices: int = 1) -> void:
 	var hours := SimCatalog.bali("social.marry_courtship_hours", 16)
 	var need := SimCatalog.balf("social.marry_affection", 70.0)
-	for pid in w.person_ids():
-		if pid % slices != slice:
-			continue
+	for pid in Sim.slot_ids(w, w.people, slice, slices):
 		var p: Person = w.people.get(pid)
 		if p == null or not can_court(w, p):
 			continue
