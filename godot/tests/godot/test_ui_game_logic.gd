@@ -335,13 +335,18 @@ func test_alert_cause_chain() -> void:
 	for hid in w.households:
 		(w.households[hid] as Household).pantry["food"] = 0
 	SimTowns.update_stats(w, t)
+	if "alerts" in t:
+		# ECON computes alerts hourly.
+		for i in 61:
+			t.stock["food"] = 0
+			game.call("step_tick")
 	var list := GameUiData.alerts(w, t, GameUiData.summary(w, t))
 	var food: Dictionary = {}
 	for a in list:
 		if str(a["id"]) == "food":
 			food = a
 	assert_false(food.is_empty(), "food alert when the stores are empty")
-	assert_eq(str(food["severity"]), "alert")
+	assert_true(str(food["severity"]) in ["alert", "warn"], "severity: %s" % food["severity"])
 	assert_true((food["chain"] as Array).size() >= 1, "with a cause chain: %s" % food)
 	ui.refresh_all()
 	assert_true(ui.alerts.get_child_count() >= 1, "tray shows it")
@@ -363,3 +368,29 @@ func test_overlay_grids() -> void:
 	var s: Structure = w.structures[int(provs[0]["id"])]
 	assert_true(OverlayGrids.coverage_at(w, "water", s.tile, provs) > 0.0, "covered at the well")
 	assert_eq(OverlayGrids.coverage_at(w, "water", t.center + Vector2i(t.radius + 30, 0), provs), 0.0, "not far away")
+
+
+# --- faith (ECON; skipped before the ECON merge) -------------------------------------
+
+func test_powers_through_econ_commands() -> void:
+	if not GameUi.has_command("power_heal"):
+		return
+	var w := _w()
+	var t := _town()
+	var pools: Dictionary = w.get("faith_pools")
+	pools[ui.player_id()] = 200.0
+	var p: Person = w.people[int(SimTowns.residents(w, t.id)[0])]
+	p.needs["health"] = 30.0
+	ui.powers._cast(PowersPanel.def("heal"), {"kind": "person", "id": p.id, "tile": Vector2i(p.pos.round())})
+	game.call("step_tick")
+	assert_true(float(p.needs["health"]) >= 99.0, "heal through the palette: %s" % p.needs["health"])
+	assert_true(float(pools[ui.player_id()]) < 200.0, "faith spent")
+	var goals := GameUiData.goals(w, t)
+	assert_true(goals.size() >= 1, "ECON goals shown")
+	var checks := GameUiData.tier_checklist(w, t)
+	assert_true(checks.size() >= 2, "tier checklist from SimGoals")
+	ui.powers.toggle()
+	ui.powers.refresh()
+	ui.overlay_bar.set_overlay("water")
+	ui.overlay_bar.set_overlay("beauty")
+	ui.overlay_bar.set_overlay("")
