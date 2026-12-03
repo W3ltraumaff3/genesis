@@ -24,6 +24,8 @@ var water: ValleyWater
 var nature: ValleyNature
 var buildings: ValleyBuildings
 var people: ValleyPeople
+## Speech bubbles above villagers (ui.md §11).
+var bubbles: ValleyBubbles
 var lights: NightLights
 var ambient: ValleyAmbient
 var props: ValleyProps
@@ -366,6 +368,9 @@ func show_world(w: World, keep_camera := false) -> void:
 	_content.add_child(people)
 	people.setup(w, terrain)
 	people.buildings = buildings
+	bubbles = ValleyBubbles.new()
+	_content.add_child(bubbles)
+	bubbles.setup(w, people)
 	lights = NightLights.new()
 	lights.name = "NightLights"
 	lights.max_lights = int(quality.get("night_lights", 24))
@@ -486,6 +491,9 @@ func _process(delta: float) -> void:
 		_hitch_people_us = people.make_usec
 		HitchLog.mark(HitchLog.VILLAGER_SPAWN)
 	_pmark("people")
+	if bubbles != null:
+		bubbles.update(delta)
+		_pmark("bubbles")
 	buildings.animate(delta)
 	lights.update(atmosphere.night, camera_rig.camera.global_position, buildings, delta)
 	ambient.update(delta, camera_rig.target, atmosphere.night, camera_rig.distance)

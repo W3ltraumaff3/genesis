@@ -21,7 +21,11 @@ const ART := {
 	"emigration_cancelled": "harvest", "left_town": "petition", "feud_started": "feud", "feud_ended": "festival",
 	"insult": "feud", "crime": "feud", "cemetery": "funeral",
 	"player_arrived": "arrival", "player_joined_town": "arrival",
+	"petition_answered": "prayer_answered", "petition_expired": "petition", "goal_fulfilled": "life_goal",
+	"goal_given_up": "life_goal", "moved_town": "arrival",
 }
+## Card art still being painted: the card shows this one until the file exists.
+const ART_FALLBACK := {"prayer_answered": "petition", "life_goal": "festival"}
 const GLYPH := {
 	"birth": "baby", "wedding": "ring2", "death": "grave", "funeral": "grave", "feud": "swords", "festival": "sun",
 	"tierup": "crown", "arrival": "wagon", "settlers": "wagon", "harvest": "wheat", "petition": "pray",
@@ -30,12 +34,14 @@ const GLYPH := {
 	"settlers_declined": "wagon", "settlers_moved_on": "wagon", "emigration_warning": "exit", "emigration_cancelled": "smile",
 	"left_town": "exit", "feud_started": "swords", "feud_ended": "heart", "insult": "frown", "crime": "crate", "cemetery": "grave",
 	"player_arrived": "wagon", "player_joined_town": "people",
+	"petition_answered": "pray", "petition_expired": "pray", "goal_fulfilled": "sparkle", "goal_given_up": "frown",
+	"moved_town": "wagon",
 }
 ## Multiplayer news every player sees as a card, whichever town they look at.
 const NEWS: Array[String] = ["player_arrived", "player_joined_town"]
 ## SIM-LIFE kinds that go straight to the chronicle (no card).
 const QUIET: Array[String] = ["insult", "coming_of_age", "left_home", "settlers_declined", "settlers_moved_on",
-	"emigration_cancelled", "cemetery", "settlers_waiting"]
+	"emigration_cancelled", "cemetery", "settlers_waiting", "goal_set", "goal_given_up", "petition_expired"]
 ## A line under the event text: what it means for the player.
 const FLAVOR := {
 	"birth": "A new villager! Children need room at home, and a school later on.",
@@ -51,6 +57,8 @@ const FLAVOR := {
 	"festival": "Music, food and dancing: spirits rise and old grudges cool.",
 	"player_arrived": "A new god joins the valley with a town of their own.",
 	"player_joined_town": "Every town site is taken, so they help build an existing town.",
+	"petition_answered": "An answered prayer deepens their faith in you.",
+	"goal_fulfilled": "A dream come true lifts their mood for days.",
 }
 const KIND_ALIASES := {
 	"born": "birth", "marriage": "wedding", "married": "wedding", "died": "death", "tier": "tierup", "tier_up": "tierup",
@@ -266,7 +274,7 @@ static func tr_(s: String) -> String:
 
 static func make(kind: String, tick: int, town: int, title: String, text: String, people: Array) -> Dictionary:
 	return {"key": "%s:%d:%s" % [kind, tick, str(people)], "kind": kind, "tick": tick, "town": town, "title": title,
-		"text": text, "people": people, "art": str(ART.get(kind, "harvest")), "glyph": str(GLYPH.get(kind, "info")),
+		"text": text, "people": people, "art": art_for(kind), "glyph": str(GLYPH.get(kind, "info")),
 		"actionable": false, "actions": []}
 
 
@@ -388,3 +396,11 @@ static func skill_text(v: Variant) -> String:
 	if v is Array:
 		return ", ".join(PackedStringArray(v))
 	return str(v) if v != null else ""
+
+
+## The card art of a kind, or its stand-in while the painted art is missing.
+static func art_for(kind: String) -> String:
+	var art := str(ART.get(kind, "harvest"))
+	if ART_FALLBACK.has(art) and UiIcons.card_art(art) == null:
+		return str(ART_FALLBACK[art])
+	return art

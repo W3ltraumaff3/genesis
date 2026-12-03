@@ -438,3 +438,45 @@ func visible_alerts() -> int:
 		if (_rigs[id]["alert"] as Sprite3D).visible:
 			n += 1
 	return n
+
+
+# --- speech bubbles (ValleyBubbles) ---------------------------------------------
+
+## Villagers drawn right now within `max_dist` metres of the camera and in
+## its frustum: person id -> distance (from the last update).
+func visible_people(max_dist: float, camera: Camera3D = null) -> Dictionary:
+	var out := {}
+	for id in _rigs:
+		var r: Dictionary = _rigs[id]
+		var root: Node3D = r["root"]
+		if not root.visible:
+			continue
+		var dist := float(r.get("dist", INF))
+		if dist > max_dist:
+			continue
+		if camera != null and not camera.is_position_in_frustum(root.position + Vector3(0, 1.2, 0)):
+			continue
+		out[id] = dist
+	return out
+
+
+## Where a speech bubble of villager `id` hangs (above the head), or
+## Vector3.INF when they are not drawn.
+func head_position(id: int) -> Vector3:
+	var r: Variant = _rigs.get(id)
+	if r == null or not ((r as Dictionary)["root"] as Node3D).visible:
+		return Vector3.INF
+	var look: Dictionary = (r as Dictionary)["look"]
+	return ((r as Dictionary)["root"] as Node3D).position + Vector3(0, 2.15 * float(look.get("scale", 1.0)), 0)
+
+
+## The highlighted (selected or hovered) villager, 0 when none.
+func focused_id() -> int:
+	var best := 0
+	var best_v := 0.0
+	for id in _rigs:
+		var v := float(_rigs[id]["hl"])
+		if v > best_v:
+			best_v = v
+			best = id
+	return best

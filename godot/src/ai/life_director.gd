@@ -31,6 +31,8 @@ var _bubble_order: Array[String] = []
 var bubble_queue: Array[Dictionary] = []
 var _bubble_busy := false
 var _bubble_calls: Array[int] = []
+## Keys already sent in a batch (never queued twice).
+var _bubble_tried: Dictionary = {}
 ## Counters for tests and diagnostics.
 var stats := {"petition_asks": 0, "goal_asks": 0, "goal_commands": 0, "goal_invalid": 0, "bubble_calls": 0, "bubble_lines": 0}
 
@@ -143,6 +145,8 @@ func bubble_line(item: Dictionary) -> String:
 		return ""
 	if bubble_cache.has(key):
 		return str(bubble_cache[key])
+	if _bubble_tried.has(key):
+		return ""
 	for q in bubble_queue:
 		if str(q["key"]) == key:
 			return ""
@@ -165,6 +169,10 @@ func _bubbles(world: World, now_ms: int) -> void:
 		return
 	var batch: Array = bubble_queue.slice(0, AiLifePrompts.BUBBLE_BATCH)
 	bubble_queue = bubble_queue.slice(batch.size())
+	for it in batch:
+		_bubble_tried[str(it["key"])] = true
+	if _bubble_tried.size() > BUBBLE_CACHE * 4:
+		_bubble_tried.clear()
 	var spec := AiLifePrompts.bubbles(world, batch)
 	if spec.is_empty():
 		return
