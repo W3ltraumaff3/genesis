@@ -1,0 +1,182 @@
+class_name SimAutoPlayer
+extends RefCounted
+## A simple rule-based town planner that issues the same commands a player
+## would. Used by balance bots and tests today; a base for computer-run rival
+## gods later. It never touches the world directly: `think` returns commands.
+##
+## Styles: "greedy" builds whatever the town lacks as soon as it can afford
+## it; "passive" only houses people and grows food; "neglect" does nothing.
+
+
+## Commands for this moment (usually 0 or 1). Call about once per game hour.
+static func think(w: World, town: Town, style: String = "greedy") -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if style == "neglect":
+		return out
+	var idx := SimTowns.index(w, town.id)
+	out.append_array(staff(w, town))
+	out.append_array(answer_settlers(w, town, style))
+	if style == "greedy":
+		out.append_array(maybe_festival(w, town))
+	if (idx["sites"] as Array).size() >= 3:
+		return out
+	var want := _next_building(w, town, style)
+	if want.is_empty():
+		return out
+	if not _affordable(w, town, want):
+		return out
+	var near := town.center
+	if want == "farm_field" or want == "woodcutter":
+		near = town.center + Vector2i(SimRng.hash_ints(town.id, w.tick) % 13 - 6, SimRng.hash_ints(w.tick, town.id) % 13 - 6)
+	var spot := SimSetup.find_spot(w, town, want, near, town.radius)
+	if bool(spot["ok"]):
+		out.append({"type": "place_blueprint", "building": want, "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})
+	else:
+		out.append_array(extend_roads(w, town, 8))
+	return out
+
+
+## Accepts waiting settlers who will find a bed (greedy also takes families
+## into tents while food is plentiful); lets the others move on.
+static func answer_settlers(w: World, town: Town, style: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for g: Dictionary in w.pending_settlers.get(town.id, []):
+		var size := (g["members"] as Array).size()
+		var fits := SimTowns.free_home(w, town, size) != 0
+		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0
+		if (fits and town.food_days > 1.5) or bold:
+			out.append({"type": "accept_settlers", "town": town.id, "group": g["id"]})
+			break   # one group per think: the next answer sees the new beds
+	return out
+
+
+## A festival when feuds simmer or spirits sag, if the town can afford it.
+static func maybe_festival(w: World, town: Town) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var feuding := false
+	for f in w.feuds:
+		if int(f["town"]) == town.id:
+			feuding = true
+	if not feuding and float(town.stats.get("happiness", 60.0)) >= 50.0:
+		return out
+	var cmd := {"type": "hold_festival", "town": town.id}
+	if bool(SimCommands.validate(w, town.founder_player, cmd)["ok"]) and town.food_days > 4.0:
+		out.append(cmd)
+	return out
+
+
+## Moves a builder into an empty workplace while nothing is being built
+## (a small town can't afford idle hands).
+static func staff(w: World, town: Town) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not (SimTowns.index(w, town.id)["sites"] as Array).is_empty():
+		return out
+	for sid in SimTowns.index(w, town.id)["workplaces"]:
+		if SimTowns.workers_of(w, sid) > 0:
+			continue
+		for pid in SimTowns.residents(w, town.id):
+			var p: Person = w.people[pid]
+			if p.profession == "builder" and p.workplace_id == 0:
+				out.append({"type": "assign_job", "person": pid, "workplace": sid})
+				return out
+	return out
+
+
+static func _count(w: World, town: Town, building_id: String) -> int:
+	var n := 0
+	for sid in SimTowns.index(w, town.id)["all"]:
+		if (w.structures[sid] as Structure).type == building_id:
+			n += 1
+	return n
+
+
+static func _next_building(w: World, town: Town, style: String) -> String:
+	var pop := SimTowns.residents(w, town.id).size()
+	var homes_planned := 0
+	for sid in SimTowns.index(w, town.id)["sites"]:
+		if SimCatalog.is_home(SimCatalog.building((w.structures[sid] as Structure).type)):
+			homes_planned += 1
+	SimTowns.update_stats(w, town)
+	if town.homeless > homes_planned * 3:
+		return "cottage"
+	var farms := _count(w, town, "farm_field")
+	if farms == 0:
+		return "farm_field"
+	# Raw materials before they run out: the wagon's wood and stone are finite.
+	if _count(w, town, "woodcutter") == 0:
+		return "woodcutter"
+	if _count(w, town, "quarry") == 0 and SimTowns.stock(town, "stone") < 60:
+		return "quarry"
+	if town.food_days < 6.0 and farms < 1 + pop / 6:
+		return "farm_field"
+	if style == "passive":
+		return ""
+	if _count(w, town, "workshop") == 0 and SimTowns.stock(town, "tools") < 6:
+		return "workshop"
+	if SimTowns.stock(town, "wood") < 30 and _count(w, town, "woodcutter") < 1 + pop / 15:
+		return "woodcutter"
+	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40:
+		return "cottage"   # room for newcomers
+	if pop >= 8 and _count(w, town, "well") == 0:
+		return "well"
+	if pop >= 8 and _count(w, town, "storehouse") == 0:
+		return "storehouse"
+	if town.tier >= Town.Tier.VILLAGE:
+		if _count(w, town, "market") == 0:
+			return "market"
+	if SimTowns.stock(town, "wood") > 60 and _count(w, town, "garden") < pop / 8:
+		return "garden"
+	return ""
+
+
+## Stock minus what open sites still need must cover the cost.
+static func _affordable(w: World, town: Town, building_id: String) -> bool:
+	var cost: Dictionary = SimCatalog.building(building_id).get("cost_int", {})
+	for g in cost:
+		var reserved := 0
+		for sid in SimTowns.index(w, town.id)["sites"]:
+			var s: Structure = w.structures[sid]
+			reserved += int(SimConstruction.cost_of(s).get(g, 0)) - int(s.delivered.get(g, 0))
+		if SimTowns.stock(town, str(g)) - reserved < int(cost[g]):
+			return false
+	return true
+
+
+## Lays a straight road from the town centre outward in the least-built
+## direction, starting where the existing road ends. Returns the commands.
+static func extend_roads(w: World, town: Town, length: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1),
+		Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, -1)]
+	var start := SimRng.hash_ints(town.id, w.tick / 60) % dirs.size()
+	for k in dirs.size():
+		var d := dirs[(start + k) % dirs.size()]
+		var t := town.center
+		var step := 0
+		# Walk along existing road.
+		while step < town.radius and _is_road(w, t + d):
+			t += d
+			step += 1
+		var placed := 0
+		while placed < length and step < town.radius:
+			var nt := t + d
+			if not bool(SimCommands.check_placement(w, town, "road_dirt", nt, 0)["ok"]):
+				break
+			out.append({"type": "place_blueprint", "building": "road_dirt", "tile": nt, "rotation": 0, "town": town.id})
+			t = nt
+			step += 1
+			placed += 1
+		if placed >= 3:
+			return out
+		out.clear()
+	return out
+
+
+static func _is_road(w: World, t: Vector2i) -> bool:
+	if not w.in_bounds(t.x, t.y):
+		return false
+	var g := w.ground[w.index(t.x, t.y)]
+	if g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED:
+		return true
+	var s := w.structure_at(t.x, t.y)
+	return s != null and SimCatalog.is_road(SimCatalog.building(s.type))

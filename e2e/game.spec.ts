@@ -51,6 +51,25 @@ async function findVillager(page: Page): Promise<{ x: number; y: number; id: str
 }
 
 test.describe('GENESIS offline client', () => {
+  // CI runners have no GPU: WebGL falls back to software rendering, which is
+  // slow enough at default quality to starve the page. Start at the lowest
+  // graphics settings there. Local runs keep the player defaults.
+  test.beforeEach(async ({ page }) => {
+    if (!process.env.CI) return;
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        'genesis.graphics',
+        JSON.stringify({
+          quality: 'low',
+          fpsCap: 15,
+          shadowQuality: 'off',
+          resolutionScale: 1,
+          vegetationDensity: 0.2
+        })
+      );
+    });
+  });
+
   test('loads the valley, advances time and has no uncaught errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));

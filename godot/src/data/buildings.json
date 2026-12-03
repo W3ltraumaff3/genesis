@@ -1,0 +1,515 @@
+{
+  "version": 1,
+  "tiers": [
+    "camp",
+    "hamlet",
+    "village",
+    "town"
+  ],
+  "buildings": [
+    {
+      "id": "road_dirt",
+      "name": "Dirt road",
+      "category": "roads",
+      "tier": "hamlet",
+      "size": [
+        1,
+        1
+      ],
+      "cost": {
+        "wood": 0,
+        "stone": 0,
+        "tools": 0
+      },
+      "work_hours": 0.2,
+      "speed": 1.3
+    },
+    {
+      "id": "stockpile",
+      "name": "Stockpile",
+      "category": "industry",
+      "tier": "camp",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "wood": 0,
+        "stone": 0,
+        "tools": 0
+      },
+      "work_hours": 1,
+      "storage": true
+    },
+    {
+      "id": "cottage",
+      "name": "Cottage",
+      "category": "homes",
+      "tier": "hamlet",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "wood": 20,
+        "stone": 8,
+        "tools": 0
+      },
+      "work_hours": 12,
+      "beds": 4,
+      "households": 1
+    },
+    {
+      "id": "farm_field",
+      "name": "Farm field",
+      "category": "food",
+      "tier": "hamlet",
+      "size": [
+        4,
+        4
+      ],
+      "cost": {
+        "wood": 6,
+        "stone": 0,
+        "tools": 1
+      },
+      "work_hours": 6,
+      "jobs": {
+        "farmer": 2
+      },
+      "produces": "food"
+    },
+    {
+      "id": "woodcutter",
+      "name": "Woodcutter's lodge",
+      "category": "industry",
+      "tier": "hamlet",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "wood": 12,
+        "stone": 4,
+        "tools": 0
+      },
+      "work_hours": 8,
+      "jobs": {
+        "woodcutter": 2
+      },
+      "produces": "wood",
+      "needs_nearby": "forest"
+    },
+    {
+      "id": "well",
+      "name": "Well",
+      "category": "services",
+      "tier": "hamlet",
+      "size": [
+        1,
+        1
+      ],
+      "cost": {
+        "wood": 4,
+        "stone": 10,
+        "tools": 0
+      },
+      "work_hours": 6,
+      "coverage": {
+        "water": 10
+      }
+    },
+    {
+      "id": "storehouse",
+      "name": "Storehouse",
+      "category": "industry",
+      "tier": "hamlet",
+      "size": [
+        3,
+        2
+      ],
+      "cost": {
+        "wood": 24,
+        "stone": 12,
+        "tools": 0
+      },
+      "work_hours": 16,
+      "storage": true,
+      "jobs": {
+        "hauler": 2
+      }
+    },
+    {
+      "id": "shrine",
+      "name": "Shrine",
+      "category": "faith",
+      "tier": "hamlet",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "wood": 8,
+        "stone": 16,
+        "tools": 0
+      },
+      "work_hours": 10,
+      "coverage": {
+        "faith": 14
+      }
+    },
+    {
+      "id": "quarry",
+      "name": "Quarry",
+      "category": "industry",
+      "tier": "hamlet",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 16,
+        "stone": 0,
+        "tools": 2
+      },
+      "work_hours": 10,
+      "jobs": {
+        "miner": 2
+      },
+      "produces": "stone",
+      "needs_nearby": "rock"
+    },
+    {
+      "id": "workshop",
+      "name": "Workshop",
+      "category": "industry",
+      "tier": "hamlet",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "wood": 18,
+        "stone": 10,
+        "tools": 0
+      },
+      "work_hours": 12,
+      "jobs": {
+        "craftsman": 2
+      },
+      "produces": "tools"
+    },
+    {
+      "id": "mill_bakery",
+      "name": "Mill and bakery",
+      "category": "food",
+      "tier": "village",
+      "size": [
+        3,
+        2
+      ],
+      "cost": {
+        "wood": 20,
+        "stone": 20,
+        "tools": 2
+      },
+      "work_hours": 18,
+      "jobs": {
+        "baker": 2
+      },
+      "food_bonus": 1.5,
+      "coverage": {
+        "bakery": 12
+      }
+    },
+    {
+      "id": "market",
+      "name": "Market",
+      "category": "services",
+      "tier": "village",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 20,
+        "stone": 16,
+        "tools": 0
+      },
+      "work_hours": 16,
+      "jobs": {
+        "merchant": 2
+      },
+      "coverage": {
+        "market": 16
+      }
+    },
+    {
+      "id": "tavern",
+      "name": "Tavern",
+      "category": "services",
+      "tier": "village",
+      "size": [
+        3,
+        2
+      ],
+      "cost": {
+        "wood": 30,
+        "stone": 12,
+        "tools": 0
+      },
+      "work_hours": 18,
+      "jobs": {
+        "merchant": 1
+      },
+      "coverage": {
+        "fun": 12
+      }
+    },
+    {
+      "id": "healer",
+      "name": "Healer's hut",
+      "category": "services",
+      "tier": "village",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "wood": 16,
+        "stone": 8,
+        "tools": 1
+      },
+      "work_hours": 10,
+      "jobs": {
+        "healer": 1
+      },
+      "coverage": {
+        "health": 14
+      }
+    },
+    {
+      "id": "house",
+      "name": "House",
+      "category": "homes",
+      "tier": "village",
+      "size": [
+        2,
+        3
+      ],
+      "cost": {
+        "wood": 30,
+        "stone": 20,
+        "tools": 2
+      },
+      "work_hours": 20,
+      "beds": 6,
+      "households": 1,
+      "upgrade_of": "cottage"
+    },
+    {
+      "id": "townhouse",
+      "name": "Townhouse",
+      "category": "homes",
+      "tier": "town",
+      "size": [
+        2,
+        3
+      ],
+      "cost": {
+        "wood": 30,
+        "stone": 30,
+        "tools": 4
+      },
+      "work_hours": 24,
+      "beds": 8,
+      "households": 2
+    },
+    {
+      "id": "school",
+      "name": "School",
+      "category": "services",
+      "tier": "town",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 30,
+        "stone": 24,
+        "tools": 2
+      },
+      "work_hours": 24,
+      "jobs": {
+        "teacher": 1
+      },
+      "coverage": {
+        "school": 16
+      }
+    },
+    {
+      "id": "chapel",
+      "name": "Chapel",
+      "category": "faith",
+      "tier": "town",
+      "size": [
+        3,
+        4
+      ],
+      "cost": {
+        "wood": 30,
+        "stone": 50,
+        "tools": 4
+      },
+      "work_hours": 36,
+      "jobs": {
+        "priest": 1
+      },
+      "coverage": {
+        "faith": 20
+      },
+      "faith_bonus": 2
+    },
+    {
+      "id": "town_hall",
+      "name": "Town hall",
+      "category": "services",
+      "tier": "town",
+      "size": [
+        4,
+        3
+      ],
+      "cost": {
+        "wood": 40,
+        "stone": 40,
+        "tools": 6
+      },
+      "work_hours": 40,
+      "policies": true
+    },
+    {
+      "id": "road_paved",
+      "name": "Paved road",
+      "category": "roads",
+      "tier": "town",
+      "size": [
+        1,
+        1
+      ],
+      "cost": {
+        "wood": 0,
+        "stone": 1,
+        "tools": 0
+      },
+      "work_hours": 0.3,
+      "speed": 1.6,
+      "beauty": 1
+    },
+    {
+      "id": "garden",
+      "name": "Garden",
+      "category": "decoration",
+      "tier": "hamlet",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "wood": 2,
+        "stone": 0,
+        "tools": 0
+      },
+      "work_hours": 2,
+      "beauty": 6
+    },
+    {
+      "id": "fountain",
+      "name": "Fountain",
+      "category": "decoration",
+      "tier": "village",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "wood": 0,
+        "stone": 12,
+        "tools": 0
+      },
+      "work_hours": 6,
+      "beauty": 10,
+      "coverage": {
+        "water": 6
+      }
+    },
+    {
+      "id": "lantern",
+      "name": "Lantern",
+      "category": "decoration",
+      "tier": "hamlet",
+      "size": [
+        1,
+        1
+      ],
+      "cost": {
+        "wood": 2,
+        "stone": 1,
+        "tools": 0
+      },
+      "work_hours": 0.5,
+      "beauty": 2,
+      "light": true
+    },
+    {
+      "id": "bench",
+      "name": "Bench",
+      "category": "decoration",
+      "tier": "hamlet",
+      "size": [
+        1,
+        1
+      ],
+      "cost": {
+        "wood": 3,
+        "stone": 0,
+        "tools": 0
+      },
+      "work_hours": 0.5,
+      "beauty": 2
+    },
+    {
+      "id": "flower_bed",
+      "name": "Flower bed",
+      "category": "decoration",
+      "tier": "hamlet",
+      "size": [
+        1,
+        1
+      ],
+      "cost": {
+        "wood": 1,
+        "stone": 0,
+        "tools": 0
+      },
+      "work_hours": 0.5,
+      "beauty": 4
+    },
+    {
+      "id": "cemetery",
+      "name": "Cemetery",
+      "category": "faith",
+      "tier": "camp",
+      "size": [
+        3,
+        3
+      ],
+      "cost": {
+        "wood": 0,
+        "stone": 0,
+        "tools": 0
+      },
+      "work_hours": 1,
+      "graves": 9
+    }
+  ]
+}

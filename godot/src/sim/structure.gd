@@ -18,3 +18,16 @@ var level: int = 1              ## upgrades (cottage -> house)
 var variant_seed: int = 0       ## look variation for VIEW
 var condition: float = 100.0    ## 0..100 wear
 var delivered: Dictionary = {}  ## good id -> int delivered to the site
+
+## --- SIM additions ----------------------------------------------------------
+
+## Host-only bookkeeping NET must not sync (changes every work tick).
+const NET_SKIP: Array[String] = ["work_accum"]
+
+var entrance: Vector2i = Vector2i.ZERO  ## tile in front of the door (outside the footprint)
+var incoming: Dictionary = {}   ## good id -> int on the way to this site (reserved by haulers)
+var priority: int = 0           ## higher builds first; prioritize_blueprint bumps it
+var placed_tick: int = 0
+var finished_tick: int = -1
+var work_accum: float = 0.0     ## fractional production not yet added to the town stock
+var graves: PackedInt32Array = PackedInt32Array()  ## cemetery: buried person ids in plot order

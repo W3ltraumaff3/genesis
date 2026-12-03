@@ -20,6 +20,7 @@ Net="*res://src/autoload/net.gd"
 Session="*res://src/autoload/session.gd"
 Ai="*res://src/autoload/ai.gd"
 Game="*res://src/autoload/game.gd"
+Audio="*res://src/autoload/audio.gd"
 
 [display]
 
@@ -76,3 +77,7 @@ lights_and_shadows/directional_shadow/size=8192
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 global_illumination/sdfgi/probe_ray_count=1
 environment/defaults/default_clear_color=Color(0.55, 0.7, 0.85, 1)
+
+[gui]
+
+theme/custom="res://src/ui/theme/genesis_theme.tres"
