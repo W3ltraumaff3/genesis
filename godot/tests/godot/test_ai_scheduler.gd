@@ -650,3 +650,17 @@ func test_hold_blocks_starts_but_not_admission() -> void:
 	assert_eq(s.status()["blocked_reason"], "probing")
 	s.hold("")
 	assert_eq(provider.started, 1)
+
+
+func test_shutdown_fails_every_open_ticket() -> void:
+	var provider := ManualProvider.new()
+	var s := _make(provider)
+	var running := s.submit(_player("p"))
+	var waiting := s.submit(_job({"subject_key": "bg"}))
+	s.shutdown()
+	assert_true(running.done and running.error == "Shutting down.")
+	assert_true(waiting.done and waiting.error == "Shutting down.")
+	assert_eq(provider.aborts, 1)
+	assert_eq(s.queue_depth(), 0)
+	provider.resolve_next()
+	assert_false(running.ok, "late answer ignored")

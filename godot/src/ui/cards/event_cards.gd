@@ -421,7 +421,15 @@ func _fetch_backstory(card: Dictionary) -> void:
 	var w := ui.world()
 	var ids: Array = card.get("people", [])
 	var text := ""
-	if not ids.is_empty() and ui.ai != null and ui.ai.has_method("backstory"):
+	var group := _offer_group(w, card)
+	if ids.is_empty() and not group.is_empty() and ui.ai != null and ui.ai.has_method("group_backstory"):
+		# Pending settler group (ai.md §6): one story for the whole group, by the
+		# host's AI or the seeded fallback; clients route through the host.
+		var gt: Variant = ui.ai.call("group_backstory", w, int(card.get("town", ui.town_id)), group)
+		if gt is AiTicket:
+			var gr: Dictionary = await (gt as AiTicket).wait()
+			text = str(gr.get("text", ""))
+	elif not ids.is_empty() and ui.ai != null and ui.ai.has_method("backstory"):
 		var t: Variant = ui.ai.call("backstory", w, int(ids[0]))
 		if t is AiTicket:
 			var r: Dictionary = await (t as AiTicket).wait()
@@ -433,6 +441,23 @@ func _fetch_backstory(card: Dictionary) -> void:
 	_stories[key] = text
 	card["backstory"] = text
 	_set_story(key, text)
+
+
+## The SIM settler group behind an offer card (World.pending_settlers), or one
+## rebuilt from the card's members when the replica does not carry it.
+static func _offer_group(w: World, card: Dictionary) -> Dictionary:
+	var town_id := int(card.get("town", 0))
+	var offer := int(card.get("offer", 0)) if typeof(card.get("offer", 0)) == TYPE_INT else 0
+	if w != null and offer != 0:
+		var g := SimMigration.find_group(w, town_id, offer)
+		if not g.is_empty():
+			return g
+	var members: Array = card.get("members", [])
+	if members.is_empty():
+		return {}
+	return {"id": offer, "kind": "family" if members.size() > 2 else ("couple" if members.size() == 2 else "single"),
+		"family_name": str((members[0] as Dictionary).get("family_name", "")), "backstory_seed": int(card.get("seed", 0)),
+		"members": members}
 
 
 func _set_story(key: String, text: String) -> void:
