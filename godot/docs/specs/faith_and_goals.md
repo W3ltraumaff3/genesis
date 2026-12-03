@@ -6,7 +6,7 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §4.5, §4.6, §6.5. Economy part: [`economy.
 ## 1. Devotion and faith pools
 
 - `Person.devotion: Dictionary` player id -> 0..100 (how much the person believes in that god), `Person.fear` player id -> 0..100, `Person.god_resentment` player id -> 0..100. Initialised on first sight: solo/co-op every known god `faith.start_devotion + pious/4` (`temperament.pious`; co-op: split evenly), rival gods: the town founder `faith.start_devotion + pious/4`, other gods `faith.rival_start`.
-- **Pools:** `World.faith_pools` player id -> float, the spendable faith of each god (solo: one pool). `SimFaith.pool(w, player)`, `SimFaith.income_per_day(w, player)` (`World.econ.faith_income`, rolling day).
+- **Pools:** `World.faith_pools` player id -> float, the spendable faith of each god (solo: one pool). `SimFaith.pool(w, player)`, `SimFaith.income_per_day(w, player)` (`World.faith_income`, synced, rolling 24 hours).
 - **Income:** SIM's prayer effect adds raw faith to `Town.faith` (a buffer). Every fine pass ECON drains the buffer: the raw amount is split over the gods by the devotion of the people praying right now (`yield = devotion/100 + fear/100 * faith.fear_yield`, x `faith_bonus` of a chapel they pray at), times `faith.prayer_yield` and the difficulty faith multiplier. `Town.faith_per_day` is the rolling income of the town for UI.
 - **Drift (daily):** devotion +`faith.drift_served` (1.5) x (1 - devotion/100) to the person's congregation god when their faith need is above `faith.drift_need` (25) and their home (or camp) has faith coverage; -`faith.drift_neglect` with no faith coverage. Every prayer also deepens devotion (`faith.pray_devotion` per 10 praying ticks). Fear decays `faith.fear_decay`/day, resentment `faith.resentment_decay`/day.
 - **Gossip (daily):** opinions about the gods spread among friends (SIM-LIFE relations with affection >= `social.friend_affection`): each god's devotion moves toward the friends' mean by `faith.gossip` (5 %) per day.
@@ -14,7 +14,7 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §4.5, §4.6, §6.5. Economy part: [`economy.
 
 ## 2. Witnesses
 
-`SimFaith.witness(w, town, tile, player, kind, strength)`: awake people of any town within `faith.witness_radius` tiles (and outdoors or at the target) react: `benevolent` -> devotion +6 x strength to the acting god and a memory; `fearful` -> devotion -6, fear +12, god_resentment +8 (x strength); witnesses outside the actor's congregation gain half the devotion (conversion in rival gods). Benevolent miracles also set `Town.stats.miracle_tick` (attractiveness +6 for 2 days), fearful ones `smite_tick` (-10).
+`SimFaith.witness(w, tile, player, kind, strength, memory_text)`: awake people of any town within `faith.witness_radius` tiles (and outdoors or at the target) react: `benevolent` -> devotion +6 x strength to the acting god and a memory; `fearful` -> devotion -6, fear +12, god_resentment +8 (x strength); witnesses outside the actor's congregation gain half the devotion (conversion in rival gods). Benevolent miracles also set `Town.stats.miracle_tick` (attractiveness +6 for 2 days), fearful ones `smite_tick` (-10).
 
 ## 3. Powers (commands, costs in `powers.json`)
 
@@ -24,10 +24,10 @@ All powers: `town` is derived from the target; the acting god pays from its pool
 |---|---|---|---|
 | `power_hasten` | `structure` | 1 per remaining work-hour (min 1) | Missing materials are taken from the stock (`no_materials` if short), the site completes now (benevolent) |
 | `power_bless_field` | `structure` (finished farm field) | 15 | +50 % yield for 2 days (`Structure.blessed_until`) (benevolent) |
-| `power_rain` | `tile`, `town` | 20 | Fertility +40 within 6 tiles of fields' soil (cap 255), field fertility caches refreshed (benevolent) |
+| `power_rain` | `tile` | 20 | Fertility +40 on dry land within 6 tiles (cap 255), terrain revision bumped, field fertility caches refreshed (benevolent) |
 | `power_heal` | `person` | 10 | Health 100; target devotion +15 (benevolent) |
 | `power_provide` | `household`, `amount` 1..50 | 2 per food | Food in the household pantry (benevolent, weak) |
-| `power_inspire` | `person` | 15 | Mood +25 for a day (`mood_effects` "Inspired by the god", or an immediate happiness bump without SIM-LIFE) (benevolent, weak) |
+| `power_inspire` | `person` | 15 | Mood +25 for a day (`mood_effects` "Inspired by the god"), devotion +5 (benevolent, weak) |
 | `power_nudge_hearts` | `person`, `other` | 20 | Suggestion: accepted with chance `0.35 + (devotion a + b)/400 + (kind a + b)/800` (stream `faith`); then +15 affection both ways (`Person.relations`). Faith is spent either way; result `accepted` |
 | `power_mediate` | `feud` (id in `World.feuds`) or (`person`, `other`) | 25 | Ends the feud between their households if both households' adults trust the god (mean devotion >= `faith.mediate_trust`); else `low_trust` (no cost). Event `feud_ended`, `Town.stats.feuds_resolved` |
 | `power_move_structure` | `structure`, `tile`, `rotation`? | 5 | Moves a finished building (not roads or fields) to a valid spot (placement rules; codes as `place_blueprint`) |

@@ -131,4 +131,20 @@ Codes: `bad_difficulty, too_late, unknown_scenario, bad_policy, bad_value, no_tr
 
 ## 10. Balance results
 
-See §11.
+`tools/balance_econ.gd` plays the wagon start for 60 days per difficulty with three styles: **passive** (SimAutoPlayer "passive": houses and feeds), **greedy** (SimAutoPlayer "greedy" plus a caring god: answers prayers it can afford, blesses fields, provides food to hungry households, buys missing stone/tools/wood from traders) and **neglect** (does nothing). Passive and greedy open with a farm field and a woodcutter and add fields when food runs short (SimAutoPlayer alone houses everyone first, which starves a Hard start). Seeds 1, 2, 3; end population (min food days, min happiness, tier at day 60):
+
+| | Gentle | Normal | Hard |
+|---|---|---|---|
+| greedy | 85 / 126 / 102 (food >= 6.7, happy >= 53, Village) | 63 / 92 / 73 (food >= 3.8, happy >= 53, Village) | 26 / 60 / 55 (food >= 2.4, happy >= 52, Hamlet-Village) |
+| passive | 10 / 12 / 10 (Camp-Hamlet) | 8 / 8 / 6 (Camp) | 9 / 8 / 6 (Camp) |
+| neglect | everyone leaves by day ~40 | everyone leaves | everyone leaves |
+
+Reading: Normal is survivable with sensible play (no starvation, mood 53-70, Village by day ~45-50) but not trivial: food dips under 4 days, the treasury hovers near zero once the market economy runs (wages vs. rent, shopping and trader purchases; "wages" alerts appear), and a careless build order deadlocks on materials. Hard needs trading and a food-first opening and grows a third to half as fast. Neglect empties the valley (SIM-LIFE emigration), which is the intended sandbox story, not a game over. Faith: a 6-person camp earns ~2-10 faith/day, a 60-person village ~50-70/day, enough for a power or two a day; goal rewards bridge the early game.
+
+Scenarios with the greedy bot (scenario-aware: shrine first and inspiring the least devout in Faithless, mediation in The Old Grudge), seeds 1-3: Refugees won on Gentle 3/3 (day 5-6), Normal 2/3 (day 13), Hard 0/3; The Old Grudge won (Normal, day 20-25, needs mediation); Faithless won (Normal, day 17-21).
+
+Big valley (Normal, greedy, seed 1): 30 -> 141 people in 60 days, Village, treasury 2600 (market economy loop: wages 7845, rent 2301, market 3707, goods 1692). Town tier needs the chapel, school and three generations, a long-term goal (grandchildren of the founders, roughly 40+ days).
+
+Performance (`tools/balance_perf.gd`, ECON on, shared machine): wagon ~21 000 ticks/s, big_valley ~4 300, 150 people ~830, 4 towns with 609 people 190-290 ticks/s (100 needed at 20x; `test_econ_determinism` asserts >= 100). ECON costs per 600-person world: hourly pass ~3 ms, daily pass ~23 ms (devotion drift and gossip), fine pass every 10 ticks well under 1 ms; the 06:00 tick (~170 ms with 600 people) is dominated by SIM-LIFE's daily rules.
+
+Tuning changes from the plan's first-pass numbers: wages 0.8 coins per hour, tools wear 1 % per hour of use, prayer yield 2.0, traders every 2 days with a 1.6x premium / 0.6x discount, no automatic food purchases, deadlock gathering after a day without wood or stone.
