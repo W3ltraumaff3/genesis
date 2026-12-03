@@ -44,7 +44,7 @@ func _ready() -> void:
 	strip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var h := GameUiStyle.hbox(2)
 	var cap := GameUiStyle.label(tr("Overlays"), "HudCaption")
-	cap.add_theme_font_size_override("font_size", 13)
+	cap.add_theme_font_size_override("font_size", GameUiStyle.FONT_MIN)
 	var capbox := GameUiStyle.vbox(0)
 	capbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	capbox.add_child(cap)

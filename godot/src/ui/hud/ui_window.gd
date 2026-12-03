@@ -17,6 +17,7 @@ func _setup_window(title: String, icon: Texture2D, hotkey: String) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+	add_to_group(ToastAvoid.GROUP)
 	_scrim = ColorRect.new()
 	_scrim.color = Color(0.09, 0.05, 0.02, 0.45)
 	_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -53,6 +54,14 @@ func _setup_window(title: String, icon: Texture2D, hotkey: String) -> void:
 	v.add_child(body)
 
 
+## The title bar (global canvas coordinates): toasts stay below it.
+func toast_avoid_rect() -> Rect2:
+	if panel == null or header == null or not visible:
+		return Rect2()
+	var p := panel.get_global_rect()
+	return Rect2(p.position, Vector2(p.size.x, header.get_global_rect().end.y - p.position.y))
+
+
 ## Panel rectangle for the current viewport (override for other layouts).
 func _panel_rect(vp: Vector2) -> Rect2:
 	var w := minf(1240.0, vp.x - 470.0)
@@ -61,7 +70,15 @@ func _panel_rect(vp: Vector2) -> Rect2:
 
 
 func _layout() -> void:
-	var r := _panel_rect(ui.view_size() if ui != null else get_viewport_rect().size)
+	var vp := ui.view_size() if ui != null else get_viewport_rect().size
+	var r := _panel_rect(vp)
+	# Content wider than the planned rect (narrow screens): grow to the left
+	# instead of past the right edge, so the close button stays on screen.
+	panel.custom_minimum_size = Vector2.ZERO
+	var need := panel.get_combined_minimum_size()
+	if need.x > r.size.x:
+		var w := minf(need.x, vp.x - 32.0)
+		r = Rect2(maxf(16.0, r.end.x - w), r.position.y, w, r.size.y)
 	panel.position = r.position
 	panel.size = r.size
 	panel.custom_minimum_size = r.size

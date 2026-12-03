@@ -1,10 +1,14 @@
 class_name UiToasts
 extends VBoxContainer
 ## Short messages under the top bar (command results, hints). They fade out
-## after a few seconds; at most four at a time.
+## after a few seconds; at most four at a time. While a window is open under
+## them the stack starts below its title bar (QA: toasts covered the
+## register's title and close button at 720p).
 
 const LIFETIME := 3.6
 const MAX := 4
+const TOP := GameUiStyle.HUD_HEIGHT + 14
+const HEIGHT := 246
 
 var ui: GameUi
 
@@ -19,8 +23,8 @@ func _ready() -> void:
 	anchor_right = 0.5
 	offset_left = -320
 	offset_right = 320
-	offset_top = GameUiStyle.HUD_HEIGHT + 14
-	offset_bottom = GameUiStyle.HUD_HEIGHT + 260
+	offset_top = TOP
+	offset_bottom = TOP + HEIGHT
 
 
 func show_toast(text: String, kind: String = "info") -> void:
@@ -66,6 +70,10 @@ func show_toast(text: String, kind: String = "info") -> void:
 
 
 func _process(_delta: float) -> void:
+	var top := ToastAvoid.top(self, TOP)
+	if absf(offset_top - top) > 0.5:
+		offset_top = top
+		offset_bottom = top + HEIGHT
 	var now := Time.get_ticks_msec()
 	for c in get_children():
 		var age := float(now - int(c.get_meta("born", now))) / 1000.0

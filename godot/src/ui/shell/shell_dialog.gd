@@ -22,6 +22,7 @@ var subtitle_label: Label
 var close_button: Button
 var scroll: ScrollContainer
 var _center: CenterContainer
+var _head: HBoxContainer
 
 
 func _ready() -> void:
@@ -44,6 +45,8 @@ func _frame() -> void:
 	panel.add_child(outer)
 	# Header.
 	var head := UiKit.hbox(UiTokens.SPACE_M)
+	_head = head
+	add_to_group(ToastAvoid.GROUP)
 	var titles := UiKit.vbox(2)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_label = UiKit.label(title_text, "HeaderLarge")
@@ -79,6 +82,14 @@ func _frame() -> void:
 	outer.add_child(footer)
 	resized.connect(_fit)
 	_fit.call_deferred()
+
+
+## The header (global canvas coordinates): toasts stay below it.
+func toast_avoid_rect() -> Rect2:
+	if panel == null or _head == null:
+		return Rect2()
+	var p := panel.get_global_rect()
+	return Rect2(p.position, Vector2(p.size.x, _head.get_global_rect().end.y - p.position.y))
 
 
 ## Keeps the dialog inside the screen: the body scrolls when it is too tall.

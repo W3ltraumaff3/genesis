@@ -8,6 +8,9 @@ extends Control
 const KIND_COLORS := {"info": UiTokens.GOLD_BRIGHT, "success": UiTokens.LEAF_LIGHT, "warning": UiTokens.GOLD,
 		"error": UiTokens.BERRY_LIGHT}
 const MAX_TOASTS := 4
+## Default top edge of the toast list; it moves below the title bar of an
+## open dialog or HUD window it would cover (ToastAvoid.top).
+const TOP := 96.0
 
 var seconds := 3.6
 var _list: VBoxContainer
@@ -28,7 +31,7 @@ func _ready() -> void:
 	_list.anchor_right = 0.5
 	_list.offset_left = -360
 	_list.offset_right = 360
-	_list.offset_top = 96
+	_list.offset_top = TOP
 	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_list.alignment = BoxContainer.ALIGNMENT_BEGIN
 	add_child(_list)
@@ -52,6 +55,14 @@ func _ready() -> void:
 	add_child(_banner)
 
 
+func _process(_delta: float) -> void:
+	if _list == null or _list.get_child_count() == 0:
+		return
+	var top := ToastAvoid.top(_list, TOP)
+	if absf(_list.offset_top - top) > 0.5:
+		_list.offset_top = top
+
+
 func toast(text: String, kind: String = "info") -> PanelContainer:
 	if _list == null:
 		return null
@@ -72,6 +83,7 @@ func toast(text: String, kind: String = "info") -> PanelContainer:
 	h.add_child(l)
 	p.add_child(h)
 	_list.add_child(p)
+	_list.offset_top = ToastAvoid.top(_list, TOP)
 	p.modulate.a = 0.0
 	var t := p.create_tween()
 	t.tween_property(p, "modulate:a", 1.0, UiTokens.MEDIUM)

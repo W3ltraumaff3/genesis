@@ -24,7 +24,8 @@ const DEFAULTS := {
 			"music_style": "medieval"},
 	"gameplay": {"ui_scale": 1.0, "edge_pan": true, "auto_accept_settlers": false, "autosave_minutes": 5,
 			"tutorial": true},
-	"display": {"window_mode": "windowed", "vsync": true, "fps_cap": 60},
+	"display": {"window_mode": "windowed", "vsync": true, "fps_cap": 60,
+			"screen": -1, "window_position": Vector2i.ZERO, "window_size": Vector2i.ZERO, "window_maximized": true},
 	"player": {"color": 0},
 	"host": {"port": 24713, "max_players": 8, "upnp": true, "lan": true},
 	"join": {"last_address": ""},
@@ -57,6 +58,10 @@ static func configure(persist_on_disk: bool, path: String = PATH) -> void:
 ## App exit: drops listeners and the notifier so nothing outlives the tree
 ## (AppCleanup). Values stay readable.
 static func shutdown() -> void:
+	remember_window()
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null and tree.root.size_changed.is_connected(_refit_callable()):
+		tree.root.size_changed.disconnect(_refit_callable())
 	if notifier != null:
 		for c in notifier.changed.get_connections():
 			notifier.changed.disconnect(c["callable"])
@@ -182,17 +187,162 @@ static func fps_cap() -> int:
 	return MAX_FPS if cap <= 0 or cap > MAX_FPS else cap
 
 
-## UI scale on top of the 1080p reference (canvas_items stretch).
+## UI scale on top of the 1080p reference (canvas_items stretch), kept
+## readable on small windows (content_scale_for) and refitted whenever the
+## window changes size.
 static func apply_ui_scale(root: Window) -> void:
 	if root == null:
 		return
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	root.content_scale_size = UiTokens.REFERENCE_SIZE
-	root.content_scale_factor = clampf(float(get_value("gameplay", "ui_scale")), UiTokens.UI_SCALE_MIN, UiTokens.UI_SCALE_MAX)
+	var f := content_scale_for(root.size, float(get_value("gameplay", "ui_scale")))
+	if absf(root.content_scale_factor - f) > 0.0005:
+		root.content_scale_factor = f
+	var refit := _refit_callable()
+	if not root.size_changed.is_connected(refit):
+		root.size_changed.connect(refit)
+
+
+## Content scale factor for a window of `window` pixels and the player's
+## interface size: the player's factor, raised on windows smaller than the
+## reference so the stretch times the factor never drops below
+## UiTokens.MIN_EFFECTIVE_SCALE times the player's factor (1280x720 at 100 %
+## draws like 0.93 of 1080p: 1376x774 logical, captions 14 px).
+static func content_scale_for(window: Vector2i, user_scale: float) -> float:
+	var user := clampf(user_scale, UiTokens.UI_SCALE_MIN, UiTokens.UI_SCALE_MAX)
+	if window.x <= 0 or window.y <= 0:
+		return user
+	var stretch := minf(float(window.x) / UiTokens.REFERENCE_SIZE.x, float(window.y) / UiTokens.REFERENCE_SIZE.y)
+	if stretch >= UiTokens.MIN_EFFECTIVE_SCALE:
+		return user
+	return snappedf(user * UiTokens.MIN_EFFECTIVE_SCALE / stretch, 0.001)
+
+
+## Logical (canvas) size of the interface for a window and interface size.
+static func logical_size_for(window: Vector2i, user_scale: float) -> Vector2:
+	var stretch := minf(float(window.x) / UiTokens.REFERENCE_SIZE.x, float(window.y) / UiTokens.REFERENCE_SIZE.y)
+	return Vector2(window) / maxf(0.001, stretch * content_scale_for(window, user_scale))
+
+
+## The window-resize hook as a Callable built at run time, so the script
+## never references itself (self-references keep scripts alive at exit, ui.md §4).
+static func _refit_callable() -> Callable:
+	return Callable(load("res://src/ui/shell/shell_prefs.gd"), "_on_root_resized")
+
+
+static func _on_root_resized() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		apply_ui_scale(tree.root)
 
 
 static func apply_all(root: Window) -> void:
 	apply_audio()
+	restore_window()
 	apply_display()
 	apply_ui_scale(root)
+
+
+# --- window placement: the monitor, size and position the player last used ---------
+
+## Smallest windowed size restored (a tiny saved window is not useful).
+const MIN_WINDOW := Vector2i(960, 540)
+
+
+## The screen to open on: the saved one when it still exists, else the primary.
+static func pick_screen(saved: int, screen_count: int, primary: int) -> int:
+	if saved >= 0 and saved < screen_count:
+		return saved
+	return clampi(primary, 0, maxi(0, screen_count - 1))
+
+
+## A saved windowed rect fitted onto a screen's usable area: the size at most
+## the usable area (at least MIN_WINDOW when it fits), the window moved so
+## it lies fully on that screen. Rect2i() when nothing was saved.
+static func fit_window_rect(pos: Vector2i, size: Vector2i, usable: Rect2i) -> Rect2i:
+	if size.x <= 0 or size.y <= 0 or usable.size.x <= 0 or usable.size.y <= 0:
+		return Rect2i()
+	var s := Vector2i(clampi(size.x, mini(MIN_WINDOW.x, usable.size.x), usable.size.x),
+			clampi(size.y, mini(MIN_WINDOW.y, usable.size.y), usable.size.y))
+	var p := Vector2i(clampi(pos.x, usable.position.x, usable.end.x - s.x),
+			clampi(pos.y, usable.position.y, usable.end.y - s.y))
+	return Rect2i(p, s)
+
+
+## Startup: puts the window back on the monitor the player last used, with its
+## last windowed size and position (or maximized). apply_display() then
+## switches to borderless/fullscreen on that monitor. Skipped headless.
+static func restore_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var screen := pick_screen(int(get_value("display", "screen")), DisplayServer.get_screen_count(),
+			DisplayServer.get_primary_screen())
+	if DisplayServer.window_get_current_screen() != screen:
+		DisplayServer.window_set_current_screen(screen)
+	if str(get_value("display", "window_mode")) != "windowed":
+		return
+	if bool(get_value("display", "window_maximized")):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
+		return
+	var r := fit_window_rect(_vec(get_value("display", "window_position")), _vec(get_value("display", "window_size")),
+			DisplayServer.screen_get_usable_rect(screen))
+	if r.size == Vector2i.ZERO:
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_size(r.size)
+	DisplayServer.window_set_position(r.position)
+
+
+## Exit: remembers the monitor and, for a normal window, its size and
+## position (AppCleanup calls it through shutdown()). Skipped headless.
+static func remember_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	set_value("display", "screen", DisplayServer.window_get_current_screen(), false)
+	var mode := DisplayServer.window_get_mode()
+	if mode == DisplayServer.WINDOW_MODE_MAXIMIZED:
+		set_value("display", "window_maximized", true, false)
+	elif mode == DisplayServer.WINDOW_MODE_WINDOWED:
+		set_value("display", "window_maximized", false, false)
+		set_value("display", "window_position", DisplayServer.window_get_position(), false)
+		set_value("display", "window_size", DisplayServer.window_get_size(), false)
+	save()
+
+
+## Settings > Monitor: moves the window to `screen` and keeps the window mode
+## (fullscreen modes leave and re-enter on the new monitor).
+static func move_to_screen(screen: int) -> void:
+	set_value("display", "screen", screen)
+	if DisplayServer.get_name() == "headless" or screen < 0 or screen >= DisplayServer.get_screen_count():
+		return
+	var mode := DisplayServer.window_get_mode()
+	var full := mode in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	if full:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_current_screen(screen)
+	if full or mode == DisplayServer.WINDOW_MODE_MAXIMIZED:
+		DisplayServer.window_set_mode(mode)
+
+
+## Screen names for the Monitor option: "Screen 2 · 2560×1440 (main)".
+static func screen_names() -> Array[String]:
+	var out: Array[String] = []
+	if DisplayServer.get_name() == "headless":
+		return out
+	var primary := DisplayServer.get_primary_screen()
+	for i in DisplayServer.get_screen_count():
+		var s := DisplayServer.screen_get_size(i)
+		var name := TranslationServer.translate("Screen %d · %d×%d") % [i + 1, s.x, s.y]
+		if i == primary:
+			name += " " + TranslationServer.translate("(main)")
+		out.append(name)
+	return out
+
+
+static func _vec(v: Variant) -> Vector2i:
+	if v is Vector2i:
+		return v
+	if v is Vector2:
+		return Vector2i(v)
+	return Vector2i.ZERO

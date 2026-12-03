@@ -1,7 +1,11 @@
 extends SceneTree
 ## Screenshots of the in-game UI panels for review (needs the GPU lock,
 ## docs/specs/README.md §5):
-##   godot --path godot --resolution 1920x1080 -s res://src/ui/hud/dev_ui_shots.gd [-- out=<dir>] [scale=1440]
+##   godot --path godot --resolution 1920x1080 -s res://src/ui/hud/dev_ui_shots.gd [-- out=<dir>] [size=1280x720] [only=01,10,20]
+## The window gets the game's canvas_items stretch and interface size
+## (ShellPrefs.apply_ui_scale, prefs in memory only). Every shot also lists
+## visible buttons that lie outside the screen ("OFFSCREEN"); headless runs
+## (--headless) only print that layout check.
 ## Uses VIEW's valley (res://src/view/valley.tscn) as the backdrop when it is
 ## in the project, else a simple shaded terrain. Writes JPEGs to
 ## docs/screenshots/ui/ (or out=).
@@ -13,6 +17,8 @@ var ui: GameUi
 var out_dir := ""
 var suffix := ""
 var rig: Node3D
+var only: Array[String] = []
+var offscreen := 0
 
 
 func _initialize() -> void:
@@ -25,7 +31,15 @@ func _frames(n: int) -> void:
 
 
 func _shot(name: String) -> void:
+	if not only.is_empty() and not only.has(name.left(2)):
+		return
+	# About a second of play: the HUD refreshes at 4 Hz and cards settle over
+	# a few refreshes.
+	for i in 4:
+		ui._refresh(true)
+		await _frames(2)
 	await _frames(6)
+	_check_onscreen(name)
 	var path := out_dir.path_join("game_" + name + suffix + ".jpg")
 	if DisplayServer.get_name() != "headless":
 		root.get_texture().get_image().save_jpg(path, 0.88)
@@ -48,6 +62,9 @@ func _run() -> void:
 			out_dir = a.trim_prefix("out=")
 		elif a.begins_with("suffix="):
 			suffix = a.trim_prefix("suffix=")
+		elif a.begins_with("only="):
+			for o in a.trim_prefix("only=").split(",", false):
+				only.append(o.left(2))
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var res := Vector2i(1920, 1080)
 	for a in OS.get_cmdline_user_args():
@@ -57,7 +74,10 @@ func _run() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_size(res)
 	root.size = res
+	ShellPrefs.configure(false)
+	ShellPrefs.apply_ui_scale(root)
 	await _frames(3)
+	print("window ", root.size, " content scale ", root.content_scale_factor, " logical ", root.get_visible_rect().size)
 	for n in ["Settings", "Save"]:
 		if root.get_node_or_null(n) == null:
 			var node: Node = load("res://src/autoload/%s.gd" % n.to_lower()).new()
@@ -93,7 +113,67 @@ func _run() -> void:
 	_look_at(Vector2(t.center) + Vector2(0, 4), 80.0)
 	await _frames(40)
 	await _scenes(w, t)
+	print("offscreen controls: ", offscreen)
+	var row := ui.hud_top.get_child(0) as Control
+	var parts := ""
+	for c in row.get_children():
+		if c is Control and (c as Control).visible:
+			parts += " %s=%d" % [c.name.left(14), int((c as Control).get_combined_minimum_size().x)]
+	print("top bar fold ", ui.top_fit.fold, " width ", int(row.get_combined_minimum_size().x), ":", parts)
+	ShellPrefs.shutdown()
 	quit(0)
+
+
+## Lists visible buttons (and popup windows) outside the screen or outside
+## the scroll area that should show them.
+func _check_onscreen(shot: String) -> void:
+	var vp := ui.get_viewport_rect()
+	for n in ui.find_children("*", "BaseButton", true, false):
+		var b := n as Control
+		if not b.is_visible_in_tree() or b.size.x <= 0.0:
+			continue
+		var r := b.get_global_rect()
+		var clip: Control = null
+		var p := b.get_parent()
+		while p != null and p != ui:
+			if p is Control and (p as Control).clip_contents:
+				clip = p
+				break
+			p = p.get_parent()
+		var area := vp
+		if clip != null:
+			# Inside a scroll area: the area must be on screen, the button may scroll.
+			area = clip.get_global_rect()
+			if not vp.grow(1.0).encloses(area):
+				print("OFFSCREEN ", shot, " scroll area of ", b.name, " ", _path(b), " ", area)
+				offscreen += 1
+			continue
+		if not vp.grow(1.0).encloses(r):
+			print("OFFSCREEN ", shot, " ", b.get_class(), " '", (b as BaseButton).get("text") if "text" in b else "", "' ", _path(b), " ", r)
+			offscreen += 1
+	# The build bar sits between the overlay strip and the quick bar.
+	if ui.build_bar.is_visible_in_tree():
+		var br := ui.build_bar.get_global_rect()
+		var qp := ui.powers.quick_panel.get_global_rect()
+		if br.position.x / ui.scale.x < ui.overlay_bar.strip_right() - 1.0 or (qp.size.x > 0.0 and br.end.x > qp.position.x + 1.0):
+			print("OFFSCREEN ", shot, " build bar overlaps a corner bar ", br, " strip ", ui.overlay_bar.strip_right(), " quick ", qp)
+			offscreen += 1
+	for n in ui.find_children("*", "Window", true, false):
+		var win := n as Window
+		if win.visible:
+			var wr := Rect2(Vector2(win.position), Vector2(win.size))
+			if not root.get_visible_rect().grow(1.0).encloses(wr):
+				print("OFFSCREEN ", shot, " window ", win.title, " ", wr)
+				offscreen += 1
+
+
+func _path(n: Node) -> String:
+	var parts: Array[String] = []
+	var p := n
+	while p != null and p != ui and parts.size() < 5:
+		parts.push_front(str(p.name))
+		p = p.get_parent()
+	return "/".join(parts)
 
 
 ## Makes the town lively and complete enough to show every panel.
@@ -337,6 +417,32 @@ func _scenes(w: World, t: Town) -> void:
 	ui.help.open()
 	await _shot("19_help")
 	ui.help.visible = false
+	# 13. Toasts while the register is open stay below its title bar.
+	ui.toggle_register(0)
+	ui.toast(tr("Saved Meadowbrook"), "ok")
+	ui.toast(tr("Not enough wood: the cart needs 30"), "error")
+	await _shot("20_register_toasts")
+	ui.register.close()
+	# 14. Send founders from the world map: the cart against the stock.
+	t.stock["wood"] = 12
+	ui.toggle_world_map()
+	await _frames(4)
+	var free_site := -1
+	for ts in w.town_sites:
+		var taken := false
+		for tid in w.towns:
+			if (w.towns[tid] as Town).site_id == int(ts["id"]):
+				taken = true
+		if not taken and not w.reserved_sites.has(int(ts["id"])):
+			free_site = int(ts["id"])
+			break
+	if free_site >= 0:
+		ui.world_map.site_clicked(w, free_site)
+		await _shot("21_send_founders_short")
+		for c in ui.get_children():
+			if c is ConfirmationDialog:
+				c.queue_free()
+	ui.world_map.close()
 
 
 func _pick_adult(w: World, t: Town) -> int:
