@@ -257,6 +257,23 @@ func test_settings_dialog_writes_settings() -> void:
 	Fakes.unmount(d)
 
 
+## Settings names the interface size a small window allows (1280x720 at
+## 150 % lays out like 100 %, ShellPrefs.ui_scale_note).
+func test_settings_note_when_interface_size_is_limited() -> void:
+	ShellPrefs.set_value("gameplay", "ui_scale", 1.5, false)
+	var d := SettingsDialog.new()
+	d.note_window = Vector2i(1280, 720)
+	Fakes.mount(d)
+	d._refresh_ui_scale_note()
+	assert_true(d.ui_scale_note.visible, "note shown")
+	assert_has(d.ui_scale_note.text, "Interface size limited to 100 %")
+	d.note_window = Vector2i(1920, 1080)
+	ShellPrefs.set_value("gameplay", "ui_scale", 1.0, false)
+	d._refresh_ui_scale_note()
+	assert_false(d.ui_scale_note.visible, "no note when the size fits")
+	Fakes.unmount(d)
+
+
 func test_audio_tab_music_style_and_volumes() -> void:
 	fakes.audio.music_style = "medieval"
 	var d := SettingsDialog.new()
