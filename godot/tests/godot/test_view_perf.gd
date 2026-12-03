@@ -382,3 +382,40 @@ func test_settings_load_without_a_graphics_section() -> void:
 	assert_eq(int((s.call("graphics_params") as Dictionary)["render_height"]), 1080)
 	s.free()
 	DirAccess.remove_absolute(path)
+
+
+## Worst (lowest) dot product between two vertex normals of one triangle.
+static func _worst_normal_dot(m: Mesh) -> float:
+	var worst := 1.0
+	for si in m.get_surface_count():
+		var arr := m.surface_get_arrays(si)
+		var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		if nrm.is_empty():
+			continue
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var count := idx.size() if not idx.is_empty() else nrm.size()
+		for t in range(0, count - 2, 3):
+			var a := idx[t] if not idx.is_empty() else t
+			var b := idx[t + 1] if not idx.is_empty() else t + 1
+			var c := idx[t + 2] if not idx.is_empty() else t + 2
+			worst = minf(worst, minf(nrm[a].dot(nrm[b]), minf(nrm[b].dot(nrm[c]), nrm[a].dot(nrm[c]))))
+	return worst
+
+
+func test_foliage_meshes_have_no_degenerate_normals() -> void:
+	# Opposite vertex normals on one triangle interpolate through zero inside it:
+	# the shader normalises that to NaN, a black pixel that glow and depth of
+	# field spread into a dark disc (seen on distant pines).
+	for kind in 4:
+		for variant in TreeKit.VARIANTS:
+			for lod in 4:
+				var d := _worst_normal_dot(TreeKit.tree(kind, variant, lod))
+				assert_true(d > -0.5, "tree %d/%d lod %d: opposite normals on a triangle (dot %.2f)" % [kind, variant, lod, d])
+	for v in 3:
+		assert_true(_worst_normal_dot(TreeKit.bush(v, 0)) > -0.5, "bush %d" % v)
+		assert_true(_worst_normal_dot(TreeKit.rock(v)) > -0.5, "rock %d" % v)
+	for k in 5:
+		for far in [false, true]:
+			assert_true(_worst_normal_dot(TreeKit.flower(k, far)) > -0.5, "flower %d far %s" % [k, far])
+	assert_true(_worst_normal_dot(TreeKit.reeds(1)) > -0.5, "reeds")
+	assert_true(_worst_normal_dot(TreeKit.grass_clump(14, 0.32, 0.26, 11)) > -0.5, "grass")

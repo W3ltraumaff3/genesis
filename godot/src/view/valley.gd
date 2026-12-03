@@ -242,6 +242,8 @@ static func _effects_differ(a: Dictionary, b: Dictionary) -> bool:
 
 
 func _apply_viewport_quality() -> void:
+	if terrain != null and terrain.material != null:
+		terrain.material.set_shader_parameter("detail_far", float(quality.get("terrain_detail_distance", 150.0)))
 	var vp := get_viewport()
 	if vp == null:
 		return
@@ -283,8 +285,10 @@ func _apply_settings_now() -> void:
 	if world == null or _content == null:
 		return
 	lights.set_max_lights(int(quality.get("night_lights", 24)))
+	if terrain != null and float(old.get("terrain_lod_distance", 190.0)) != float(quality.get("terrain_lod_distance", 190.0)):
+		terrain.set_lod_distance(float(quality.get("terrain_lod_distance", 190.0)))
 	var nature_changed := false
-	for k in ["foliage_density", "grass_distance", "grass_near", "grass_far_blades", "tree_near", "tree_shadow_proxy"]:
+	for k in ["foliage_density", "grass_distance", "grass_near", "grass_far_blades", "tree_near", "tree_shadow_proxy", "horizon_density"]:
 		if old.get(k) != quality.get(k):
 			nature_changed = true
 	if nature_changed:
@@ -304,6 +308,7 @@ func _build_nature(w: World) -> void:
 	nature.far_blades = int(quality.get("grass_far_blades", 14))
 	nature.tree_near = float(quality.get("tree_near", ValleyNature.TREE_NEAR))
 	nature.tree_shadow_proxy = bool(quality.get("tree_shadow_proxy", false))
+	nature.horizon_density = float(quality.get("horizon_density", 1.0))
 	_content.add_child(nature)
 	nature.build(w, terrain)
 
@@ -328,8 +333,10 @@ func show_world(w: World, keep_camera := false) -> void:
 	add_child(_content)
 	terrain = ValleyTerrain.new()
 	terrain.name = "Terrain"
+	terrain.lod0_end = float(quality.get("terrain_lod_distance", 190.0))
 	_content.add_child(terrain)
 	terrain.build(w)
+	terrain.material.set_shader_parameter("detail_far", float(quality.get("terrain_detail_distance", 150.0)))
 	water = ValleyWater.new()
 	water.name = "Water"
 	_content.add_child(water)

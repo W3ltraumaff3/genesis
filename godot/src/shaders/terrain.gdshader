@@ -19,6 +19,10 @@ uniform float wetness = 0.0;   // rain: darker, glossier ground and puddles
 uniform sampler2D overlay_tex : filter_nearest, repeat_disable;   // UI overlay, one texel per tile
 uniform float overlay_alpha = 0.0;
 uniform float normal_strength = 0.6;
+// Beyond this camera distance the anti-tiling second sample and the normal
+// maps fade out (mipmapped detail there is sub-pixel anyway): a per-preset
+// cost lever (graphics.md §2, terrain_detail_distance).
+uniform float detail_far = 150.0;
 
 // grass, meadow, dirt, sand, forest, tilled, path, cobble, rock
 const float SCALE[9] = float[](5.0, 5.5, 4.0, 3.5, 4.5, 3.0, 3.2, 2.4, 7.0);
@@ -48,7 +52,7 @@ void vertex() {
 }
 
 // rgb = linear albedo, a = height for blending.
-vec4 layer_albedo(int i, vec2 p, float macro) {
+vec4 layer_albedo(int i, vec2 p, float macro, float detail) {
 	bool textured = (textured_mask & (1 << i)) != 0;
 	vec2 uv = p / (textured ? TEX_SCALE[i] : SCALE[i]);
 	if (textured && i == 5) {
@@ -56,12 +60,14 @@ vec4 layer_albedo(int i, vec2 p, float macro) {
 	}
 	vec4 t = texture(albedo_arr, vec3(uv, float(i)));
 	if (textured) {
-		// Anti-tiling: blend with a second, rotated and offset sample.
-		vec2 uv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv * 0.87 + vec2(0.37, 0.71);
-		vec4 t2 = texture(albedo_arr, vec3(uv2, float(i)));
+		// Anti-tiling: blend with a second, rotated and offset sample (near only).
 		// (Structured layers - furrows, cobbles - keep one sample: no ghosting.)
-		float k = (i == 5 || i == 7) ? 0.0 : smoothstep(0.35, 0.65, texture(noise_tex, p * 0.031 + float(i) * 0.17).r);
-		t = mix(t, t2, k);
+		if (detail > 0.0 && i != 5 && i != 7) {
+			vec2 uv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv * 0.87 + vec2(0.37, 0.71);
+			vec4 t2 = texture(albedo_arr, vec3(uv2, float(i)));
+			float k = smoothstep(0.35, 0.65, texture(noise_tex, p * 0.031 + float(i) * 0.17).r) * detail;
+			t = mix(t, t2, k);
+		}
 		float l = dot(t.rgb, vec3(0.3, 0.5, 0.2));
 		vec3 c = t.rgb;
 		if (i <= 1) {
@@ -121,6 +127,7 @@ vec3 layer_normal(int i, vec2 p) {
 }
 
 void fragment() {
+	float detail = 1.0 - smoothstep(detail_far * 0.75, detail_far, distance(w_pos, CAMERA_POSITION_WORLD));
 	vec2 uv = w_pos.xz / world_size_m;
 	vec4 nw = texture(noise_tex, w_pos.xz * 0.019);
 	vec2 warp = (nw.rb - 0.5) * (2.6 / world_size_m);
@@ -157,11 +164,11 @@ void fragment() {
 			if (i == 8) {
 				vec3 bw = pow(abs(w_nrm), vec3(4.0));
 				bw /= (bw.x + bw.y + bw.z);
-				smp[i] = layer_albedo(8, w_pos.zy, macro) * bw.x + layer_albedo(8, w_pos.xz, macro) * bw.y
-					+ layer_albedo(8, w_pos.xy, macro) * bw.z;
+				smp[i] = layer_albedo(8, w_pos.zy, macro, detail) * bw.x + layer_albedo(8, w_pos.xz, macro, detail) * bw.y
+					+ layer_albedo(8, w_pos.xy, macro, detail) * bw.z;
 				smp[i].rgb *= 0.9 + 0.12 * sin(w_pos.y * 2.3 + nw.r * 5.0);
 			} else {
-				smp[i] = layer_albedo(i, w_pos.xz, macro);
+				smp[i] = layer_albedo(i, w_pos.xz, macro, detail);
 			}
 			hmax = max(hmax, w[i] / wsum + smp[i].a * 0.55);
 		}
@@ -174,10 +181,8 @@ void fragment() {
 		if (w[i] > 0.003) {
 			float b = max(w[i] / wsum + smp[i].a * 0.55 - (hmax - 0.22), 0.0);
 			col += smp[i].rgb * b;
-			if (i < 8) {
-				nrm += layer_normal(i, w_pos.xz) * b;
-			} else {
-				nrm += layer_normal(8, w_pos.xz) * b;
+			if (detail > 0.0) {
+				nrm += layer_normal(i, w_pos.xz) * b * detail;
 			}
 			if (i == 0 || i == 1 || i == 4) {
 				grassy += b;

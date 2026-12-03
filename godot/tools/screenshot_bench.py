@@ -176,15 +176,16 @@ def run(preset: str, a: argparse.Namespace, render: int = 0, gpu_room: str | Non
     env["GENESIS_QA"] = "1"   # no background frame-rate throttle (graphics.md §1)
     cache = Path(tempfile.gettempdir()) / f"genesis-bench-town-{a.people}.world"
     size = [f"size={a.res}"] if a.res else []
+    engine = a.engine_args.split() if a.engine_args else []
     if a.screens:
         # Fixed, deterministic shots of the cached town (clock stopped) with tools/screenshot.gd.
         out = Path(a.shots or tempfile.mkdtemp(prefix="genesis-shots-")).resolve()
         out.mkdir(parents=True, exist_ok=True)
-        cmd = [godot_exe(), "--path", str(ROOT), "-s", "res://tools/screenshot.gd", "--", f"preset={preset}",
+        cmd = [godot_exe()] + engine + ["--path", str(ROOT), "-s", "res://tools/screenshot.gd", "--", f"preset={preset}",
                f"size={a.res or '3840x2054'}", f"shots={a.screens}", f"world=file:{cache}", f"out={out}",
                "format=jpg", f"prefix={a.prefix}{preset}_"] + [x for x in a.extra if not x.startswith("overrides=")]
     else:
-        cmd = [godot_exe(), "--path", str(ROOT), "-s", "res://tools/screenshot_bench.gd", "--",
+        cmd = [godot_exe()] + engine + ["--path", str(ROOT), "-s", "res://tools/screenshot_bench.gd", "--",
                f"preset={preset}", f"phases={a.phases}", f"secs={a.secs}",
                f"people={a.people}", f"cache={cache}"] + size + list(a.extra)
         if a.shots:
@@ -283,7 +284,37 @@ def main() -> int:
     ap.add_argument("--share", action="store_true", help="only the model-sharing runs")
     ap.add_argument("--no-share", action="store_true")
     ap.add_argument("--model", default="qwen3.5:9b-q4_K_M", help="Ollama model for the sharing runs")
+    ap.add_argument("--engine-args", default="", help='extra Godot arguments, e.g. "--rendering-method mobile"')
+    ap.add_argument("--project-override", action="append", default=[],
+                    help="section/key=value for a temporary godot/override.cfg (removed afterwards), "
+                    "e.g. rendering/driver/depth_prepass/enable=false")
     a = ap.parse_args()
+    rows: list[str] = []
+    override = ROOT / "override.cfg"
+    if a.project_override:
+        if override.exists():
+            print("[bench] godot/override.cfg exists already; not touching it", flush=True)
+            return 1
+        sections: dict[str, list[str]] = {}
+        for item in a.project_override:
+            key, value = item.split("=", 1)
+            sec, _, name = key.partition("/")
+            sections.setdefault(sec, []).append(f"{name}={value}")
+        nl = chr(10)
+        lines = [f"[{sec}]{nl}" + nl.join(v) + nl + nl for sec, v in sections.items()]
+        override.write_text("".join(lines), encoding="utf-8")
+    try:
+        rows = _runs(a, ap)
+    finally:
+        if a.project_override:
+            override.unlink(missing_ok=True)
+    print("[bench] summary")
+    for r in rows:
+        print(r)
+    return 0 if rows or a.screens else 1
+
+
+def _runs(a: argparse.Namespace, ap: argparse.ArgumentParser) -> list[str]:
     rows: list[str] = []
     with GpuLock("VIEW", True):
         if a.matrix:
@@ -306,10 +337,7 @@ def main() -> int:
             for preset in a.presets.split(","):
                 for render in [int(x) for x in a.render.split(",")]:
                     rows += run(preset, a, render)
-    print("[bench] summary")
-    for r in rows:
-        print(r)
-    return 0 if rows or a.screens else 1
+    return rows
 
 
 if __name__ == "__main__":

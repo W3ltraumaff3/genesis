@@ -27,7 +27,11 @@ void vertex() {
 }
 
 vec3 scene_world(vec2 uv, float depth, mat4 inv_proj, mat4 inv_view) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec4 ndc = vec4(vec3(uv, depth) * 2.0 - 1.0, 1.0);   // OpenGL: depth -1..1
+#else
 	vec4 ndc = vec4(uv * 2.0 - 1.0, depth, 1.0);
+#endif
 	vec4 v = inv_proj * ndc;
 	v.xyz /= v.w;
 	return (inv_view * vec4(v.xyz, 1.0)).xyz;

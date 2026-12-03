@@ -21,6 +21,7 @@ var sub := 2
 var step := 1.0
 var n := 0                         ## grid vertices per side
 var grid := PackedFloat32Array()   ## upsampled heights
+## Full-detail terrain chunks up to this distance (preset terrain_lod_distance).
 var lod0_end := 190.0
 var material: ShaderMaterial
 var splat0 := Image.new()
@@ -327,6 +328,16 @@ func foliage_at(x: float, z: float) -> Vector2:
 
 
 # --- chunk meshes -----------------------------------------------------------
+
+## Moves the full-detail / coarse switch distance of the built chunks.
+func set_lod_distance(d: float) -> void:
+	lod0_end = d
+	for c in _chunks:
+		if str(c.name).ends_with("_L0"):
+			c.visibility_range_end = d
+		else:
+			c.visibility_range_begin = d
+
 
 func _build_chunks() -> void:
 	for c in _chunks:
