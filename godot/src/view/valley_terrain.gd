@@ -30,6 +30,8 @@ var foliage_tex: ImageTexture
 var height_tex: ImageTexture
 var ring_points := PackedVector3Array()   ## outer ring vertices (for far trees)
 var ring_offsets := PackedFloat32Array()   ## distance outside the world per ring vertex
+var surface := PackedFloat32Array()        ## water surface per tile (0 = dry), see ValleyWater
+var surface_tex: ImageTexture              ## shore surfaces for wet banks
 var _chunks: Array[MeshInstance3D] = []
 
 
@@ -38,6 +40,7 @@ func build(w: World) -> void:
 	sub = 2 if w.size <= 256 else 1
 	step = World.TILE_SIZE / float(sub)
 	_build_grid()
+	surface = ValleyWater.surfaces(w)
 	_build_material()
 	update_ground()
 	_build_chunks()
@@ -133,6 +136,9 @@ func _build_material() -> void:
 	material.set_shader_parameter("noise_tex", ViewMaterials.noise_texture())
 	material.set_shader_parameter("world_size_m", extent_m())
 	material.set_shader_parameter("water_level", world.water_level)
+	var shore := ValleyWater.shore_surfaces(world, surface)
+	surface_tex = ImageTexture.create_from_image(Image.create_from_data(world.size, world.size, false, Image.FORMAT_RF, shore.to_byte_array()))
+	material.set_shader_parameter("surface_tex", surface_tex)
 	var layers := TerrainLayers.build()
 	material.set_shader_parameter("albedo_arr", layers["albedo"])
 	material.set_shader_parameter("normal_arr", layers["normal"])
@@ -195,7 +201,7 @@ func update_ground() -> void:
 				var i := world.index(xx, yy)
 				var o := i * 4
 				var inside := xx >= st.tile.x and yy >= st.tile.y and xx < st.tile.x + st.footprint.x and yy < st.tile.y + st.footprint.y
-				if road and world.height[i] < world.water_level:
+				if road and surface[i] > 0.0:
 					continue
 				if road:
 					d1[o + 1] = 255 if st.type == "road_dirt" else d1[o + 1]

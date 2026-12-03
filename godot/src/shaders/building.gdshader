@@ -15,6 +15,11 @@ uniform float tex_scale = 2.0;
 uniform vec3 tex_ref : source_color = vec3(1.0);   // palette colour the texture already represents
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float night = 0.0;
+uniform float wetness = 0.0;
+// Per building: windows lit at night (occupied homes, busy workplaces) and a
+// highlight for hover/selection.
+instance uniform float lit = 1.0;
+instance uniform float highlight = 0.0;
 // See-through (bark only): matches foliage.gdshader.
 uniform vec3 focus_pos = vec3(0.0);
 uniform float see_through = 0.0;
@@ -187,14 +192,15 @@ void fragment() {
 		vec2 pg = fract(uv / vec2(0.32, 0.36));
 		float bar = (1.0 - smoothstep(0.0, 0.07, min(pg.x, 1.0 - pg.x))) + (1.0 - smoothstep(0.0, 0.07, min(pg.y, 1.0 - pg.y)));
 		bar = clamp(bar, 0.0, 1.0);
-		float lit = step(0.22, hash12(floor(w_pos.xz * 0.8) + floor(w_pos.y * 0.4)));
+		// Some windows stay dark even in a lit house; `lit` (per building) gates all.
+		float lw = step(0.22, hash12(floor(w_pos.xz * 0.8) + floor(w_pos.y * 0.4))) * clamp(lit, 0.0, 1.0);
 		vec3 glass = vec3(0.05, 0.07, 0.09);
 		col = mix(glass, vec3(0.16, 0.1, 0.06), bar);
 		rough = mix(0.08, 0.8, bar);
 		spec = 0.6;
 		float flick = 0.9 + 0.1 * sin(TIME * 3.0 + o_pos.x * 7.0);
-		emit = vec3(1.0, 0.58, 0.22) * (1.0 - bar) * lit * night * 4.0 * flick;
-		emit += vec3(1.0, 0.65, 0.3) * (1.0 - bar) * 0.04 * lit;
+		emit = vec3(1.0, 0.58, 0.22) * (1.0 - bar) * lw * night * 4.0 * flick;
+		emit += vec3(1.0, 0.65, 0.3) * (1.0 - bar) * 0.04 * lw;
 	} else if (kind == COBBLE) {
 		float e = texture(noise_tex, uv * 0.55).g;
 		float st = smoothstep(0.035, 0.14, e);
@@ -239,6 +245,15 @@ void fragment() {
 		rough = 0.9;
 	}
 
+	if (wetness > 0.0 && kind != GLASS && kind != EMBER) {
+		col *= 1.0 - 0.24 * wetness;
+		rough *= 1.0 - 0.5 * wetness;
+		spec = mix(spec, 0.55, wetness);
+	}
+	if (highlight > 0.0) {
+		float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+		emit += vec3(1.0, 0.82, 0.45) * (0.08 + f * 0.9) * highlight;
+	}
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = spec;

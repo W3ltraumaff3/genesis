@@ -131,6 +131,26 @@ static func set_focus(p: Vector3) -> void:
 		m.set_shader_parameter("focus_pos", p)
 
 
+static var wetness := 0.0
+
+
+static func set_wetness(v: float) -> void:
+	if absf(v - wetness) < 0.005:
+		return
+	wetness = v
+	for m in _night_materials:
+		m.set_shader_parameter("wetness", v)
+
+
+## Scales the wind of all foliage materials (base wind kept in metadata).
+static func set_wind(factor: float) -> void:
+	for m in _foliage_materials:
+		if not m.has_meta("base_wind"):
+			var b: Variant = m.get_shader_parameter("wind_strength")
+			m.set_meta("base_wind", float(b) if b != null else 0.3)
+		m.set_shader_parameter("wind_strength", float(m.get_meta("base_wind")) * factor)
+
+
 static func register_night(m: ShaderMaterial) -> void:
 	if not _night_materials.has(m):
 		_night_materials.append(m)

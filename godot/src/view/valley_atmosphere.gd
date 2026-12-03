@@ -37,6 +37,18 @@ var volumetric := true
 var _cloud_time := 0.0
 var _applied_hour := -100.0
 var _luts: Array[ImageTexture3D] = []
+## Weather mix from ValleyWeather: cloud cover and rain 0..1.
+var weather_cloud := 0.0
+var weather_rain := 0.0
+
+
+func set_weather_mix(cloud: float, rain: float) -> void:
+	if absf(cloud - weather_cloud) < 0.01 and absf(rain - weather_rain) < 0.01:
+		return
+	weather_cloud = cloud
+	weather_rain = rain
+	_applied_hour = -100.0
+	set_hour(hour)
 
 
 func _ready() -> void:
@@ -225,6 +237,17 @@ func set_hour(h: float) -> void:
 	var light_dir := sun_dir
 	var e: float = k["sun_e"]
 	sun_color = k["sun"]
+	# Weather: clouds swallow the sun and grey the sky.
+	var wc := weather_cloud
+	var grey := Color(0.56, 0.6, 0.66).lerp(Color(0.05, 0.06, 0.09), night)
+	for key in ["zen", "hor", "glow", "cl", "fog", "amb"]:
+		var cv: Color = k[key]
+		k[key] = cv.lerp(grey * (1.25 if key == "cl" else 1.0), wc * (0.85 if key != "glow" else 0.95))
+	k["cs"] = (k["cs"] as Color).lerp(grey * 0.55, wc)
+	k["glow_s"] = float(k["glow_s"]) * (1.0 - 0.8 * wc)
+	k["amb_e"] = float(k["amb_e"]) * (1.0 + 0.35 * wc)
+	k["exp"] = float(k["exp"]) * (1.0 + 0.18 * wc)
+	sun_color = sun_color.lerp(Color(0.8, 0.84, 0.9), wc * 0.6)
 	if elev < -1.0:
 		light_dir = moon
 	else:
@@ -232,6 +255,7 @@ func set_hour(h: float) -> void:
 		e *= smoothstep(-1.0, 3.0, elev)
 	if elev < 1.0:
 		e = maxf(e, 0.2 * smoothstep(-1.0, -6.0, elev))
+	e *= 1.0 - 0.72 * wc
 	sun.light_color = sun_color
 	sun.light_energy = e
 	sun.shadow_opacity = lerpf(1.0, 0.75, night)
@@ -244,7 +268,7 @@ func set_hour(h: float) -> void:
 	sky_mat.set_shader_parameter("cloud_light", k["cl"])
 	sky_mat.set_shader_parameter("cloud_shadow", k["cs"])
 	sky_mat.set_shader_parameter("star_strength", k["star"])
-	sky_mat.set_shader_parameter("cloud_coverage", 0.55)
+	sky_mat.set_shader_parameter("cloud_coverage", lerpf(0.55, 1.0, wc))
 	sky_mat.set_shader_parameter("sun_dir", sun_dir)
 	sky_mat.set_shader_parameter("moon_dir", moon)
 	sky_mat.set_shader_parameter("sun_disc", smoothstep(-2.0, 1.0, elev))
@@ -256,7 +280,7 @@ func set_hour(h: float) -> void:
 	env.tonemap_exposure = k["exp"]
 	# Morning haze, clearer noon, a touch of dusk mist.
 	var haze := 1.0 + 0.9 * exp(-pow((hour - 7.0) / 1.6, 2.0)) - 0.35 * exp(-pow((hour - 19.0) / 1.2, 2.0))
-	env.fog_density = fog_base_density * haze
+	env.fog_density = fog_base_density * haze * (1.0 + 1.5 * wc + 4.0 * weather_rain)
 	env.volumetric_fog_density = 0.0009 * haze if volumetric else 0.0
 	env.volumetric_fog_albedo = (k["fog"] as Color).lerp(Color.WHITE, 0.4)
 	# Moonlight drains colour: less saturation at night.

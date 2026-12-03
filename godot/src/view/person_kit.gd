@@ -9,6 +9,7 @@ static var _material: ShaderMaterial
 
 const SKIN := [Color(0.98, 0.82, 0.7), Color(0.94, 0.75, 0.6), Color(0.86, 0.64, 0.48), Color(0.72, 0.5, 0.36), Color(0.55, 0.37, 0.26), Color(0.98, 0.86, 0.76)]
 const HAIR := [Color(0.18, 0.12, 0.08), Color(0.35, 0.22, 0.12), Color(0.55, 0.36, 0.18), Color(0.85, 0.68, 0.38), Color(0.62, 0.25, 0.12), Color(0.1, 0.08, 0.07)]
+const SCARVES := [Color(0.75, 0.25, 0.2), Color(0.3, 0.45, 0.7), Color(0.88, 0.76, 0.4), Color(0.42, 0.56, 0.36), Color(0.92, 0.9, 0.84)]
 const GREY_HAIR := [Color(0.78, 0.76, 0.74), Color(0.62, 0.6, 0.58), Color(0.9, 0.9, 0.88)]
 ## Profession -> [tops], [bottoms], hat ("" none, straw, cap, hood), apron colour or null.
 const STYLE := {
@@ -68,9 +69,26 @@ static func mesh(name: String) -> ArrayMesh:
 			b.blob("p", Vector3(0, 0.12, 0), Vector3(0.115, 0.135, 0.12), w, null, 0.0, 2)
 			b.blob("p", Vector3(0, 0.1, 0.115), Vector3(0.022, 0.03, 0.03), Color(0.95, 0.85, 0.82, 1))
 			b.cylinder("p", Vector3(0, -0.04, 0), 0.05, 0.05, 0.08, 6, w, false, true)
-			# Eyes.
-			b.blob("p", Vector3(-0.04, 0.14, 0.105), Vector3(0.013, 0.016, 0.01), Color(0.1, 0.08, 0.08, 1))
-			b.blob("p", Vector3(0.04, 0.14, 0.105), Vector3(0.013, 0.016, 0.01), Color(0.1, 0.08, 0.08, 1))
+			# Face: eyes, brows, rosy cheeks and a small smile (vertex colours
+			# multiply the skin tint).
+			for sx in [-1.0, 1.0]:
+				b.blob("p", Vector3(sx * 0.042, 0.142, 0.106), Vector3(0.015, 0.019, 0.01), Color(0.08, 0.06, 0.06, 1))
+				b.blob("p", Vector3(sx * 0.038, 0.148, 0.114), Vector3(0.005, 0.005, 0.004), Color(1, 1, 1, 1))
+				b.obox("p", Vector3(sx * 0.044, 0.178, 0.104), Vector3(0.04, 0.009, 0.01), Color(0.25, 0.17, 0.12, 1), sx * 0.15, 0.0, -sx * 0.18)
+				b.blob("p", Vector3(sx * 0.068, 0.098, 0.088), Vector3(0.024, 0.016, 0.012), Color(1.0, 0.72, 0.72, 1))
+			b.blob("p", Vector3(0, 0.07, 0.112), Vector3(0.028, 0.009, 0.01), Color(0.62, 0.3, 0.3, 1))
+		"head_far":
+			b.blob("p", Vector3(0, 0.12, 0), Vector3(0.115, 0.135, 0.12), w, null, 0.0, 1)
+			b.cylinder("p", Vector3(0, -0.04, 0), 0.05, 0.05, 0.08, 6, w, false, true)
+		"hair_ponytail":
+			b.blob("p", Vector3(0, 0.15, -0.01), Vector3(0.126, 0.122, 0.132), w, null, 0.0, 2)
+			b.blob("p", Vector3(0, 0.16, -0.13), Vector3(0.045, 0.045, 0.045), w)
+			b.blob("p", Vector3(0, 0.02, -0.16), Vector3(0.05, 0.16, 0.05), w)
+		"hair_curly":
+			b.blob("p", Vector3(0, 0.15, -0.01), Vector3(0.125, 0.12, 0.13), w, null, 0.0, 2)
+			for i in 14:
+				var a := TAU * float(i) / 14.0
+				b.blob("p", Vector3(cos(a) * 0.115, 0.17 + sin(a * 2.0) * 0.03, sin(a) * 0.12 - 0.02), Vector3(0.045, 0.045, 0.045), w)
 		"hair_short":
 			b.blob("p", Vector3(0, 0.15, -0.01), Vector3(0.125, 0.12, 0.13), w, null, 0.0, 2)
 		"hair_long":
@@ -95,6 +113,28 @@ static func mesh(name: String) -> ArrayMesh:
 		"hat_hood":
 			b.blob("p", Vector3(0, 0.14, -0.02), Vector3(0.15, 0.17, 0.155), w, null, 0.0, 2)
 			b.cylinder("p", Vector3(0, -0.06, -0.02), 0.2, 0.15, 0.1, 10, w, false, true)
+		"hat_scarf":
+			b.blob("p", Vector3(0, 0.16, -0.015), Vector3(0.135, 0.13, 0.14), w, null, 0.0, 2)
+			b.blob("p", Vector3(0, 0.08, -0.14), Vector3(0.05, 0.04, 0.04), w)
+			b.quad("p", Vector3(-0.05, 0.08, -0.15), Vector3(0.05, 0.08, -0.15), Vector3(0.07, -0.05, -0.17), Vector3(-0.07, -0.05, -0.17), w)
+		"hat_toque":
+			b.cylinder("p", Vector3(0, 0.2, 0), 0.125, 0.15, 0.16, 12, w, true, true)
+			b.blob("p", Vector3(0, 0.38, 0), Vector3(0.16, 0.06, 0.16), w)
+		"tool_cane":
+			b.cylinder("p", Vector3(0, -0.85, 0.08), 0.018, 0.018, 0.9, 5, Color(0.42, 0.3, 0.2, 1))
+			b.beam("p", Vector3(0, 0.05, 0.08), Vector3(0, 0.05, -0.04), 0.03, Color(0.42, 0.3, 0.2, 1))
+		"carry_logs":
+			for i in 3:
+				var o := Vector3((float(i) - 1.0) * 0.09, float(i % 2) * 0.07, 0)
+				b.beam("p", o + Vector3(0, 0, -0.55), o + Vector3(0, 0, 0.55), 0.09, Color(0.58, 0.42, 0.26, 1).darkened(float(i) * 0.08))
+		"carry_stone":
+			b.blob("p", Vector3(0, 0, 0), Vector3(0.2, 0.15, 0.17), Color(0.66, 0.64, 0.6, 1))
+		"carry_sack":
+			b.blob("p", Vector3(0, 0, 0), Vector3(0.2, 0.25, 0.16), Color(0.86, 0.8, 0.62, 1))
+			b.blob("p", Vector3(0, 0.24, 0), Vector3(0.06, 0.05, 0.06), Color(0.7, 0.62, 0.45, 1))
+		"baby_bundle":
+			b.blob("p", Vector3(0, 0, 0), Vector3(0.1, 0.09, 0.17), Color(0.95, 0.93, 0.85, 1))
+			b.blob("p", Vector3(0, 0.03, 0.15), Vector3(0.06, 0.06, 0.06), Color(0.98, 0.84, 0.72, 1))
 		"tool_hoe":
 			b.cylinder("p", Vector3(0, -0.4, 0), 0.02, 0.02, 1.5, 5, Color(0.55, 0.4, 0.25, 1))
 			b.box("p", Vector3(-0.02, -0.45, 0.0), Vector3(0.02, -0.4, 0.2), Color(0.45, 0.45, 0.48, 1))
@@ -159,16 +199,20 @@ static func appearance(p: Person) -> Dictionary:
 	var female := p.sex == Person.Sex.FEMALE
 	var elder := p.stage == Person.Stage.ELDER
 	var hair_c: Color = (GREY_HAIR if elder else HAIR)[rng.randi_range(0, (GREY_HAIR if elder else HAIR).size() - 1)]
-	var hair := "hair_short"
+	var hair: String = ["hair_short", "hair_short", "hair_curly"][rng.randi_range(0, 2)]
 	if female:
-		hair = ["hair_long", "hair_bun", "hair_braid"][rng.randi_range(0, 2)]
-	elif rng.randf() < 0.15:
+		hair = ["hair_long", "hair_bun", "hair_braid", "hair_ponytail", "hair_curly"][rng.randi_range(0, 4)]
+	elif rng.randf() < (0.4 if elder else 0.12):
 		hair = ""
 	var hat: String = style[2]
 	if hat != "" and rng.randf() < 0.3:
 		hat = ""
 	if hat == "" and female and rng.randf() < 0.3:
-		hat = "hat_hood"
+		hat = "hat_scarf" if rng.randf() < 0.6 else "hat_hood"
+	if p.profession == "baker":
+		hat = "hat_toque"
+	elif p.profession == "farmer" and female and hat == "hat_straw" and rng.randf() < 0.5:
+		hat = "hat_scarf"
 	elif hat != "" and not hat.begins_with("hat_"):
 		hat = "hat_" + hat
 	var top: Color = tops[rng.randi_range(0, tops.size() - 1)]
@@ -186,7 +230,8 @@ static func appearance(p: Person) -> Dictionary:
 	return {
 		"skin": SKIN[rng.randi_range(0, SKIN.size() - 1)],
 		"hair": hair, "hair_color": hair_c, "hat": hat,
-		"hat_color": Color(0.88, 0.75, 0.42) if hat == "hat_straw" else top.darkened(0.25),
+		"hat_color": Color(0.88, 0.75, 0.42) if hat == "hat_straw" else (Color(0.97, 0.96, 0.92) if hat == "hat_toque" else (SCARVES[rng.randi_range(0, SCARVES.size() - 1)] if hat == "hat_scarf" else top.darkened(0.25))),
+		"cane": elder and rng.randf() < 0.6,
 		"top": top, "bottom": bottom if not female else top.lerp(bottom, 0.5).darkened(0.1),
 		"lower": lower, "apron": style[3],
 		"beard": not female and p.stage >= Person.Stage.ADULT and rng.randf() < 0.35,
