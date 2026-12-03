@@ -246,8 +246,8 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		return "quarry"
 	if SimTowns.stock(town, "wood") < 30 and _count(w, town, "woodcutter") < 1 + pop / 15 and in_reach(w, town, "forest"):
 		return "woodcutter"
-	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40:
-		return "cottage"   # room for newcomers
+	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40 			and _affordable(w, town, "cottage"):
+		return "cottage"   # room for newcomers (else the stage's needs come first)
 	if pop >= 8 and _count(w, town, "well") == 0:
 		return "well"
 	var stage_next := _stage_wants(w, town)
