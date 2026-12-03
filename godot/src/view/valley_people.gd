@@ -31,6 +31,7 @@ var library: CharacterLibrary
 var _rigs: Dictionary = {}   ## id -> Dictionary
 var _holders: Dictionary = {}   ## parent id -> baby id carried this frame
 var _held: Dictionary = {}      ## baby id -> true while carried
+var _alerts_shown: Array = []   ## ids whose badge is visible
 var _alert_timer := 0.0
 var _icons: Dictionary = {}     ## icon name -> Texture2D
 var _time := 0.0
@@ -58,13 +59,15 @@ func _make_rig(p: Person) -> Dictionary:
 	alert.no_depth_test = true
 	alert.fixed_size = true
 	alert.pixel_size = 0.00012
-	alert.position = Vector3(0, 2.6 * float(look["scale"]) / READABILITY, 0)
+	alert.position = Vector3(0, 2.45 * float(look["scale"]) / READABILITY, 0)
 	alert.visible = false
 	alert.render_priority = 10
+	alert.shaded = false
+	alert.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	root.add_child(alert)
 	return {
 		"root": root, "rig": rig, "look": look, "alert": alert, "yaw": PI * 0.5 - p.facing,
-		"last": Vector3.INF, "speed": 0.0, "hl": 0.0, "key": _look_key(p),
+		"last": Vector3.INF, "speed": 0.0, "hl": 0.0, "key": _look_key(p), "alert_y": alert.position.y,
 	}
 
 
@@ -94,6 +97,7 @@ func update(alpha: float, delta: float, cam: Vector3) -> void:
 		_update_one(p, _rigs[id], alpha, delta, cam, camera)
 	if alerts_now:
 		_update_alerts()
+	_bob_alerts()
 	if _rigs.size() != world.people.size():
 		for id in _rigs.keys():
 			if not world.people.has(id):
@@ -337,23 +341,7 @@ func set_highlight(id: int, v: float) -> void:
 # --- alert icons ------------------------------------------------------------------
 
 func _icon(name: String) -> Texture2D:
-	if _icons.has(name):
-		return _icons[name]
-	var path := "res://assets/icons/%s.png" % name
-	var tex: Texture2D = null
-	if ResourceLoader.exists(path):
-		tex = load(path)
-	if tex == null:
-		# Fallback: a coloured disc.
-		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-		var col := {"food": Color(0.95, 0.6, 0.2), "healer": Color(0.9, 0.2, 0.2), "cottage": Color(0.3, 0.55, 0.9)}.get(name, Color.WHITE) as Color
-		for y in 64:
-			for x in 64:
-				var d := Vector2(x - 31.5, y - 31.5).length()
-				img.set_pixel(x, y, Color(col, clampf(30.0 - d, 0.0, 1.0)))
-		tex = ImageTexture.create_from_image(img)
-	_icons[name] = tex
-	return tex
+	return AlertBadges.texture(name)
 
 
 ## Most urgent alert for a villager: sick, hungry, homeless.
@@ -364,6 +352,9 @@ func alert_for(p: Person) -> String:
 		return "healer"
 	if float(p.needs.get("hunger", 100.0)) < 20.0:
 		return "food"
+	var leaving: Variant = p.get("leaving")
+	if leaving is bool and leaving:
+		return "leaving"
 	var hh: Household = world.households.get(p.household_id)
 	if p.stage >= Person.Stage.ADULT and (hh == null or hh.home_id == 0):
 		return "cottage"
@@ -374,11 +365,15 @@ func alert_for(p: Person) -> String:
 ## few most urgent cases on screen (sick before hungry before homeless,
 ## nearer first), fading with distance.
 const MAX_ALERTS := 5
-const ALERT_RANK := {"healer": 3, "food": 2, "cottage": 1}
+const ALERT_RANK := {"healer": 4, "food": 3, "leaving": 2, "cottage": 1}
+## Badge height on screen (fixed size) and its gentle bob.
+const ALERT_SIZE := 0.026
+const ALERT_BOB := 0.05
 const ALERT_FADE := [40.0, 110.0]
 
 
 func _update_alerts() -> void:
+	_alerts_shown.clear()
 	var picks: Array = []
 	for id in _rigs:
 		var r: Dictionary = _rigs[id]
@@ -406,10 +401,20 @@ func _update_alerts() -> void:
 		var spr: Sprite3D = r["alert"]
 		var tex := _icon(str(e[2]))
 		spr.texture = tex
-		spr.pixel_size = 0.032 / float(maxi(tex.get_height(), 1))
+		spr.pixel_size = ALERT_SIZE / float(maxi(tex.get_height(), 1))
 		var fade := 1.0 if focused else clampf(1.0 - (float(e[3]) - ALERT_FADE[0]) / (ALERT_FADE[1] - ALERT_FADE[0]), 0.2, 1.0)
-		spr.modulate = Color(1, 1, 1, 0.92 * fade)
+		spr.modulate = Color(1, 1, 1, 0.95 * fade)
 		spr.visible = true
+		_alerts_shown.append(e[1])
+
+
+func _bob_alerts() -> void:
+	for id in _alerts_shown:
+		var r: Variant = _rigs.get(id)
+		if r == null:
+			continue
+		var spr: Sprite3D = r["alert"]
+		spr.position.y = float(r.get("alert_y", spr.position.y)) + sin(_time * 2.4 + float(id) * 1.7) * ALERT_BOB
 
 
 ## Alerts currently drawn (tests).
