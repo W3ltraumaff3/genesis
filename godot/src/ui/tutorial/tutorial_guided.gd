@@ -200,7 +200,12 @@ func _exit_tree() -> void:
 
 func _on_command(cmd: Dictionary, res: Dictionary) -> void:
 	if bool(res.get("ok", false)):
-		_commands.append(str(cmd.get("type", "")))
+		var type := str(cmd.get("type", ""))
+		_commands.append(type)
+		# Answer on a prayer casts its miracle with the prayer attached
+		# (PowersPanel.answer_prayer): that answers it too.
+		if type != "answer_petition" and int(cmd.get("petition", 0)) != 0:
+			_commands.append("answer_petition")
 
 
 # --- steps -----------------------------------------------------------------------------

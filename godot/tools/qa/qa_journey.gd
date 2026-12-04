@@ -261,6 +261,7 @@ func _answer_prayer(timeout_s: float) -> bool:
 		d.issue("no Answer button in the prayers tab")
 	else:
 		ok = await d.click(btn, "Answer prayer")
+		await QaTutorial.pick_first_choice(d, u.powers)
 		await d.frames(10)
 		d.note("prayer answered: faith %.0f -> %.0f" % [faith_before, float(d.ui().summary().get("faith", 0.0))])
 	await d.key(KEY_F)

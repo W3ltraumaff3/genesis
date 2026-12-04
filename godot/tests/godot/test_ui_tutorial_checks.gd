@@ -238,10 +238,22 @@ func test_commands_and_prepare_in_the_faith_chapter() -> void:
 	var open := SimFaith.open_petitions(t)
 	if open.is_empty():
 		return
-	ui.submit({"type": "answer_petition", "petition": int(open[0]["id"])})
+	# The real Answer button: the prayer's miracle opens aimed at the person
+	# praying, and picking its first entry casts it with the prayer attached.
+	var pid := int(open[0]["id"])
+	ui.powers.answer_prayer(pid)
+	var first := -1
+	for i in ui.powers.choice_options.size():
+		if bool((ui.powers.choice_options[i] as Dictionary)["ok"]):
+			first = i
+			break
+	if first >= 0:
+		ui.powers.choose(first)
+	else:
+		ui.submit({"type": "answer_petition", "petition": pid})
 	game.call("_process", 0.016)   # paused: queued commands apply between ticks
 	g._process(0.3)
-	assert_true(g._completing > 0.0, "answering a prayer passes the step")
+	assert_true(g._completing > 0.0, "answering a prayer passes the step (%s)" % [g._commands])
 
 
 func test_no_guided_tutorial_in_normal_or_online_worlds() -> void:
