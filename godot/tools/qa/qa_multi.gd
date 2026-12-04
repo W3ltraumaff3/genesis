@@ -138,7 +138,7 @@ func host() -> void:
 	d.set_stage("host lobby")
 	await d.key(KEY_ESCAPE)
 	if await d.until(func() -> bool: return d.top_screen() is PauseMenu, 3.0, "pause menu"):
-		await d.click_text("Players and invites")
+		await d.click_text("Players")
 		if await d.until(func() -> bool: return d.top_screen() is LobbyPanel, 3.0, "lobby"):
 			await d.seconds(0.5)
 			await d.shot("host_lobby")
