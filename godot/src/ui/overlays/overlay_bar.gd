@@ -88,6 +88,8 @@ func cycle() -> void:
 
 
 func set_overlay(kind: String) -> void:
+	if kind != "" and not OverlayGrids.KINDS.has(kind):
+		kind = ""   # no overlay for this kind: never an empty legend
 	current = kind
 	for k in _buttons:
 		(_buttons[k] as Button).set_pressed_no_signal(k == kind)

@@ -813,8 +813,13 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 				if (Vector2(h.tile) + Vector2(h.footprint) * 0.5).distance_to(c) <= float(cov[k]):
 					homes += 1
 			_kv(sec, tr(str(k).capitalize()), tr("%d tiles around · reaches %d homes") % [int(cov[k]), homes])
+		# Only kinds with an overlay (0.3.0 playtest: power, transport, safety
+		# opened an empty "<null>" legend); running water shows the water map.
 		var ov := str(cov.keys()[0])
-		sec.add_child(GameUiStyle.button(tr("Show coverage"), "SecondaryButton", func() -> void: ui.overlay_bar.set_overlay(ov)))
+		if ov == "running_water":
+			ov = "water"
+		if OverlayGrids.KINDS.has(ov):
+			sec.add_child(GameUiStyle.button(tr("Show coverage"), "SecondaryButton", func() -> void: ui.overlay_bar.set_overlay(ov)))
 	var row := GameUiStyle.hbox(8)
 	var up := BuildTool.upgrade_target(s.type)
 	if up != "":

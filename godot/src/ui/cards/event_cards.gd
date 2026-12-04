@@ -274,12 +274,20 @@ func _show_next() -> void:
 	if queue.is_empty():
 		return
 	_last_shown_ms = -1000000
+	var before := shown.size()
 	# Make room: retire the oldest news card (dismiss shows the next one).
+	var made_room := false
 	for c in shown:
 		if not bool(c.get("actionable", false)):
 			dismiss(str(c["key"]))
-			return
-	_pump()
+			made_room = true
+			break
+	if not made_room:
+		_pump()
+	# 0.3.0 playtest: the card the player asked for vanished after 9 s; it
+	# now stays until closed or the next one is asked for.
+	if not shown.is_empty() and (shown.size() > before - (1 if made_room else 0)):
+		shown[shown.size() - 1]["pinned"] = true
 	_update_bar()
 
 
@@ -363,7 +371,13 @@ func refresh() -> void:
 	var now := _now()
 	var life := BUSY_LIFETIME if not queue.is_empty() else INFO_LIFETIME
 	for c in shown.duplicate():
-		if not bool(c.get("actionable", false)) and float(now - int(c.get("born", now))) / 1000.0 > life:
+		if bool(c.get("actionable", false)) or bool(c.get("pinned", false)):
+			continue
+		var wdg: Control = _widgets.get(str(c["key"]))
+		if wdg != null and is_instance_valid(wdg) and wdg.is_visible_in_tree() and wdg.get_global_rect().has_point(wdg.get_global_mouse_position()):
+			c["born"] = now   # read under the mouse: the clock starts again
+			continue
+		if float(now - int(c.get("born", now))) / 1000.0 > life:
 			dismiss(str(c["key"]))
 	_pump()
 	_update_bar()
