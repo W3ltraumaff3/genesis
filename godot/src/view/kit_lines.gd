@@ -130,7 +130,7 @@ static func _rail(c: BuildingKit.Ctx, paths: Array[PackedVector3Array], stage: i
 static func _power_line(c: BuildingKit.Ctx, paths: Array[PackedVector3Array], links: int, stage: int) -> void:
 	var b := c.b
 	var straight := links <= 0 or links == (E | W) or links == (S | N) or links == E or links == W or links == S or links == N
-	var pylon := not straight or c.rng.randf() < 0.5 or links <= 0
+	var pylon := not straight or c.rng.randf() < 0.25 or links <= 0
 	var along_x := links <= 0 or (links & (E | W)) != 0
 	var mid := Vector3(T * 0.5, 0, T * 0.5)
 	var h := 10.0
