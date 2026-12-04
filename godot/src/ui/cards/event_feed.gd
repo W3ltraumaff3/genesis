@@ -64,7 +64,10 @@ const TRADE_KINDS: Array[String] = ["trade_offered", "contract_proposed", "merge
 ## SIM-LIFE kinds that go straight to the chronicle (no card).
 const QUIET: Array[String] = ["insult", "coming_of_age", "left_home", "settlers_declined", "settlers_moved_on",
 	"emigration_cancelled", "cemetery", "settlers_waiting", "landmark_phase", "upgrade_started", "upgraded", "upkeep_paid",
-	"landmark_bonus", "goal_set", "goal_given_up", "petition_expired"]
+	"landmark_bonus", "goal_set", "goal_given_up", "petition_expired",
+	# The bonus choice opens by itself when a landmark is finished (GameUi),
+	# so a "Choose a bonus" card only lingered (0.3.0 playtest).
+	"landmark_done"]
 ## A line under the event text: what it means for the player.
 const FLAVOR := {
 	"birth": "A new villager! Children need room at home, and a school later on.",

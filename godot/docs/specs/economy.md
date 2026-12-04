@@ -77,7 +77,7 @@ All of it starts **with the market economy** (`SimCoins.active` = `market_on`): 
 
 ### 3b. Materials, goods and chains (plan §2 "Goods budget")
 
-The player manages at most eight materials (`SimCatalog.GOODS`): food, wood, stone, tools, **goods**, **bricks** (stage 5), steel (7), concrete (9). Prices (`economy.json prices`): goods 4, bricks 5, steel 12, concrete 6; traders stock goods 16 and bricks 20. **Intermediates** (`SimCatalog.CHAIN_GOODS`: clay, ore, sand, wool, coal) live in `Town.chain`, never in `Town.stock`, costs, the trader, caravans or the HUD; `SimTowns.stock/add_stock/take_stock` route them there, and only the chain buildings' panels show them.
+The player manages at most eight materials (`SimCatalog.GOODS`): food, wood, stone, tools, **goods**, **bricks** (stage 5), steel (7), concrete (9). Prices (`economy.json prices`): tools 5 (8 before the 0.3.0 playtest: ten tools cost a hamlet about 128 coins at the trader), goods 4, bricks 5, steel 12, concrete 6; traders stock goods 16 and bricks 20. **Intermediates** (`SimCatalog.CHAIN_GOODS`: clay, ore, sand, wool, coal) live in `Town.chain`, never in `Town.stock`, costs, the trader, caravans or the HUD; `SimTowns.stock/add_stock/take_stock` route them there, and only the chain buildings' panels show them.
 
 | Chain | Raw (deposit) | Workshop | Output |
 |---|---|---|---|
@@ -97,7 +97,7 @@ Production entries: `balance.json production.<good>` or `production.recipes.<rec
 
 **Tools.** Hourly, workers (job or builder, ascending id) are equipped (`Person.has_tool`) with the stock's spare tools (beyond what open sites still need). Tools in use stay in the stock; each hour of work or building with a tool wears `tools.wear_per_hour` (1 %) of a tool, and every whole worn tool leaves the stock (`stats.tools_worn`). Working with a tool is `tools.bonus` (+25 %) more productive.
 
-**Deadlock gathering.** When a site has waited `scavenge.wait_hours` (8) for wood (stone) the town has none of and there is no finished woodcutter (quarry), idle adults and builders gather `scavenge.wood` 0.5 (`scavenge.stone` 0.5) units each per work hour (stream modern's balance pass: fieldstones are the hamlet's only stone until the village's quarry; the hamlet's cottages and woodcutters cost no stone, the well 6, the shrine 10, the Stone Circle 26) until the stock is no longer empty: a way out of a dead start, too slow to replace production.
+**Deadlock gathering.** When a site has waited `scavenge.wait_hours` (8) for wood (stone) the town has none of and there is no finished woodcutter (quarry), idle adults and builders gather `scavenge.wood` 0.5 (`scavenge.stone` 0.5) units each per work hour (the camp's only stone: the quarry is a hamlet building since the 0.3.0 playtest; the hamlet's cottages and woodcutters cost no stone, the well 6, the shrine 10, the Stone Circle 26) until the stock is no longer empty: a way out of a dead start, too slow to replace production.
 
 **Production bonuses** (fine pass; the base output is SIM's `_work_tick`): for each person in a `work` act step the extra output `base_rate * (tool 0.25 + blessing 0.5 + bakery 0.5) * hours` is added to the workplace's `work_accum` (SIM turns it into goods, inputs included). `base_rate` follows SIM's formula (fertility for fields, half for teens/elders). Bakery: a farm field inside the `bakery` coverage of a mill with at least one baker. Builders with a tool add `0.25 * rate * hours` of construction work.
 

@@ -170,7 +170,7 @@
       "id": "quarry",
       "name": "Quarry",
       "category": "industry",
-      "tier": "village",
+      "tier": "hamlet",
       "size": [
         3,
         3
@@ -192,7 +192,7 @@
       "id": "workshop",
       "name": "Workshop",
       "category": "industry",
-      "tier": "village",
+      "tier": "hamlet",
       "size": [
         2,
         2

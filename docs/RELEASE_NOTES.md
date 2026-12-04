@@ -68,6 +68,9 @@
 
 **Fixes**
 
+- **Stone and tools in the hamlet:** the quarry and the workshop now unlock at the hamlet instead of the village. Before, the hamlet's Stone Circle (26 stone), well and shrine needed more stone than the starting cart holds, with no way to make more, and farm fields used up the cart's tools. Tools at the trader are cheaper too: 8 coins instead of about 13.
+- **Register pantries:** households no longer show a red "0.0 days" pantry and "Pantry almost empty" while the town has plenty of food. Villagers eat from the town's stock when their pantry is empty, so the warning now appears only when the town is low on food too.
+- **Finished landmarks** no longer leave a "Choose a bonus" card behind: the bonus window opens by itself, and the alert and the landmark's panel still lead back to it.
 - The camera keys no longer move the map while you type in the chat or other text fields.
 - Tutorial: answering a prayer with **Answer** completes the faith chapter's prayer step (before, it could only be skipped); "Open Miracles" highlights the Miracles button again (it pointed at the new Trade button); the camp's food chapter no longer asks for a storehouse and a workshop, which unlock at the village now. The F1 guide has new topics for home upgrades, research, landmarks, stages 7-10, the Great Work, dreams and bubbles, and co-op trade.
 
