@@ -296,7 +296,8 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		if pop < 40 or SimProgress.population(w, town) < need or _skipped(w, town, "_stage") or _stage_wants(w, town).is_empty():
 			return "cottage"
 	# (more fields in a famine: fields far out yield less, and people leave)
-	var farm_cap := 2 + pop / 5 if town.food_days >= 2.0 else 4 + pop / 3
+	# (a field feeds about four to five villagers; idle hands go to new fields)
+	var farm_cap := 2 + pop / 4 if town.food_days >= 2.0 else 4 + pop / 2
 	var food_aim := 6.0 if pop < 60 else 10.0   # a city keeps a bigger store
 	if town.food_days < food_aim and farms < farm_cap and not _skipped(w, town, "farm_field"):
 		return "farm_field"
