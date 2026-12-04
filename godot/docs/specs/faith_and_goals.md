@@ -86,7 +86,7 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 | `harvest` | a farm field with fertility < 0.5 | "Let our field grow" | 2 | `power_bless_field` |
 | `partner` | an adult free to court (`SimSocial.can_court`) without a courtship under way, social need < 70 or older than 24, and someone in town they could marry (`data.other`: best mutual affection, then id) | "Send me someone to share my life with" | 2 | `power_nudge_hearts` with the petitioner |
 | `water` | home without water coverage | "Bring water closer to our home" | 2 | fulfilled by coverage |
-| `bigger_home` | household fills every bed | "Our family needs a bigger home" | 2 | fulfilled by moving |
+| `bigger_home` | household fills every bed (`SimHomes.beds`: level and joined lots count) | "Our family needs a bigger home" | 2 | fulfilled by more beds: upgrading the home (`Structure.level`), joining it with a neighbour, or moving; the Prayers row says "their home can be upgraded now" when `SimHomes.upgrade_fail` is empty |
 | `child` | a married couple in one household, the mother of fertile age, room for a baby (`SimLife.birth_chance` > 0), fewer than 3 children | "Bless us with a child" | 1 | `power_inspire` on either partner; both also get "Hoping for a child" (+8 mood, 2 days), which raises the birth chance |
 | `marriage` | a couple | "Bless the marriage of Ada and Tom" | 1 | `power_inspire` on either |
 
@@ -144,9 +144,9 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 | `trade` | can work, not a builder; unemployed, or another kind of workplace in town | a workplace (free slot first) | at 08:00 with `switch_chance` (0.35) they take the target's free slot | they work at a workplace of another type than `base` (any, when they had none) |
 | `own_home` | household camping, or an adult of 20+ living with their parents | 0 | - | their household has a home and no parent of theirs lives in it |
 | `make_peace` | household in a feud | feud id | that feud cools `peace_cooling` (3) extra per day | the feud ended |
-| `open_shop` | a finished market or tavern (merchant jobs) in town, not a merchant yet | that building | as `trade` | profession `merchant` |
+| `open_shop` | the market runs (`SimEconomy.market_on`: a finished market, market-town stage, with a merchant) and a market or tavern has a merchant job, not a merchant yet | that building | as `trade` | profession `merchant` |
 | `move_town` | eldest adult of the household, another town connected by road (`SimTrade.connected`; rival towns only if open to trade) with free beds for the household | town id | at 08:00 with `move_chance` (0.25) the household moves there (`SimTrade.relocate`, event `moved_town`) | living in another town than `base` |
-| `town_stage` | a next stage exists (`SimCatalog.TIER_IDS`) | town id | - | the town's tier is above `base` |
+| `town_stage` | a next stage is open (`SimGoals.tier_progress(w, town).next >= 0`) | town id | - (the hint names the first unmet stage requirement, e.g. "needs founders' totem to become a hamlet") | the town's tier (`Town.tier`, stage index) is above `base` |
 
 Scores: a base per id (`ailife.json goals.scores`) plus temperament (sociable for marry, kind for child and make_peace, diligent for trade, curious for move_town and open_shop) and situation (a crush, being unemployed or camping weigh more). After `offer_hours` (4) without a valid `choose_life_goal`, the SIM takes the best score (ties: list order). `choose_life_goal {person, goal}` (player 0 only, `system_only` otherwise; codes `no_person`, `no_offer`, `not_offered`) takes an offered id: the host's AI picks this way (ai.md §12.2). Either way a memory "I dream of marrying" follows and the event `goal_set` (quiet: chronicle only).
 

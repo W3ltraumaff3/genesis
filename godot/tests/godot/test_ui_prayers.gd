@@ -179,6 +179,19 @@ func test_deed_prayers_have_no_answer_button() -> void:
 	assert_true(ui.powers.find_child("Answer_%d" % int(pe["id"]), true, false) == null, "no Answer button")
 
 
+func test_bigger_home_prayer_points_at_upgrades() -> void:
+	var a := _person("Full", Person.Sex.FEMALE, 30.0)
+	var hh: Household = _w().households[a.household_id]
+	var home := SimSetup.place_done(_w(), _town(), "cottage", _town().center, 30)
+	assert_true(home != null, "a cottage")
+	hh.home_id = home.id
+	var pe := SimFaith.add_petition(_w(), _town(), "bigger_home", hh.member_ids[0], hh.id, "Our family needs a bigger home")
+	var plan := MiracleTargets.petition_plan(_w(), 1, ui.town_id, pe)
+	assert_true(bool(plan["deed"]), "answered by a deed")
+	assert_has(str(plan["reason"]), "more beds")
+	assert_has(str(plan["reason"]), "upgrade")
+
+
 func test_answer_disabled_without_faith() -> void:
 	var a := _person("Ash", Person.Sex.MALE, 40.0)
 	a.needs["health"] = 30.0

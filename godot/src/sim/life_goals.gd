@@ -80,8 +80,9 @@ static func options(w: World, p: Person) -> Array[Dictionary]:
 			var other := int(f["b"]) if int(f["a"]) == hh.id else int(f["a"])
 			out.append({"id": "make_peace", "target": int(f["id"]), "other": other,
 				"score": float(base.get("make_peace", 2.5)) + _t(p, "kind")})
-	# open_shop
-	if SimTowns.can_work(p) and p.profession != "merchant" and p.profession != "builder":
+	# open_shop: only once the market runs (village stage, a finished market
+	# with a merchant: SimEconomy.market_on).
+	if SimTowns.can_work(p) and p.profession != "merchant" and p.profession != "builder" and SimEconomy.market_on(w, town):
 		var shop := _other_workplace(w, town, p, MERCHANT_TYPES)
 		if shop != 0:
 			out.append({"id": "open_shop", "target": shop,
@@ -91,8 +92,8 @@ static func options(w: World, p: Person) -> Array[Dictionary]:
 		var dest := _move_target(w, town, hh)
 		if dest != 0:
 			out.append({"id": "move_town", "target": dest, "score": float(base.get("move_town", 0.6)) + _t(p, "curious")})
-	# town_stage
-	if town.tier + 1 < SimCatalog.TIER_IDS.size():
+	# town_stage: while a next stage is open (SimGoals.tier_progress).
+	if int(SimGoals.tier_progress(w, town)["next"]) >= 0:
 		out.append({"id": "town_stage", "target": town.id,
 			"score": float(base.get("town_stage", 1.0)) + (0.5 if p.stage == Person.Stage.ELDER else 0.0)})
 	return out
@@ -438,8 +439,19 @@ static func _next_stage(w: World, town_id: int) -> String:
 	var town: Town = w.towns.get(town_id)
 	if town == null:
 		return "something greater"
-	var k := mini(int(town.tier) + 1, SimCatalog.TIER_IDS.size() - 1)
-	return SimCatalog.TIER_IDS[k].replace("_", " ")
+	return SimProgress.stage_name(mini(int(town.tier) + 1, SimProgress.stage_count() - 1)).to_lower()
+
+
+## The first stage requirement the town still misses ("Founders' Totem",
+## "12 people"), "" when none or no next stage.
+static func _stage_missing(w: World, town_id: int) -> String:
+	var town: Town = w.towns.get(town_id)
+	if town == null:
+		return ""
+	for r: Dictionary in SimGoals.tier_progress(w, town)["requirements"]:
+		if not bool(r.get("ok", false)):
+			return str(r.get("text", ""))
+	return ""
 
 
 ## The dream as a gerund phrase ("marrying", "working at the bakery").
@@ -495,8 +507,7 @@ static func done_text(w: World, p: Person) -> String:
 			return "a new life in %s" % _town_name(w, p.town_id)
 		"town_stage":
 			var t: Town = w.towns.get(p.town_id)
-			return "%s became a %s" % [_town_name(w, p.town_id), SimCatalog.TIER_IDS[clampi(t.tier if t != null else 0, 0,
-				SimCatalog.TIER_IDS.size() - 1)].replace("_", " ")]
+			return "%s became a %s" % [_town_name(w, p.town_id), SimProgress.stage_name(t.tier if t != null else 0).to_lower()]
 	return "a dream came true"
 
 
@@ -553,6 +564,9 @@ static func hint(w: World, p: Person) -> String:
 		"move_town":
 			return "Hoping to move to %s" % _town_name(w, target)
 		"town_stage":
+			var missing := _stage_missing(w, target)
+			if missing != "":
+				return "%s needs %s to become a %s" % [_town_name(w, target), missing.to_lower(), _next_stage(w, target)]
 			return "Waiting for %s to become a %s" % [_town_name(w, target), _next_stage(w, target)]
 	return ""
 

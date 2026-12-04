@@ -373,6 +373,17 @@ const DEED_TEXT := {"home": "Answered by building: a home with free beds", "bigg
 	"water": "Answered by building: a well near their home"}
 
 
+## A full family is helped by more beds: their home's next level (Upgrade),
+## joining it with a neighbour of the same level, or another home.
+static func _bigger_home_hint(w: World, town_id: int, pe: Dictionary) -> String:
+	var hh: Household = w.households.get(int(pe.get("household", 0)))
+	var home: Structure = w.structures.get(hh.home_id) if hh != null else null
+	var town: Town = w.towns.get(town_id)
+	if home != null and town != null and SimHomes.upgrade_fail(w, town, home).is_empty():
+		return _t("Answered by more beds: their home can be upgraded now (select it, Upgrade)")
+	return _t("Answered by more beds: upgrade or join their home once it can, or build a bigger one")
+
+
 ## Who a prayer's miracle acts on: the sick or sad person it names, else the petitioner.
 static func prayer_person(pe: Dictionary) -> int:
 	var d: Dictionary = pe.get("data", {})
@@ -409,6 +420,8 @@ static func petition_plan(w: World, player: int, town_id: int, pe: Dictionary) -
 	if type == "":
 		out["deed"] = true
 		out["reason"] = _t(str(DEED_TEXT.get(kind, "Answered by building")))
+		if kind == "bigger_home":
+			out["reason"] = _bigger_home_hint(w, town_id, pe)
 		return out
 	var id := str(PRAYER_POWER.get(type, ""))
 	var d := PowersPanel.def(id)

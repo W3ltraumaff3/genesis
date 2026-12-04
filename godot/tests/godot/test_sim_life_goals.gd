@@ -169,6 +169,35 @@ func test_child_goal_given_up_when_partner_dies() -> void:
 	assert_eq(str(a.goal_history[-1]["state"]), "given_up", "impossible now")
 
 
+func test_open_shop_waits_for_a_running_market() -> void:
+	var p := _person(_hh("Idle"), Person.Sex.MALE, 30.0)
+	town.tier = SimProgress.stage_index("market_town")
+	var m := SimSetup.place_done(w, town, "market", town.center, 30)
+	assert_true(m != null, "market built")
+	w.cache.clear()
+	assert_false(_ids(SimLifeGoals.options(w, p)).has("open_shop"), "no stall dream before a merchant opens the market")
+	var trader := _person(_hh("Trader"), Person.Sex.FEMALE, 35.0)
+	SimTowns.take_job(w, trader, m.id)
+	w.cache.clear()
+	assert_true(SimEconomy.market_on(w, town), "the market runs")
+	assert_has(_ids(SimLifeGoals.options(w, p)), "open_shop", "now a stall is something to dream of")
+
+
+func test_town_stage_follows_the_stage_requirements() -> void:
+	var p := _person(_hh("Old"), Person.Sex.FEMALE, 66.0)
+	assert_true(int(SimGoals.tier_progress(w, town)["next"]) >= 0, "a next stage is open")
+	SimLifeGoals.offer(w, p)
+	assert_true(SimLifeGoals.choose(w, p, "town_stage", "sim"), "took town_stage")
+	var next := SimProgress.stage_name(town.tier + 1).to_lower()
+	assert_true(SimLifeGoals.dream(w, p).contains(next), "names the next stage: %s" % SimLifeGoals.dream(w, p))
+	var missing := ""
+	for r: Dictionary in SimGoals.tier_progress(w, town)["requirements"]:
+		if not bool(r["ok"]) and missing == "":
+			missing = str(r["text"]).to_lower()
+	if missing != "":
+		assert_true(SimLifeGoals.hint(w, p).contains(missing), "the hint names what is missing: %s" % SimLifeGoals.hint(w, p))
+
+
 func test_trade_goal_takes_a_free_job() -> void:
 	var wc := SimSetup.place_done(w, town, "woodcutter", town.center, 20)
 	assert_true(wc != null, "workplace")
