@@ -1512,7 +1512,7 @@
       ],
       "cost": {
         "bricks": 60,
-        "steel": 40,
+        "steel": 24,
         "tools": 10
       },
       "work_hours": 36,
@@ -1520,7 +1520,7 @@
         "craftsman": 4
       },
       "coverage": {
-        "power": 18
+        "power": 24
       },
       "upkeep": 8,
       "tech": "electricity",
