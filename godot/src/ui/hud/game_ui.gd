@@ -170,8 +170,7 @@ func _build() -> void:
 	toasts = UiToasts.new()
 	session_banner = SessionBanner.new()
 	for panel: Control in [overlay_bar, build_bar, inspector, alerts, goals_panel, cards, tutorial, powers, hud_top,
-			register, world_map, trade, help, toasts, session_banner]:
-			register, world_map, research, landmark_choice, help, toasts, session_banner]:
+			register, world_map, trade, research, landmark_choice, help, toasts, session_banner]:
 		panel.set("ui", self)
 	# Left column: alerts over the inspector.
 	left_column = VBoxContainer.new()
@@ -206,8 +205,7 @@ func _build() -> void:
 	right_column.add_child(cards)
 	for c: Control in [alerts, tutorial, goals_panel, cards]:
 		c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	for panel: Control in [powers, hud_top, session_banner, register, world_map, trade, help, toasts]:
-	for panel: Control in [powers, hud_top, session_banner, register, world_map, research, landmark_choice, help, toasts]:
+	for panel: Control in [powers, hud_top, session_banner, register, world_map, trade, research, landmark_choice, help, toasts]:
 		add_child(panel)
 	add_child(powers.quick_panel)
 	move_child(powers.quick_panel, powers.get_index())
@@ -426,7 +424,7 @@ func _refresh(force: bool) -> void:
 ## choice pops up once per session (it stays reachable from its panel).
 func _offer_landmark_choice(w: World) -> void:
 	var t := town()
-	if t == null or landmark_choice.visible or register.visible or world_map.visible or research.visible:
+	if t == null or landmark_choice.visible or register.visible or world_map.visible or research.visible or trade.visible:
 		return
 	for lm in SimProgress.pending_choices(w, t):
 		var key := "%d:%s" % [t.id, lm]
@@ -792,6 +790,7 @@ func toggle_research() -> void:
 	else:
 		register.close()
 		world_map.close()
+		trade.close()
 		research.open()
 
 
@@ -811,6 +810,7 @@ func toggle_trade(tab: int = -1) -> void:
 	else:
 		register.close()
 		world_map.close()
+		research.close()
 		trade.open(tab)
 
 
