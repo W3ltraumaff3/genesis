@@ -214,6 +214,13 @@ func test_cards_stay_above_the_quick_bar() -> void:
 		ui.cards.refresh()
 	assert_true(ui.cards.overflow() <= 0.0 or ui.goals_panel.collapsed, "room made for the decision card (overflow %s)" % ui.cards.overflow())
 	assert_eq(ui.cards.shown.size(), 1, "the decision card stays")
+	# 0.3.0 playtest: the player unfolds the goals to read them; they must
+	# not snap shut again while the card waits.
+	if ui.goals_panel.collapsed:
+		ui.goals_panel.toggle_collapsed()
+	for i in 8:
+		ui.cards.refresh()
+	assert_false(ui.goals_panel.collapsed, "goals the player unfolded stay open while the card waits")
 	ui.cards.dismiss(str(card["key"]))
 	ui.cards.refresh()
 	assert_false(ui.goals_panel.collapsed, "goals unfold again when the card is gone")

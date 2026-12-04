@@ -287,3 +287,39 @@ func test_move_household_rules() -> void:
 func Session_perm(t: String) -> String:
 	var s: GDScript = load("res://src/autoload/session.gd")
 	return str(s.permission_for({"type": t}))
+
+
+## 0.3.0 playtest: a town of 188 still had the wagon's single builder. The
+## crew grows with the town while there is something to build, first from
+## people without a job, then from the fullest workplace, and shrinks back
+## to the base after a day without sites.
+func test_builder_crew_grows_with_the_town_and_shrinks_when_idle() -> void:
+	for i in 12:
+		SimSetup._add_family(w, town, 2, 0)
+	var n := SimTowns.residents(w, town.id).size()
+	var target := SimTowns.crew_target(w, town)
+	assert_eq(target, mini(10, 2 + n / 25), "target from %d residents" % n)
+	assert_true(target > 2, "a bigger town wants more builders")
+	# Full employment: everyone without a job works at a woodcutter.
+	var wc := SimSetup.place_done(w, town, "woodcutter", town.center + Vector2i(8, 0), 30)
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		if p.stage == Person.Stage.ADULT and p.profession != "builder":
+			p.workplace_id = wc.id
+			p.profession = "woodcutter"
+	town.food_days = 20.0
+	_place("road_dirt")
+	for h in target + 2:
+		SimTowns.staff_crew(w, town)
+		w.tick += World.TICKS_PER_HOUR
+	assert_eq(SimTowns.builder_count(w, town.id), target, "the crew filled up to %d, one an hour" % target)
+	assert_true(SimTowns.workers_of(w, wc.id) > 0, "the woodcutter keeps workers")
+	# Nothing left to build: after a day, back to the base one an hour.
+	for sid in (SimTowns.index(w, town.id)["sites"] as Array).duplicate():
+		SimCommands.execute(w, 1, {"type": "cancel_blueprint", "structure": sid, "town": town.id})
+	for h in 24 + target + 2:
+		w.cache.clear()
+		SimTowns.staff_crew(w, town)
+		w.tick += World.TICKS_PER_HOUR
+	w.cache.clear()
+	assert_eq(SimTowns.builder_count(w, town.id), SimCatalog.bali("construction.crew.base", 2), "back to the base crew")

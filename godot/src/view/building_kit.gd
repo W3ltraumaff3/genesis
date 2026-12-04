@@ -158,6 +158,13 @@ static func build(type: String, stage: int, variant_seed: int, opts: Dictionary 
 			placeholder = true
 	if not c.b.has_geometry():
 		_stakes(c, 0.2, 0.2, w - 0.4, d - 0.4)
+	# A hillside building (mine, quarry, pit) stands on a rock foot down to
+	# the lowest ground under it: carved into the slope, never floating.
+	var skirt := float(opts.get("skirt", 0.0))
+	if skirt > 0.25:
+		# A dry-stone retaining wall with an earth top: a terrace cut into the hill.
+		c.b.box("stone", Vector3(0.05, -skirt - 0.4, 0.05), Vector3(w - 0.05, -0.12, d - 0.05), Color(0.5, 0.47, 0.42))
+		c.b.box("plain", Vector3(0.0, -0.12, 0.0), Vector3(w, -0.01, d), Color(0.43, 0.34, 0.24))
 	var mats := ViewMaterials.building_materials()
 	var mesh := c.b.commit(mats)
 	var detail: ArrayMesh = c.d.commit(mats) if c.d.has_geometry() else null

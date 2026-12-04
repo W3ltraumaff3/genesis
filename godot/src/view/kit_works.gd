@@ -474,37 +474,39 @@ static func _brickworks(c: BuildingKit.Ctx, w: float, d: float, stage: int) -> v
 
 
 ## Iron mine: a timber-framed adit in a rock outcrop, a track bringing ore
-## tubs out to a heap, a sorting shed and lanterns at the portal.
+## wagons out to a heap, lanterns at the portal.
 static func _iron_mine(c: BuildingKit.Ctx, w: float, d: float, stage: int) -> void:
 	var b := c.b
 	if stage == 0:
 		BuildingKit._stakes(c, 0.3, 0.3, w - 0.6, d - 0.6)
 		return
-	# Rock outcrop along the back.
+	# Rocky hill along the back (owner, 0.3.0 playtest: a flat grey slab with
+	# smooth balls "looks crap"): rough boulders piled into an outcrop, the
+	# timbered adit in front, ore chunks heaped at the end of the track.
 	var px := w * 0.4
-	var rock := ROCK.darkened(0.12)
-	BuildingKit._hexa(c, "plain", [Vector3(0.1, -0.4, 0.1), Vector3(w - 0.1, -0.4, 0.1), Vector3(w - 0.1, -0.4, 1.75), Vector3(0.1, -0.4, 1.75),
-		Vector3(0.3, 3.1, 0.2), Vector3(w - 0.3, 2.7, 0.2), Vector3(w - 0.35, 2.3, 1.55), Vector3(0.35, 2.5, 1.6)], rock)
-	BuildingKit._hexa(c, "plain", [Vector3(0.3, 3.0, 0.2), Vector3(w - 0.3, 2.6, 0.2), Vector3(w - 0.35, 2.25, 1.55), Vector3(0.35, 2.45, 1.6),
-		Vector3(0.4, 3.12, 0.25), Vector3(w - 0.4, 2.72, 0.25), Vector3(w - 0.45, 2.36, 1.5), Vector3(0.45, 2.56, 1.55)], Color(0.32, 0.4, 0.18))
-	for i in 7:
-		var x := 0.4 + (w - 0.8) * float(i) / 6.0
-		var hh := c.rng.randf_range(0.35, 0.7)
-		b.blob("plain", Vector3(x, 2.6 + hh * 0.3, c.rng.randf_range(0.4, 1.2)), Vector3(0.55, hh, 0.5), rock.darkened(c.rng.randf() * 0.2), c.rng, 0.35)
-	for i in 3:
-		b.blob("plain", Vector3(c.rng.randf_range(0.6, w - 0.6), 3.0, c.rng.randf_range(0.3, 1.0)), Vector3(0.45, 0.4, 0.45), BuildingKit.LEAF.lerp(Color(0.3, 0.45, 0.15), c.rng.randf()), c.rng, 0.2)
-	# Boulders breaking the outline of the outcrop.
-	for i in 9:
-		var x := 0.25 + (w - 0.5) * float(i) / 8.0
-		if absf(x - px) < 1.0:
+	var rock := ROCK.darkened(0.1)
+	# A core so no gap shows between the rocks, then big rough boulders
+	# piled into a hill: the high back row, a lower row in front.
+	b.box("rock", Vector3(0.5, -0.6, 0.4), Vector3(w - 0.5, 1.7, 1.4), rock.darkened(0.1))
+	for i in 6:
+		var x := 0.5 + (w - 1.0) * float(i) / 5.0
+		b.blob("rock", Vector3(x, 1.9 + c.rng.randf() * 0.5, 0.6), Vector3(0.85, 1.25, 0.75) * c.rng.randf_range(0.9, 1.15),
+			rock.lerp(Color(0.36, 0.4, 0.3), c.rng.randf() * 0.35).darkened(c.rng.randf() * 0.15), c.rng, 0.3, 2)
+	for i in 6:
+		var x := 0.45 + (w - 0.9) * float(i) / 5.0
+		if absf(x - px) < 0.9:
 			continue
-		var y := c.rng.randf_range(0.3, 2.0)
-		b.blob("plain", Vector3(x, y, 1.55 - y * 0.08), Vector3(0.5, 0.42, 0.4) * c.rng.randf_range(0.8, 1.3), rock.lerp(ORE, c.rng.randf() * 0.3).darkened(c.rng.randf() * 0.2), c.rng, 0.35)
-	for side in 2:
-		var x := 0.15 if side == 0 else w - 0.15
-		b.blob("plain", Vector3(x, 1.4, 0.9), Vector3(0.4, 1.4, 0.8), rock.darkened(0.1), c.rng, 0.3)
-	for i in 4:
-		b.blob("plain", Vector3(c.rng.randf_range(0.4, w - 0.4), 0.2, c.rng.randf_range(1.6, 2.1)), Vector3(0.38, 0.3, 0.34), rock.darkened(0.08), c.rng, 0.35)
+		b.blob("rock", Vector3(x, 0.9 + c.rng.randf() * 0.4, 1.25), Vector3(0.75, 1.1, 0.5) * c.rng.randf_range(0.85, 1.15),
+			rock.lerp(ORE, c.rng.randf() * 0.18).darkened(c.rng.randf() * 0.12), c.rng, 0.3, 2)
+	# The face above and around the portal.
+	b.blob("rock", Vector3(px, 2.6, 1.3), Vector3(1.2, 0.55, 0.5), rock.darkened(0.05), c.rng, 0.25, 2)
+	# Fallen rocks at the foot of the hill (not at the portal).
+	for i in 6:
+		var x := 0.35 + (w - 0.7) * float(i) / 5.0
+		if absf(x - px) < 1.2:
+			continue
+		b.blob("rock", Vector3(x, 0.12, c.rng.randf_range(1.75, 2.0)), Vector3(0.28, 0.2, 0.25) * c.rng.randf_range(0.8, 1.3),
+			rock.lerp(ORE, c.rng.randf() * 0.25), c.rng, 0.3)
 	# The dark adit.
 	b.quad("plain", Vector3(px - 0.75, 2.05, 1.62), Vector3(px + 0.75, 2.05, 1.62), Vector3(px + 0.75, 0.0, 1.62), Vector3(px - 0.75, 0.0, 1.62), DARK)
 	if stage == 1:
@@ -523,15 +525,17 @@ static func _iron_mine(c: BuildingKit.Ctx, w: float, d: float, stage: int) -> vo
 	if stage == 2:
 		BuildingKit._logs(c, Vector3(w - 1.2, 0, d - 0.8), 3, 1.8)
 		return
-	# Ore tubs, the ore heap and a sorting shed with a roof.
+	# Ore wagons on the track and the ore heap (owner: keep it simple).
 	_tub(c, Vector3(px, 0, 2.6), 0.0, ORE)
 	_tub(c, Vector3(px, 0, d - 1.4), 0.0, ORE.darkened(0.1))
-	_heap(c, Vector3(w - 1.2, 0, d - 1.5), 0.9, 0.7, ORE, 4)
-	b.box("planks", Vector3(px + 0.6, 0, d - 1.5), Vector3(w - 2.0, 0.5, d - 1.2), WOOD)
-	_shed(c, 0.3, 2.2, px - 1.1, 2.0, 2.4, 2.0, "roof", c.roof)
-	b.box("planks", Vector3(0.45, 0.0, 2.4), Vector3(px - 1.0, 0.9, 2.8), WOOD.darkened(0.1))
-	for i in 3:
-		c.d.blob("plain", Vector3(0.7 + float(i) * 0.4, 0.95, 2.6), Vector3(0.16, 0.12, 0.15), ORE, c.rng, 0.25)
+	# The ore heap: a low pile of loose chunks, not one round lump.
+	for i in 16:
+		var a := c.rng.randf() * TAU
+		var rr := sqrt(c.rng.randf()) * 0.85
+		var hy := (1.0 - rr / 0.85) * 0.45
+		b.blob("plain", Vector3(w - 1.2 + cos(a) * rr, 0.08 + hy, d - 1.5 + sin(a) * rr * 0.75),
+			Vector3(0.2, 0.15, 0.18) * c.rng.randf_range(0.8, 1.4), ORE.lerp(ROCK, 0.35).darkened(0.15 + c.rng.randf() * 0.2),
+			c.rng, 0.4, 0)
 	BuildingKit._lantern_box(c, Vector3(px - 0.85, 1.75, 1.95))
 	BuildingKit._lantern_box(c, Vector3(px + 0.85, 1.75, 1.95))
 	c.light(Vector3(px, 1.2, 2.6))

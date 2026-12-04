@@ -261,6 +261,8 @@ static func _nudges(w: World, town: Town) -> void:
 					continue
 				if SimTowns.workers_of(w, sid) >= SimCatalog.job_slots(SimCatalog.building(s.type)):
 					continue
+				if p.workplace_id != 0 and SimTowns.workers_of(w, p.workplace_id) <= 1:
+					continue   # never leave a workplace empty for a dream
 				if SimRng.hash01(p.id, w.day(), 31) < gv("switch_chance", 0.35):
 					SimTowns.take_job(w, p, sid)
 			"make_peace":

@@ -48,7 +48,7 @@ func _ready() -> void:
 	for spec: Array in [
 		["people", "people", "Villagers"], ["beds", "bed", "Beds"], ["food", "food", "Food"],
 		["wood", "wood", "Wood"], ["stone", "stone", "Stone"], ["tools", "tools", "Tools"],
-		["goods", "goods", "Goods"], ["bricks", "bricks", "Bricks"],
+		["goods", "goods", "Goods"], ["bricks", "bricks", "Bricks"], ["steel", "steel", "Steel"], ["concrete", "concrete", "Concrete"],
 		["coins", "coins", "Coins"], ["faith", "faith", "Faith"], ["happiness", "smile", "Happiness"],
 		["attract", "star", "Appeal"],
 	]:
@@ -125,7 +125,7 @@ func _chip(key: String, glyph: String, caption: String) -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	var h := GameUiStyle.hbox(6)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tex: Texture2D = UiIcons.icon(glyph, 52) if glyph in ["food", "wood", "stone", "tools", "goods", "bricks", "coins", "faith"] else UiIcons.glyph(glyph, 52)
+	var tex: Texture2D = UiIcons.icon(glyph, 52) if glyph in ["food", "wood", "stone", "tools", "goods", "bricks", "steel", "concrete", "coins", "faith"] else UiIcons.glyph(glyph, 52)
 	h.add_child(_icon(tex, 26))
 	var v := GameUiStyle.vbox(-4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -464,10 +464,13 @@ func refresh() -> void:
 	_set_chip("food", tr("%s d") % ("%.1f" % fd if fd < 10.0 else str(int(fd))),
 		tr("%d food in the stores\nEnough for %.1f days at today's appetite\nBelow 2 days people start to go hungry") % [int(s["food"]), fd],
 		2 if fd < 1.0 else (1 if fd < 2.0 else 0))
-	for g in ["goods", "bricks"]:
-		var shown := t != null and (int(s.get(g, 0)) > 0 or t.tier >= (Town.Tier.MARKET_TOWN if g == "goods" else Town.Tier.TOWN))
+	# Later materials appear with the stage that brings them (or any stock):
+	# 0.3.0 playtest: steel and concrete had no chip at all.
+	var from := {"goods": Town.Tier.MARKET_TOWN, "bricks": Town.Tier.TOWN, "steel": Town.Tier.INDUSTRIAL_CITY, "concrete": Town.Tier.METROPOLIS}
+	for g in from:
+		var shown := t != null and (int(s.get(g, 0)) > 0 or _site_need(w, t, g) > 0 or t.tier >= int(from[g]))
 		(_chips[g]["panel"] as Control).visible = shown
-	for g in ["wood", "stone", "tools", "goods", "bricks"]:
+	for g in ["wood", "stone", "tools", "goods", "bricks", "steel", "concrete"]:
 		var v := int(s.get(g, 0))
 		var need := _site_need(w, t, g)
 		var tip := tr("%d %s in the stores") % [v, tr(g)]

@@ -500,7 +500,7 @@ static func _work_tick(w: World, p: Person, st: Dictionary, ticks: int) -> bool:
 		var inputs: Dictionary = SimCatalog.bal("production.%s.inputs" % recipe, {})
 		var ok := true
 		for g in inputs:
-			if SimTowns.stock(town, str(g)) < int(inputs[g]):
+			if SimEconomy.input_free(w, town, str(g), recipe) < int(inputs[g]):
 				ok = false
 		if not ok:
 			s.work_accum = minf(s.work_accum, 1.0)

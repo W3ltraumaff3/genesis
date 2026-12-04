@@ -5,6 +5,10 @@ extends PanelContainer
 
 var ui: GameUi
 var collapsed := false
+## The player unfolded the panel (button or G): a decision card that needs
+## room folds it only when it first shows up, not again every half second
+## (0.3.0 playtest: the goals snapped shut while a card waited).
+var user_unfolded := false
 
 var _body: VBoxContainer
 var _goals: VBoxContainer
@@ -52,6 +56,7 @@ func _ready() -> void:
 
 func toggle_collapsed() -> void:
 	set_collapsed(not collapsed)
+	user_unfolded = not collapsed
 
 
 func set_collapsed(c: bool) -> void:

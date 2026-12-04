@@ -186,7 +186,7 @@ static func produce(w: World, town: Town, s: Structure, n: int) -> void:
 	var inputs: Dictionary = SimCatalog.bal("production.%s.inputs" % recipe, {})
 	while s.work_accum >= 1.0:
 		for g in inputs:
-			if SimTowns.stock(town, str(g)) < int(inputs[g]):
+			if SimEconomy.input_free(w, town, str(g), recipe) < int(inputs[g]):
 				s.work_accum = minf(s.work_accum, 1.0)
 				return
 		for g in inputs:
@@ -349,7 +349,7 @@ static func payday(w: World, town: Town) -> int:
 		var want := int(want_f)
 		town.econ["tenant_goods_carry"] = want_f - float(want)
 		if want > 0:
-			var got := SimTowns.take_stock(town, "goods", want)
+			var got := SimTowns.take_stock(town, "goods", mini(want, maxi(0, SimEconomy.input_free(w, town, "goods"))))
 			town.econ["tenant_goods_short"] = got < want
 			SimEconomy.mint(w, town, "tenant_goods", got * SimEconData.i("economy.market.goods_price", 6))
 	var biz := 0

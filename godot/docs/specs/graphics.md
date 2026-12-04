@@ -448,12 +448,14 @@ the skyline across the valley).
 *Landmark heights.* Each landmark must dominate the skyline of its stage,
 so the view (not the sim) gives it a finished height in
 `ViewCatalog.LANDMARK_SHAPE`: founders_totem 10 m, stone_circle 4, bell_tower
-24, clock_tower 28, cathedral 48, observatory 20, crystal_palace 22,
+24, clock_tower 28, cathedral 22, observatory 20, crystal_palace 22,
 radio_tower 75, grand_opera 28, sky_spire 170 (it tops the 32-storey joined
 level-8 skyscraper with its mast, ~125 m). The model keeps its footprint fit
 in x/z and reaches the height by a plain vertical stretch while that stays
-within `LandmarkModels.MAX_STRETCH` (1.6; the gothic cathedral takes 2.9,
-its lancets and spires read well tall). Beyond that a stretched model reads
+within `LandmarkModels.MAX_STRETCH` (1.6). The cathedral is 22 m (1.3x its
+model), not 48 m: at 2.9x its buttresses became long spikes and the
+building looked stretched and hovering (owner, 0.3.0 playtest); its big
+footprint carries it instead. Beyond that a stretched model reads
 as wrong, so the shape names a `band`: a slice of the model's own height
 that reads well repeated (the clock tower's timber storey, the observatory's
 first floor and wing, the palace's glass tiers, a lattice section of the

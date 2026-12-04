@@ -712,3 +712,22 @@ func test_empty_pantry_is_no_shortage_while_the_stock_feeds_everyone() -> void:
 ## window opens by itself; a finished landmark is a chronicle line only.
 func test_finished_landmark_makes_no_event_card() -> void:
 	assert_true("landmark_done" in EventFeed.QUIET, "landmark_done is quiet (no card)")
+
+
+## 0.3.0 playtest: "where is my steel?" The top bar had no steel or
+## concrete chip; they appear with their stage or any stock.
+func test_steel_and_concrete_chips_appear_with_their_stage() -> void:
+	var t: Town = ui.town()
+	t.tier = Town.Tier.CITY
+	t.stock["steel"] = 0
+	t.stock["concrete"] = 0
+	ui.hud_top.refresh()
+	assert_false((ui.hud_top._chips["steel"]["panel"] as Control).visible, "no steel chip in a city without steel")
+	t.tier = Town.Tier.INDUSTRIAL_CITY
+	ui.hud_top.refresh()
+	assert_true((ui.hud_top._chips["steel"]["panel"] as Control).visible, "steel chip in the industrial city")
+	assert_false((ui.hud_top._chips["concrete"]["panel"] as Control).visible, "no concrete chip yet")
+	t.stock["concrete"] = 5
+	ui._summary = {}
+	ui.hud_top.refresh()
+	assert_true((ui.hud_top._chips["concrete"]["panel"] as Control).visible, "concrete chip once there is concrete")

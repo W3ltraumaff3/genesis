@@ -169,6 +169,7 @@
     {
       "id": "quarry",
       "name": "Quarry",
+      "hillside": true,
       "category": "industry",
       "tier": "hamlet",
       "size": [
@@ -578,6 +579,7 @@
     {
       "id": "clay_pit",
       "name": "Clay pit",
+      "hillside": true,
       "category": "industry",
       "tier": "town",
       "size": [
@@ -625,6 +627,7 @@
     {
       "id": "iron_mine",
       "name": "Iron mine",
+      "hillside": true,
       "category": "industry",
       "tier": "town",
       "size": [
@@ -674,6 +677,7 @@
     {
       "id": "sand_pit",
       "name": "Sand pit",
+      "hillside": true,
       "category": "industry",
       "tier": "city",
       "size": [
@@ -1366,6 +1370,7 @@
     {
       "id": "coal_mine",
       "name": "Coal mine",
+      "hillside": true,
       "category": "industry",
       "tier": "industrial_city",
       "size": [

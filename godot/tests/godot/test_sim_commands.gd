@@ -204,3 +204,23 @@ func test_neighbouring_towns_keep_their_land() -> void:
 	assert_true(bool(near_t2["ok"]), "t2 can build at home")
 	var res := SimCommands.check_placement(rw, t1, "garden", near_t2["tile"], 0)
 	assert_eq(str(res["code"]), "other_territory", "t1 can't build next to t2's centre")
+
+
+## Owner, 0.3.0 playtest: mines and quarries are built into the mountain.
+## A 4 m rise or rock ground stops a cottage, not a quarry or an iron mine.
+func test_hillside_buildings_accept_slopes_and_rock_ground() -> void:
+	town.tier = Town.Tier.CITY
+	var spot := SimSetup.find_spot(w, town, "storehouse", town.center, 20)
+	assert_true(bool(spot["ok"]), "a flat spot")
+	var t: Vector2i = spot["tile"]
+	for dy in 3:
+		for dx in 3:
+			w.height[w.index(t.x + dx, t.y + dy)] += float(dx) * 2.0
+	var cottage := _code(SimCommands.check_placement(w, town, "cottage", t, 0))
+	assert_eq(cottage, "slope", "a cottage on a 4 m rise")
+	for id in ["quarry", "iron_mine"]:
+		var code := _code(SimCommands.check_placement(w, town, id, t, 0))
+		assert_true(code != "slope", "%s on a 4 m rise: %s" % [id, code])
+	w.ground[w.index(t.x + 1, t.y)] = World.Ground.ROCK
+	assert_true(_code(SimCommands.check_placement(w, town, "quarry", t, 0)) != "rock", "a quarry on rock ground")
+	assert_true(bool(SimCatalog.building("quarry").get("hillside", false)) and not bool(SimCatalog.building("cottage").get("hillside", false)), "data flag")

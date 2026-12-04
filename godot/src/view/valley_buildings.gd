@@ -282,6 +282,21 @@ func _base_height(st: Structure, cx: float, cz: float, fp: Vector2i) -> float:
 	return mx - 0.05
 
 
+## Metres the ground falls from a building's base to its lowest corner (a
+## hillside building's rock foot fills them).
+func _ground_drop(st: Structure) -> float:
+	var xf := _structure_transform(st)
+	var fp := st.footprint
+	var cx := (float(st.tile.x) + float(fp.x) * 0.5) * World.TILE_SIZE
+	var cz := (float(st.tile.y) + float(fp.y) * 0.5) * World.TILE_SIZE
+	var hw := float(fp.x) * World.TILE_SIZE * 0.5 - 0.2
+	var hd := float(fp.y) * World.TILE_SIZE * 0.5 - 0.2
+	var mn := INF
+	for s in [Vector2(cx - hw, cz - hd), Vector2(cx + hw, cz - hd), Vector2(cx - hw, cz + hd), Vector2(cx + hw, cz + hd), Vector2(cx, cz)]:
+		mn = minf(mn, terrain.height_at(s.x, s.y))
+	return maxf(0.0, xf.origin.y - mn)
+
+
 func _is_water(t: Vector2i) -> bool:
 	return world.in_bounds(t.x, t.y) and terrain.surface[world.index(t.x, t.y)] > 0.0
 
@@ -506,6 +521,8 @@ func _build(st: Structure) -> Node3D:
 			opts["lots"] = lots
 		if ViewCatalog.LINKED.has(st.type):
 			opts["links"] = links_of(st)
+		if bool(SimCatalog.building(st.type).get("hillside", false)):
+			opts["skirt"] = _ground_drop(st)
 		var lm := _landmark_model(st)
 		if not lm.is_empty():
 			opts["model_height"] = lm["height"]

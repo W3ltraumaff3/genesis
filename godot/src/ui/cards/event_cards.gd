@@ -231,6 +231,8 @@ func _trim_queue() -> void:
 
 func _show(card: Dictionary) -> void:
 	shown.append(card)
+	if bool(card.get("actionable", false)) and ui != null and ui.goals_panel != null:
+		ui.goals_panel.user_unfolded = false   # a new decision may fold the goals once
 	var w := _card_widget(card)
 	_widgets[str(card["key"])] = w
 	add_child(w)
@@ -343,7 +345,7 @@ func refresh() -> void:
 				art.visible = false
 		# Still too tall without the pictures: fold the goals at once (one step,
 		# so the card settles within half a second of showing up).
-		if overflow() > 0.0 and _deciding() and ui != null and ui.goals_panel != null and not ui.goals_panel.collapsed:
+		if overflow() > 0.0 and _deciding() and ui != null and ui.goals_panel != null and not ui.goals_panel.collapsed and not ui.goals_panel.user_unfolded:
 			ui.goals_panel.set_collapsed(true)
 			_folded_goals = true
 		# Small screens (1280x720): the tutorial card steps aside too until
