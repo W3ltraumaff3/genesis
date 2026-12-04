@@ -161,15 +161,16 @@ func _draw_map() -> void:
 		_canvas.draw_circle(c, float(t.radius) * k, Color(col, 0.12))
 		_canvas.draw_arc(c, float(t.radius) * k, 0, TAU, 64, Color(col, 0.85), 2.0, true)
 	_draw_deposits(w)
-	# Free town sites.
+	# Free town sites (none once a world made for N players has its N towns: §11a).
+	var spots_full := SimSetup.town_spots_full(w)
 	for site in w.town_sites:
 		var taken := false
 		for tid in w.towns:
 			if (w.towns[tid] as Town).site_id == int(site["id"]):
 				taken = true
-		if not taken:
+		var kept := w.reserved_sites.has(int(site["id"]))
+		if not taken and (kept or not spots_full):
 			var c := _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5))
-			var kept := w.reserved_sites.has(int(site["id"]))
 			_canvas.draw_arc(c, 7.0, 0, TAU, 20, Color(GameUiStyle.CREAM, 0.7), 1.5, true)
 			var label := tr("free site · click to found a town") if GameUi.has_command("send_founders") or GameUi.has_command("found_town") else tr("free site")
 			if kept:
@@ -393,6 +394,8 @@ func _valley_rows(w: World) -> void:
 
 ## Free town site under the cursor (-1 = none).
 func _site_at(w: World, pos: Vector2) -> int:
+	if SimSetup.town_spots_full(w):
+		return -1
 	for site in w.town_sites:
 		var taken := false
 		for tid in w.towns:

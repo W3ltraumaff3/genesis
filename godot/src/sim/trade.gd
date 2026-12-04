@@ -282,6 +282,8 @@ static func check_founders(w: World, player: int, c: Dictionary) -> Dictionary:
 		return SimCommands.fail("site_reserved")
 	if SimMerge.site_absorbed(w, site):
 		return SimCommands.fail("site_taken")
+	if SimSetup.town_spots_full(w):
+		return SimCommands.fail("valley_full")
 	var tile: Vector2i = w.town_sites[site]["tile"]
 	for tid in w.towns:
 		var t: Town = w.towns[tid]

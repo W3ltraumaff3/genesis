@@ -19,9 +19,10 @@ const SIZES: Array[int] = [192, 384, 512]
 ## `own_towns` (co-op only; rival gods always): every player gets their own
 ## start of `preset` at their own fair site (start_sites); false = one shared
 ## town founded by the first player (or the world, player 0, without players).
-## `max_players` > 0 (own towns only): sites are reserved for every player
-## slot up to it (World.reserved_sites), so every later joiner up to the cap
-## gets their own start; 0 reserves nothing.
+## `max_players` > 0 (multiplayer): the world has that many town spots
+## (town_spots_full); with own towns a site is reserved for every player slot
+## up to it (World.reserved_sites), so every later joiner up to the cap gets
+## their own start; 0 caps and reserves nothing.
 static func start_new_world(size: int, seed_value: int, mode: String, players: Array, preset: String = "wagon",
 		difficulty: String = "normal", own_towns: bool = false, max_players: int = 0) -> World:
 	if mode == "big_valley":
@@ -41,6 +42,8 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 			w.players.append({"id": int(pl.get("id", 1)), "name": str(pl.get("name", "Player"))})
 		else:
 			w.players.append({"id": int(pl), "name": "Player %d" % int(pl)})
+	if max_players > 0 and w.mode != "solo":
+		w.max_players = max_players
 	if w.town_sites.is_empty():
 		return w
 	if w.own_towns:
@@ -51,7 +54,6 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 			ids.append(int(pl["id"]))
 		var sites := start_sites(w, maxi(ids.size(), max_players))
 		if max_players > 0:
-			w.max_players = max_players
 			# Reserved first, so the starting towns' buildings stay off them too.
 			for k in range(ids.size(), sites.size()):
 				w.reserved_sites.append(sites[k])
@@ -105,6 +107,28 @@ static func size_for_players(players: int, size: int = 0) -> int:
 		if s >= size and player_capacity(s) >= players:
 			return s
 	return maxi(size, SIZES[SIZES.size() - 1])
+
+
+## Town spots in use (simulation.md §11a): every town, every site absorbed by
+## a merge and every reserved site counts once.
+static func town_spots_used(w: World) -> int:
+	var used := {}
+	for tid in w.towns:
+		var t: Town = w.towns[tid]
+		used["town %d" % t.id if t.site_id < 0 else t.site_id] = true
+		for m in t.merged_from:
+			var sid := int(m.get("site", -1))
+			if sid >= 0:
+				used[sid] = true
+	for sid in w.reserved_sites:
+		used[sid] = true
+	return used.size()
+
+
+## True when a world made for `max_players` has no town spot left: no new
+## town may be founded (one spot per player). Never for worlds without a cap.
+static func town_spots_full(w: World) -> bool:
+	return w.max_players > 0 and town_spots_used(w) >= w.max_players
 
 
 ## True when `site_id` is kept for a player still to come.
@@ -234,7 +258,7 @@ static func join_player(w: World, player: int, player_name: String = "") -> Dict
 		w.reserved_sites.remove_at(0)
 		if sid >= 0 and sid < w.town_sites.size() and not _site_has_town(w, sid):
 			sites.append(sid)
-	if sites.is_empty():
+	if sites.is_empty() and not town_spots_full(w):
 		sites = start_sites(w, 1)
 	if sites.is_empty():
 		var host := host_town_id(w)

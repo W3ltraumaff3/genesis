@@ -115,7 +115,8 @@ func is_authority() -> bool:
 ## Creates a world and starts it. `mode`: "solo", "coop", "rivals" (or
 ## "big_valley" for the solo preset). `players`: Session ids or {id, name}.
 ## `own_towns`: co-op gives every player their own start (rival gods always).
-## `max_players` > 0: own-town sites are reserved for every player slot.
+## `max_players` > 0 (multiplayer): one town spot per player slot; own-town
+## worlds reserve a site for each (simulation.md §11a).
 func start_new_world(size: int, seed_value: int, mode: String = "solo", players: Array = [1], preset: String = "wagon",
 		name: String = "", difficulty: String = "normal", own_towns: bool = false, max_players: int = 0) -> World:
 	var t0 := Time.get_ticks_msec()
@@ -179,8 +180,8 @@ func host_world(opts: Dictionary) -> void:
 		var cap := int(opts.get("max_players", 0))
 		if own and cap > 0:
 			size = SimSetup.size_for_players(cap, size)
-		start_new_world(size, seed_value, mode, players, str(opts.get("preset", "wagon")), name, "normal", own,
-				cap if own else 0)
+		# One town spot per player slot (simulation.md §11a); own towns keep a site for each.
+		start_new_world(size, seed_value, mode, players, str(opts.get("preset", "wagon")), name, "normal", own, cap)
 		save_current()
 	if start_when > 0:
 		autostart_players = start_when
