@@ -38,6 +38,7 @@ static func town_hourly(w: World, town: Town, hour: int) -> void:
 	SimProgress.research_hourly(w, town)
 	SimTenants.hourly(w, town, hour)
 	SimGoals.hourly(w, town)
+	SimLifeGoals.hourly(w, town, hour)
 
 
 ## All daily rules at once (tests, tools). The tick loop runs them spread

@@ -97,3 +97,11 @@ var arrived_tick: int = 0
 var backstory_seed: int = 0         ## settlers: seed for a generated backstory
 ## A readable blocker for UI ("Waiting for a home with room to marry Ada").
 var status_note: String = ""
+
+## --- AILIFE (faith_and_goals.md §8) -----------------------------------------
+## The villager's ambition: { id, target, base, since, until, by } (empty = none).
+var life_goal: Dictionary = {}
+## A pending choice of ambition: { options: [{ id, target, score }], until }.
+var goal_offer: Dictionary = {}
+## The last ambitions and how they ended: [{ id, state, tick }].
+var goal_history: Array[Dictionary] = []

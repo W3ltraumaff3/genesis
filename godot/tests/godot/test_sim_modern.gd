@@ -320,6 +320,15 @@ func test_transit_routes_follow_the_track() -> void:
 	assert_has(ends, laid[laid.size() - 1], "the other end")
 	assert_false(bool(routes[0]["loop"]), "not a loop")
 	assert_eq(str(SimTransit.routes(w, "rail", town.id)), str(routes), "deterministic")
+	# A station beside the line: its tiles are stops; the traffic feed shape.
+	var st_tile := t + Vector2i(1, 2)
+	SimConstruction.create_done(w, town, "rail_station", st_tile, 0, 1)
+	var lines := SimTransit.track_lines(w, "rail", town.id)
+	assert_eq(lines.size(), 1, "one line for the traffic stream")
+	var ln: Dictionary = lines[0]
+	assert_eq(str(ln.keys()), str(["tiles", "loop", "stops", "stage"]), "exactly the ValleyTraffic.set_track_lines shape")
+	assert_true((ln["stops"] as Array).size() > 0, "station tiles are stops")
+	assert_eq(int(ln["stage"]), town.tier, "the stage picks the era of the trains")
 	# A ring is a loop.
 	var t2 := _spot(Vector2i(5, 5), t, 12.0)
 	for p in [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(3, 2), Vector2i(3, 3), Vector2i(2, 3), Vector2i(1, 3), Vector2i(1, 2)]:

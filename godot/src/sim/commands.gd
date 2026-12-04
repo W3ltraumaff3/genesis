@@ -21,6 +21,8 @@ extends RefCounted
 ##   join_homes           structures: [int] (neighbouring homes, same level)
 ##   offer_faith          structure: int (the Great Work), amount: int (faith
 ##                        from the acting god's pool for the current phase)
+##   choose_life_goal     person: int, goal: String (player 0 only: the host's
+##                        AI picks one of the offered ambitions, SimLifeGoals)
 ## The acting player id is passed separately (Game.submit_command).
 ##
 ## Results: { "ok": bool, "code": String, "reason": String, ... } where `code`
@@ -29,7 +31,7 @@ extends RefCounted
 
 const TYPES: Array[String] = ["found_town", "place_blueprint", "cancel_blueprint", "demolish", "prioritize_blueprint", "assign_job",
 	"accept_settlers", "decline_settlers", "set_auto_accept", "hold_festival", "upgrade", "move_household", "join_player",
-	"research", "choose_landmark_bonus", "join_homes", "offer_faith"]
+	"research", "choose_landmark_bonus", "join_homes", "offer_faith", "choose_life_goal"]
 const MAX_SITES_PER_TOWN := 250
 const MAX_NAME := 32
 
@@ -114,6 +116,8 @@ const REASONS := {
 	"bad_amount": "Choose an amount above zero",
 	"needs_coal": "Needs coal: build near rock",
 	"no_power": "Needs power: build a power plant or lines nearby",
+	"no_offer": "They are not choosing a dream right now",
+	"not_offered": "That dream was not among their choices",
 }
 
 
@@ -172,7 +176,7 @@ static func normalize(cmd: Dictionary) -> Dictionary:
 			for v in c["structures"]:
 				list.append(as_int(v))
 		c["structures"] = list
-	for k in ["type", "building", "name", "profession", "tech", "landmark", "bonus"]:
+	for k in ["type", "building", "name", "profession", "tech", "landmark", "bonus", "goal"]:
 		if c.has(k):
 			c[k] = str(c[k])
 	if c.has("enabled"):
@@ -192,6 +196,8 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 	match str(c["type"]):
 		"found_town":
 			return _check_found(w, player, c)
+		"choose_life_goal":
+			return SimLifeGoals.validate_choice(w, player, c)
 		"join_player":
 			if player != 0:
 				return fail("system_only")
@@ -364,6 +370,8 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			out["enabled"] = w.auto_accept[player]
 		"hold_festival":
 			SimSocial.hold_festival(w, w.towns[int(c["town"])])
+		"choose_life_goal":
+			SimLifeGoals.choose(w, w.people[int(c["person"])], str(c["goal"]), "ai")
 	w.command_log.append({"tick": w.tick, "player": player, "cmd": c})
 	return out
 

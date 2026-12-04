@@ -246,7 +246,8 @@ that had shown up as 1-2 s "frames" at the start of share phases.
 ## 6. Structure and water rendering rules
 
 - **Every catalog id has its own builder** in `BuildingKit` (`BuildingKit.BUILDERS`,
-  guarded by `test_view_kits.gd`). An id without one renders as a neutral
+  guarded by `test_view_kits.gd`, `test_view_bridges.gd` and `test_view_eras.gd`;
+  the later eras are in §8). An id without one renders as a neutral
   placeholder (a grey stone plinth with a marker post, no windows, chimneys,
   smoke or lights) and logs one warning per id; it never falls back to a
   house.
@@ -336,3 +337,108 @@ or materials.
 - Review and benchmark: `people_shots.gd -- era=<era> [hour=21.5] [lib=kit]`
   (see the script header; `docs/screenshots/view/people_era_*.jpg`); tests:
   `test_view_outfits.gd`.
+
+## 8. Buildings of the later eras (stages 4-10)
+
+Every regular building is procedural (`BuildingKit` and its era kits); only
+the ten stage landmarks get Pixal3D models (plan §5). The valley must read as
+one town growing through time: the same warm palette, chunky readable shapes
+and slight stylisation as the half-timbered village, then brick, stucco,
+dressed stone, cast iron, concrete, steel and glass.
+
+**Files.** `building_kit.gd` (contract, medieval buildings, dispatch),
+`kit_homes.gd` (home levels 1-8 on any lot), `kit_works.gd` (camp,
+production chains, industry), `kit_civic.gd` (services, civic, modern),
+`kit_lines.gd` (network tiles), `kit_landmarks.gd` (landmark stand-ins),
+`kit_parts.gd` (shared parts: facade walls, flat roofs, cornices, shop
+fronts, doors, chimneys and stacks, balconies, street lamps and trees,
+construction sites with scaffolding, skeletons and tower cranes),
+`landmark_models.gd` (GLB landmarks). Review galleries:
+`tools/screenshot_kit.gd` (see its header), shots in
+`docs/screenshots/eras/`.
+
+**Contract** (as §6 for every builder): front +Z; stages 0 stakes, 1
+foundation and materials, 2 frame / scaffolding / skeleton (tall buildings
+with a tower crane and a red light), 3 finished; window and door light
+anchors (`lights`), lamps, furnaces and warning lights (`glows`), smoke
+anchors for chimneys and stacks (every factory, steel mill, power plant,
+brickworks, glassworks, smithy and cement works smokes visibly), spinners
+(winding wheels); variants by seed (palettes, roof and crown styles,
+shops, balconies) so streets are not copy-pasted.
+
+**Materials.** One shared `ShaderMaterial` per surface key
+(`ViewMaterials.building_materials()`), never per instance: the medieval
+keys plus `brick`, `ashlar` (dressed stone), `iron` (cast iron), `concrete`,
+`steel`, `asphalt`, `slate`, `copper`, `paving`, `ballast`, `rock` and `lamp`
+(signs and warning lights that glow after dusk). With an ASSETS texture
+(`brick`, `dressed_stone`, `slate_roof`, `copper_patina`, `cast_iron`,
+`concrete`, `steel_panel`, `asphalt`, `sidewalk_paving`, `rail_ballast`) the
+texture is used with its mean colour as tint reference (`KIND_REF`);
+without, the shader draws an anti-aliased procedural version.
+
+**Facade windows in the shader.** Facade materials (`ViewMaterials.FACADES`:
+`f_brick`, `f_plaster`, `f_ashlar`, `f_concrete`, `f_office`, `f_glass`,
+`f_factory`) draw windows on a grid of bays (UV2.y = bay width, set by
+`MeshBuilder.facade()`) and storeys (`floor_h`): punched sash windows,
+ribbon windows, curtain walls with spandrels and mullions, or many-paned
+factory sashes; curtains, reveals, reflections, and at night a share of the
+windows lit (warm in homes, cool in offices; gated by the building's `lit`
+state). Far away the grid fades into its average colour and glow instead of
+shimmering. So a high-rise is a few quads with hundreds of windows; the
+ground floor (doors, shop fronts, lobbies) is modelled.
+
+**Near-only detail (LOD).** Each kit result has a second mesh, `detail`
+(sills, lintels, balconies, railings, awnings, rooftop clutter, cornice
+brackets): drawn up to `ValleyBuildings.DETAIL_RANGE` (120 m) and merged
+into detail blocks of its own (per 64 m block, placed at the block centre so
+the visibility range is measured from there). Shells stay in the normal
+blocks at any distance.
+
+**Homes (plan §4).** One builder for every level on any lot
+(`KitHomes.home(size, stage, level, lots)`): levels 1-3 half-timbered
+(cottage, house, townhouse), 4 rowhouse (stucco or brick terrace, raised
+ground floor, sash windows, slate mansard with dormers, party-wall
+chimneys), 5 tenement (brick, shops or doors, iron balconies, cornice,
+chimneys), 6 apartment (modernist stucco or concrete, balcony bands, stair
+strip, flat roof, water tank), 7 high-rise (concrete with balcony bands or
+ribbon windows with fins, lobby on pilotis, machine room), 8 skyscraper
+(stone podium, double-height lobby, curtain-wall shaft with corner fins,
+setback, crown with spire, lit glass crown or mast, warning light). The lot
+never changes; upper storeys per level for a single lot 2/3/5/7/11 (levels
+4-8), joined lots add up to 0/1/2/5/13 more with their area. The level is
+`max(catalog home level of the id, Structure.level)`; the footprint is the
+structure's own (`ValleyBuildings.kit_size`). **Joined lots**: the SIM's
+`Structure.lots` (world tiles) become local rectangles
+(`ValleyBuildings.lots_of`); along the front each original lot keeps its
+own door, colour and party wall (levels 1-3: a row of narrow gabled houses;
+4-6: a terrace or block with per-lot entrances); deeper joins build one
+block over the whole footprint.
+
+**Network tiles.** `rail`, `power_line`, `road_avenue`, `monorail` link to
+neighbours of the same network (`ViewCatalog.LINKED`; rail also to the rail
+station, power lines to the power plant, avenues to roads): a straight, a
+quarter curve, ends and junctions (`KitLines.paths_for`). The link mask is
+part of the structure's signature, so a tile redraws when a neighbour is
+added. Avenues are also painted into the terrain like paved roads; network
+tiles merge into the building blocks (no road fade-out).
+
+**Landmarks.** A GLB at `assets/models/landmarks/<id>/<id>.glb` (optional
+`<id>_lod.glb`) is loaded (imported or raw), all meshes merged in the kit's
+frame: base at y = 0, centred, uniformly scaled to fill the footprint
+(`LandmarkModels.FILL`), turned a quarter when its long side does not match
+the footprint's, with automatic LODs; the `_lod` model takes over beyond
+`ValleyBuildings.LANDMARK_LOD` (220 m). While it is built, a reveal variant
+(`landmark_reveal.gdshader`, shared per source material) discards everything
+above the per-instance `reveal_y` (model height x
+`KitLandmarks.reveal_share(progress)`, updated every second) inside
+procedural scaffolding that steps up every 10 % of progress. Landmark nodes
+stay out of the merged blocks. Without a model, `KitLandmarks` draws a
+procedural stand-in per id that rises bottom-up inside scaffolding
+(`MeshBuilder.clip_above`).
+
+**Budgets** (`test_view_eras.gd`, `test_view_perf.gd`): finished main meshes
+under 8k triangles (12k for the stadium, university and big landmarks);
+level 6-8 shells under 3k. Dense district (288 level 6-8 homes on 2x3 lots,
+headless): 12 draw instances, ~280 shell triangles per home, ~80k detail
+triangles within 120 m. GPU numbers: `godot -s
+res://tools/screenshot_kit.gd -- district=300 bench=20` (GPU lock).

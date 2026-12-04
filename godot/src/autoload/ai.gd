@@ -41,7 +41,16 @@ var _remote: Dictionary = {}
 var _net_hooked: Node = null
 ## A client gives up on the host after this long and shows the fallback.
 const REMOTE_TIMEOUT_MS := 100_000
-const REMOTE_KINDS: Array[String] = ["dialogue", "group_backstory"]
+const REMOTE_KINDS: Array[String] = ["dialogue", "group_backstory", "petition_text"]
+
+## Living villagers (ai.md §12): prayers, life goals and bubbles. The host
+## polls it every DIRECTOR_MS while a Game world runs; clients only use its
+## caches (prayer texts the host sent).
+var director: AiLifeDirector = null
+const DIRECTOR_MS := 500
+var _director_next_ms: int = 0
+## Tests: the Game node the director drives (else /root/Game).
+var game_override: Node = null
 
 var _probing: bool = false
 var _probe_gen: int = 0
@@ -60,6 +69,10 @@ class _Waiter extends RefCounted:
 		value = v
 		done = true
 		finished.emit()
+
+
+func _init() -> void:
+	director = AiLifeDirector.new(self)
 
 
 func _ready() -> void:
@@ -89,6 +102,30 @@ func _process(_delta: float) -> void:
 		scheduler.pump()
 	if not _remote.is_empty():
 		_check_remote()
+	_drive_life()
+
+
+## True while the scheduler has room for more background work (the
+## director waits otherwise instead of filling the queue).
+func background_room() -> bool:
+	return scheduler != null and scheduler.queue_depth() < 2
+
+
+## Polls the living-villager director on the host (never on clients).
+func _drive_life() -> void:
+	var now: int = clock.call()
+	if now < _director_next_ms or scheduler == null or scheduler.provider.kind == "disabled":
+		return
+	_director_next_ms = now + DIRECTOR_MS
+	var game := game_override if game_override != null else (get_node_or_null("/root/Game") if is_inside_tree() else null)
+	if game == null or not is_host():
+		return
+	var w: Variant = game.get("world")
+	if not (w is World):
+		return
+	if game.has_method("is_authority") and not bool(game.call("is_authority")):
+		return
+	director.update(w, now, func(cmd: Dictionary) -> void: game.call("submit_command", 0, cmd))
 
 
 # --- reachability -------------------------------------------------------------
@@ -262,6 +299,13 @@ func serve_remote(world: World, player_id: int, kind: String, args: Dictionary, 
 					if h is Dictionary:
 						history.append({"god": str(h.get("god", "")).left(200), "reply": str(h.get("reply", "")).left(200)})
 			t = dialogue(world, pid, str(args.get("question", "")).left(AiPrompts.QUESTION_MAX_CHARS), player_id, history)
+		"petition_text":
+			var pet_id := int(args.get("petition", 0)) if typeof(args.get("petition")) == TYPE_INT else 0
+			var state := str(args.get("state", "open"))
+			if SimFaith.find_petition(world, pet_id).is_empty() or not AiLifeDirector.STATES.has(state):
+				reply.call({"ok": false, "error": "Unknown prayer."})
+				return
+			t = petition_text(world, pet_id, state)
 		"group_backstory":
 			var town_id := int(args.get("town", 0)) if typeof(args.get("town")) == TYPE_INT else 0
 			var group_id := int(args.get("group", 0)) if typeof(args.get("group")) == TYPE_INT else 0
@@ -479,6 +523,65 @@ func petition(world: World, person_id: int, need: String) -> AiTicket:
 	if spec.is_empty():
 		return _finished(fallback, "Unknown person.")
 	return _run(spec, 0, fallback, _field_parser(spec))
+
+
+## A prayer's wording (state "open") or the villager's reaction ("answered",
+## "fulfilled", "expired"), P1 background (ai.md §12.1). Fallback: the SIM's
+## own line. AI answers are cached (petition_cached); a client asks the host.
+func petition_text(world: World, petition_id: int, state: String) -> AiTicket:
+	var pe := SimFaith.find_petition(world, petition_id) if world != null else {}
+	var fallback := AiLifePrompts.petition_fallback(pe, state)
+	var key := AiLifeDirector.petition_key(petition_id, state)
+	if director.petition_texts.has(key):
+		var cached := AiTicket.new()
+		cached.source = "ai"
+		cached.finish(true, str(director.petition_texts[key]), "")
+		return cached
+	if not is_host():
+		var remote := _ask_host("petition_text", {"petition": petition_id, "state": state}, fallback)
+		remote.completed.connect(func(_ok: bool, text: String, _e: String) -> void:
+			if remote.source == "ai":
+				director.cache_petition(key, AiPrompts.sanitize(text, AiLifePrompts.PETITION_MAX_CHARS)), CONNECT_ONE_SHOT)
+		return remote
+	var spec := AiLifePrompts.petition(world, pe, state)
+	if spec.is_empty():
+		return _finished(fallback, "Unknown prayer.")
+	var t := _run(spec, 0, fallback, func(raw: String) -> String: return AiLifePrompts.parse_petition(raw))
+	var settle := func(_ok: bool, text: String, _e: String) -> void:
+		if t.source == "ai":
+			director.cache_petition(key, text)
+	if t.done:
+		settle.call(t.ok, t.text, t.error)
+	else:
+		t.completed.connect(settle, CONNECT_ONE_SHOT)
+	return t
+
+
+## The cached AI wording of a prayer or reaction, "" when there is none yet.
+func petition_cached(petition_id: int, state: String) -> String:
+	return str(director.petition_texts.get(AiLifeDirector.petition_key(petition_id, state), ""))
+
+
+## Asks the model to pick one of the life goals the SIM offered `person_id`
+## (P2, ai.md §12.2). Ends with the id (source "ai") or "" (fallback: the
+## SIM's utility pick happens at the offer's deadline).
+func life_goal_choice(world: World, person_id: int) -> AiTicket:
+	if not is_host():
+		return _finished("", CLIENT_MESSAGE)
+	var spec := AiLifePrompts.strategy(world, person_id)
+	if spec.is_empty():
+		return _finished("", "No offer.")
+	var ids: Array = spec["ids"]
+	return _run(spec, 0, "", func(raw: String) -> String: return AiLifePrompts.parse_goal(raw, ids))
+
+
+## A speech bubble line (ai.md §12.3): the cached AI line for `key`, else
+## `fallback` (and the key is queued for a batch on the host). Never waits.
+func bubble_line(key: String, kind: String, speaker: int, other: int, fallback: String, about: String = "") -> String:
+	if not is_host():
+		return fallback
+	var line := director.bubble_line({"key": key, "kind": kind, "speaker": speaker, "other": other, "about": about})
+	return line if line != "" else fallback
 
 
 ## Weekly chronicle (P4) from public event lines.

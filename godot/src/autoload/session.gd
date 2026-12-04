@@ -60,6 +60,8 @@ const COMMAND_PERMS := {
 	"set_speed_lock": "admin", "skip_to_morning": "admin", "cancel_skip": "admin",
 	# ECON (economy.md §7, faith_and_goals.md §3).
 	"configure_world": "admin", "send_founders": ["found", "spend"], "answer_petition": "powers",
+	# The host's AI choosing a villager's life goal (ai.md §12.2): never a client.
+	"choose_life_goal": "admin",
 }
 ## Prefix rules for types not listed above (checked in order).
 const PREFIX_PERMS: Array = [

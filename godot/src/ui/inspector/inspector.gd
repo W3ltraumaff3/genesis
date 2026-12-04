@@ -98,9 +98,9 @@ func _signature(w: World) -> String:
 			if p == null:
 				return ""
 			var hh: Household = w.households.get(p.household_id)
-			return "p%d|%s|%d|%d|%d|%d|%d|%s|%d|%d|%d" % [id, p.alive, p.stage, p.partner_id, p.household_id,
+			return "p%d|%s|%d|%d|%d|%d|%d|%s|%d|%d|%d|%s|%d|%d" % [id, p.alive, p.stage, p.partner_id, p.household_id,
 				hh.home_id if hh != null else 0, p.workplace_id, p.profession, GameUiData.children_of(w, id).size(),
-				p.memories.size(), w.structures_revision]
+				p.memories.size(), w.structures_revision, SimLifeGoals.goal_id(p), p.goal_offer.size(), p.goal_history.size()]
 		"structure":
 			var s: Structure = w.structures.get(id)
 			if s == null:
@@ -351,6 +351,7 @@ func _build_person(w: World, p: Person) -> void:
 			h.add_child(vl)
 			h.add_child(GameUiStyle.label(str(r["text"]), "Small"))
 			reasons.add_child(h))
+	_build_dream(w, p)
 	# Character: trait words, temperament, skills.
 	_build_character(p)
 	# Devotion (faith and rival gods).
@@ -395,6 +396,35 @@ func _build_person(w: World, p: Person) -> void:
 				break
 	if p.alive:
 		_build_chat(w, p)
+
+
+## Dream: the life goal, how it is going and the last outcome (ui.md §11).
+func _build_dream(w: World, p: Person) -> void:
+	if not p.alive or p.stage < Person.Stage.ADULT:
+		return
+	var last := SimLifeGoals.last_outcome(w, p)
+	if not SimLifeGoals.has_goal(p) and p.goal_offer.is_empty() and last == "":
+		return
+	var sec := _section(tr("Dream"))
+	sec.name = "DreamSection"
+	if SimLifeGoals.has_goal(p):
+		var main := GameUiStyle.label(tr("Dreams of %s") % SimLifeGoals.dream(w, p), "Value", true)
+		main.name = "DreamText"
+		sec.add_child(main)
+		var hint := GameUiStyle.label("", "Small", true)
+		hint.add_theme_color_override("font_color", GameUiStyle.WOOD)
+		sec.add_child(hint)
+		var pid := p.id
+		_updaters.append(func() -> void:
+			var q: Person = ui.world().people.get(pid)
+			if q != null and SimLifeGoals.has_goal(q):
+				hint.text = SimLifeGoals.hint(ui.world(), q)
+				hint.visible = hint.text != "")
+	elif not p.goal_offer.is_empty():
+		sec.add_child(GameUiStyle.label(tr("Thinking about what they want from life…"), "Small", true))
+	if last != "":
+		var ll := GameUiStyle.label(last, "Hint", true)
+		sec.add_child(ll)
 
 
 func _home_row(w: World, p: Person, hh: Household, parent: Container) -> void:

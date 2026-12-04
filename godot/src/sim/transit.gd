@@ -95,8 +95,9 @@ static func routes(w: World, kind: String, town_id: int = -1) -> Array[Dictionar
 		var r: Dictionary = out[i]
 		var ts: Array[Vector2i] = r["tiles"]
 		var sid := int(m.get(ts[0], 0))
-		final.append({"id": i + 1, "kind": kind, "town": (w.structures[sid] as Structure).town_id if sid != 0 else town_id,
-			"tiles": ts, "loop": bool(r.get("loop", false)), "stations": _stations_on(w, kind, ts)})
+		var tid := (w.structures[sid] as Structure).town_id if sid != 0 else town_id
+		final.append({"id": i + 1, "kind": kind, "town": tid, "tiles": ts, "loop": bool(r.get("loop", false)),
+			"stations": _stations_on(w, kind, ts), "stops": _stop_tiles(w, kind, ts), "stage": _stage_of(w, tid)})
 	w.cache[key] = [w.structures_revision, final]
 	return final
 
@@ -122,6 +123,50 @@ static func _walk(_w: World, m: Dictionary, _kind: String, start: Vector2i, firs
 		prev = cur
 		cur = nxt
 	return {"tiles": path, "loop": path.size() > 2 and path[path.size() - 1] == start}
+
+
+## The lines of a mode in the traffic stream's shape (ValleyTraffic.
+## set_track_lines(mode, lines)): [{ tiles: Array[Vector2i], loop: bool,
+## stops: Array[Vector2i], stage: int }] for mode "rail", "tram" or
+## "monorail"; every town (town_id -1) or one. Lines shorter than 2 tiles
+## are left out.
+static func track_lines(w: World, mode: String, town_id: int = -1) -> Array:
+	var src: Array[Dictionary] = []
+	if mode == "tram":
+		var ids: Array = World.sorted_ids(w.towns) if town_id < 0 else [town_id]
+		for tid in ids:
+			src.append_array(tram_routes(w, int(tid)))
+	else:
+		src = routes(w, mode, town_id)
+	var out: Array = []
+	for r in src:
+		if (r["tiles"] as Array).size() >= 2:
+			out.append({"tiles": r["tiles"], "loop": r["loop"], "stops": r["stops"], "stage": r["stage"]})
+	return out
+
+
+## The era of a town's vehicles: its stage index (0 when unknown).
+static func _stage_of(w: World, town_id: int) -> int:
+	var t: Town = w.towns.get(town_id)
+	return t.tier if t != null else 0
+
+
+## Route tiles next to a rail station (trains halt with their head there).
+static func _stop_tiles(w: World, kind: String, ts: Array[Vector2i]) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if kind != "rail":
+		return out
+	for t in ts:
+		var near := false
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				if w.in_bounds(t.x + dx, t.y + dy):
+					var s := w.structure_at(t.x + dx, t.y + dy)
+					if s != null and s.type == "rail_station" and s.state == Structure.State.DONE:
+						near = true
+		if near:
+			out.append(t)
+	return out
 
 
 ## Rail stations (rail) touching a route (8 neighbours of any tile).
@@ -176,8 +221,10 @@ static func tram_routes(w: World, town_id: int) -> Array[Dictionary]:
 			if done.has(pair):
 				continue
 			done[pair] = true
-			out.append({"id": out.size() + 1, "kind": "tram", "town": town_id, "tiles": r["tiles"], "loop": false,
-				"stations": [a, b]})
+			var tt: Array[Vector2i] = r["tiles"]
+			var ends: Array[Vector2i] = [tt[0], tt[tt.size() - 1]]
+			out.append({"id": out.size() + 1, "kind": "tram", "town": town_id, "tiles": tt, "loop": false,
+				"stations": [a, b], "stops": ends, "stage": _stage_of(w, town_id)})
 	w.cache[key] = [sig, out]
 	return out
 

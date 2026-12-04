@@ -577,3 +577,70 @@ func test_hitch_log_is_capped() -> void:
 	assert_true(lines.size() >= HitchLog.MAX_LINES / 2, "keeps the recent ones")
 	assert_true(lines[lines.size() - 1].contains("frame_ms=300.0"), "newest last")
 	DirAccess.remove_absolute(log.path)
+
+
+# --- dense modern district (graphics.md §8) -----------------------------------------
+
+## 288 homes at levels 6-8 (apartments, high-rises, skyscrapers) on 2x3 lots
+## plus joined blocks: the shader draws the windows, near-only detail sits in
+## its own blocks, and the merged blocks keep draw calls and triangles low.
+func test_dense_modern_district_stays_light() -> void:
+	var w := World.new()
+	w.size = World.SIZE_VALLEY
+	var n := w.size * w.size
+	w.height.resize(n)
+	w.height.fill(12.0)
+	w.ground.resize(n)
+	w.fertility.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var homes := 0
+	for by in 6:
+		for bx in 6:
+			var x0 := 50 + bx * 10
+			var y0 := 50 + by * 8
+			for row in 2:
+				for k in 4:
+					var st := Structure.new()
+					st.id = w.new_id()
+					st.level = rng.randi_range(6, 8)
+					st.type = ["apartment", "highrise", "skyscraper"][st.level - 6]
+					st.tile = Vector2i(x0 + k * 2, y0 + row * 3)
+					st.footprint = Vector2i(2, 3)
+					st.rotation = 0 if row == 1 else 2
+					st.stage = 3
+					st.state = Structure.State.DONE
+					st.variant_seed = rng.randi()
+					w.structures[st.id] = st
+					homes += 1
+	w.rebuild_occupancy()
+	var t := ValleyTerrain.new()
+	t.build(w)
+	var b := ValleyBuildings.new()
+	var t0 := Time.get_ticks_msec()
+	b.setup(w, t)
+	var build_ms := Time.get_ticks_msec() - t0
+	var shell := 0
+	var detail := 0
+	var blocks := 0
+	for c in b.get_children():
+		if c is MeshInstance3D and str(c.name).begins_with("Block"):
+			blocks += 1
+			var m: Mesh = (c as MeshInstance3D).mesh
+			var tris := 0
+			for s in m.get_surface_count():
+				tris += m.surface_get_array_index_len(s) / 3
+			if str(c.name).ends_with("_detail"):
+				detail += tris
+				assert_near((c as MeshInstance3D).visibility_range_end, ValleyBuildings.DETAIL_RANGE, 0.01, "detail fades out")
+			else:
+				shell += tris
+	print("    dense district: %d homes, %d ms to build, %d block meshes, %d instances, shell %d tris (%d per home), detail %d tris" % [
+		homes, build_ms, blocks, b.instance_count(), shell, shell / homes, detail])
+	assert_eq(homes, 288)
+	assert_true(b.instance_count() <= 24, "a handful of draw instances for the district (%d)" % b.instance_count())
+	assert_true(shell / homes < 2500, "light shells: windows are in the shader (%d tris per home)" % (shell / homes))
+	assert_true(detail > 0, "near-only detail exists")
+	assert_true(build_ms < 60000, "built in reasonable time (%d ms)" % build_ms)
+	b.free()
+	t.free()

@@ -21,6 +21,8 @@ const ART := {
 	"emigration_cancelled": "harvest", "left_town": "petition", "feud_started": "feud", "feud_ended": "festival",
 	"insult": "feud", "crime": "feud", "cemetery": "funeral",
 	"player_arrived": "arrival", "player_joined_town": "arrival",
+	"petition_answered": "prayer_answered", "petition_expired": "petition", "goal_fulfilled": "life_goal",
+	"goal_given_up": "life_goal", "moved_town": "arrival",
 	# Progression (plans/PROGRESSION_PLAN.md): painted cards come from the GPU
 	# queue (C1); `_art_for` falls back to an existing card until then.
 	"landmark_done": "landmark_done", "landmark_bonus": "landmark_choice", "research_done": "research_done",
@@ -28,8 +30,9 @@ const ART := {
 	# Stages 7-10 (stream modern).
 	"fire": "feud", "valley_complete": "landmark_done", "tenants_arrived": "arrival", "great_work_gift": "arrival",
 }
-## Fallback card art per kind while the painted card is missing.
-const ART_FALLBACK := {"landmark_done": "tierup", "landmark_choice": "festival", "research_done": "harvest"}
+## Card art still being painted: the card shows this one until the file exists.
+const ART_FALLBACK := {"prayer_answered": "petition", "life_goal": "festival", "landmark_done": "tierup",
+	"landmark_choice": "festival", "research_done": "harvest"}
 const GLYPH := {
 	"birth": "baby", "wedding": "ring2", "death": "grave", "funeral": "grave", "feud": "swords", "festival": "sun",
 	"tierup": "crown", "arrival": "wagon", "settlers": "wagon", "harvest": "wheat", "petition": "pray",
@@ -38,6 +41,8 @@ const GLYPH := {
 	"settlers_declined": "wagon", "settlers_moved_on": "wagon", "emigration_warning": "exit", "emigration_cancelled": "smile",
 	"left_town": "exit", "feud_started": "swords", "feud_ended": "heart", "insult": "frown", "crime": "crate", "cemetery": "grave",
 	"player_arrived": "wagon", "player_joined_town": "people",
+	"petition_answered": "pray", "petition_expired": "pray", "goal_fulfilled": "sparkle", "goal_given_up": "frown",
+	"moved_town": "wagon",
 	"landmark_done": "star", "landmark_bonus": "star", "research_done": "book", "upkeep_unpaid": "coins",
 	"homes_joined": "house",
 	"fire": "flame", "valley_complete": "crown", "tenants_arrived": "people", "great_work_gift": "wagon",
@@ -47,7 +52,7 @@ const NEWS: Array[String] = ["player_arrived", "player_joined_town"]
 ## SIM-LIFE kinds that go straight to the chronicle (no card).
 const QUIET: Array[String] = ["insult", "coming_of_age", "left_home", "settlers_declined", "settlers_moved_on",
 	"emigration_cancelled", "cemetery", "settlers_waiting", "landmark_phase", "upgrade_started", "upgraded", "upkeep_paid",
-	"landmark_bonus"]
+	"landmark_bonus", "goal_set", "goal_given_up", "petition_expired"]
 ## A line under the event text: what it means for the player.
 const FLAVOR := {
 	"birth": "A new villager! Children need room at home, and a school later on.",
@@ -63,6 +68,8 @@ const FLAVOR := {
 	"festival": "Music, food and dancing: spirits rise and old grudges cool.",
 	"player_arrived": "A new god joins the valley with a town of their own.",
 	"player_joined_town": "Every town site is taken, so they help build an existing town.",
+	"petition_answered": "An answered prayer deepens their faith in you.",
+	"goal_fulfilled": "A dream come true lifts their mood for days.",
 	"landmark_done": "Choose its lasting bonus: economy, people or faith.",
 	"research_done": "Open Research (T) and choose what to learn next.",
 	"upkeep_unpaid": "Paid services stay closed until the treasury can pay. Sell surplus or raise taxes.",
@@ -291,7 +298,7 @@ static func tr_(s: String) -> String:
 
 static func make(kind: String, tick: int, town: int, title: String, text: String, people: Array) -> Dictionary:
 	return {"key": "%s:%d:%s" % [kind, tick, str(people)], "kind": kind, "tick": tick, "town": town, "title": title,
-		"text": text, "people": people, "art": str(ART.get(kind, "harvest")), "glyph": str(GLYPH.get(kind, "info")),
+		"text": text, "people": people, "art": art_for(kind), "glyph": str(GLYPH.get(kind, "info")),
 		"actionable": false, "actions": []}
 
 
@@ -421,3 +428,11 @@ static func skill_text(v: Variant) -> String:
 	if v is Array:
 		return ", ".join(PackedStringArray(v))
 	return str(v) if v != null else ""
+
+
+## The card art of a kind, or its stand-in while the painted art is missing.
+static func art_for(kind: String) -> String:
+	var art := str(ART.get(kind, "harvest"))
+	if ART_FALLBACK.has(art) and UiIcons.card_art(art) == null:
+		return str(ART_FALLBACK[art])
+	return art

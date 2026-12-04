@@ -323,6 +323,7 @@ static func birth_chance(w: World, mother: Person, father: Person, hh: Household
 	if SimHooks.has_coverage(w, hh.town_id, home.entrance, "health"):
 		p *= SimCatalog.balf("life.healer_birth_factor", 1.25)
 	p *= maxf(0.0, 1.0 + SimProgress.effect(w, town, "birth"))
+	p *= SimLifeGoals.birth_factor(mother, father)
 	return {"p": p, "note": ""}
 
 

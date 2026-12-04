@@ -314,7 +314,13 @@ tram_routes(w, town_id) -> Array[Dictionary]        [{id, kind: "tram", town, ti
                                                       road paths (BFS over road ground) from every open tram stop to
                                                       the nearest other one of the town; trams run on the roads
 stations(w, kind, town_id = -1) -> Array[int]       open rail stations (rail) / tram stops (tram), ascending ids
+track_lines(w, mode, town_id = -1) -> Array          mode rail|tram|monorail: [{tiles, loop, stops: Array[Vector2i], stage}],
+                                                      exactly the shape of ValleyTraffic.set_track_lines(mode, lines);
+                                                      stops = route tiles beside a rail station (rail) or the two end
+                                                      tiles beside the tram stops (tram); stage = the town's stage (era)
 ```
+
+Routes also carry `stops` and `stage`. Binding is one call per mode and town revision: `traffic.set_track_lines(mode, SimTransit.track_lines(world, mode))`.
 
 The traffic stream (`godot/traffic`) animates view-only trains and trams along `tiles` (back and forth, or round on a `loop`); nothing it draws is simulation state.
 
@@ -328,4 +334,4 @@ Crystal Palace, Radio Tower and Grand Opera are landmarks like those of stages 1
 
 ### 15g. Saves and the wire
 
-New fields: `Structure.tenant_mood` (float), `Structure.great_work` (`{faith, by_town: {town id: {good: n}}, faith_by: {player: n}}`). Tenant carries live in `Town.econ` (host only). The codec format stays 2 (new fields default on load). Structures sync with their new fields, so `Net.PROTOCOL_VERSION` is 8.
+New fields: `Structure.tenant_mood` (float), `Structure.great_work` (`{faith, by_town: {town id: {good: n}}, faith_by: {player: n}}`). Tenant carries live in `Town.econ` (host only). The codec format stays 2 (new fields default on load). Structures sync with their new fields, so `Net.PROTOCOL_VERSION` is 9 (8 was taken by the living-villagers stream at the same time).
