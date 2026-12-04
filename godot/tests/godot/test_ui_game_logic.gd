@@ -23,6 +23,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	SimEconData._cache.erase("economy.found.daughter_towns")
 	silence_audio((Engine.get_main_loop() as SceneTree).root)
 	ui.free()
 	game.free()
@@ -630,6 +631,7 @@ func test_rival_god_founds_first_town_from_the_map() -> void:
 ## toast after clicking. It now lists the cart against the stock and keeps
 ## "Send them" disabled with the reason until the stores have enough.
 func test_send_founders_shows_the_shortfall_before_sending() -> void:
+	SimEconData._cache["economy.found.daughter_towns"] = true   # the switched-off mechanics stay tested
 	var w := _w()
 	var t := _town()
 	if t.tier < Town.Tier.HAMLET:

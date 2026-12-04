@@ -267,7 +267,15 @@ static func migration_target(w: World, from: Town, hh: Household) -> int:
 
 # --- Founding ----------------------------------------------------------------------
 
+## Daughter towns (send_founders) are off since the 0.3.0 playtest: one
+## settlement per player, its land grows with the stages (economy.md §6).
+static func daughter_towns() -> bool:
+	return bool(SimEconData.get_value("economy.found.daughter_towns", false))
+
+
 static func check_founders(w: World, player: int, c: Dictionary) -> Dictionary:
+	if not daughter_towns():
+		return SimEconCommands.fail("one_settlement")
 	var town: Town = w.towns.get(int(c.get("town", 0)))
 	if town == null:
 		return SimCommands.fail("no_town")

@@ -10,6 +10,7 @@ var game: Node
 
 
 func after_each() -> void:
+	SimEconData._cache.erase("economy.found.daughter_towns")
 	if game != null and is_instance_valid(game):
 		game.free()
 	game = null
@@ -303,6 +304,7 @@ func test_reserved_sites_not_consumed_by_other_towns() -> void:
 	assert_true(_structures_clear_of_reserves(w), "the host's village stays off reserved land")
 	var host: Town = w.towns[SimSetup.home_town_id(w, 1)]
 	# Founding: neither found_town nor daughter towns (send_founders) take one.
+	SimEconData._cache["economy.found.daughter_towns"] = true   # the switched-off mechanics stay tested
 	host.tier = Town.Tier.HAMLET
 	var hhs: Array = []
 	for hid in World.sorted_ids(w.households):
@@ -444,7 +446,12 @@ func test_town_spots_equal_max_players() -> void:
 	var home: Town = w.towns[SimSetup.home_town_id(w, 1)]
 	home.tier = 3
 	var r := SimTrade.check_founders(w, 1, {"town": home.id, "site": free, "households": [], "cart": {}})
-	assert_eq(str(r.get("code", "")), "valley_full", "no daughter town beyond the spots: %s" % str(r))
+	assert_eq(str(r.get("code", "")), "one_settlement", "daughter towns are off: %s" % str(r))
+	SimEconData._cache["economy.found.daughter_towns"] = true   # the switched-off mechanics stay tested
+	r = SimTrade.check_founders(w, 1, {"town": home.id, "site": free, "households": [], "cart": {}})
+	assert_eq(str(r.get("code", "")), "valley_full", "switched on: no daughter town beyond the spots: %s" % str(r))
+	SimEconData._cache.erase("economy.found.daughter_towns")
+
 	r = SimCommands.execute(w, 3, {"type": "found_town", "site": free})
 	assert_false(bool(r["ok"]), "found_town refused")
 	assert_eq(str(r.get("code", "")), "valley_full", "found_town: valley_full")
