@@ -1,7 +1,7 @@
 class_name SimHistory
 extends RefCounted
 ## The valley's history for the Book of the Valley and the finale
-## (docs/specs/simulation.md §14). `World.events` keeps only the last 200
+## (docs/specs/simulation.md §15). `World.events` keeps only the last 200
 ## entries; this keeps a compact, bounded record of the whole game in
 ## `World.history`: founders, milestones (founding, stages, landmarks, firsts),
 ## one era per stage with counts and a few lines per category, the people
@@ -75,7 +75,7 @@ static func record(w: World) -> Dictionary:
 
 
 ## Publishes the record for clients when chapters changed (rev) or a new
-## game day began, so the network resends it rarely (simulation.md §14).
+## game day began, so the network resends it rarely (simulation.md §15).
 ## `keep_record`: leave the record untouched (after loading a save, so the
 ## loaded world hashes exactly like the saved one).
 static func publish(w: World, force: bool = false, keep_record: bool = false) -> void:

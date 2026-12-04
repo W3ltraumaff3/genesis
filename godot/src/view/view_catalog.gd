@@ -79,3 +79,26 @@ static func is_road(id: String) -> bool:
 static func is_bridge(id: String) -> bool:
 	var e: Dictionary = entries().get(id, {})
 	return bool(e.get("on_water", id == "bridge"))
+
+
+## Progression buildings (plans/PROGRESSION_PLAN.md) without a builder of
+## their own yet borrow one of the same footprint until the eras stream adds
+## theirs. Landmarks and later-update buildings (`coming_later`) stay the
+## neutral placeholder at their real size (see awaits_model).
+const STAND_IN := {
+	"rowhouse": "townhouse", "clay_pit": "quarry", "iron_mine": "quarry", "sand_pit": "quarry",
+	"brickworks": "storehouse", "glassworks": "storehouse", "smithy": "workshop", "weaver": "workshop",
+	"sheep_farm": "farm_field", "aqueduct": "fountain", "guild_hall": "town_hall", "library": "school",
+}
+
+
+## The BuildingKit builder id that draws `id`.
+static func model_id(id: String) -> String:
+	return str(STAND_IN.get(id, id))
+
+
+## Landmarks and buildings of later updates have no model yet: drawn as the
+## neutral placeholder (BuildingKit) at their real footprint.
+static func awaits_model(id: String) -> bool:
+	var e: Dictionary = entries().get(id, {})
+	return bool(e.get("landmark", false)) or bool(e.get("coming_later", false))

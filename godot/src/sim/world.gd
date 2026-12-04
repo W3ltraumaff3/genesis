@@ -118,7 +118,7 @@ var auto_accept: Dictionary = {}
 ## Generation time in milliseconds (informational, not hashed).
 var gen_ms: int = 0
 ## The valley's bounded history for the book and the finale (SimHistory,
-## simulation.md §14): saved and hashed, host only.
+## simulation.md §15): saved and hashed, host only.
 var history: Dictionary = {}
 ## What clients get of it: a copy the host publishes when chapters change
 ## (stage, landmark, prose, finale) and once a game day. Synced, not saved.

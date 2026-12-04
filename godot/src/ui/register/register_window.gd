@@ -11,7 +11,7 @@ var family: FamilyTreeView
 func _ready() -> void:
 	name = "Register"
 	_setup_window(tr("Village register"), UiIcons.glyph("scroll", 64), "P")
-	# The Book of the Valley, readable any time (ui.md §11).
+	# The Book of the Valley, readable any time (ui.md §12).
 	var story := GameUiStyle.button(tr("The story so far"), "", open_story, tr("Read the Book of the Valley as it stands"))
 	story.name = "StorySoFar"
 	story.icon = UiIcons.glyph("book", 28)

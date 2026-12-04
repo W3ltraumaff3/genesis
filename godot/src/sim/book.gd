@@ -1,6 +1,6 @@
 class_name SimBook
 extends RefCounted
-## The Book of the Valley (docs/specs/simulation.md §14): chapters assembled
+## The Book of the Valley (docs/specs/simulation.md §15): chapters assembled
 ## from World.history and the people of the world, each with fact lines (for
 ## the chronicler's prompt and the reader's left page) and a deterministic,
 ## templated fallback prose. Pure and read-only: works on the host and on a

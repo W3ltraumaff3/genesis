@@ -1,5 +1,5 @@
 extends TestCase
-## World.history and the Book of the Valley (simulation.md §14): recording by
+## World.history and the Book of the Valley (simulation.md §15): recording by
 ## category, era quotas, bounds, determinism, saves and the wire, the finale
 ## (once only), book_chapter, assembly for solo and co-op, fallback prose.
 

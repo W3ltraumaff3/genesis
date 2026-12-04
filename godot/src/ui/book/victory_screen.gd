@@ -1,6 +1,6 @@
 class_name VictoryScreen
 extends ShellScreen
-## The finale (docs/specs/ui.md §11): the Great Work's art drifting behind a
+## The finale (docs/specs/ui.md §12): the Great Work's art drifting behind a
 ## dark gradient, "The valley is complete", the valley's statistics, one row
 ## per player in multiplayer, and the way on: read the book, export it, or
 ## continue playing.

@@ -1,6 +1,6 @@
 class_name BookReader
 extends ShellScreen
-## The Book of the Valley (docs/specs/ui.md §11): an open book on a dark desk.
+## The Book of the Valley (docs/specs/ui.md §12): an open book on a dark desk.
 ## Spread 0 is the title page with the contents; every chapter is one spread
 ## (left page: art, family portraits, facts; right page: title and prose).
 ## Reads SimBook.assemble(world) and follows World.history.rev, so chapters

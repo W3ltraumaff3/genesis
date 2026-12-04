@@ -6,6 +6,12 @@ extends CharacterLibrary
 ## binds, so they follow any variant), one animation set retargeted per
 ## variant (hip height, elder posture) and the zone shader (villager.gdshader)
 ## that colours everything from the look's palette.
+##
+## Era outfits (VillagerEra) reuse these meshes: body_meshes() derives, once
+## per body and cut, a copy whose skirt/hem pieces are shortened (t-shirt,
+## jacket, knee coat, midi/knee skirt, trousers) and whose vertices carry their
+## rest position (CUSTOM0) for the shader's per-pixel cuts (jacket V, tie,
+## breeches, stockings, stripes). Era hats and bags are VillagerAccessories.
 
 const DIR := "res://assets/models/characters/"
 const SHADER := "res://src/view/characters/villager.gdshader"
@@ -15,7 +21,7 @@ const RIG_JSON := DIR + "villager_rig.json"
 ## Elders stoop a little: extra forward bend per bone (degrees).
 const ELDER_BEND := {"Spine": 7.0, "Chest": 6.0, "Neck": -5.0, "Head": -4.0}
 ## Hair styles hidden under these hats (the hat covers them).
-const COVERING_HATS: Array[String] = ["scarf", "wrap", "hood", "coif", "toque"]
+const COVERING_HATS: Array[String] = ["scarf", "wrap", "hood", "coif", "toque", "bonnet", "cloche", "hard_hat", "beanie"]
 
 var _ok := false
 var _rig: Dictionary = {}
@@ -29,6 +35,12 @@ var _parts: Dictionary = {}
 var _material: ShaderMaterial
 var _hair_material: ShaderMaterial
 var _clip_len: Dictionary = {}
+## Derived body meshes: "<mesh id>|<cut>" -> [Mesh x3].
+var _dressed: Dictionary = {}
+## Variant -> body measurements (heights, torso slices) for cuts and bags.
+var _measures: Dictionary = {}
+## Microseconds spent deriving era meshes (benchmarks).
+var dress_usec := 0
 
 
 func _init(body_dir: String = DIR) -> void:
@@ -158,7 +170,25 @@ func _load() -> bool:
 				_parts[key] = {"meshes": [null, null], "skin": mi.skin}
 			(_parts[key]["meshes"] as Array)[mini(lod, 1)] = mi.mesh
 	proot.free()
+	_add_hats()
 	return not _variants.is_empty()
+
+
+## Era hats (VillagerAccessories) join the kit's parts, bound to HeadAcc like them.
+func _add_hats() -> void:
+	var ref: Dictionary = _parts.get("hat_straw", {})
+	var pose := Transform3D(Basis.IDENTITY, -VillagerAccessories.HC)
+	var src: Skin = ref.get("skin")
+	if src != null:
+		for i in src.get_bind_count():
+			if str(src.get_bind_name(i)) == "HeadAcc":
+				pose = src.get_bind_pose(i)
+	var head_skin := Skin.new()
+	head_skin.add_named_bind("HeadAcc", pose)
+	for h in VillagerEra.NEW_HATS:
+		var m0 := VillagerAccessories.hat(h, 0)
+		if m0 != null:
+			_parts["hat_" + h] = {"meshes": [m0, VillagerAccessories.hat(h, 1)], "skin": head_skin}
 
 
 func _read_body(scene: PackedScene, body: String) -> Array:
@@ -195,12 +225,7 @@ func anim_name(_r: CharacterRig, clip: String) -> String:
 func create(look: Dictionary) -> CharacterRig:
 	if not _ok:
 		return null
-	var v: String = look.get("variant", "adult_m")
-	var body_type := str(look.get("body", ""))
-	if body_type != "" and _variants.has(v + "_" + body_type):
-		v = v + "_" + body_type
-	if not _variants.has(v):
-		v = "child_m" if v.begins_with("child") and _variants.has("child_m") else "adult_m"
+	var v := _variant_of(look)
 	var vd: Dictionary = _variants[v]
 	var rig := CharacterRig.new()
 	rig.library = self
@@ -240,8 +265,9 @@ func create(look: Dictionary) -> CharacterRig:
 	var meshes: Dictionary = vd["meshes"]
 	if not meshes.has(outfit):
 		outfit = meshes.keys()[0]
-	rig.data["body_meshes"] = meshes[outfit]
-	var body := _mesh_instance(rig, "Body", meshes[outfit][0], vd["skin"], true)
+	rig.data["body_meshes"] = body_meshes(v, outfit, str(look.get("cut", "")), int(look.get("style", 0)))
+	look["knee_rel"] = knee_rel(v)
+	var body := _mesh_instance(rig, "Body", rig.data["body_meshes"][0], vd["skin"], true)
 	rig.slots["body"] = body
 	_apply_build(body, look)
 	# Hair, hat, beard/glasses from the shared parts.
@@ -259,6 +285,13 @@ func create(look: Dictionary) -> CharacterRig:
 		rig.slots["beard"] = _part_instance(rig, "Beard", "beard_" + beard, false)
 		if beard != "glasses":
 			(rig.slots["beard"] as MeshInstance3D).material_override = _hair_material
+	var bag := str(look.get("bag", ""))
+	if bag != "" and v != "baby":
+		var bp := _bag_part(v, bag)
+		if not bp.is_empty():
+			var bmi := _mesh_instance(rig, "Bag", bp["meshes"][0], bp["skin"], true)
+			bmi.set_meta("part", "bag_%s@%s" % [bag, v])
+			rig.slots["bag"] = bmi
 	var player := AnimationPlayer.new()
 	player.name = "AnimationPlayer"
 	model.add_child(player)
@@ -269,6 +302,17 @@ func create(look: Dictionary) -> CharacterRig:
 	_apply_palette(rig)
 	rig.set_lod(0)
 	return rig
+
+
+## Body variant for a look (body type when the pack has it, child/adult fallback).
+func _variant_of(look: Dictionary) -> String:
+	var v: String = look.get("variant", "adult_m")
+	var body_type := str(look.get("body", ""))
+	if body_type != "" and _variants.has(v + "_" + body_type):
+		v = v + "_" + body_type
+	if not _variants.has(v):
+		v = "child_m" if v.begins_with("child") and _variants.has("child_m") else "adult_m"
+	return v
 
 
 ## Body-type shape keys (build_*, generated with Body Type Generator Pro when available).
@@ -316,6 +360,9 @@ static func _palette_on(g: GeometryInstance3D, look: Dictionary) -> void:
 			g.set_instance_shader_parameter(p, c)
 	g.set_instance_shader_parameter("opts", Vector4(float(look.get("face", 0)), 1.0 if look.get("rolled", false) else 0.0,
 		float(int(look.get("apron", 0)) | (4 if look.get("shawl", false) else 0)), float(look.get("blink", 0.0))))
+	var style := int(look.get("style", 0))
+	if style != 0:
+		g.set_instance_shader_parameter("style", Vector4(float(style), float(look.get("knee_rel", -0.3)), 0.0, 0.0))
 
 
 func set_prop(rig: CharacterRig, slot: String, prop: String) -> void:
@@ -336,6 +383,11 @@ func apply_lod(rig: CharacterRig, level: int) -> void:
 	if body != null:
 		body.mesh = rig.data["body_meshes"][clampi(level, 0, 2)]
 		_apply_build(body, rig.look)
+	var bag: MeshInstance3D = rig.slots.get("bag")
+	if bag != null:
+		# Bags are a detail: gone at the far LOD (one draw less), no shadow beyond the near one.
+		bag.visible = level < 2
+		bag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for slot in ["hair", "hat", "beard"]:
 		var mi: MeshInstance3D = rig.slots.get(slot)
 		if mi == null:
@@ -362,3 +414,71 @@ func apply_eyes(rig: CharacterRig, closed: bool) -> void:
 	var body: MeshInstance3D = rig.slots.get("body")
 	if body != null:
 		body.set_instance_shader_parameter("eyes_closed", 1.0 if closed else 0.0)
+
+
+# --- era outfits ------------------------------------------------------------------
+
+## Body meshes (LOD 0..2) of a variant's outfit for an era cut: the kit's own
+## meshes when nothing changes (medieval), else a cached derived copy
+## (VillagerCuts.dress_mesh) shared by everyone with that body and cut.
+func body_meshes(v: String, outfit: String, cut: String, style: int) -> Array:
+	var base: Array = ((_variants[v] as Dictionary)["meshes"] as Dictionary)[outfit]
+	if cut == "" and style == 0:
+		return base
+	if not VillagerCuts.CUTS.has(cut):
+		cut = ""
+	var key := "%d|%s" % [(base[0] as Object).get_instance_id(), cut]
+	if not _dressed.has(key):
+		var t0 := Time.get_ticks_usec()
+		var m := measures(v)
+		var out: Array = []
+		for mesh in base:
+			out.append(VillagerCuts.dress_mesh(mesh, m, cut) if mesh != null else null)
+		_dressed[key] = out
+		dress_usec += Time.get_ticks_usec() - t0
+	return _dressed[key]
+
+
+func is_cheap(look: Dictionary) -> bool:
+	var cut := str(look.get("cut", ""))
+	if cut == "" and int(look.get("style", 0)) == 0:
+		return true
+	var v := _variant_of(look)
+	var meshes: Dictionary = (_variants[v] as Dictionary)["meshes"]
+	var outfit := str(look.get("outfit", ""))
+	if not meshes.has(outfit):
+		outfit = meshes.keys()[0]
+	if not VillagerCuts.CUTS.has(cut):
+		cut = ""
+	return _dressed.has("%d|%s" % [(meshes[outfit][0] as Object).get_instance_id(), cut])
+
+
+## Body measurements of a variant (VillagerCuts.measure), cached.
+func measures(v: String) -> Dictionary:
+	if not _measures.has(v):
+		var vd: Dictionary = _variants[v]
+		var meshes: Dictionary = vd["meshes"]
+		var pick := "tunic" if meshes.has("tunic") else ("dress" if meshes.has("dress") else str(meshes.keys()[0]))
+		_measures[v] = VillagerCuts.measure(vd["bones"], vd["info"], meshes[pick][0])
+	return _measures[v]
+
+
+## Knee height relative to the belt, in body heights (the shader's breeches/shorts line).
+func knee_rel(v: String) -> float:
+	var m := measures(v)
+	return (float(m["knee"]) - float(m["belt"])) / float(m["H"])
+
+
+## Bag part for a variant (cached like the kit's parts), {} for unknown kinds.
+func _bag_part(v: String, kind: String) -> Dictionary:
+	var key := "bag_%s@%s" % [kind, v]
+	if not _parts.has(key):
+		var mesh := VillagerAccessories.bag(kind, measures(v))
+		if mesh == null:
+			return {}
+		var gr := VillagerCuts.global_rests((_variants[v] as Dictionary)["bones"])
+		var skin := Skin.new()
+		for b in ["Hips", "Chest"]:
+			skin.add_named_bind(b, (gr[b] as Transform3D).affine_inverse() if gr.has(b) else Transform3D.IDENTITY)
+		_parts[key] = {"meshes": [mesh, mesh], "skin": skin}
+	return _parts[key]

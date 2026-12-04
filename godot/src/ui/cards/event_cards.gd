@@ -3,15 +3,50 @@ extends VBoxContainer
 ## Event cards (right side): settler arrivals with accept/decline (names,
 ## ages, skills, a backstory from Ai.backstory or the procedural fallback),
 ## births, weddings, deaths, feuds (mediate), emigration warnings and
-## tier-ups, illustrated from assets/art/cards. Up to three show at once;
-## more wait in a queue. Read cards drift into the history (the chronicle).
+## tier-ups, illustrated from assets/art/cards. Read cards drift into the
+## history (the chronicle).
+##
+## Pacing (ui.md §2.9; owner: "a lot of stuff plopped up"): cards wait in a
+## queue sorted by priority (decisions, then danger, then prayers, then big
+## news, then the rest) and come out one at a time: at most one news card on
+## screen (decisions beside it, MAX_VISIBLE in all), at least MIN_GAP seconds
+## apart. News of the same kind that wait together merge into one card
+## ("3 children were born"). Nothing is lost: what cannot wait goes to the
+## chronicle.
 
 const MAX_VISIBLE := 3
+## News cards (not decisions) on screen at once.
+const MAX_NEWS_VISIBLE := 1
+## Seconds between two cards appearing.
+const MIN_GAP := 2.5
 const INFO_LIFETIME := 24.0
+## A news card retires this much sooner while others wait behind it.
+const BUSY_LIFETIME := 9.0
 const HISTORY_MAX := 120
-## Waiting cards beyond this go straight to the chronicle (oldest news first;
-## decisions always wait). QA: a busy town queued 238 cards ("238 more").
+## Waiting cards beyond this go straight to the chronicle (least important,
+## oldest first; decisions always wait). QA: a busy town queued 238 cards
+## ("238 more").
 const MAX_QUEUE := 6
+## Lines a merged card lists (the rest: "... and n more").
+const BATCH_LINES := 5
+## Titles of merged news cards, by kind (kinds not listed never merge).
+const BATCH_TITLES := {
+	"birth": "%d children were born", "death": "%d villagers died", "wedding": "%d couples were married",
+	"petition": "%d new prayers", "petition_expired": "%d prayers went unanswered",
+	"petition_answered": "%d prayers were answered", "settlers_arrived": "%d settler groups arrived",
+	"goal": "%d goals reached", "first_built": "%d new kinds of buildings stand", "left_town": "%d families left",
+	"feud_ended": "%d feuds ended", "upgraded": "%d buildings were upgraded", "upgrade_started": "%d upgrades began",
+	"caravan": "%d caravans set out", "miracle": "%d miracles", "crime": "%d thefts", "trader": "%d traders arrived",
+	"arrival": "%d families arrived", "moved_home": "%d families moved house", "moved_town": "%d families moved here",
+}
+## Card priority by kind (lower comes first); decisions are always 0.
+const PRIORITY := {
+	"death": 1, "emigration_warning": 1, "left_town": 1, "crime": 1, "feud_started": 1, "petition_expired": 1,
+	"scenario_lost": 1, "fire": 1, "disaster": 1, "outbreak": 1, "leaving": 1,
+	"petition": 2, "player_arrived": 2, "player_joined_town": 2,
+	"tierup": 3, "tier_up": 3, "scenario_won": 3, "rivals_won": 3, "wedding": 3, "birth": 3, "goal": 3,
+}
+const DEFAULT_PRIORITY := 4
 
 var ui: GameUi
 var queue: Array[Dictionary] = []      ## waiting to be shown
@@ -27,6 +62,9 @@ var _stories: Dictionary = {}
 var _over := 0
 var _folded_goals := false   ## goals folded to make room for a decision card
 var _hid_tutorial := false
+var _last_shown_ms := -1000000
+## Tests set the clock (msec); -1 = the real one.
+var now_ms := -1
 
 
 func _ready() -> void:
@@ -60,6 +98,7 @@ func _ready() -> void:
 
 
 func clear_all() -> void:
+	_last_shown_ms = -1000000
 	queue.clear()
 	shown.clear()
 	history.clear()
@@ -72,7 +111,8 @@ func clear_all() -> void:
 	_update_bar()
 
 
-## Adds an event card (duplicates by key are ignored).
+## Adds an event card (duplicates by key are ignored). It waits in the queue
+## and shows as soon as pacing allows (at once when nothing else is on).
 func push(card: Dictionary) -> void:
 	var key := str(card.get("key", ""))
 	if key == "" or _keys.has(key):
@@ -86,30 +126,96 @@ func push(card: Dictionary) -> void:
 		_archive(card)
 		return
 	_keys[key] = true
-	card["born"] = Time.get_ticks_msec()
-	_sound(card)
-	if shown.size() < MAX_VISIBLE:
-		_show(card)
-	else:
-		# Decisions jump the queue.
-		if bool(card.get("actionable", false)):
-			queue.push_front(card)
-		else:
-			queue.append(card)
+	if not _merge(card):
+		_enqueue(card)
 		_trim_queue()
+	_pump()
 	_update_bar()
 
 
-## Keeps the waiting line short: the oldest informational cards move to the
-## chronicle, where the player can still read them.
-func _trim_queue() -> void:
-	var i := 0
-	while queue.size() > MAX_QUEUE and i < queue.size():
-		if bool(queue[i].get("actionable", false)):
-			i += 1
+func _now() -> int:
+	return now_ms if now_ms >= 0 else Time.get_ticks_msec()
+
+
+## Lower comes first: decisions, danger, prayers, big news, the rest.
+static func priority(card: Dictionary) -> int:
+	if bool(card.get("actionable", false)):
+		return 0
+	return int(PRIORITY.get(str(card.get("kind", "")), DEFAULT_PRIORITY))
+
+
+## Into the queue behind every card of the same or a higher priority.
+func _enqueue(card: Dictionary) -> void:
+	var pr := priority(card)
+	var at := queue.size()
+	for i in queue.size():
+		if priority(queue[i]) > pr:
+			at = i
+			break
+	queue.insert(at, card)
+
+
+## A news card of a kind that already waits (same town) joins that card:
+## "3 children were born", the single titles listed in its text.
+func _merge(card: Dictionary) -> bool:
+	var kind := str(card.get("kind", ""))
+	if bool(card.get("actionable", false)) or not BATCH_TITLES.has(kind):
+		return false
+	for q in queue:
+		if str(q.get("kind", "")) != kind or bool(q.get("actionable", false)) or int(q.get("town", 0)) != int(card.get("town", 0)):
 			continue
-		_archive(queue[i])
-		queue.remove_at(i)
+		var titles: Array = q.get("batch", [str(q.get("title", ""))])
+		titles.append(str(card.get("title", "")))
+		q["batch"] = titles
+		q["title"] = tr(str(BATCH_TITLES[kind])) % titles.size()
+		var lines: Array[String] = []
+		for k in mini(titles.size(), BATCH_LINES):
+			lines.append("• " + str(titles[k]))
+		if titles.size() > BATCH_LINES:
+			lines.append(tr("… and %d more") % (titles.size() - BATCH_LINES))
+		q["text"] = "\n".join(lines)
+		var people: Array = q.get("people", [])
+		for pid in card.get("people", []):
+			if people.size() < 8 and not people.has(pid):
+				people.append(pid)
+		q["people"] = people
+		q["tick"] = maxi(int(q.get("tick", 0)), int(card.get("tick", 0)))
+		return true
+	return false
+
+
+## Shows the next waiting card when pacing allows: MIN_GAP since the last one
+## and room on screen (one news card at a time, decisions up to MAX_VISIBLE).
+func _pump() -> void:
+	if queue.is_empty() or shown.size() >= MAX_VISIBLE or _now() - _last_shown_ms < int(MIN_GAP * 1000.0):
+		return
+	var news := 0
+	for c in shown:
+		if not bool(c.get("actionable", false)):
+			news += 1
+	for i in queue.size():
+		if bool(queue[i].get("actionable", false)) or news < MAX_NEWS_VISIBLE:
+			var card: Dictionary = queue[i]
+			queue.remove_at(i)
+			card["born"] = _now()
+			_last_shown_ms = _now()
+			_sound(card)
+			_show(card)
+			return
+
+
+## Keeps the waiting line short: the oldest of the least important news move
+## to the chronicle, where the player can still read them.
+func _trim_queue() -> void:
+	while queue.size() > MAX_QUEUE:
+		var worst := -1
+		for i in queue.size():
+			if not bool(queue[i].get("actionable", false)) and (worst < 0 or priority(queue[i]) > priority(queue[worst])):
+				worst = i
+		if worst < 0:
+			return
+		_archive(queue[worst])
+		queue.remove_at(worst)
 
 
 func _show(card: Dictionary) -> void:
@@ -136,8 +242,7 @@ func dismiss(key: String) -> void:
 	_widgets.erase(key)
 	if wdg != null and is_instance_valid(wdg):
 		wdg.queue_free()
-	if not queue.is_empty() and shown.size() < MAX_VISIBLE:
-		_show(queue.pop_front())
+	_pump()
 	_update_bar()
 
 
@@ -149,17 +254,17 @@ func _archive(card: Dictionary) -> void:
 		_fill_history()
 
 
+## "n more": the next card now, without waiting for the gap.
 func _show_next() -> void:
 	if queue.is_empty():
 		return
-	if shown.size() >= MAX_VISIBLE:
-		# Make room: retire the oldest informational card.
-		for c in shown:
-			if not bool(c.get("actionable", false)):
-				dismiss(str(c["key"]))
-				return
-		return
-	_show(queue.pop_front())
+	_last_shown_ms = -1000000
+	# Make room: retire the oldest news card (dismiss shows the next one).
+	for c in shown:
+		if not bool(c.get("actionable", false)):
+			dismiss(str(c["key"]))
+			return
+	_pump()
 	_update_bar()
 
 
@@ -239,11 +344,14 @@ func refresh() -> void:
 	if _hid_tutorial and not _deciding() and ui != null and ui.tutorial != null:
 		_hid_tutorial = false
 		ui.tutorial.visible = ui.tutorial.active
-	# Informational cards retire on their own.
-	var now := Time.get_ticks_msec()
+	# Informational cards retire on their own, sooner while others wait.
+	var now := _now()
+	var life := BUSY_LIFETIME if not queue.is_empty() else INFO_LIFETIME
 	for c in shown.duplicate():
-		if not bool(c.get("actionable", false)) and float(now - int(c.get("born", now))) / 1000.0 > INFO_LIFETIME:
+		if not bool(c.get("actionable", false)) and float(now - int(c.get("born", now))) / 1000.0 > life:
 			dismiss(str(c["key"]))
+	_pump()
+	_update_bar()
 	# Offers answered elsewhere (another player, auto-accept) disappear.
 	var w := ui.world() if ui != null else null
 	if w == null:
@@ -254,6 +362,12 @@ func refresh() -> void:
 	for c in shown.duplicate():
 		if str(c.get("kind", "")) == "settlers" and not open.has(str(c["key"])) and bool(c.get("actionable", false)) and EventFeed.has_event_log(w):
 			dismiss(str(c["key"]))
+	# Waiting ones too (pacing can hold a card back), straight to the chronicle.
+	for c in queue.duplicate():
+		if str(c.get("kind", "")) == "settlers" and not open.has(str(c["key"])) and bool(c.get("actionable", false)) and EventFeed.has_event_log(w):
+			queue.erase(c)
+			_archive(c)
+			_update_bar()
 
 
 # --- card widget -----------------------------------------------------------------------------
@@ -417,6 +531,12 @@ func _add_actions(card: Dictionary, row: HBoxContainer) -> void:
 	var kind := str(card.get("kind", ""))
 	var key := str(card["key"])
 	match kind:
+		"landmark_done":
+			var lm := str(card.get("landmark", ""))
+			var tid := int(card.get("town", ui.town_id))
+			if not lm.is_empty() and ui.landmark_choice != null:
+				row.add_child(GameUiStyle.button(tr("Choose a bonus"), "PrimaryButton", func() -> void:
+					ui.landmark_choice.show_for(tid, lm)))
 		"settlers":
 			var accept := GameUi.command_type(["accept_settlers", "settlers_accept", "answer_settlers", "settler_answer"])
 			var decline := GameUi.command_type(["decline_settlers", "settlers_decline", "answer_settlers", "settler_answer"])

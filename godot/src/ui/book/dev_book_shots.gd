@@ -1,5 +1,5 @@
 extends SceneTree
-## Screenshots of the finale for review (docs/specs/ui.md §11). Two steps so
+## Screenshots of the finale for review (docs/specs/ui.md §12). Two steps so
 ## the GPU lock is held only for the windowed part:
 ##   1. headless, no lock: simulate a valley and save it
 ##      godot --headless --path godot -s res://src/ui/book/dev_book_shots.gd -- prepare=<dir> [days=30]

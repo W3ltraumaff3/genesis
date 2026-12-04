@@ -1,6 +1,6 @@
 class_name BookUi
 extends Node
-## In-game side of the finale (docs/specs/ui.md §11), owned by GameUi:
+## In-game side of the finale (docs/specs/ui.md §12), owned by GameUi:
 ## watches World.history.done and opens the victory screen once when the
 ## valley is completed while the player is in the game (host, solo and every
 ## client); opens the book reader ("the story so far" from the register);

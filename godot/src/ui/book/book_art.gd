@@ -1,6 +1,6 @@
 class_name BookArt
 extends RefCounted
-## Art for the finale and the book (docs/specs/ui.md §11): card art from
+## Art for the finale and the book (docs/specs/ui.md §12): card art from
 ## res://assets/art/cards/<id>.png by a list of candidate ids (great_work,
 ## book_of_the_valley are made in GPU queue item C1), and a painted
 ## fallback while a file is missing.

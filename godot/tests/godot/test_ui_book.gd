@@ -1,5 +1,5 @@
 extends TestCase
-## The finale UI (ui.md §11): the watcher opens the victory screen once (and
+## The finale UI (ui.md §12): the watcher opens the victory screen once (and
 ## never for a world that was already complete), statistics and per-player
 ## rows, solo pause, the buttons, the book reader's spreads, contents,
 ## navigation, portraits and art fallbacks, live chronicle prose, the story

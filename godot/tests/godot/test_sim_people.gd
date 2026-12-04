@@ -12,8 +12,12 @@ func test_three_days_of_village_life() -> void:
 	var anims := {}
 	var activities := {}
 	var moved := {}
+	var hired := {}   ## workplace after the first day (people hired later work less)
 	for t in 3 * World.TICKS_PER_DAY:
 		Sim.step(w)
+		if t == World.TICKS_PER_DAY:
+			for pid in w.person_ids():
+				hired[pid] = (w.people[pid] as Person).workplace_id
 		if t % 37 == 0:
 			for pid in w.person_ids():
 				var p: Person = w.people[pid]
@@ -29,7 +33,7 @@ func test_three_days_of_village_life() -> void:
 		assert_true(int(p.stats.get("sleeps", 0)) >= 2, "%s slept %d times" % [p.first_name, int(p.stats.get("sleeps", 0))])
 		assert_true(float(p.needs["hunger"]) > 10.0, "%s not starving" % p.first_name)
 		assert_true(float(p.needs["health"]) > 80.0, "%s healthy" % p.first_name)
-		if p.workplace_id != 0:
+		if p.workplace_id != 0 and int(hired.get(pid, 0)) == p.workplace_id:
 			assert_true(int(p.stats.get("work_minutes", 0)) > 6 * 60, "%s worked (%d min)" % [p.first_name, int(p.stats.get("work_minutes", 0))])
 		assert_true(p.pos.x >= 0.0 and p.pos.y >= 0.0 and p.pos.x < w.size and p.pos.y < w.size, "inside the world")
 		assert_true(moved.has(pid), "%s moved at some point" % p.first_name)

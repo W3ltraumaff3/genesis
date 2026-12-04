@@ -251,6 +251,9 @@ func upgrade(sid: int) -> void:
 	var s: Structure = w.structures.get(sid) if w != null else null
 	if s == null:
 		return
+	if SimCatalog.is_home(SimCatalog.building(s.type)):
+		upgrade_home(sid)
+		return
 	var to := upgrade_target(s.type)
 	var type := GameUi.command_type(["upgrade", "upgrade_structure"])
 	if to == "" or type == "":
@@ -259,6 +262,19 @@ func upgrade(sid: int) -> void:
 	ui.submit({"type": type, "structure": sid, "building": to}, func(r: Dictionary) -> void:
 		if bool(r.get("ok", false)):
 			ui.toast(tr("Upgrading to %s") % GameUiData.building_name(to), "ok"))
+
+
+## A home goes up one level in place (simulation.md §14c): the reason
+## comes back as a toast when it can't yet.
+func upgrade_home(sid: int) -> void:
+	var w := ui.world()
+	var s: Structure = w.structures.get(sid) if w != null else null
+	if s == null:
+		return
+	var next := SimHomes.level_name(s.level + 1, SimHomes.lots_of(s).size(), SimHomes.is_block(s))
+	ui.submit({"type": "upgrade", "structure": sid}, func(r: Dictionary) -> void:
+		if bool(r.get("ok", false)):
+			ui.toast(tr("Upgrading to %s") % tr(next).to_lower(), "ok"))
 
 
 func _place_cmd(id: String, tile: Vector2i, rot: int, town_id: int) -> Dictionary:
@@ -468,6 +484,14 @@ func _ghost_target(col: Color, glyph: String) -> void:
 			_show_tip(tr("Click again to remove the %s") % name, what, GameUiStyle.BERRY_LIGHT)
 		else:
 			_show_tip(tr("Remove %s?") % name, what, col)
+	elif SimCatalog.is_home(SimCatalog.building(s.type)):
+		var t: Town = ui.world().towns.get(s.town_id)
+		var why := SimHomes.upgrade_fail(ui.world(), t, s) if t != null else {"code": "no_town"}
+		var next := SimHomes.level_name(s.level + 1, SimHomes.lots_of(s).size(), SimHomes.is_block(s))
+		if why.is_empty():
+			_show_tip(tr("Upgrade to %s (level %d)") % [tr(next).to_lower(), s.level + 1], _cost_text({"cost_int": SimHomes.upgrade_cost(s, s.level + 1)}), col)
+		else:
+			_show_tip(name, tr(str(SimCommands.REASONS.get(str(why["code"]), why["code"]))) + ((" (%s)" % str(why["detail"])) if str(why.get("detail", "")) != "" else ""), GameUiStyle.CREAM_SOFT)
 	else:
 		var to := upgrade_target(s.type)
 		if to == "":

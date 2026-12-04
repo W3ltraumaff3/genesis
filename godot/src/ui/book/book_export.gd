@@ -1,7 +1,7 @@
 class_name BookExport
 extends RefCounted
 ## Writes the Book of the Valley as Markdown next to the saves
-## (docs/specs/ui.md §11): <dir>/<world slug>_book.md. Tests pass their own
+## (docs/specs/ui.md §12): <dir>/<world slug>_book.md. Tests pass their own
 ## folder so nothing lands in the player's save folder.
 
 const DEFAULT_DIR := "user://worlds"

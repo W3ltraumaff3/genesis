@@ -14,6 +14,11 @@ extends RefCounted
 ##   prioritize_blueprint structure: int, priority: int (optional; default = top)
 ##   assign_job           person: int, workplace: int (0 = none),
 ##                        profession: "builder" (optional, with workplace 0)
+##   upgrade              structure: int (a home goes up one level in place;
+##                        a dirt road becomes paved)
+##   research             town: int, tech: String (tech.json id)
+##   choose_landmark_bonus town: int, landmark: String, bonus: String
+##   join_homes           structures: [int] (neighbouring homes, same level)
 ## The acting player id is passed separately (Game.submit_command).
 ##
 ## Results: { "ok": bool, "code": String, "reason": String, ... } where `code`
@@ -21,7 +26,8 @@ extends RefCounted
 ## for the UI (wrap in tr()). Successful results may carry "id" (new entity).
 
 const TYPES: Array[String] = ["found_town", "place_blueprint", "cancel_blueprint", "demolish", "prioritize_blueprint", "assign_job",
-	"accept_settlers", "decline_settlers", "set_auto_accept", "hold_festival", "upgrade", "move_household", "join_player"]
+	"accept_settlers", "decline_settlers", "set_auto_accept", "hold_festival", "upgrade", "move_household", "join_player",
+	"research", "choose_landmark_bonus", "join_homes"]
 const MAX_SITES_PER_TOWN := 250
 const MAX_NAME := 32
 
@@ -41,7 +47,29 @@ const REASONS := {
 	"not_your_town": "This town belongs to another god",
 	"unknown_building": "Unknown building",
 	"bad_rotation": "Rotation must be 0 to 3",
-	"locked": "Unlocks at a higher tier",
+	"locked": "Unlocks at a later stage",
+	"coming_later": "Comes with a later update",
+	"needs_tech": "Needs research first",
+	"landmark_built": "The town already has this landmark",
+	"needs_clay": "Needs clay: build near water",
+	"needs_ore": "Needs iron ore: build near rock",
+	"needs_sand": "Needs sand: build close to a river or lake",
+	"unknown_tech": "Unknown research",
+	"tech_known": "Already known",
+	"tech_locked": "This research comes with a later stage",
+	"tech_after": "Research what it builds on first",
+	"unknown_landmark": "Unknown landmark",
+	"landmark_unfinished": "The landmark is not finished yet",
+	"unknown_bonus": "Unknown bonus",
+	"same_bonus": "That bonus is already chosen",
+	"not_enough_faith": "Not enough faith",
+	"top_level": "This home can't grow further yet",
+	"needs_services": "The home needs services nearby first",
+	"join_needs_two": "Choose at least two homes",
+	"join_levels": "Only homes of the same level can be joined",
+	"join_too_big": "Too many homes to join into one building",
+	"join_shape": "The homes must touch and together form a rectangle",
+	"not_enough_goods": "Not enough materials in store",
 	"out_of_bounds": "Outside the world",
 	"outside_territory": "Outside the town's land",
 	"other_territory": "This land belongs to another town",
@@ -131,7 +159,13 @@ static func normalize(cmd: Dictionary) -> Dictionary:
 			c[k] = as_int(c[k])
 	if c.has("tile"):
 		c["tile"] = to_tile(c["tile"])
-	for k in ["type", "building", "name", "profession"]:
+	if c.has("structures"):
+		var list: Array = []
+		if c["structures"] is Array:
+			for v in c["structures"]:
+				list.append(as_int(v))
+		c["structures"] = list
+	for k in ["type", "building", "name", "profession", "tech", "landmark", "bonus"]:
 		if c.has(k):
 			c[k] = str(c[k])
 	if c.has("enabled"):
@@ -194,6 +228,30 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			return _check_upgrade(w, player, c)
 		"move_household":
 			return _check_move(w, player, c)
+		"research":
+			var town: Town = w.towns.get(int(c.get("town", -1)))
+			if town == null:
+				return fail("no_town")
+			if not _may_act(w, player, town):
+				return fail("not_your_town")
+			var tid := str(c.get("tech", ""))
+			var code := SimProgress.research_fail(w, town, tid)
+			if not code.is_empty():
+				return fail(code, ("%d needed" % SimProgress.coins_for_tech(w, town, tid)) if code == "not_enough_coins" else "")
+			return result(true, "", {"coins": SimProgress.coins_for_tech(w, town, tid)})
+		"choose_landmark_bonus":
+			return SimProgress.check_choice(w, player, c)
+		"join_homes":
+			var pv := SimHomes.join_preview(w, c.get("structures", []))
+			if not bool(pv["ok"]):
+				return fail(str(pv["code"]))
+			if not _may_act(w, player, w.towns.get(int(pv["town"]))):
+				return fail("not_your_town")
+			var jt: Town = w.towns[int(pv["town"])]
+			for g in pv["cost"]:
+				if SimTowns.stock(jt, str(g)) < int(pv["cost"][g]):
+					return fail("not_enough_goods", "%d %s" % [int(pv["cost"][g]), g])
+			return result(true, "", {"preview": pv})
 		"accept_settlers", "decline_settlers":
 			var town: Town = w.towns.get(int(c.get("town", -1)))
 			if town == null:
@@ -248,7 +306,11 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			out.merge(SimSetup.join_player(w, int(c["player"]), str(c.get("name", ""))), true)
 		"place_blueprint":
 			var town: Town = w.towns[int(c["town"])]
+			var fee := SimCoins.build_fee(w, town, str(c["building"]))
 			var s := SimConstruction.create(w, town, str(c["building"]), c["tile"], int(c.get("rotation", 0)), player)
+			if fee > 0:
+				s.fee_paid = SimEconomy.spend(w, town, "construction", fee)
+				out["coins"] = s.fee_paid
 			out["id"] = s.id
 		"cancel_blueprint":
 			out["refund"] = SimConstruction.cancel(w, w.structures[int(c["structure"])])
@@ -272,8 +334,19 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			out["profession"] = p.profession
 		"upgrade":
 			var s: Structure = w.structures[int(c["structure"])]
-			SimConstruction.start_upgrade(w, s, str(c["building"]))
+			if SimCatalog.is_home(SimCatalog.building(s.type)):
+				SimHomes.start_upgrade(w, s)
+				out["level"] = s.level
+			else:
+				SimConstruction.start_upgrade(w, s, str(c.get("building", upgrade_target(s.type))))
 			out["id"] = s.id
+		"research":
+			SimProgress.start_research(w, w.towns[int(c["town"])], str(c["tech"]))
+		"choose_landmark_bonus":
+			out.merge(SimProgress.choose(w, player, c), true)
+		"join_homes":
+			var j := SimHomes.join(w, c["structures"])
+			out["id"] = j.id
 		"move_household":
 			var hh: Household = w.households[int(c["household"])]
 			SimTowns.move_household(w, hh, int(c["home"]))
@@ -373,6 +446,11 @@ static func _check_upgrade(w: World, player: int, c: Dictionary) -> Dictionary:
 	var town: Town = w.towns.get(s.town_id)
 	if not _may_act(w, player, town):
 		return fail("not_your_town")
+	if SimCatalog.is_home(SimCatalog.building(s.type)):
+		var why := SimHomes.upgrade_fail(w, town, s)
+		if not why.is_empty():
+			return fail(str(why["code"]), str(why["detail"]))
+		return result(true, "", {"level": s.level + 1, "cost": SimHomes.upgrade_cost(s, s.level + 1)})
 	if s.state != Structure.State.DONE:
 		return fail("busy_upgrading" if not s.upgrade_from.is_empty() else "not_finished")
 	var to := str(c.get("building", upgrade_target(s.type)))
@@ -396,9 +474,9 @@ static func _check_move(w: World, player: int, c: Dictionary) -> Dictionary:
 		return fail("other_town")
 	if home.id == hh.home_id:
 		return fail("same_home")
-	var b := SimCatalog.building(home.type)
+	var cap := SimHomes.capacity(home)
 	var load := SimTowns.home_load(w, home.id)
-	if load.y >= int(b.get("households", 0)) or load.x + SimTowns.members(w, hh).size() > int(b.get("beds", 0)):
+	if load.y >= cap.y or load.x + SimTowns.members(w, hh).size() > cap.x:
 		return fail("no_room")
 	return result(true)
 
@@ -410,8 +488,17 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 		return fail("unknown_building")
 	if rotation < 0 or rotation > 3:
 		return fail("bad_rotation")
-	if int(b["tier_index"]) > maxi(town.tier, Town.Tier.HAMLET):
-		return fail("locked", SimCatalog.TIER_IDS[int(b["tier_index"])].capitalize())
+	var lock := SimProgress.unlock_fail(town, b)
+	if not lock.is_empty():
+		return fail(str(lock["code"]), str(lock["detail"]))
+	if ignore_id == 0 and SimCatalog.is_landmark(b):
+		for sid in SimTowns.index(w, town.id)["all"]:
+			if (w.structures[sid] as Structure).type == building_id:
+				return fail("landmark_built")
+	if ignore_id == 0:
+		var fee := SimCoins.build_fee(w, town, building_id)
+		if fee > town.treasury:
+			return fail("not_enough_coins", "%d needed" % fee)
 	var fp := SimCatalog.footprint(b, rotation)
 	if tile.x < 0 or tile.y < 0 or tile.x + fp.x > w.size or tile.y + fp.y > w.size:
 		return fail("out_of_bounds")
@@ -499,6 +586,9 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 	elif need == "rock":
 		if count_rock_nearby(w, tile, fp, SimCatalog.bali("nearby.rock_radius", 8)) < SimCatalog.bali("nearby.rock_min_tiles", 3):
 			return fail("needs_rock")
+	elif SimDeposits.KINDS.has(need):
+		if not SimDeposits.site_ok(w, need, tile, fp):
+			return fail(SimDeposits.fail_code(need))
 	return result(true)
 
 

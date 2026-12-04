@@ -14,6 +14,7 @@ var _town_menu: PopupMenu
 var _tier_icon: TextureRect
 var _tier_text: Label
 var _tier_bar: ProgressBar
+var _research_btn: Button
 var _town_box: HBoxContainer
 var _chips: Dictionary = {}       ## key -> {panel, value, caption}
 var _date: Label
@@ -47,6 +48,7 @@ func _ready() -> void:
 	for spec: Array in [
 		["people", "people", "Villagers"], ["beds", "bed", "Beds"], ["food", "food", "Food"],
 		["wood", "wood", "Wood"], ["stone", "stone", "Stone"], ["tools", "tools", "Tools"],
+		["goods", "goods", "Goods"], ["bricks", "bricks", "Bricks"],
 		["coins", "coins", "Coins"], ["faith", "faith", "Faith"], ["happiness", "smile", "Happiness"],
 		["attract", "star", "Appeal"],
 	]:
@@ -97,6 +99,11 @@ func _build_town(row: HBoxContainer) -> void:
 	_tier_bar.custom_minimum_size = Vector2(70, 6)
 	_tier_bar.add_theme_stylebox_override("background", GameUiStyle.flat(Color(1, 1, 1, 0.12), Color(0, 0, 0, 0), 0, 3, Vector4.ZERO))
 	tier_row.add_child(_tier_bar)
+	_research_btn = GameUiStyle.button("", "GhostButton", func() -> void: ui.toggle_research(), tr("Research (T)"))
+	_research_btn.icon = UiIcons.icon("research", 32)
+	_research_btn.add_theme_constant_override("icon_max_width", 16)
+	_research_btn.add_theme_font_size_override("font_size", GameUiStyle.FONT_MIN)
+	tier_row.add_child(_research_btn)
 	v.add_child(tier_row)
 	box.add_child(v)
 	box.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -118,7 +125,7 @@ func _chip(key: String, glyph: String, caption: String) -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	var h := GameUiStyle.hbox(6)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tex: Texture2D = UiIcons.icon(glyph, 52) if glyph in ["food", "wood", "stone", "tools", "coins", "faith"] else UiIcons.glyph(glyph, 52)
+	var tex: Texture2D = UiIcons.icon(glyph, 52) if glyph in ["food", "wood", "stone", "tools", "goods", "bricks", "coins", "faith"] else UiIcons.glyph(glyph, 52)
 	h.add_child(_icon(tex, 26))
 	var v := GameUiStyle.vbox(-4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -299,7 +306,7 @@ func _hook_game() -> void:
 
 func _on_slowed_down(text: String) -> void:
 	if ui != null and not text.is_empty():
-		ui.toast(tr(text), "info")
+		ui.toast(tr(text), "info", "slowed_down")
 	_sync_speed()
 
 
@@ -413,7 +420,7 @@ func refresh() -> void:
 		_town_btn.text = t.name + ("  ▾" if w.towns.size() > 1 else "")
 		var checks := GameUiData.tier_checklist(w, t, s)
 		var prog := GameUiData.tier_progress(checks)
-		if t.tier >= Town.Tier.TOWN:
+		if SimProgress.at_top(t):
 			_tier_text.text = GameUiData.tier_name(t.tier)
 			_tier_bar.visible = false
 		else:
@@ -430,7 +437,17 @@ func refresh() -> void:
 			for c in checks:
 				tip += "\n  %s %s  (%s)" % ["✓" if bool(c["done"]) else "·", str(c["label"]), str(c["value"])]
 		_town_box.tooltip_text = tip
-		_tier_icon.modulate = [Color(0.8, 0.7, 0.6), Color.WHITE, Color(1.0, 0.95, 0.75), Color(1.0, 0.9, 0.55)][clampi(t.tier, 0, 3)]
+		_tier_icon.modulate = Color(0.8, 0.7, 0.6).lerp(Color(1.0, 0.85, 0.4), float(t.tier) / float(SimProgress.stage_count() - 1))
+		var r := SimProgress.research(t)
+		var cur := str(r.get("current", ""))
+		if cur.is_empty():
+			_research_btn.text = "!" if not SimProgress.required_techs(t.tier).is_empty() else ""
+			_research_btn.tooltip_text = tr("Research (T): nothing is being researched")
+		else:
+			var cost := float(SimProgress.tech(cur).get("cost", 1))
+			var pct := int(100.0 * float((r.get("progress", {}) as Dictionary).get(cur, 0.0)) / maxf(1.0, cost))
+			_research_btn.text = "%d%%" % pct
+			_research_btn.tooltip_text = tr("Research (T): %s, %d%%") % [tr(str(SimProgress.tech(cur).get("name", cur))), pct]
 	# Chips.
 	var people := int(s["people"])
 	_set_chip("people", str(people), tr("%d villagers in %d households\n%d children, %d elders\n%d work, %d without a job\nClick: village register (P)") %
@@ -443,8 +460,11 @@ func refresh() -> void:
 	_set_chip("food", tr("%s d") % ("%.1f" % fd if fd < 10.0 else str(int(fd))),
 		tr("%d food in the stores\nEnough for %.1f days at today's appetite\nBelow 2 days people start to go hungry") % [int(s["food"]), fd],
 		2 if fd < 1.0 else (1 if fd < 2.0 else 0))
-	for g in ["wood", "stone", "tools"]:
-		var v := int(s[g])
+	for g in ["goods", "bricks"]:
+		var shown := t != null and (int(s.get(g, 0)) > 0 or t.tier >= (Town.Tier.MARKET_TOWN if g == "goods" else Town.Tier.TOWN))
+		(_chips[g]["panel"] as Control).visible = shown
+	for g in ["wood", "stone", "tools", "goods", "bricks"]:
+		var v := int(s.get(g, 0))
 		var need := _site_need(w, t, g)
 		var tip := tr("%d %s in the stores") % [v, tr(g)]
 		if need > 0:
