@@ -35,15 +35,25 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 	var site_cap := 3 if town.tier < Town.Tier.INDUSTRIAL_CITY else 5
 	var open_sites := 0   # (road tiles don't count: an access road is many tiles;
 	var road_sites := 0   # in a modern town nor homes: services must not queue behind them)
+	var home_sites := 0
 	for sid in idx["sites"]:
 		var sb := SimCatalog.building((w.structures[sid] as Structure).type)
 		if SimCatalog.is_road(sb):
 			road_sites += 1
 		elif not (SimCatalog.is_home(sb) and town.tier >= Town.Tier.INDUSTRIAL_CITY):
 			open_sites += 1
+		if SimCatalog.is_home(sb):
+			home_sites += 1
 	if open_sites >= site_cap and not famine:
 		return out
 	var want := _next_building(w, town, style)
+	if SimCatalog.is_home(SimCatalog.building(want)) and home_sites >= HOME_SITES_MAX:
+		# (homes outside the cap, but not without end: unbuilt homes wait for
+		# the same builders and fill the land the services need)
+		_skip_today(w, town, want)
+		want = _next_building(w, town, style)
+		if SimCatalog.is_home(SimCatalog.building(want)):
+			return out
 	if open_sites >= site_cap and want != "farm_field":
 		return out
 	if want.is_empty():
@@ -97,11 +107,7 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 		if roads.is_empty():
 			# Nowhere to put it and no land to open: try the other wants
 			# until tomorrow (one stuck want must not stall the town).
-			var sk: Dictionary = w.cache.get("ap_skip_%d" % town.id, {})
-			if int(sk.get("day", -1)) != w.day():
-				sk = {"day": w.day()}
-			sk[want] = true
-			w.cache["ap_skip_%d" % town.id] = sk
+			_skip_today(w, town, want)
 	return out
 
 
@@ -397,6 +403,9 @@ static func _make_room(w: World, town: Town, want: String, near: Vector2i, reach
 	return {"type": "demolish", "structure": best_id}
 
 
+## Unbuilt homes at once (outside the site cap of a modern town).
+const HOME_SITES_MAX := 4
+
 ## An access road to the nearest free spot for `id` within `reach` of
 ## `near` that only lacks a road (a deposit building's spot must also sit on
 ## its deposit): the shortest dirt road from the existing roads to the spot's
@@ -579,6 +588,14 @@ static func _road_near(w: World, tile: Vector2i, fp: Vector2i, dist: int) -> boo
 
 
 ## A want that found no spot today (think() marks it).
+static func _skip_today(w: World, town: Town, id: String) -> void:
+	var sk: Dictionary = w.cache.get("ap_skip_%d" % town.id, {})
+	if int(sk.get("day", -1)) != w.day():
+		sk = {"day": w.day()}
+	sk[id] = true
+	w.cache["ap_skip_%d" % town.id] = sk
+
+
 static func _skipped(w: World, town: Town, id: String) -> bool:
 	var sk: Dictionary = w.cache.get("ap_skip_%d" % town.id, {})
 	return int(sk.get("day", -1)) == w.day() and sk.has(id)

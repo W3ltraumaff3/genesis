@@ -692,3 +692,29 @@ func test_tenants_work_the_fields_first_in_a_food_shortage() -> void:
 	var st := SimTenants.compute_staffing(w, town)
 	assert_eq(int(st.get(field.id, 0)), 1, "short of food: the field first")
 	assert_eq(int(st.get(healer.id, 0)), 0, "then the rest")
+
+
+func _home_blueprints(cmds: Array[Dictionary]) -> int:
+	var n := 0
+	for c in cmds:
+		if str(c.get("type", "")) == "place_blueprint" and SimCatalog.is_home(SimCatalog.building(str(c.get("building", "")))):
+			n += 1
+	return n
+
+
+func test_bot_keeps_unbuilt_homes_bounded_in_a_modern_town() -> void:
+	# Homes sit outside a modern town's site cap, but not without end: a
+	# crowd of homeless must not bury the land under unbuilt cottages.
+	town.tier = Town.Tier.INDUSTRIAL_CITY
+	town.stock["wood"] = 2000
+	town.stock["stone"] = 500
+	town.treasury = 500
+	town.homeless = 120
+	assert_eq(_home_blueprints(SimAutoPlayer.think(w, town)), 1, "homeless people get a cottage")
+	for i in SimAutoPlayer.HOME_SITES_MAX:
+		var b := SimCatalog.building("cottage")
+		var t := _spot(Vector2i(int(b["w"]), int(b["h"])))
+		SimConstruction.create(w, town, "cottage", t, 0, 1)
+	town.homeless = 120
+	for i in 3:
+		assert_eq(_home_blueprints(SimAutoPlayer.think(w, town)), 0, "no more homes while %d wait unbuilt" % SimAutoPlayer.HOME_SITES_MAX)
