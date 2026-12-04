@@ -195,7 +195,10 @@ static func progress_moves(w: World, town: Town) -> Array[Dictionary]:
 	if SimCoins.active(w, town) and _count(w, town, "town_hall") > 0:
 		var lm := SimProgress.landmark_for_stage(town.tier)
 		var saving := not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) 			and SimCoins.build_fee(w, town, lm) > town.treasury
-		var want := "high" if saving else "normal"
+		# ...and while the treasury can't carry three days of upkeep (closed
+		# services lose their coverage).
+		var thin := town.treasury < 3 * SimCoins.upkeep_per_day(w, town)
+		var want := "high" if saving or thin else "normal"
 		if str(town.policies.get("tax", "normal")) != want:
 			out.append({"type": "set_policy", "town": town.id, "policy": "tax", "value": want})
 	var r := SimProgress.research(town)
