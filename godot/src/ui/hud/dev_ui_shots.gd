@@ -476,6 +476,8 @@ func _scenes(w: World, t: Town) -> void:
 	await _miracle_target_shots(w, t)
 	# 16. Living villagers: a prayer answered from the Prayers tab, dreams, bubbles.
 	await _living_shots(w, t)
+	# 17. Every build bar category, scrolled end to end (cropped to the bar).
+	await _build_bar_shots(t)
 
 
 func _miracle_target_shots(w: World, t: Town) -> void:
@@ -614,6 +616,58 @@ func _living_shots(w: World, t: Town) -> void:
 		var vis := (vb.people.visible_people(ValleyBubbles.MAX_DIST, root.get_camera_3d()) as Dictionary) if vb.people != null else {}
 		print("bubbles: shown %d, active %d, visible people %d, enabled %s" % [vb.shown(), vb.picker.active.size(), vis.size(), vb.enabled])
 	await _shot("30_bubbles")
+
+
+## 31_build_<category>_<n>: the build bar of every category, page by page,
+## at a mid-game stage (some cards open, later ones locked), cropped to the
+## bar so all cards of all stages can be reviewed at once.
+func _build_bar_shots(t: Town) -> void:
+	if not only.is_empty() and not only.has("31"):
+		return
+	var keep := t.tier
+	t.tier = Town.Tier.CITY
+	for cat in BuildBar.CATEGORIES:
+		ui.build_bar.set_category(cat)
+		ui.build_bar.refresh()
+		await _frames(4)
+		var sc: ScrollContainer = ui.build_bar._scroll
+		var page := maxf(sc.size.x - 60.0, 200.0)
+		var total := float(ui.build_bar._items.get_combined_minimum_size().x)
+		var k := 0
+		var pos := 0.0
+		while true:
+			sc.scroll_horizontal = int(pos)
+			await _frames(4)
+			var name := "31_build_%s_%d" % [cat, k]
+			_check_onscreen(name)
+			_check_cards(name)
+			if DisplayServer.get_name() != "headless":
+				var img := root.get_texture().get_image()
+				var r := Rect2i(ui.build_bar.get_global_rect().grow(8.0)).intersection(Rect2i(Vector2i.ZERO, img.get_size()))
+				img.get_region(r).save_jpg(out_dir.path_join("game_" + name + suffix + ".jpg"), 0.9)
+			print("shot ", name)
+			k += 1
+			pos += page
+			if pos >= total - sc.size.x + page or k > 12:
+				break
+	t.tier = keep
+	ui.build_bar.set_category("homes")
+
+
+## Card contents that do not fit their card (names may trim, costs must not).
+func _check_cards(shot: String) -> void:
+	for id in ui.build_bar._item_btns:
+		var btn: Button = ui.build_bar._item_btns[id]["button"]
+		var v := btn.get_child(0) as Control
+		var need := v.get_combined_minimum_size()
+		if need.x > btn.size.x - 11.0 or need.y > btn.size.y - 11.0:
+			print("OFFSCREEN ", shot, " card ", id, " content ", need, " card ", btn.size)
+			offscreen += 1
+	for g in ui.build_bar._items.get_children():
+		var head := (g as Control).find_children("*", "Label", true, false)
+		if not head.is_empty() and (head[0] as Label).get_line_count() > 1:
+			print("OFFSCREEN ", shot, " stage header wraps ", (head[0] as Label).text)
+			offscreen += 1
 
 
 func _pick_adult(w: World, t: Town) -> int:

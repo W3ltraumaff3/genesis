@@ -85,6 +85,46 @@ static func generate(w: World) -> void:
 			break
 
 
+## Solo and rival-gods valleys: every town site holds every kind (the
+## missing ones are added poor, grade 1, on the best land for them, else any
+## dry tile of the site's ring); co-op valleys keep their unequal sites (the
+## reason to trade). Idempotent and deterministic (own random stream); also
+## run on load, so older solo/rival saves get the missing kinds.
+static func complete_kinds(w: World) -> void:
+	if w.mode == "coop" or w.town_sites.is_empty() or w.ground.size() != w.size * w.size:
+		return
+	var r := RandomNumberGenerator.new()
+	r.seed = SimRng.derive_seed(w.seed, "deposits_all")
+	var sites: Array = w.town_sites.duplicate()
+	sites.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["id"]) < int(b["id"]))
+	for site: Dictionary in sites:
+		var sid := int(site["id"])
+		var have := {}
+		for d in w.deposits:
+			if int(d["site"]) == sid and int(d["grade"]) > 0:
+				have[str(d["kind"])] = true
+		for kind in kinds():
+			if have.has(kind):
+				continue
+			var t := _best_spot(w, kind, site["tile"], int(site["radius"]), r)
+			if t == NONE:
+				t = _any_dry(w, site["tile"], int(site["radius"]), r)
+			if t != NONE:
+				_add(w, kind, t, 1, sid)
+
+
+## A dry tile in the site's deposit ring (NONE after 64 tries).
+static func _any_dry(w: World, center: Vector2i, radius: int, r: RandomNumberGenerator) -> Vector2i:
+	var ring: Array = cfg("ring", [0.35, 0.85])
+	for k in 64:
+		var a := r.randf() * TAU
+		var d := lerpf(float(ring[0]), float(ring[1]), sqrt(r.randf())) * float(radius)
+		var t := center + Vector2i(roundi(cos(a) * d), roundi(sin(a) * d))
+		if _dry(w, t):
+			return t
+	return NONE
+
+
 static func _add(w: World, kind: String, tile: Vector2i, grade: int, site: int) -> void:
 	var radius := int(cfg("rich_radius", 5)) if grade >= 2 else int(cfg("poor_radius", 3))
 	w.deposits.append({"id": w.deposits.size() + 1, "kind": kind, "tile": tile, "radius": radius, "grade": grade, "site": site})

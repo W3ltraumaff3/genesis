@@ -84,7 +84,8 @@
       "jobs": {
         "farmer": 2
       },
-      "produces": "food"
+      "produces": "food",
+      "tenant_jobs": true
     },
     {
       "id": "woodcutter",
@@ -228,7 +229,8 @@
       "food_bonus": 1.5,
       "coverage": {
         "bakery": 12
-      }
+      },
+      "tenant_jobs": true
     },
     {
       "id": "market",
@@ -251,7 +253,8 @@
       "coverage": {
         "market": 16
       },
-      "upkeep": 1
+      "upkeep": 1,
+      "tenant_jobs": true
     },
     {
       "id": "tavern",
@@ -297,7 +300,8 @@
       "coverage": {
         "health": 14
       },
-      "upkeep": 1
+      "upkeep": 1,
+      "tenant_jobs": true
     },
     {
       "id": "house",
@@ -362,7 +366,8 @@
         "school": 16
       },
       "knowledge": 6.0,
-      "upkeep": 2
+      "upkeep": 2,
+      "tenant_jobs": true
     },
     {
       "id": "chapel",
@@ -830,7 +835,8 @@
       "coverage": {
         "school": 20
       },
-      "upkeep": 3
+      "upkeep": 3,
+      "tenant_jobs": true
     },
     {
       "id": "founders_totem",
@@ -1471,7 +1477,8 @@
       "coverage": {
         "health": 28
       },
-      "upkeep": 6
+      "upkeep": 6,
+      "tenant_jobs": true
     },
     {
       "id": "apartment",
@@ -1505,7 +1512,7 @@
       ],
       "cost": {
         "bricks": 60,
-        "steel": 40,
+        "steel": 24,
         "tools": 10
       },
       "work_hours": 36,
@@ -1513,7 +1520,7 @@
         "craftsman": 4
       },
       "coverage": {
-        "power": 18
+        "power": 24
       },
       "upkeep": 8,
       "tech": "electricity",
@@ -1581,7 +1588,8 @@
       },
       "upkeep": 3,
       "needs_power": true,
-      "tenant_jobs": true
+      "tenant_jobs": true,
+      "business_coins": 2
     },
     {
       "id": "fire_station",
@@ -1605,7 +1613,8 @@
         "safety": 22
       },
       "upkeep": 4,
-      "tech": "fire_brigades"
+      "tech": "fire_brigades",
+      "tenant_jobs": true
     },
     {
       "id": "police_station",
@@ -1629,7 +1638,8 @@
         "safety": 22
       },
       "upkeep": 4,
-      "tech": "fire_brigades"
+      "tech": "fire_brigades",
+      "tenant_jobs": true
     },
     {
       "id": "highrise",
@@ -1725,7 +1735,8 @@
       },
       "upkeep": 8,
       "needs_power": true,
-      "tech": "higher_learning"
+      "tech": "higher_learning",
+      "tenant_jobs": true
     },
     {
       "id": "stadium",

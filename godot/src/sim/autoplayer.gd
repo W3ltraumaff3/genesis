@@ -30,10 +30,31 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 		out.append_array(maybe_upgrade(w, town))
 		out.append_array(progress_moves(w, town))
 	var famine := town.food_days < 2.0 and town.population > 0 and not _site_of(w, town, "farm_field")
-	if (idx["sites"] as Array).size() >= 3 and not famine:
+	# Open sites at once: three, five in a modern town (more builders, and the
+	# last coverage gaps must not wait behind homes and woodcutters).
+	var site_cap := 3 if town.tier < Town.Tier.INDUSTRIAL_CITY else 5
+	var open_sites := 0   # (road tiles don't count: an access road is many tiles;
+	var road_sites := 0   # in a modern town nor homes: services must not queue behind them)
+	var home_sites := 0
+	for sid in idx["sites"]:
+		var sb := SimCatalog.building((w.structures[sid] as Structure).type)
+		if SimCatalog.is_road(sb):
+			road_sites += 1
+		elif not (SimCatalog.is_home(sb) and town.tier >= Town.Tier.INDUSTRIAL_CITY):
+			open_sites += 1
+		if SimCatalog.is_home(sb):
+			home_sites += 1
+	if open_sites >= site_cap and not famine:
 		return out
 	var want := _next_building(w, town, style)
-	if (idx["sites"] as Array).size() >= 3 and want != "farm_field":
+	if SimCatalog.is_home(SimCatalog.building(want)) and home_sites >= HOME_SITES_MAX:
+		# (homes outside the cap, but not without end: unbuilt homes wait for
+		# the same builders and fill the land the services need)
+		_skip_today(w, town, want)
+		want = _next_building(w, town, style)
+		if SimCatalog.is_home(SimCatalog.building(want)):
+			return out
+	if open_sites >= site_cap and want != "farm_field":
 		return out
 	if want.is_empty():
 		return out
@@ -69,13 +90,16 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 		if not clear.is_empty():
 			out.append(clear)
 			return out
-		# Free land that only lacks a road: lay an access road to it.
-		var access := access_road(w, town, want, near, reach)
+		# Free land that only lacks a road: lay an access road to it (one
+		# road at a time: unbuilt road tiles wait for the same builders).
+		var access: Array[Dictionary] = []
+		if road_sites < 12:
+			access = access_road(w, town, want, near, reach)
 		if not access.is_empty():
 			out.append_array(access)
 			return out
 		var roads: Array[Dictionary] = []
-		if (idx["roads"] as Array).size() < 12 + 2 * ((idx["all"] as Array).size() - (idx["roads"] as Array).size()):
+		if road_sites < 12 and (idx["roads"] as Array).size() < 12 + 2 * ((idx["all"] as Array).size() - (idx["roads"] as Array).size()):
 			# No spot near a road: open up new land (bounded, so a town never
 			# lays roads forever when something simply can't be built).
 			roads = extend_roads(w, town, 8, near if near != town.center else Vector2i(-1, -1))
@@ -83,11 +107,7 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 		if roads.is_empty():
 			# Nowhere to put it and no land to open: try the other wants
 			# until tomorrow (one stuck want must not stall the town).
-			var sk: Dictionary = w.cache.get("ap_skip_%d" % town.id, {})
-			if int(sk.get("day", -1)) != w.day():
-				sk = {"day": w.day()}
-			sk[want] = true
-			w.cache["ap_skip_%d" % town.id] = sk
+			_skip_today(w, town, want)
 	return out
 
 
@@ -95,11 +115,15 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 ## into tents while food is plentiful); lets the others move on.
 static func answer_settlers(w: World, town: Town, style: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var pop_now := SimTowns.residents(w, town.id).size()
 	for g: Dictionary in w.pending_settlers.get(town.id, []):
 		var fits := SimMigration.group_fits(w, town, g)
 		# Greedy also takes people into tents when it can build them a home soon.
 		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0 			and SimTowns.stock(town, "wood") >= int(SimCatalog.building("cottage")["cost_int"].get("wood", 16))
-		if (fits and town.food_days > 1.5) or bold:
+		# (a grown town takes newcomers only with food in store: every named
+		# villager eats about two meals a day, and famines empty cities)
+		var fed := town.food_days > (1.5 if pop_now < 60 else 8.0)
+		if (fits and fed) or (bold and fed):
 			out.append({"type": "accept_settlers", "town": town.id, "group": g["id"]})
 			break   # one group per think: the next answer sees the new beds
 	return out
@@ -292,8 +316,10 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		if pop < 40 or SimProgress.population(w, town) < need or _skipped(w, town, "_stage") or _stage_wants(w, town).is_empty():
 			return "cottage"
 	# (more fields in a famine: fields far out yield less, and people leave)
-	var farm_cap := 2 + pop / 5 if town.food_days >= 2.0 else 4 + pop / 3
-	if town.food_days < 6.0 and farms < farm_cap and not _skipped(w, town, "farm_field"):
+	# (a field feeds about four to five villagers; idle hands go to new fields)
+	var farm_cap := 2 + pop / 4 if town.food_days >= 2.0 else 4 + pop / 2
+	var food_aim := 6.0 if pop < 60 else 10.0   # a city keeps a bigger store
+	if town.food_days < food_aim and farms < farm_cap and not _skipped(w, town, "farm_field"):
 		return "farm_field"
 	if style == "passive":
 		return ""
@@ -304,7 +330,7 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 	# The stage's landmark: the next stage needs it, so it starts early
 	# (after the first quarry and workshop: its phases want stone and tools).
 	var lm := SimProgress.landmark_for_stage(town.tier)
-	if pop >= 6 and not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm):
+	if pop >= 6 and not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm) and not _skipped(w, town, lm):
 		return lm
 	# A second (third) quarry while stone runs short: landmarks and services eat stone.
 	if (SimTowns.stock(town, "stone") < 20 and _count(w, town, "quarry") in [1, 2] and _count(w, town, "quarry") < 1 + pop / 40 			and in_reach(w, town, "rock") and _can_build(town, "quarry")) and not _skipped(w, town, "quarry"):
@@ -376,6 +402,9 @@ static func _make_room(w: World, town: Town, want: String, near: Vector2i, reach
 	w.cache[key] = w.day()
 	return {"type": "demolish", "structure": best_id}
 
+
+## Unbuilt homes at once (outside the site cap of a modern town).
+const HOME_SITES_MAX := 4
 
 ## An access road to the nearest free spot for `id` within `reach` of
 ## `near` that only lacks a road (a deposit building's spot must also sit on
@@ -559,6 +588,14 @@ static func _road_near(w: World, tile: Vector2i, fp: Vector2i, dist: int) -> boo
 
 
 ## A want that found no spot today (think() marks it).
+static func _skip_today(w: World, town: Town, id: String) -> void:
+	var sk: Dictionary = w.cache.get("ap_skip_%d" % town.id, {})
+	if int(sk.get("day", -1)) != w.day():
+		sk = {"day": w.day()}
+	sk[id] = true
+	w.cache["ap_skip_%d" % town.id] = sk
+
+
 static func _skipped(w: World, town: Town, id: String) -> bool:
 	var sk: Dictionary = w.cache.get("ap_skip_%d" % town.id, {})
 	return int(sk.get("day", -1)) == w.day() and sk.has(id)
@@ -586,12 +623,12 @@ static func _stage_wants(w: World, town: Town) -> String:
 		if _count(w, town, id) == 0 and _can_build(town, id) and _chain_ready(w, town, id) and _affordable(w, town, id) 				and not _skipped(w, town, id):
 			return id
 	var lm := SimProgress.landmark_for_stage(town.tier)
-	if not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm):
+	if not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm) and not _skipped(w, town, lm):
 		return lm   # (its coins first: an unaffordable want must not block the others)
 	# Chains of stages 5-10: raw material first, then the workshop.
 	for pair: Array in CHAINS:
 		for id in pair:
-			if _count(w, town, str(id)) == 0 and _can_build(town, str(id)) and _chain_ready(w, town, str(id)) 					and _deposit_in_reach(w, town, str(id)) and _affordable(w, town, str(id)):
+			if _count(w, town, str(id)) == 0 and _can_build(town, str(id)) and _chain_ready(w, town, str(id)) 					and _deposit_in_reach(w, town, str(id)) and _affordable(w, town, str(id)) and not _skipped(w, town, str(id)):
 				return str(id)
 	# More of a chain while its material runs short (late stages eat bricks,
 	# steel and concrete by the cartload).
@@ -600,7 +637,7 @@ static func _stage_wants(w: World, town: Town) -> String:
 		var id := str(row[1])
 		var have := _count(w, town, id)
 		if have > 0 and have < int(row[2]) and SimTowns.stock(town, good) < int(row[3]) and _can_build(town, id) \
-				and _chain_ready(w, town, id) and _affordable(w, town, id) and not _site_of(w, town, id):
+				and _chain_ready(w, town, id) and _affordable(w, town, id) and not _site_of(w, town, id) and not _skipped(w, town, id):
 			return id
 	var cov: Dictionary = (req.get("coverage", {}) as Dictionary).duplicate()
 	# Homes upgrade to the stage's required level only where they have its
@@ -626,8 +663,11 @@ static func _stage_wants(w: World, town: Town) -> String:
 		if share.y == 0 or float(share.x) / float(share.y) >= float(cov[k]):
 			continue
 		var id := _provider(w, town, k)
-		if not _can_build(town, id) or not _affordable(w, town, id) or _skipped(w, town, id) or _site_of(w, town, id):
-			continue   # (one site at a time: it covers the homes once done)
+		# (one site at a time: it covers the homes once done; two for the
+		# late networks, which cover a whole district each but build slowly)
+		var max_sites := 2 if k in ["power", "transport", "safety"] and town.treasury > 1000 else 1
+		if not _can_build(town, id) or not _affordable(w, town, id) or _skipped(w, town, id) or _sites_of(w, town, id) >= max_sites:
+			continue
 		if not _providers_working(w, town, id):
 			continue   # closed or unstaffed ones first (more would only add upkeep)
 		# Near an uncovered home, a different one each day: a crowded corner
@@ -687,9 +727,10 @@ static func _providers_working(w: World, town: Town, id: String) -> bool:
 		jobs = int(raw)
 	if jobs <= 0:
 		return true
+	var tenants := SimTenants.sim_staffing(w, town)
 	for sid in SimTowns.index(w, town.id)["all"]:
 		var s: Structure = w.structures[sid]
-		if s.type == id and s.state == Structure.State.DONE and SimTowns.workers_of(w, sid) == 0 and SimTenants.staffed(w, sid) == 0:
+		if s.type == id and s.state == Structure.State.DONE and SimTowns.workers_of(w, sid) + int(tenants.get(sid, 0)) == 0:
 			return false
 	return true
 
@@ -745,7 +786,17 @@ const CHAINS: Array = [["clay_pit", "brickworks"], ["iron_mine", "smithy"], ["sh
 ## [good, building, at most, build another below this stock].
 const MORE_WHEN_SHORT: Array = [["bricks", "clay_pit", 3, 60], ["bricks", "brickworks", 3, 60], ["stone", "quarry", 4, 40],
 	["steel", "iron_mine", 3, 40], ["steel", "coal_mine", 3, 40], ["steel", "steel_mill", 3, 40], ["concrete", "cement_works", 3, 60],
-	["goods", "factory", 2, 20], ["wood", "woodcutter", 6, 40]]
+	["goods", "factory", 2, 20], ["wood", "woodcutter", 6, 40],
+	# (coal feeds steel, concrete and goods at once: one mine per consumer)
+	["concrete", "coal_mine", 5, 60], ["goods", "coal_mine", 6, 20]]
+
+
+static func _sites_of(w: World, town: Town, id: String) -> int:
+	var n := 0
+	for sid in SimTowns.index(w, town.id)["sites"]:
+		if (w.structures[sid] as Structure).type == id:
+			n += 1
+	return n
 
 
 static func _site_of(w: World, town: Town, id: String) -> bool:
@@ -802,7 +853,9 @@ static func _chain_ready(w: World, town: Town, id: String) -> bool:
 		"steel_mill": ["iron_mine", "coal_mine"], "factory": ["coal_mine"], "cement_works": ["coal_mine", "quarry"]}
 	for r in raw.get(id, []):
 		# (a site without that deposit buys the material from traders)
-		if _count(w, town, str(r)) == 0 and _deposit_in_reach(w, town, str(r)):
+		# (nor wait while the raw building finds no land today: the workshop
+		# the next stage asks for comes first, its material is bought)
+		if _count(w, town, str(r)) == 0 and _deposit_in_reach(w, town, str(r)) and not _skipped(w, town, str(r)):
 			return false
 	return true
 
@@ -835,24 +888,29 @@ static func buy_materials(w: World, town: Town) -> Array[Dictionary]:
 	var hl: Dictionary = SimProgress.stage_req(mini(town.tier + 1, SimProgress.open_top())).get("home_levels", {})
 	for lv in hl:
 		if SimHomes.lots_at_level(w, town, int(lv)) < int(hl[lv]):
-			for g in SimHomes.level_def(int(lv)).get("upgrade_per_tile", {}):
+			var d := SimHomes.level_def(int(lv))
+			for g in (d.get("upgrade_per_tile", {}) as Dictionary).keys() + (d.get("upgrade_per_lot", {}) as Dictionary).keys():
 				upgrade_goods[str(g)] = true
-	for g in ["food", "stone", "wood", "tools", "bricks", "steel", "concrete"]:
+	for g in ["food", "stone", "wood", "tools", "bricks", "steel", "concrete", "goods"]:
 		# Food whenever it runs out (a famine empties a city in weeks).
 		if g == "food":
 			if town.food_days >= 3.0 or town.population == 0:
 				continue
 		# The later materials only for a site that waits for them (even with
 		# a workshop of their own: a slow chain must not stall a landmark).
-		elif g in ["bricks", "steel", "concrete"]:
+		elif g in ["bricks", "steel", "concrete", "goods"]:
 			var need := int(short.get(g, 0))
 			if upgrade_goods.has(g):
 				need = maxi(need, 30)   # home upgrades the next stage needs
 			if need <= 0 or SimTowns.stock(town, g) >= need:
 				continue
-		elif SimTowns.stock(town, g) >= (5 if g == "tools" else 20) or _count(w, town, str(makers[g])) > 0:
-			continue
+		elif SimTowns.stock(town, g) >= (5 if g == "tools" else 20) 				or (_count(w, town, str(makers[g])) > 0 and town.treasury < 2000):
+			continue   # (a rich town buys even what it makes: its makers fall behind)
 		var n := 5 if g == "tools" else (30 if g == "food" else 20)
+		# (what the trader carries: a trader with 10 steel sells no 20)
+		n = mini(n, int((town.trader.get("stock", {}) as Dictionary).get(g, 0)))
+		if g != "food" and town.treasury < 3 * SimCoins.upkeep_per_day(w, town):
+			continue   # the upkeep first (closed services lose their coverage)
 		while n > 0 and SimEconomy.trade_quote(town, g, n) > town.treasury / 2:
 			n -= 1
 		if n <= 0:
@@ -913,6 +971,10 @@ static func _affordable(w: World, town: Town, building_id: String) -> bool:
 			and not building_id in ["farm_field", "cottage", "woodcutter", "well", "quarry"] \
 			and not (SimProgress.stage_req(town.tier + 1).get("buildings", []) as Array).has(building_id):
 		return false
+	# A rich town stakes the site out and buys what it lacks from traders
+	# (buy_materials serves waiting sites).
+	if town.treasury >= 2000:
+		return true
 	# Buildings the next stage asks for are staked out early: the waiting
 	# site gets its stone gathered by hand before quarries exist.
 	if (SimProgress.stage_req(town.tier + 1).get("buildings", []) as Array).has(building_id) and _count(w, town, building_id) == 0:

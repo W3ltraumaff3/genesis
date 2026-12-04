@@ -594,8 +594,8 @@ func start_new_world(opts: Dictionary) -> void:
 	var players := [{"id": ShellApi.local_player_id(), "name": player}]
 	# Co-op: every player their own start unless the host chose one shared town.
 	var own := mode == "rivals" or (mode == "coop" and str(opts.get("towns", "own")) != "shared")
-	# Own towns: a site is kept for every player slot (simulation.md §11a).
-	var slots := int(host_opts.get("max_players", 0)) if own else 0
+	# One town spot per player slot; own towns keep a site for each (simulation.md §11a).
+	var slots := int(host_opts.get("max_players", 0))
 	var w: Object = await generate_world(size, int(opts.get("seed", 1)), mode, players, str(opts.get("preset", "wagon")),
 			name, own, slots)
 	if w == null:

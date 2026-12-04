@@ -45,6 +45,7 @@ const REASONS := {
 	"site_taken": "A town already stands here",
 	"site_reserved": "This site is kept for a player who has not arrived yet",
 	"reserved_site": "This land is kept for a player who has not arrived yet",
+	"valley_full": "Every town spot in this valley is taken: one per player",
 	"already_founded": "You already lead a town; founding more comes later",
 	"bad_name": "Town names need 1 to 32 characters",
 	"no_town": "There is no such town",
@@ -423,6 +424,8 @@ static func _check_found(w: World, player: int, c: Dictionary) -> Dictionary:
 			return fail("site_taken")
 		if t.founder_player == player and player != 0:
 			return fail("already_founded")
+	if SimSetup.town_spots_full(w):
+		return fail("valley_full")
 	var name := str(c.get("name", "")).strip_edges()
 	if name.length() > MAX_NAME:
 		return fail("bad_name")
