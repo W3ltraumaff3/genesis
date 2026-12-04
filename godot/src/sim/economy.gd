@@ -380,7 +380,9 @@ static func auto_trade(w: World, town: Town) -> void:
 		var n := mini(int(sell.get(g, 0)), int((town.trader["demand"] as Dictionary).get(g, 0)))
 		if n > 0:
 			trade(w, town, g, -n)
-	var budget := int(float(town.treasury) * SimEconData.f("economy.trader.budget_share", 0.5))
+	# (two days of upkeep stay in the treasury: closed services lose their coverage)
+	var reserve := SimCoins.upkeep_per_day(w, town) * SimEconData.i("economy.trader.upkeep_reserve_days", 2)
+	var budget := int(float(maxi(0, town.treasury - reserve)) * SimEconData.f("economy.trader.budget_share", 0.5))
 	var wants := site_shortfall(w, town)
 	if market_on(w, town):
 		var keep := SimEconData.i("economy.market.goods_keep", 8) - SimTowns.stock(town, "goods")

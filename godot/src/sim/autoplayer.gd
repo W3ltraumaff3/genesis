@@ -854,6 +854,8 @@ static func buy_materials(w: World, town: Town) -> Array[Dictionary]:
 		elif SimTowns.stock(town, g) >= (5 if g == "tools" else 20) or _count(w, town, str(makers[g])) > 0:
 			continue
 		var n := 5 if g == "tools" else (30 if g == "food" else 20)
+		if g != "food" and town.treasury < 3 * SimCoins.upkeep_per_day(w, town):
+			continue   # the upkeep first (closed services lose their coverage)
 		while n > 0 and SimEconomy.trade_quote(town, g, n) > town.treasury / 2:
 			n -= 1
 		if n <= 0:
