@@ -117,11 +117,15 @@
     "ore": {"per_worker_hour": 0.5},
     "sand": {"per_worker_hour": 0.9},
     "wool": {"per_worker_hour": 0.6},
+    "coal": {"per_worker_hour": 0.8},
     "goods": {"per_worker_hour": 0.3, "inputs": {"wool": 2}},
     "recipes": {
       "smithy_tools": {"per_worker_hour": 0.5, "inputs": {"ore": 2, "wood": 1}},
       "glassware": {"per_worker_hour": 0.3, "inputs": {"sand": 2, "wood": 1}},
-      "cloth": {"per_worker_hour": 0.3, "inputs": {"wool": 2}}
+      "cloth": {"per_worker_hour": 0.3, "inputs": {"wool": 2}},
+      "steel": {"per_worker_hour": 0.4, "inputs": {"ore": 1, "coal": 1}},
+      "concrete": {"per_worker_hour": 0.6, "inputs": {"stone": 1, "coal": 1}},
+      "factory_goods": {"per_worker_hour": 0.6, "inputs": {"coal": 1, "wood": 1}}
     }
   },
   "nearby": {
@@ -134,7 +138,9 @@
     "ore_radius": 10,
     "ore_min_rock": 6,
     "sand_radius": 4,
-    "sand_min_water": 4
+    "sand_min_water": 4,
+    "coal_radius": 10,
+    "coal_min_rock": 4
   },
   "placement": {
     "max_slope_building_m": 1.5,
@@ -207,7 +213,7 @@
     "treasury": 150,
     "people_per_field": 6
   },
-  "stages_open": 6,
+  "stages_open": 10,
   "stages": {
     "hamlet": {"people": 12, "housed": true, "food_days": 3.0},
     "village": {"people": 28, "happiness": 52.0, "food_days": 4.0, "buildings": ["well", "shrine"]},
@@ -217,14 +223,14 @@
       "coverage": {"water": 0.85, "faith": 0.65, "health": 0.6, "school": 0.5}, "home_levels": {"2": 6}},
     "city": {"people": 150, "happiness": 58.0, "food_days": 4.0, "buildings": ["town_hall", "chapel", "brickworks", "smithy"],
       "coverage": {"water": 0.9, "faith": 0.7, "health": 0.6, "school": 0.5}, "home_levels": {"3": 8}},
-    "industrial_city": {"people": 300, "happiness": 60.0, "buildings": ["library", "aqueduct", "weaver", "glassworks"],
-      "coverage": {"water": 0.9, "faith": 0.7, "health": 0.75, "school": 0.7, "running_water": 0.5}, "home_levels": {"4": 10}},
-    "electric_city": {"people": 500, "happiness": 60.0, "buildings": ["factory", "hospital", "rail_station"],
-      "coverage": {"water": 0.9, "health": 0.8, "school": 0.75, "transport": 0.5}},
-    "metropolis": {"people": 800, "happiness": 62.0, "buildings": ["power_plant", "fire_station", "police_station"],
-      "coverage": {"water": 0.95, "health": 0.85, "school": 0.8, "power": 0.8, "safety": 0.7}},
-    "megacity": {"people": 1200, "happiness": 64.0, "buildings": ["university", "office", "cement_works"],
-      "coverage": {"water": 0.95, "health": 0.9, "school": 0.85, "power": 0.9, "safety": 0.8, "transport": 0.7}}
+    "industrial_city": {"people": 210, "happiness": 60.0, "buildings": ["library", "aqueduct", "weaver", "glassworks"],
+      "coverage": {"water": 0.9, "faith": 0.7, "health": 0.7, "school": 0.6, "running_water": 0.5}, "home_levels": {"4": 8}},
+    "electric_city": {"people": 400, "happiness": 60.0, "buildings": ["factory", "steel_mill", "hospital", "rail_station"],
+      "coverage": {"water": 0.9, "health": 0.75, "school": 0.7, "transport": 0.4}, "home_levels": {"5": 8}},
+    "metropolis": {"people": 650, "happiness": 61.0, "buildings": ["power_plant", "fire_station", "police_station", "department_store"],
+      "coverage": {"water": 0.9, "health": 0.8, "school": 0.75, "power": 0.8, "safety": 0.6}, "home_levels": {"6": 10}},
+    "megacity": {"people": 1000, "happiness": 62.0, "buildings": ["university", "office", "cement_works", "stadium"],
+      "coverage": {"water": 0.95, "health": 0.85, "school": 0.8, "power": 0.9, "safety": 0.75, "transport": 0.6}, "home_levels": {"7": 10}}
   },
   "research": {
     "base_per_day": 2.0,
@@ -245,10 +251,18 @@
         "beds_per_tile": 2.0, "households_per_tile": 0.5, "coverage": ["running_water", "market", "health", "school"],
         "upgrade_per_tile": {"bricks": 3, "stone": 1}, "upgrade_per_lot": {"tools": 2}, "work_hours_per_tile": 3.5,
         "goods_per_day": 0.25},
-      {"level": 5, "id": "tenement", "name": "Tenement", "stage": "industrial_city", "coming_later": true, "beds_per_tile": 2.5, "households_per_tile": 0.5, "tenants_per_tile": 2},
-      {"level": 6, "id": "apartment", "name": "Apartment block", "stage": "electric_city", "coming_later": true, "beds_per_tile": 3.0, "households_per_tile": 0.6, "tenants_per_tile": 4},
-      {"level": 7, "id": "highrise", "name": "Highrise", "stage": "metropolis", "coming_later": true, "beds_per_tile": 4.0, "households_per_tile": 0.8, "tenants_per_tile": 8},
-      {"level": 8, "id": "skyscraper", "name": "Skyscraper", "stage": "megacity", "coming_later": true, "beds_per_tile": 6.0, "households_per_tile": 1.0, "tenants_per_tile": 20}
+      {"level": 5, "id": "tenement", "name": "Tenement", "joined_name": "Tenement pair", "block_name": "Tenement block", "stage": "industrial_city", "tech": "steelmaking",
+        "beds_per_tile": 2.0, "households_per_tile": 0.5, "tenants_per_tile": 2, "coverage": ["running_water", "market", "health", "school"],
+        "upgrade_per_tile": {"bricks": 3, "steel": 1}, "upgrade_per_lot": {"tools": 2}, "work_hours_per_tile": 3.5, "goods_per_day": 0.3},
+      {"level": 6, "id": "apartment", "name": "Apartment block", "joined_name": "Apartment pair", "block_name": "Apartment estate", "stage": "electric_city", "tech": "electricity",
+        "beds_per_tile": 2.5, "households_per_tile": 0.6, "tenants_per_tile": 4, "coverage": ["running_water", "market", "health", "school", "power"],
+        "upgrade_per_tile": {"bricks": 2, "steel": 2}, "upgrade_per_lot": {"tools": 2}, "work_hours_per_tile": 4.0, "goods_per_day": 0.4},
+      {"level": 7, "id": "highrise", "name": "Highrise", "joined_name": "Twin highrise", "block_name": "Highrise block", "stage": "metropolis", "tech": "reinforced_concrete",
+        "beds_per_tile": 3.0, "households_per_tile": 0.7, "tenants_per_tile": 8, "coverage": ["running_water", "market", "health", "school", "power", "transport", "safety"],
+        "upgrade_per_tile": {"concrete": 4, "steel": 2}, "upgrade_per_lot": {"goods": 4}, "work_hours_per_tile": 4.5, "goods_per_day": 0.5},
+      {"level": 8, "id": "skyscraper", "name": "Skyscraper", "joined_name": "Twin towers", "block_name": "Tower block", "stage": "megacity", "tech": "skyscraper_design",
+        "beds_per_tile": 3.5, "households_per_tile": 0.8, "tenants_per_tile": 20, "coverage": ["running_water", "market", "health", "school", "power", "transport", "safety"],
+        "upgrade_per_tile": {"concrete": 8, "steel": 6}, "upgrade_per_lot": {"goods": 10}, "work_hours_per_tile": 6.0, "goods_per_day": 0.6}
     ],
     "join_max_lots": 4,
     "join_bonus_beds_per_lot": 1,
@@ -321,7 +335,7 @@
   "migration": {
     "tier_caps": [3.0, 3.0, 2.6, 2.4, 2.4, 2.4, 2.6, 2.8, 3.0, 3.2],
     "max_population": 150,
-    "max_population_per_stage": [150, 150, 150, 150, 170, 220, 320, 520, 820, 1250],
+    "max_population_per_stage": [150, 150, 150, 150, 170, 240, 260, 280, 300, 320],
     "w_free_beds": 30.0,
     "w_open_jobs": 15.0,
     "w_food": 20.0,
@@ -350,5 +364,44 @@
     "joy": 10.0,
     "feud_cooling": 30.0,
     "cooldown_days": 2
+  },
+  "tenants": {
+    "_doc": "Tenants of level 5+ homes (docs/specs/simulation.md 15b): numbers per home, aggregate mood.",
+    "start_mood": 55.0,
+    "mood_ease": 0.1,
+    "move_in_mood": 50.0,
+    "move_out_mood": 35.0,
+    "growth_per_hour": 0.03,
+    "leave_per_hour": 0.02,
+    "work_share": 0.5,
+    "no_transport_work": 0.6,
+    "tenant_skill": 0.9,
+    "work_from_hour": 8,
+    "work_until_hour": 17,
+    "rent": {"low": 0.3, "normal": 0.5, "high": 0.8},
+    "goods_per_tenant_day": 0.02,
+    "food_per_tenant_day": 0.1,
+    "walker_per": 25,
+    "walker_max": 40,
+    "mood": {"base": 50.0, "water": 3.0, "no_water": -10.0, "market": 4.0, "health": 4.0, "school": 3.0, "fun": 3.0,
+      "transport": 4.0, "power": 4.0, "no_power": -14.0, "safety": 3.0, "no_safety": -6.0, "goods": 4.0, "no_goods": -6.0,
+      "jobs": 4.0, "no_jobs": -8.0, "no_food": -10.0, "tax_high": -3.0, "tax_low": 2.0, "closed": -4.0,
+      "beauty_div": 5.0, "beauty_min": -6.0, "beauty_max": 6.0}
+  },
+  "services": {
+    "_doc": "Power, transport and safety (docs/specs/simulation.md 15d).",
+    "fire_from_stage": 6,
+    "crime_from_stage": 7,
+    "transport_from_stage": 6,
+    "fire_chance": 0.012,
+    "fire_damage": 35.0,
+    "fire_tenant_loss": 0.25,
+    "fire_mood": -10.0,
+    "fire_mood_hours": 48,
+    "condition_repair_per_day": 5.0,
+    "crime_mood": -4.0,
+    "crime_coins_per_100": 3.0,
+    "transport_mood": 3.0,
+    "no_power_mood": -6.0
   }
 }

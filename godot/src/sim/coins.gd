@@ -47,11 +47,10 @@ static func paused(_w: World, town: Town) -> bool:
 	return town != null and bool(town.econ.get("upkeep_paused", false))
 
 
-## Whether a finished structure is closed for unpaid upkeep.
+## Whether a finished structure is closed: unpaid upkeep, or no power for a
+## building that needs it (SimServices.closed, simulation.md §15d).
 static func structure_paused(w: World, s: Structure) -> bool:
-	if int(SimCatalog.building(s.type).get("upkeep", 0)) <= 0:
-		return false
-	return paused(w, w.towns.get(s.town_id))
+	return SimServices.closed(w, s)
 
 
 ## 06:50 daily: pays the upkeep. Short of coins: the services close for the

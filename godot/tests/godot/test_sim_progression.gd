@@ -64,17 +64,17 @@ func test_ten_stages_and_where_buildings_moved() -> void:
 		"cathedral": "town", "observatory": "city", "sky_spire": "megacity"}
 	for id in at:
 		assert_eq(str(SimCatalog.building(id).get("tier", "")), str(at[id]), "%s stage" % id)
-	# Every stage 1-10 has exactly one landmark; 7-10 are data for later.
+	# Every stage 1-10 has exactly one landmark.
 	for st in SimProgress.stage_count():
 		var lm := SimProgress.landmark_for_stage(st)
 		assert_false(lm.is_empty(), "landmark of stage %d" % (st + 1))
 		assert_true(SimCatalog.is_landmark(SimCatalog.building(lm)), "%s is a landmark" % lm)
 		assert_eq(SimProgress.bonuses(lm).size(), 3, "%s offers three bonuses" % lm)
-	assert_true(SimCatalog.is_coming_later(SimCatalog.building("factory")), "stage 7+ buildings are data only")
+	assert_false(SimCatalog.is_coming_later(SimCatalog.building("factory")), "stage 7+ buildings are playable (§15)")
 	var spot := SimSetup.find_spot(w, town, "cottage", town.center, 20)
-	assert_eq(str(SimCommands.check_placement(w, town, "factory", spot["tile"], 0)["code"]), "coming_later", "not buildable yet")
+	assert_eq(str(SimCommands.check_placement(w, town, "factory", spot["tile"], 0)["code"]), "locked", "factories need the industrial city")
 	assert_eq(str(SimCommands.check_placement(w, town, "market", spot["tile"], 0)["code"]), "locked", "markets need the market town")
-	assert_eq(SimProgress.open_top(), 5, "stages 1-6 are playable in this version")
+	assert_eq(SimProgress.open_top(), 9, "all ten stages are playable in this version")
 
 
 func test_requirements_gate_every_stage() -> void:
@@ -243,7 +243,7 @@ func test_home_levels_keep_the_lot() -> void:
 	assert_true(SimHomes.capacity(c).y >= 2, "a level 3 home holds two households on the same lot")
 	assert_eq(SimHomes.upgrade_fail(w, town, c).get("code", ""), "locked", "level 4 needs the city")
 	assert_false(SimHomes.level_def(5).is_empty(), "levels 5-8 exist as data")
-	assert_true(bool(SimHomes.level_def(5).get("coming_later", false)), "and come later")
+	assert_false(bool(SimHomes.level_def(5).get("coming_later", false)), "and are playable")
 	assert_true(float(SimHomes.level_def(5).get("tenants_per_tile", 0.0)) > 0.0, "with tenants (stream 5 hook)")
 
 

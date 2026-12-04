@@ -142,8 +142,10 @@ func _apply_structures(w: World) -> void:
 		var b := SimCatalog.building(s.type)
 		var c := building_cost
 		if s.state == Structure.State.DONE:
-			if SimCatalog.is_road(b):
-				c = 1.0 / (road_paved if s.type == "road_paved" else road_dirt)
+			if SimCatalog.is_track(b):
+				c = 1.0   # people may cross tracks; no road speed
+			elif SimCatalog.is_road(b):
+				c = 1.0 / (road_paved if s.type == "road_paved" or s.type == "road_avenue" else road_dirt)
 			elif SimCatalog.is_field(b):
 				c = field_cost
 			elif SimCatalog.is_walkable(b):

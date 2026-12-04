@@ -110,6 +110,15 @@ static func metric(w: World, town: Town, m: String) -> float:
 			return float(town.stats.get("home_upgrades", 0))
 		"joined_homes":
 			return float(town.stats.get("joined_homes", 0))
+		"tenants":
+			return float(SimTenants.total(w, town))
+		"powered_homes":
+			var ps := SimCoverage.homes_share(w, town.id, "power")
+			return float(ps.x) / float(ps.y) if ps.y > 0 else 0.0
+		"rail_tiles":
+			return float(SimTransit.tiles(w, "rail", town.id).size())
+		"great_work":
+			return float(town.stats.get("great_work_phases", 0))
 	return 0.0
 
 

@@ -241,6 +241,8 @@ static func payday(w: World, town: Town) -> void:
 			for p in SimTowns.members(w, hh):
 				SimEcon.add_mood(w, p, "New things at home", SimEconData.f("economy.market.goods_mood", 4.0),
 					24 * SimEconData.i("economy.market.goods_days", 2))
+	# Tenants' rent and goods, offices' business coins (simulation.md §15b).
+	taxed += SimTenants.payday(w, town)
 	# Landmark and tech bonus on rent and tax (comes from outside: booked).
 	var bonus := SimProgress.effect(w, town, "market_income")
 	if bonus > 0.0 and taxed > 0:
@@ -494,7 +496,7 @@ static func fine(w: World) -> void:
 				if site == null or site.state == Structure.State.DONE:
 					continue
 				_wear(town, wear)
-				if site.progress < SimConstruction.material_fraction(site) - SimConstruction.EPS:
+				if site.progress < SimConstruction.work_cap(w, site) - SimConstruction.EPS:
 					var rate := SimCatalog.balf("construction.builder_rate", 1.0) if p.profession == "builder" \
 						else SimCatalog.balf("construction.helper_rate", 0.5)
 					SimConstruction.add_work(w, site, rate * tool_bonus * hours)

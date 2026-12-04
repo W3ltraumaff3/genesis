@@ -5,12 +5,14 @@ extends RefCounted
 ## structures of the town (or its radius) changes. They live in World.cache:
 ## transient, never saved or synced; clients compute their own.
 
-const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "bakery", "fun", "running_water"]
+const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "bakery", "fun", "running_water", "transport",
+	"power", "safety"]
 const MARGIN := 4
 const BEAUTIFUL := 70
 ## Industry that makes its surroundings less pleasant (beauty penalty).
 const NOISE := {"woodcutter": 10, "quarry": 12, "workshop": 8, "mill_bakery": 6, "stockpile": 4, "clay_pit": 10,
-	"brickworks": 10, "iron_mine": 14, "smithy": 10, "sand_pit": 8, "glassworks": 8, "sheep_farm": 3, "weaver": 4}
+	"brickworks": 10, "iron_mine": 14, "smithy": 10, "sand_pit": 8, "glassworks": 8, "sheep_farm": 3, "weaver": 4,
+	"factory": 12, "coal_mine": 14, "steel_mill": 16, "cement_works": 14, "power_plant": 14, "rail_station": 4}
 
 
 ## The cached grids of a town (rebuilt on demand):
@@ -74,6 +76,16 @@ static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
 	beauty.resize(n)
 	var reach := _reach(w, town)
 	var closed := SimCoins.paused(w, town)
+	# Power first (simulation.md §15d): plants, and the lines connected to one.
+	var net: Dictionary = SimServices.power_network(w, town.id)
+	var power: PackedByteArray = grids["power"]
+	for sid in net["plants"]:
+		var s: Structure = w.structures[sid]
+		var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5 - Vector2(0.5, 0.5)
+		_stamp_max(power, o, sz, c, float((SimCatalog.building(s.type).get("coverage", {}) as Dictionary).get("power", 0)) 			* float(reach.get("power", 1.0)))
+	for sid in net["lines"]:
+		var s: Structure = w.structures[sid]
+		_stamp_max(power, o, sz, Vector2(s.tile), float(SimCatalog.building(s.type).get("power_reach", 5)) * float(reach.get("power", 1.0)))
 	for sid in done:
 		# Consecrated structures carry a negative id in the signature list.
 		var s: Structure = w.structures[absi(sid)]
@@ -82,8 +94,12 @@ static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
 		var cov: Dictionary = b.get("coverage", {})
 		if closed and int(b.get("upkeep", 0)) > 0:
 			cov = {}   # unpaid upkeep: the service is closed
+		elif SimServices.needs_power(b) and _local(power, o, sz, SimServices.centre(s)) == 0:
+			cov = {}   # no power: closed
+		elif b.has("transport_reach"):
+			_stamp_max(grids["transport"], o, sz, c, float(b["transport_reach"]) * float(reach.get("transport", 1.0)))
 		for k in cov:
-			if grids.has(k):
+			if grids.has(k) and k != "power":
 				_stamp_max(grids[k], o, sz, c, float(cov[k]) * float(reach.get(k, 1.0)))
 		var bv := float(b.get("beauty", 0))
 		if s.consecrated and not cov.has("faith"):
@@ -152,6 +168,14 @@ static func _nature(w: World, town_id: int, o: Vector2i, sz: Vector2i) -> Dictio
 	var out := {"sig": sig, "base": base, "kind": kind}
 	w.cache[key] = out
 	return out
+
+
+## A grid value at a world tile (0 outside the window).
+static func _local(g: PackedByteArray, o: Vector2i, sz: Vector2i, t: Vector2i) -> int:
+	var l := t - o
+	if l.x < 0 or l.y < 0 or l.x >= sz.x or l.y >= sz.y:
+		return 0
+	return g[l.y * sz.x + l.x]
 
 
 ## Strongest provider wins: 255 * (1 - d / r), at least 1 inside the radius.

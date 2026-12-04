@@ -80,13 +80,9 @@ static func population(w: World, town: Town) -> int:
 	return town.population + tenants(w, town)
 
 
-## Tenants of dense homes (plan §4; always 0 until stream 5 fills
-## Structure.tenants).
+## Tenants of dense homes (plan §4, simulation.md §15b).
 static func tenants(w: World, town: Town) -> int:
-	var n := 0
-	for sid in SimTowns.index(w, town.id)["homes"]:
-		n += (w.structures[sid] as Structure).tenants
-	return n
+	return SimTenants.total(w, town)
 
 
 ## Territory radius at the town's stage.
@@ -112,7 +108,7 @@ static func requirements(w: World, town: Town, next: int) -> Array[Dictionary]:
 	if req.has("food_days"):
 		out.append(_req("food_days", "food", "%d days of food" % int(req["food_days"]), snappedf(town.food_days, 0.1), float(req["food_days"])))
 	if req.has("happiness"):
-		out.append(_req("happiness", "happiness", "Happiness %d" % int(req["happiness"]), roundi(float(town.stats.get("happiness", 0.0))),
+		out.append(_req("happiness", "happiness", "Happiness %d" % int(req["happiness"]), roundi(SimTenants.mean_happiness(w, town)),
 			int(req["happiness"])))
 	var have := done_types(w, town)
 	for b in req.get("buildings", []):
@@ -311,7 +307,7 @@ static func knowledge_terms(w: World, town: Town) -> Array[Dictionary]:
 		var s: Structure = w.structures[sid]
 		var b := SimCatalog.building(s.type)
 		var k := float(b.get("knowledge", 0.0))
-		if k <= 0.0 or (paused and int(b.get("upkeep", 0)) > 0):
+		if k <= 0.0 or (paused and int(b.get("upkeep", 0)) > 0) or SimServices.closed(w, s):
 			continue
 		var staff := SimTowns.workers_of(w, sid)
 		if staff > 0:

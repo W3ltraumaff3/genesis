@@ -14,11 +14,22 @@ static func _is_road(w: World, i: int) -> bool:
 	var g := w.ground[i]
 	if g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED:
 		return true
-	# Bridges carry roads over water.
-	if g == World.Ground.WATER and w.occupancy.size() == w.ground.size() and w.occupancy[i] != 0:
+	# Bridges carry roads over water; railways carry caravans too (§15d).
+	if w.occupancy.size() == w.ground.size() and w.occupancy[i] != 0:
 		var s: Structure = w.structures.get(w.occupancy[i])
-		return s != null and s.type == "bridge" and s.state == Structure.State.DONE
+		if s == null or s.state != Structure.State.DONE:
+			return false
+		if g == World.Ground.WATER:
+			return s.type == "bridge"
+		return SimCatalog.track_kind(SimCatalog.building(s.type)) == "rail"
 	return false
+
+
+static func _is_rail(w: World, i: int) -> bool:
+	if w.occupancy.size() != w.ground.size() or w.occupancy[i] == 0:
+		return false
+	var s: Structure = w.structures.get(w.occupancy[i])
+	return s != null and s.state == Structure.State.DONE and SimCatalog.track_kind(SimCatalog.building(s.type)) == "rail"
 
 
 ## Road route between two towns: { ok, length, path: PackedVector2Array }
@@ -80,11 +91,17 @@ static func _bfs(w: World, from: Vector2i, to: Vector2i) -> Dictionary:
 		tiles.append(cur)
 		cur = int(parent[cur])
 	tiles.reverse()
+	# Travel length: rail tiles count at 1 / rail_speed (economy.md §6).
+	var rail := 0
+	for t in tiles:
+		if _is_rail(w, t):
+			rail += 1
+	var travel := float(tiles.size() - rail) + float(rail) / maxf(1.0, SimEconData.f("economy.trade.rail_speed", 3.0))
 	var path := PackedVector2Array([Vector2(from)])
 	for k in range(0, tiles.size(), PATH_STEP):
 		path.append(Vector2(tiles[k] % w.size, tiles[k] / w.size))
 	path.append(Vector2(to))
-	return {"ok": true, "length": tiles.size(), "path": path}
+	return {"ok": true, "length": tiles.size(), "path": path, "rail": rail, "travel": roundi(travel)}
 
 
 static func connected(w: World, a: Town, b: Town) -> bool:
@@ -141,7 +158,7 @@ static func dispatch(w: World) -> void:
 						best = [src, dst, g, mini(size, mini(spare, want)), (ps + pd) * 0.5]
 			if best.is_empty():
 				continue
-			_send(w, best[0], best[1], str(best[2]), int(best[3]), float(best[4]), int(r["length"]))
+			_send(w, best[0], best[1], str(best[2]), int(best[3]), float(best[4]), int(r.get("travel", r["length"])))
 
 
 static func _send(w: World, src: Town, dst: Town, good: String, amount: int, unit: float, length: int) -> void:

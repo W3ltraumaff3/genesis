@@ -122,6 +122,15 @@ static func material_fraction(s: Structure) -> float:
 	return 1.0 if t == 0 else float(delivered_total(s)) / float(t)
 
 
+## How far work may go now: the materials on site, and for the Great Work
+## also the phase's faith and the finale's parts from every town (§15f).
+static func work_cap(w: World, s: Structure) -> float:
+	var m := material_fraction(s)
+	if SimGreatWork.is_site(s):
+		return minf(m, SimGreatWork.work_cap(w, s))
+	return m
+
+
 ## Units of `good` still to be brought (cost - delivered - on the way).
 static func missing(s: Structure, good: String) -> int:
 	return int(cost_of(s).get(good, 0)) - int(s.delivered.get(good, 0)) - int(s.incoming.get(good, 0))
@@ -143,6 +152,11 @@ static func status_text(w: World, s: Structure) -> String:
 		tag = " · phase %d of %d: %s" % [s.phase + 1, ph.size(), str((ph[clampi(s.phase, 0, ph.size() - 1)] as Dictionary).get("name", ""))]
 	if not short.is_empty() and s.progress >= material_fraction(s) - EPS:
 		return "Waiting for " + ", ".join(short) + tag
+	if SimGreatWork.is_site(s) and s.progress >= work_cap(w, s) - EPS:
+		if SimGreatWork.faith_missing(s) > 0.0:
+			return "Waiting for %d faith" % ceili(SimGreatWork.faith_missing(s)) + tag
+		if not SimGreatWork.towns_missing(w, s).is_empty():
+			return "Waiting for a part from every town" + tag
 	return "Building (%d%%)" % int(s.progress * 100.0) + tag
 
 
@@ -151,7 +165,7 @@ static func has_work(w: World, town: Town, s: Structure) -> bool:
 	for g in SimCatalog.GOODS:
 		if missing(s, g) > 0 and SimTowns.stock(town, g) > 0:
 			return true
-	return s.progress < material_fraction(s) - EPS
+	return s.progress < work_cap(w, s) - EPS
 
 
 static func _workers_on(w: World, sid: int) -> int:
@@ -195,7 +209,7 @@ static func plan_task(w: World, town: Town, p: Person) -> Array[Dictionary]:
 		if p.profession == "hauler":
 			continue
 		# Build when materials allow.
-		if s.progress < material_fraction(s) - EPS:
+		if s.progress < work_cap(w, s) - EPS:
 			var max_workers := maxi(1, (s.footprint.x * s.footprint.y + 1) / 2)
 			if _workers_on(w, sid) >= mini(max_workers, 4):
 				continue
@@ -258,7 +272,7 @@ static func deliver(w: World, s: Structure, good: String, amount: int, reserved:
 static func add_work(w: World, s: Structure, hours: float) -> bool:
 	if s.state == Structure.State.DONE or s.state == Structure.State.RUIN:
 		return false
-	var cap := material_fraction(s)
+	var cap := work_cap(w, s)
 	var wh := work_hours_of(s)
 	if s.state == Structure.State.PLANNED:
 		_start(w, s)
@@ -282,6 +296,8 @@ static func add_work(w: World, s: Structure, hours: float) -> bool:
 
 ## A landmark phase is done: the next phase's materials are to be hauled.
 static func _next_phase(w: World, s: Structure) -> void:
+	if SimGreatWork.is_site(s):
+		SimGreatWork.phase_done(w, s)
 	s.phase += 1
 	s.cost = phase_cost(w, s, s.phase)
 	s.delivered = {}
@@ -317,7 +333,10 @@ static func _complete(w: World, s: Structure) -> void:
 		w.road_revision += 1   # bridges keep the water below; trade routes change
 	elif SimCatalog.is_field(b):
 		g = World.Ground.FIELD
-	elif s.type == "road_paved":
+	elif SimCatalog.is_track(b):
+		if SimCatalog.track_kind(b) == "rail":
+			w.road_revision += 1   # caravans use railways (economy.md §6)
+	elif s.type == "road_paved" or s.type == "road_avenue":
 		g = World.Ground.ROAD_PAVED
 	elif SimCatalog.is_road(b):
 		g = World.Ground.ROAD_DIRT
@@ -337,6 +356,8 @@ static func _complete(w: World, s: Structure) -> void:
 		if SimCatalog.is_landmark(b) and w.tick != town.founded_tick:
 			SimEvents.add(w, "landmark_done", town.id, "%s finished the %s! Choose its lasting bonus" % [town.name,
 				str(b.get("name", s.type))], [], [], {"structure": s.id, "landmark": s.type})
+			if SimGreatWork.is_site(s):
+				SimGreatWork.finish(w, s)
 		elif not upgraded.is_empty() and upgraded == s.type:
 			SimEvents.add(w, "upgraded", town.id, "The home is now a %s" % SimHomes.name_of(s).to_lower(), [], [],
 				{"structure": s.id, "from": upgraded, "to": s.type, "level": s.level})
@@ -469,9 +490,9 @@ static func demolish(w: World, s: Structure) -> Dictionary:
 		if p.inside == s.id:
 			p.inside = 0
 	var b := SimCatalog.building(s.type)
-	if bool(b.get("on_water", false)):
+	if bool(b.get("on_water", false)) or SimCatalog.track_kind(b) == "rail":
 		w.road_revision += 1
-	if (SimCatalog.is_road(b) or SimCatalog.is_field(b)) and not bool(b.get("on_water", false)):
+	if (SimCatalog.is_street(b) or SimCatalog.is_field(b)) and not bool(b.get("on_water", false)):
 		for dy in s.footprint.y:
 			for dx in s.footprint.x:
 				var t := s.tile + Vector2i(dx, dy)

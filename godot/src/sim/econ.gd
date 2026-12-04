@@ -36,6 +36,7 @@ static func town_hourly(w: World, town: Town, hour: int) -> void:
 	SimEconomy.hourly(w, town, hour)
 	SimFaith.hourly(w, town, hour)
 	SimProgress.research_hourly(w, town)
+	SimTenants.hourly(w, town, hour)
 	SimGoals.hourly(w, town)
 
 
@@ -54,6 +55,7 @@ static func daily_late(w: World) -> void:
 		SimEconomy.daily(w, town)
 		SimCoins.daily(w, town)
 		SimHomes.daily(w, town)
+		SimServices.daily(w, town)
 		SimGoals.daily(w, town)
 	SimRivals.daily(w)
 	SimScenarios.check(w, true)

@@ -840,7 +840,7 @@ func _chain_rows(w: World, s: Structure, b: Dictionary) -> void:
 			parts.append("%d %s" % [int(inputs[g]), tr(str(GameUiData.GOOD_NAMES.get(str(g), g))).to_lower()])
 		sec.add_child(GameUiStyle.label(tr("Each unit takes %s") % ", ".join(parts), "Caption", true))
 	if SimCoins.structure_paused(w, s):
-		var l := GameUiStyle.label(tr("Closed: the treasury can't pay the upkeep"), "Small", true)
+		var l := GameUiStyle.label(tr(SimServices.closed_reason(w, s)), "Small", true)
 		l.add_theme_color_override("font_color", GameUiStyle.BERRY)
 		sec.add_child(l)
 

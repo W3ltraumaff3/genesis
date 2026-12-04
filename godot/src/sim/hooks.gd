@@ -65,6 +65,8 @@ static func happiness_modifiers(world: World, person: Person) -> Array[Dictionar
 		out.append({"label": "Pride in the town", "value": pride})
 	if SimCoins.paused(world, town):
 		out.append({"label": "Services closed (no upkeep)", "value": -4.0})
+	if home_id != 0:
+		out.append_array(SimServices.happiness_terms(world, town, world.structures.get(home_id), cov))
 	return out
 
 
@@ -99,6 +101,9 @@ static func attractiveness_terms(world: World, town: Town) -> Array[Dictionary]:
 		if tid != town.id and SimTrade.connected(world, town, world.towns[tid]):
 			out.append({"label": "On a trade road", "value": 3.0})
 			break
+	var transit := SimCoverage.homes_share(world, town.id, "transport")
+	if transit.y > 0 and transit.x > 0:
+		out.append({"label": "Trains and trams", "value": roundf(4.0 * float(transit.x) / float(transit.y))})
 	var fame := SimProgress.effect(world, town, "attract")
 	if fame != 0.0:
 		out.append({"label": "Famous landmark", "value": fame})
@@ -148,3 +153,29 @@ static func town_desirability(world: World, town: Town) -> float:
 ## progression; the generations rule became a milestone goal).
 static func tier_extra_ok(_world: World, _town: Town, _tier: int) -> bool:
 	return true
+
+
+## The valley's Great Work is finished (SimGreatWork.finish, simulation.md
+## §15f). The finale (victory screen, Book of the Valley) belongs to the
+## epilogue stream's `SimHistory.valley_complete(w, town)`; it is looked up
+## by class name so this compiles before that stream merges, and does
+## nothing more than the `valley_complete` event until then. Returns true
+## when the epilogue handled it.
+static var _history_script: Variant = null
+
+
+static func valley_complete(world: World, town: Town) -> bool:
+	if _history_script == null:
+		_history_script = false
+		for c in ProjectSettings.get_global_class_list():
+			if str(c.get("class", "")) == "SimHistory":
+				_history_script = load(str(c.get("path", "")))
+				break
+	if not (_history_script is Script):
+		return false
+	var script: Script = _history_script
+	for m in script.get_script_method_list():
+		if str(m.get("name", "")) == "valley_complete":
+			script.call("valley_complete", world, town)
+			return true
+	return false

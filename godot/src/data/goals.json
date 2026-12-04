@@ -10,10 +10,10 @@
     "market_town": ["Market economy: wages, rent and shopping", "Houses (home level 2)", "Schools make knowledge", "Festivals", "Trade policy", "Auto-upgrade homes"],
     "town": ["Bricks and iron tools", "Townhouses (home level 3)", "Town hall policies", "Shape the land", "The Cathedral"],
     "city": ["Goods from glass and cloth", "Rowhouses (home level 4)", "Running water", "The Observatory"],
-    "industrial_city": ["Coming in a later update"],
-    "electric_city": ["Coming in a later update"],
-    "metropolis": ["Coming in a later update"],
-    "megacity": ["Coming in a later update"]
+    "industrial_city": ["Tenements (home level 5) with tenants", "Steel from coal and iron ore", "Factories make goods", "Railways and stations", "Hospitals", "Fires where no station guards", "The Crystal Palace"],
+    "electric_city": ["Apartment blocks (home level 6)", "Power plants and power lines", "Trams", "Fire and police stations", "Department stores", "The Radio Tower"],
+    "metropolis": ["Highrises (home level 7)", "Concrete from the cement works", "Office towers", "The university", "Stadiums and avenues", "The Grand Opera"],
+    "megacity": ["Skyscrapers (home level 8)", "The monorail", "Park plazas", "The Great Work: the Sky Spire"]
   },
   "goals": [
     { "id": "roof", "text": "Give everyone a roof", "metric": "homes_for_all", "target": 1, "reward": 10, "min_tier": 0 },
@@ -41,6 +41,17 @@
     { "id": "joined", "text": "Join two homes into one building", "metric": "joined_homes", "target": 1, "reward": 25, "min_tier": 3 },
     { "id": "generations3", "text": "Three families with 3 living generations", "metric": "generations", "target": 3, "reward": 60, "min_tier": 4 },
     { "id": "pop120", "text": "Grow to 120 people", "metric": "population", "target": 120, "reward": 50, "min_tier": 4 },
-    { "id": "city", "text": "Become a city", "metric": "tier", "target": 5, "reward": 80, "min_tier": 4 }
+    { "id": "city", "text": "Become a city", "metric": "tier", "target": 5, "reward": 80, "min_tier": 4 },
+    { "id": "industrial", "text": "Become an industrial city", "metric": "tier", "target": 6, "reward": 100, "min_tier": 5 },
+    { "id": "first_tenants", "text": "Welcome the first tenants", "metric": "tenants", "target": 1, "reward": 60, "min_tier": 6 },
+    { "id": "railway", "text": "Lay 12 tiles of railway", "metric": "rail_tiles", "target": 12, "reward": 60, "min_tier": 6 },
+    { "id": "tenants100", "text": "House 100 tenants", "metric": "tenants", "target": 100, "reward": 80, "min_tier": 6 },
+    { "id": "electric", "text": "Become an electric city", "metric": "tier", "target": 7, "reward": 120, "min_tier": 6 },
+    { "id": "powered", "text": "Bring power to half the homes", "metric": "powered_homes", "target": 0.5, "reward": 80, "min_tier": 7 },
+    { "id": "tenants500", "text": "House 500 tenants", "metric": "tenants", "target": 500, "reward": 120, "min_tier": 7 },
+    { "id": "metropolis", "text": "Become a metropolis", "metric": "tier", "target": 8, "reward": 150, "min_tier": 7 },
+    { "id": "megacity", "text": "Become a megacity", "metric": "tier", "target": 9, "reward": 200, "min_tier": 8 },
+    { "id": "great_work1", "text": "Finish the first phase of the Great Work", "metric": "great_work", "target": 1, "reward": 150, "min_tier": 9 },
+    { "id": "great_work", "text": "Finish the Great Work", "metric": "great_work", "target": 4, "reward": 300, "min_tier": 9 }
   ]
 }
