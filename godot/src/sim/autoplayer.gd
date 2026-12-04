@@ -29,9 +29,12 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 		out.append_array(buy_materials(w, town))
 		out.append_array(maybe_upgrade(w, town))
 		out.append_array(progress_moves(w, town))
-	if (idx["sites"] as Array).size() >= 3:
+	var famine := town.food_days < 2.0 and town.population > 0 and not _site_of(w, town, "farm_field")
+	if (idx["sites"] as Array).size() >= 3 and not famine:
 		return out
 	var want := _next_building(w, town, style)
+	if (idx["sites"] as Array).size() >= 3 and want != "farm_field":
+		return out
 	if want.is_empty():
 		return out
 	if not _affordable(w, town, want):
@@ -281,7 +284,9 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		return "woodcutter"
 	if (town.homeless > homes_planned * 3) and not _skipped(w, town, "cottage"):
 		return "cottage"
-	if (town.food_days < 6.0 and farms < 2 + pop / 5) and not _skipped(w, town, "farm_field"):
+	# (more fields in a famine: fields far out yield less, and people leave)
+	var farm_cap := 2 + pop / 5 if town.food_days >= 2.0 else 4 + pop / 3
+	if town.food_days < 6.0 and farms < farm_cap and not _skipped(w, town, "farm_field"):
 		return "farm_field"
 	if style == "passive":
 		return ""
@@ -668,13 +673,20 @@ static func buy_materials(w: World, town: Town) -> Array[Dictionary]:
 	var makers := {"stone": "quarry", "wood": "woodcutter", "tools": "workshop", "bricks": "brickworks", "steel": "steel_mill",
 		"concrete": "cement_works"}
 	var short := SimEconomy.site_shortfall(w, town)
-	for g in ["stone", "wood", "tools", "bricks", "steel", "concrete"]:
-		if SimTowns.stock(town, g) >= (5 if g == "tools" else 20) or _count(w, town, str(makers[g])) > 0:
+	makers["food"] = ""
+	for g in ["food", "stone", "wood", "tools", "bricks", "steel", "concrete"]:
+		# Food whenever it runs out (a famine empties a city in weeks).
+		if g == "food":
+			if town.food_days >= 3.0 or town.population == 0:
+				continue
+		# The later materials only for a site that waits for them (even with
+		# a workshop of their own: a slow chain must not stall a landmark).
+		elif g in ["bricks", "steel", "concrete"]:
+			if int(short.get(g, 0)) <= 0 or SimTowns.stock(town, g) >= int(short.get(g, 0)):
+				continue
+		elif SimTowns.stock(town, g) >= (5 if g == "tools" else 20) or _count(w, town, str(makers[g])) > 0:
 			continue
-		# The later materials only for a site that waits for them.
-		if g in ["bricks", "steel", "concrete"] and int(short.get(g, 0)) <= 0:
-			continue
-		var n := 5 if g == "tools" else 20
+		var n := 5 if g == "tools" else (30 if g == "food" else 20)
 		while n > 0 and SimEconomy.trade_quote(town, g, n) > town.treasury / 2:
 			n -= 1
 		if n <= 0:
@@ -721,10 +733,20 @@ static func in_reach(w: World, town: Town, kind: String) -> bool:
 static func _affordable(w: World, town: Town, building_id: String) -> bool:
 	if building_id == "woodcutter" and _count(w, town, building_id) == 0:
 		return true
-	if SimCoins.build_fee(w, town, building_id) > town.treasury:
+	var fee := SimCoins.build_fee(w, town, building_id)
+	if fee > town.treasury:
 		return false
 	if SimCatalog.is_landmark(SimCatalog.building(building_id)):
 		return true   # built phase by phase: materials come as they are made
+	# Saving up for the stage's landmark (its coins grow with the stages):
+	# only the bare necessities and the stage's own buildings meanwhile.
+	var lm := SimProgress.landmark_for_stage(town.tier)
+	var lm_fee := SimCoins.build_fee(w, town, lm) if not lm.is_empty() else 0
+	if fee > lm_fee / 20 and not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) \
+			and lm_fee > town.treasury - fee \
+			and not building_id in ["farm_field", "cottage", "woodcutter", "well", "quarry"] \
+			and not (SimProgress.stage_req(town.tier + 1).get("buildings", []) as Array).has(building_id):
+		return false
 	# Buildings the next stage asks for are staked out early: the waiting
 	# site gets its stone gathered by hand before quarries exist.
 	if (SimProgress.stage_req(town.tier + 1).get("buildings", []) as Array).has(building_id) and _count(w, town, building_id) == 0:
