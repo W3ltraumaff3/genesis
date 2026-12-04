@@ -21,10 +21,13 @@ const STRIP := Color(0.55, 0.88, 1.0)
 const BLOOMS := [Color(0.95, 0.3, 0.4), Color(0.98, 0.82, 0.2), Color(0.98, 0.96, 0.92), Color(0.62, 0.4, 0.9), Color(0.98, 0.55, 0.2)]
 
 
-static func garden(c: BuildingKit.Ctx, style: String, w: float, d: float, area: Rect2) -> void:
+## `model`: a GLB model stands in the area (it brings its own terrace, so
+## the palace pool starts closer).
+static func garden(c: BuildingKit.Ctx, style: String, w: float, d: float, area: Rect2, model := false) -> void:
 	match style:
-		"palace": _palace(c, w, d, area)
+		"palace": _palace(c, w, d, area, model)
 		"plaza": _plaza(c, w, d, area)
+		"moat": _moat(c, w, d, area)
 		_: _formal(c, w, d, area)
 
 
@@ -46,14 +49,14 @@ static func site(c: BuildingKit.Ctx, w: float, d: float, area: Rect2) -> void:
 ## Charbagh: lawn quarters, a long reflecting pool on the axis between
 ## cypresses, gravel walks round the terrace, hedged borders, flower beds,
 ## two round fountains, lanterns and trees at the edge.
-static func _palace(c: BuildingKit.Ctx, w: float, d: float, area: Rect2) -> void:
+static func _palace(c: BuildingKit.Ctx, w: float, d: float, area: Rect2, model: bool) -> void:
 	var b := c.b
 	var cx := w * 0.5
 	lawn(c, w, d)
 	var front := area.end.y
 	# Gravel walk round the terrace and the paved axis to the street.
 	_around(c, "plain", w, d, area.grow(1.0), 0.0, 0.14, GRAVEL, area)
-	var pool := pool_rect(w, d, area)
+	var pool := pool_rect(w, d, area, model)
 	var z_pool0 := pool.position.y
 	var z_pool1 := pool.end.y
 	b.box("paving", Vector3(cx - 2.6, 0.0, front), Vector3(cx + 2.6, 0.15, d), KitParts.LIGHT_STONE)
@@ -150,6 +153,65 @@ static func _planter(c: BuildingKit.Ctx, pts: Array) -> void:
 		b.tri_n("plain", Vector3(mid.x, top, mid.y), Vector3(p.x, top, p.y), Vector3(q.x, top, q.y), LAWN, Vector3.UP)
 
 
+## A paved ring round a model that fills its lot: a water channel along
+## the lot edge with jets (open on the four axes), marble coping with a
+## light strip, modern lamps on the corners.
+static func _moat(c: BuildingKit.Ctx, w: float, d: float, area: Rect2) -> void:
+	var b := c.b
+	b.box("paving", Vector3(0.0, -0.3, 0.0), Vector3(w, 0.18, d), KitParts.LIGHT_STONE.lightened(0.04), 0.9)
+	var m := 0.12
+	var cw := minf(1.3, area.position.x - m - 0.35)
+	if cw < 0.3:
+		return
+	var gate := 3.2
+	# Each side as [start, end] along it with a gap in the middle.
+	for side in 4:
+		var horizontal := side < 2
+		var length := w if horizontal else d
+		for half in 2:
+			var s0 := m if half == 0 else length * 0.5 + gate * 0.5
+			var s1 := length * 0.5 - gate * 0.5 if half == 0 else length - m
+			var r := Rect2()
+			if horizontal:
+				var z0 := m if side == 0 else d - m - cw
+				r = Rect2(s0, z0, s1 - s0, cw)
+			else:
+				var x0 := m if side == 2 else w - m - cw
+				r = Rect2(x0, s0, cw, s1 - s0)
+			_channel(c, r)
+			var n := int((s1 - s0) / 2.4)
+			for i in n:
+				var t := (float(i) + 0.5) / float(n)
+				var p := Vector3(r.position.x + r.size.x * (t if horizontal else 0.5), 0.32,
+					r.position.y + r.size.y * (0.5 if horizontal else t))
+				_jet(c, p, 0.9)
+	for k in 4:
+		var px := 0.6 if k % 2 == 0 else w - 1.9
+		var pz := 0.75 if k < 2 else d - 0.75
+		KitParts.street_lamp(c, Vector3(px, 0.18, pz), true)
+	c.light(Vector3(w * 0.5, 0.4, d - 0.8))
+
+
+## A straight stretch of channel: marble coping round water, a light strip.
+static func _channel(c: BuildingKit.Ctx, r: Rect2) -> void:
+	var b := c.b
+	var t := 0.14
+	var horizontal := r.size.x > r.size.y
+	# Marble coping along the long sides, a dark mirror of water between.
+	b.box("ashlar", Vector3(r.position.x - t, 0.0, r.position.y - t), Vector3(r.end.x + t, 0.3, r.end.y + t), MARBLE)
+	if horizontal:
+		b.box("ashlar", Vector3(r.position.x - t, 0.3, r.position.y - t), Vector3(r.end.x + t, 0.46, r.position.y), MARBLE)
+		b.box("ashlar", Vector3(r.position.x - t, 0.3, r.end.y), Vector3(r.end.x + t, 0.46, r.end.y + t), MARBLE)
+	else:
+		b.box("ashlar", Vector3(r.position.x - t, 0.3, r.position.y - t), Vector3(r.position.x, 0.46, r.end.y + t), MARBLE)
+		b.box("ashlar", Vector3(r.end.x, 0.3, r.position.y - t), Vector3(r.end.x + t, 0.46, r.end.y + t), MARBLE)
+	b.box("mirror", Vector3(r.position.x, 0.3, r.position.y), Vector3(r.end.x, 0.4, r.end.y), WATER.lightened(0.1))
+	if horizontal:
+		b.box("lamp", Vector3(r.position.x, 0.46, r.end.y + 0.02), Vector3(r.end.x, 0.5, r.end.y + 0.1), STRIP)
+	else:
+		b.box("lamp", Vector3(r.end.x + 0.02, 0.46, r.position.y), Vector3(r.end.x + 0.1, 0.5, r.end.y), STRIP)
+
+
 ## A hedged lawn border with flower beds (smaller landmarks).
 static func _formal(c: BuildingKit.Ctx, w: float, d: float, area: Rect2) -> void:
 	lawn(c, w, d)
@@ -161,9 +223,10 @@ static func _formal(c: BuildingKit.Ctx, w: float, d: float, area: Rect2) -> void
 
 # --- pieces ------------------------------------------------------------------
 
-## The reflecting pool of the "palace" grounds (x/z metres in the footprint).
-static func pool_rect(w: float, d: float, area: Rect2) -> Rect2:
-	var z0 := area.end.y + 3.0
+## The reflecting pool of the "palace" grounds (x/z metres in the footprint):
+## clear of the procedural palace's front stairs, closer to a GLB model.
+static func pool_rect(w: float, d: float, area: Rect2, model := false) -> Rect2:
+	var z0 := area.end.y + (1.2 if model else 3.0)
 	return Rect2(w * 0.5 - 1.4, z0, 2.8, maxf(d - 1.2 - z0, 1.0))
 
 
