@@ -304,7 +304,7 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 	# The stage's landmark: the next stage needs it, so it starts early
 	# (after the first quarry and workshop: its phases want stone and tools).
 	var lm := SimProgress.landmark_for_stage(town.tier)
-	if pop >= 6 and not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm):
+	if pop >= 6 and not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm) and not _skipped(w, town, lm):
 		return lm
 	# A second (third) quarry while stone runs short: landmarks and services eat stone.
 	if (SimTowns.stock(town, "stone") < 20 and _count(w, town, "quarry") in [1, 2] and _count(w, town, "quarry") < 1 + pop / 40 			and in_reach(w, town, "rock") and _can_build(town, "quarry")) and not _skipped(w, town, "quarry"):
@@ -586,12 +586,12 @@ static func _stage_wants(w: World, town: Town) -> String:
 		if _count(w, town, id) == 0 and _can_build(town, id) and _chain_ready(w, town, id) and _affordable(w, town, id) 				and not _skipped(w, town, id):
 			return id
 	var lm := SimProgress.landmark_for_stage(town.tier)
-	if not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm):
+	if not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm) and not _skipped(w, town, lm):
 		return lm   # (its coins first: an unaffordable want must not block the others)
 	# Chains of stages 5-10: raw material first, then the workshop.
 	for pair: Array in CHAINS:
 		for id in pair:
-			if _count(w, town, str(id)) == 0 and _can_build(town, str(id)) and _chain_ready(w, town, str(id)) 					and _deposit_in_reach(w, town, str(id)) and _affordable(w, town, str(id)):
+			if _count(w, town, str(id)) == 0 and _can_build(town, str(id)) and _chain_ready(w, town, str(id)) 					and _deposit_in_reach(w, town, str(id)) and _affordable(w, town, str(id)) and not _skipped(w, town, str(id)):
 				return str(id)
 	# More of a chain while its material runs short (late stages eat bricks,
 	# steel and concrete by the cartload).
@@ -600,7 +600,7 @@ static func _stage_wants(w: World, town: Town) -> String:
 		var id := str(row[1])
 		var have := _count(w, town, id)
 		if have > 0 and have < int(row[2]) and SimTowns.stock(town, good) < int(row[3]) and _can_build(town, id) \
-				and _chain_ready(w, town, id) and _affordable(w, town, id) and not _site_of(w, town, id):
+				and _chain_ready(w, town, id) and _affordable(w, town, id) and not _site_of(w, town, id) and not _skipped(w, town, id):
 			return id
 	var cov: Dictionary = (req.get("coverage", {}) as Dictionary).duplicate()
 	# Homes upgrade to the stage's required level only where they have its
@@ -803,7 +803,9 @@ static func _chain_ready(w: World, town: Town, id: String) -> bool:
 		"steel_mill": ["iron_mine", "coal_mine"], "factory": ["coal_mine"], "cement_works": ["coal_mine", "quarry"]}
 	for r in raw.get(id, []):
 		# (a site without that deposit buys the material from traders)
-		if _count(w, town, str(r)) == 0 and _deposit_in_reach(w, town, str(r)):
+		# (nor wait while the raw building finds no land today: the workshop
+		# the next stage asks for comes first, its material is bought)
+		if _count(w, town, str(r)) == 0 and _deposit_in_reach(w, town, str(r)) and not _skipped(w, town, str(r)):
 			return false
 	return true
 
