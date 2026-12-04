@@ -5,7 +5,9 @@ extends RefCounted
 ## `<id>_lod.glb`. Every mesh of the scene is merged into one mesh in the
 ## kit's local frame: base at y = 0, centred on the footprint (x 0..w,
 ## z 0..d metres), front +Z (turned a quarter when the model's long side
-## does not match the footprint's), scaled uniformly to fill the footprint.
+## does not match the footprint's), scaled uniformly to fill the footprint,
+## then raised to the landmark's height (ViewCatalog.LANDMARK_SHAPE: a mild
+## stretch, a stacked band or a podium; see _plan and _stack).
 ## The merged mesh gets automatic LODs. A missing model returns {} and the
 ## view draws the KitLandmarks stand-in.
 ##
@@ -14,12 +16,21 @@ extends RefCounted
 ## everything above the per-instance `reveal_y` (metres above the base).
 
 static var root_dir := "res://assets/models/landmarks"
+## False draws the models as fitted, without the target heights (review of
+## new models: tools/screenshot_kit.gd raw=1).
+static var use_heights := true
 static var _cache: Dictionary = {}
+static var _jobs: Dictionary = {}        ## key -> warm() job, its task still to be collected
 static var _reveal: Dictionary = {}       ## key -> ArrayMesh with reveal materials
 static var _reveal_mats: Dictionary = {}  ## source material -> ShaderMaterial
 
 ## Share of the footprint the model may fill (a margin for the plinth edge).
 const FILL := 0.96
+## Largest plain vertical stretch of a model; beyond it the shape's band is
+## stacked (ViewCatalog.LANDMARK_SHAPE).
+const MAX_STRETCH := 1.6
+## Vertical stretch aimed for while the band is stacked.
+const BAND_STRETCH := 1.3
 
 
 static func path_for(id: String, lod := false) -> String:
@@ -32,37 +43,84 @@ static func has_model(id: String) -> bool:
 
 
 static func clear_cache() -> void:
+	for job: Dictionary in _jobs.values():
+		WorkerThreadPool.wait_for_task_completion(int(job["task"]))
+	_jobs.clear()
 	_cache.clear()
 	_reveal.clear()
 
 
+static func _key(id: String, size: Vector2i) -> String:
+	return "%s|%d|%d" % [id, size.x, size.y]
+
+
+## Starts building the model of `id` for a footprint of `size` tiles:
+## stacking a tall model and its LODs takes a second or two, so that part
+## runs on a worker thread while the site shows its stakes, and get_model()
+## finds it ready when the model starts to rise. (Loading and the final
+## ArrayMesh stay on the main thread: they talk to the RenderingServer.)
+static func warm(id: String, size: Vector2i) -> void:
+	var key := _key(id, size)
+	if _cache.has(key) or _jobs.has(key) or not has_model(id):
+		return
+	var job := _prepare(id, size)
+	_jobs[key] = job
+	job["task"] = WorkerThreadPool.add_task(_shape_job.bind(job), false, "landmark %s" % id)
+
+
 ## {mesh: ArrayMesh, lod: ArrayMesh or null, height: float} for a footprint
-## of `size` tiles, or {} when the model is missing or empty.
+## of `size` tiles, or {} when the model is missing or empty. The model fills
+## the footprint and reaches ViewCatalog.landmark_height(id) (see _plan).
+## Waits for a warm() still at work.
 static func get_model(id: String, size: Vector2i) -> Dictionary:
-	var key := "%s|%d|%d" % [id, size.x, size.y]
+	var key := _key(id, size)
 	if _cache.has(key):
 		return _cache[key]
+	var job: Dictionary
+	if _jobs.has(key):
+		job = _jobs[key]
+		_jobs.erase(key)
+		WorkerThreadPool.wait_for_task_completion(int(job["task"]))
+	else:
+		job = _prepare(id, size)
+		_shape_job(job)
 	var out := {}
-	var w := float(size.x) * World.TILE_SIZE
-	var d := float(size.y) * World.TILE_SIZE
-	var main := _load_merged(path_for(id))
-	if not main.is_empty():
-		var xf := _fit(main["aabb"], w, d)
-		var mesh := _bake(main["parts"], xf, true)
-		var aabb: AABB = xf * (main["aabb"] as AABB)
-		var lod: ArrayMesh = null
-		var low := _load_merged(path_for(id, true))
-		if not low.is_empty():
-			lod = _bake(low["parts"], _fit(low["aabb"], w, d), false)
-		if mesh != null:
-			out = {"mesh": mesh, "lod": lod, "height": aabb.size.y}
+	var main: ImporterMesh = job.get("main_im")
+	if main != null:
+		var mesh := main.get_mesh()
+		var low: ImporterMesh = job.get("lod_im")
+		out = {"mesh": mesh, "lod": low.get_mesh() if low != null else null, "height": mesh.get_aabb().end.y}
 	_cache[key] = out
 	return out
 
 
+## Main-thread half of a model: the loaded, fitted surfaces and their plans.
+static func _prepare(id: String, size: Vector2i) -> Dictionary:
+	var job := {}
+	var w := float(size.x) * World.TILE_SIZE
+	var d := float(size.y) * World.TILE_SIZE
+	var shape := ViewCatalog.landmark_shape(id) if use_heights else {}
+	for which in ["main", "lod"]:
+		var src := _load_merged(path_for(id, which == "lod"))
+		if src.is_empty():
+			continue
+		var xf := _fit(src["aabb"], w, d)
+		job[which] = _surfaces_of(src["parts"], xf)
+		job[which + "_plan"] = _plan(xf * (src["aabb"] as AABB), shape)
+	return job
+
+
+## Worker half: the stacked ImporterMeshes ("main_im", "lod_im").
+static func _shape_job(job: Dictionary) -> void:
+	if job.has("main"):
+		job["main_im"] = _shape(job["main"], job["main_plan"], true)
+	if job.has("lod"):
+		job["lod_im"] = _shape(job["lod"], job["lod_plan"], false)
+
+
 ## The model's geometry with reveal materials (shared per source material).
 static func reveal_mesh(id: String, size: Vector2i) -> ArrayMesh:
-	var key := "%s|%d|%d" % [id, size.x, size.y]
+	var key := _key(id, size)
 	if _reveal.has(key):
 		return _reveal[key]
 	var m := get_model(id, size)
@@ -161,9 +219,42 @@ static func _fit(aabb: AABB, w: float, d: float) -> Transform3D:
 		* Transform3D(Basis.IDENTITY, -base)
 
 
-## One mesh from all parts (surfaces keep their materials), with LODs.
-static func _bake(parts: Array, fit: Transform3D, lods: bool) -> ArrayMesh:
-	var im := ImporterMesh.new()
+## How the fitted model (box `fitted`) reaches the shape's height:
+## (the shape's height less its podium, which lifts the model: "lift"):
+## {k: vertical stretch} when that stays within MAX_STRETCH (or the shape
+## has no band), else {b: vertical stretch, n: extra copies of the band,
+## y0/y1: the band in fitted metres, taper, cx/cz: footprint centre,
+## hx/hz: half the fitted size, which no copy may outgrow}.
+## {} keeps the model as fitted.
+static func _plan(fitted: AABB, shape: Dictionary) -> Dictionary:
+	var h0 := fitted.size.y
+	var lift := float(shape.get("podium", 0.0))
+	var target := float(shape.get("height", 0.0)) - lift
+	if target <= 0.0 or h0 <= 0.001:
+		return {}
+	var k := target / h0
+	var band: Array = shape.get("band", [])
+	if k <= float(shape.get("max_stretch", MAX_STRETCH)) or band.size() < 2:
+		return {"k": k, "lift": lift}
+	var share := float(band[1]) - float(band[0])
+	var n := maxi(1, ceili((k / float(shape.get("stretch", BAND_STRETCH)) - 1.0) / share))
+	var c := fitted.get_center()
+	return {"b": k / (1.0 + float(n) * share), "n": n, "y0": h0 * float(band[0]), "y1": h0 * float(band[1]),
+		"taper": bool(shape.get("taper", false)), "cx": c.x, "cz": c.z, "hx": fitted.size.x * 0.5, "hz": fitted.size.z * 0.5,
+		"lift": lift}
+
+
+## One mesh from all parts (surfaces keep their materials), with LODs,
+## raised to its height by `plan` (_plan).
+static func _bake(parts: Array, fit: Transform3D, lods: bool, plan := {}) -> ArrayMesh:
+	var im := _shape(_surfaces_of(parts, fit), plan, lods)
+	return im.get_mesh() if im != null else null
+
+
+## The triangle surfaces of `parts` moved by `fit`: [[arrays, material], ..]
+## (reads the meshes back from the RenderingServer: main thread).
+static func _surfaces_of(parts: Array, fit: Transform3D) -> Array:
+	var surfaces: Array = []   # [arrays, material]
 	for p in parts:
 		var mesh: Mesh = p[0]
 		var xf: Transform3D = fit * (p[1] as Transform3D)
@@ -194,9 +285,286 @@ static func _bake(parts: Array, fit: Transform3D, lods: bool) -> ArrayMesh:
 			# Skinning data does not survive the bake.
 			arr[Mesh.ARRAY_BONES] = null
 			arr[Mesh.ARRAY_WEIGHTS] = null
-			im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, mesh.surface_get_material(si))
-	if im.get_surface_count() == 0:
+			surfaces.append([arr, mesh.surface_get_material(si)])
+	return surfaces
+
+
+## The surfaces raised by `plan` as one ImporterMesh with LODs (plain data:
+## safe on a worker thread), null when there are none.
+static func _shape(surfaces: Array, plan: Dictionary, lods: bool) -> ImporterMesh:
+	if surfaces.is_empty():
 		return null
+	var pl := plan
+	if pl.has("n"):
+		pl = plan.duplicate()
+		var wb := _width_at(surfaces, float(pl["y0"]), pl)
+		var wt := _width_at(surfaces, float(pl["y1"]), pl)
+		# Stacks only narrow (a band wider at its top keeps its copies as they are).
+		pl["wr"] = clampf(wt / wb, 0.2, 1.0) if bool(pl["taper"]) and wb > 0.01 else 1.0
+	var im := ImporterMesh.new()
+	for sf in surfaces:
+		var arr: Array = sf[0]
+		if pl.has("n"):
+			arr = _stack(arr, pl)
+		elif pl.has("k"):
+			_stretch(arr, float(pl["k"]))
+		if float(pl.get("lift", 0.0)) > 0.0:
+			# Onto the procedural podium (KitLandmarks.podium).
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			for i in v.size():
+				v[i].y += float(pl["lift"])
+			arr[Mesh.ARRAY_VERTEX] = v
+		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, sf[1])
 	if lods:
 		im.generate_lods(25.0, 60.0, [])
-	return im.get_mesh()
+	return im
+
+
+## Plain vertical stretch by `k` (normals and tangents follow).
+static func _stretch(arr: Array, k: float) -> void:
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for i in v.size():
+		v[i].y *= k
+	arr[Mesh.ARRAY_VERTEX] = v
+	var nrm: Variant = arr[Mesh.ARRAY_NORMAL]
+	if nrm is PackedVector3Array:
+		var nn: PackedVector3Array = nrm
+		for i in nn.size():
+			nn[i] = Vector3(nn[i].x, nn[i].y / k, nn[i].z).normalized()
+		arr[Mesh.ARRAY_NORMAL] = nn
+	var tan: Variant = arr[Mesh.ARRAY_TANGENT]
+	if tan is PackedFloat32Array:
+		var tt: PackedFloat32Array = tan
+		for i in range(0, tt.size(), 4):
+			var t := Vector3(tt[i], tt[i + 1] * k, tt[i + 2]).normalized()
+			tt[i] = t.x
+			tt[i + 1] = t.y
+			tt[i + 2] = t.z
+		arr[Mesh.ARRAY_TANGENT] = tt
+
+
+## Horizontal extent (x + z half-widths about the footprint centre) of the
+## model's cross-section at height `y` (where its edges cross that height).
+static func _width_at(surfaces: Array, y: float, plan: Dictionary) -> float:
+	var cx := float(plan["cx"])
+	var cz := float(plan["cz"])
+	var ex := 0.0
+	var ez := 0.0
+	for sf in surfaces:
+		var arr: Array = sf[0]
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx: Variant = arr[Mesh.ARRAY_INDEX]
+		var tris: PackedInt32Array = idx if idx is PackedInt32Array else PackedInt32Array()
+		var count := tris.size() if not tris.is_empty() else v.size() - v.size() % 3
+		for t in range(0, count, 3):
+			for k in 3:
+				var a := v[tris[t + k] if not tris.is_empty() else t + k]
+				var b := v[tris[t + (k + 1) % 3] if not tris.is_empty() else t + (k + 1) % 3]
+				if (a.y - y) * (b.y - y) > 0.0 or is_equal_approx(a.y, b.y):
+					continue
+				var p := a.lerp(b, (y - a.y) / (b.y - a.y))
+				ex = maxf(ex, absf(p.x - cx))
+				ez = maxf(ez, absf(p.z - cz))
+	return ex + ez
+
+
+## The surface with its band [y0, y1] stacked n + 1 times: triangles are cut
+## at y0 and y1, the part below stays, the band repeats (each copy narrowed
+## along the taper), the part above sits on the last copy, and everything is
+## stretched by b.
+static func _stack(src: Array, plan: Dictionary) -> Array:
+	var g := _Geo.new(src)
+	var y0 := float(plan["y0"])
+	var y1 := float(plan["y1"])
+	var cut0 := g.split(g.idx, y0)
+	var cut1 := g.split(cut0[1], y1)
+	var n := int(plan["n"])
+	var lh := y1 - y0
+	var out := _Geo.empty_like(g)
+	out.emit(g, cut0[0], 0.0, plan, -1)
+	for i in n + 1:
+		out.emit(g, cut1[0], float(i) * lh, plan, i)
+	out.emit(g, cut1[1], float(n) * lh, plan, -1)
+	return out.arrays()
+
+
+## Growable vertex attributes of one surface (positions, normals, tangents,
+## colours, UV, UV2 and indices) for cutting and stacking.
+class _Geo:
+	var v := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	var tan := PackedFloat32Array()
+	var col := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var has_n := false
+	var has_t := false
+	var has_c := false
+	var has_uv := false
+	var has_uv2 := false
+
+	func _init(arr: Array = []) -> void:
+		if arr.is_empty():
+			return
+		v = arr[Mesh.ARRAY_VERTEX]
+		var cnt := v.size()
+		has_n = arr[Mesh.ARRAY_NORMAL] is PackedVector3Array and (arr[Mesh.ARRAY_NORMAL] as PackedVector3Array).size() == cnt
+		has_t = arr[Mesh.ARRAY_TANGENT] is PackedFloat32Array and (arr[Mesh.ARRAY_TANGENT] as PackedFloat32Array).size() == cnt * 4
+		has_c = arr[Mesh.ARRAY_COLOR] is PackedColorArray and (arr[Mesh.ARRAY_COLOR] as PackedColorArray).size() == cnt
+		has_uv = arr[Mesh.ARRAY_TEX_UV] is PackedVector2Array and (arr[Mesh.ARRAY_TEX_UV] as PackedVector2Array).size() == cnt
+		has_uv2 = arr[Mesh.ARRAY_TEX_UV2] is PackedVector2Array and (arr[Mesh.ARRAY_TEX_UV2] as PackedVector2Array).size() == cnt
+		if has_n:
+			nrm = arr[Mesh.ARRAY_NORMAL]
+		if has_t:
+			tan = arr[Mesh.ARRAY_TANGENT]
+		if has_c:
+			col = arr[Mesh.ARRAY_COLOR]
+		if has_uv:
+			uv = arr[Mesh.ARRAY_TEX_UV]
+		if has_uv2:
+			uv2 = arr[Mesh.ARRAY_TEX_UV2]
+		if arr[Mesh.ARRAY_INDEX] is PackedInt32Array and not (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+			idx = arr[Mesh.ARRAY_INDEX]
+		else:
+			idx.resize(cnt - cnt % 3)
+			for i in idx.size():
+				idx[i] = i
+
+	static func empty_like(o: _Geo) -> _Geo:
+		var e := _Geo.new()
+		e.has_n = o.has_n
+		e.has_t = o.has_t
+		e.has_c = o.has_c
+		e.has_uv = o.has_uv
+		e.has_uv2 = o.has_uv2
+		return e
+
+	## A new vertex between a and b at t (0 = a).
+	func mid(a: int, b: int, t: float) -> int:
+		v.append(v[a].lerp(v[b], t))
+		if has_n:
+			nrm.append(nrm[a].lerp(nrm[b], t).normalized())
+		if has_t:
+			for k in 4:
+				tan.append(lerpf(tan[a * 4 + k], tan[b * 4 + k], t))
+		if has_c:
+			col.append(col[a].lerp(col[b], t))
+		if has_uv:
+			uv.append(uv[a].lerp(uv[b], t))
+		if has_uv2:
+			uv2.append(uv2[a].lerp(uv2[b], t))
+		return v.size() - 1
+
+	## [below, above]: the triangles `tris` cut at height `y` (winding kept).
+	func split(tris: PackedInt32Array, y: float) -> Array[PackedInt32Array]:
+		var lo := PackedInt32Array()
+		var hi := PackedInt32Array()
+		for t in range(0, tris.size(), 3):
+			var a := tris[t]
+			var b := tris[t + 1]
+			var c := tris[t + 2]
+			var sa := v[a].y - y
+			var sb := v[b].y - y
+			var sc := v[c].y - y
+			if sa <= 0.0 and sb <= 0.0 and sc <= 0.0:
+				lo.append(a)
+				lo.append(b)
+				lo.append(c)
+				continue
+			if sa >= 0.0 and sb >= 0.0 and sc >= 0.0:
+				hi.append(a)
+				hi.append(b)
+				hi.append(c)
+				continue
+			var poly: Array[int] = [a, b, c]
+			var dist: Array[float] = [sa, sb, sc]
+			var pl: Array[int] = []
+			var ph: Array[int] = []
+			for k in 3:
+				var p := poly[k]
+				var sp := dist[k]
+				var sq := dist[(k + 1) % 3]
+				if sp <= 0.0:
+					pl.append(p)
+				if sp >= 0.0:
+					ph.append(p)
+				if (sp < 0.0 and sq > 0.0) or (sp > 0.0 and sq < 0.0):
+					var m := mid(p, poly[(k + 1) % 3], sp / (sp - sq))
+					pl.append(m)
+					ph.append(m)
+			for k in range(1, pl.size() - 1):
+				lo.append(pl[0])
+				lo.append(pl[k])
+				lo.append(pl[k + 1])
+			for k in range(1, ph.size() - 1):
+				hi.append(ph[0])
+				hi.append(ph[k])
+				hi.append(ph[k + 1])
+		return [lo, hi]
+
+	## Appends the triangles `tris` of `g` lifted by `lift` and stretched by
+	## plan.b. Band copy `copy` (of plan.n + 1; -1 for the parts above and
+	## below) is narrowed so the stack follows one taper from the band's
+	## bottom width to its top width (plan.wr = top / bottom).
+	func emit(g: _Geo, tris: PackedInt32Array, lift: float, plan: Dictionary, copy: int) -> void:
+		var remap := PackedInt32Array()
+		remap.resize(g.v.size())
+		remap.fill(-1)
+		var used := PackedInt32Array()
+		var base := v.size()
+		for o in tris:
+			if remap[o] < 0:
+				remap[o] = base + used.size()
+				used.append(o)
+			idx.append(remap[o])
+		var b := float(plan["b"])
+		var y0 := float(plan["y0"])
+		var lh := float(plan["y1"]) - y0
+		var cx := float(plan["cx"])
+		var cz := float(plan["cz"])
+		var wr := float(plan.get("wr", 1.0))
+		var total := float(int(plan["n"]) + 1)
+		var tapered := copy >= 0 and wr < 0.999
+		var hx := float(plan["hx"]) + 0.001
+		var hz := float(plan["hz"]) + 0.001
+		for o in used:
+			var p := g.v[o]
+			var s := 1.0
+			if tapered:
+				var u := clampf((p.y - y0) / lh, 0.0, 1.0)
+				s = lerpf(1.0, wr, (float(copy) + u) / total) / lerpf(1.0, wr, u)
+				s = minf(s, minf(hx / maxf(absf(p.x - cx), 0.001), hz / maxf(absf(p.z - cz), 0.001)))
+			v.append(Vector3(cx + (p.x - cx) * s, (p.y + lift) * b, cz + (p.z - cz) * s))
+			if has_n:
+				nrm.append(Vector3(g.nrm[o].x / s, g.nrm[o].y / b, g.nrm[o].z / s).normalized())
+			if has_t:
+				var t := Vector3(g.tan[o * 4] * s, g.tan[o * 4 + 1] * b, g.tan[o * 4 + 2] * s).normalized()
+				tan.append(t.x)
+				tan.append(t.y)
+				tan.append(t.z)
+				tan.append(g.tan[o * 4 + 3])
+			if has_c:
+				col.append(g.col[o])
+			if has_uv:
+				uv.append(g.uv[o])
+			if has_uv2:
+				uv2.append(g.uv2[o])
+
+	## Mesh arrays of the gathered geometry.
+	func arrays() -> Array:
+		var out := []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = v
+		if has_n:
+			out[Mesh.ARRAY_NORMAL] = nrm
+		if has_t:
+			out[Mesh.ARRAY_TANGENT] = tan
+		if has_c:
+			out[Mesh.ARRAY_COLOR] = col
+		if has_uv:
+			out[Mesh.ARRAY_TEX_UV] = uv
+		if has_uv2:
+			out[Mesh.ARRAY_TEX_UV2] = uv2
+		out[Mesh.ARRAY_INDEX] = idx
+		return out

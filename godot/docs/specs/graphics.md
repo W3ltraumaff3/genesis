@@ -441,13 +441,50 @@ tiles merge into the building blocks (no road fade-out).
 frame: base at y = 0, centred, uniformly scaled to fill the footprint
 (`LandmarkModels.FILL`), turned a quarter when its long side does not match
 the footprint's, with automatic LODs; the `_lod` model takes over beyond
-`ValleyBuildings.LANDMARK_LOD` (220 m). While it is built, a reveal variant
+`ValleyBuildings.landmark_lod_at(height)` (220 m, or 2.5 m per metre of
+height for tall ones; the far model has no end, so the Sky Spire stays on
+the skyline across the valley).
+
+*Landmark heights.* Each landmark must dominate the skyline of its stage,
+so the view (not the sim) gives it a finished height in
+`ViewCatalog.LANDMARK_SHAPE`: founders_totem 10 m, stone_circle 4, bell_tower
+24, clock_tower 28, cathedral 48, observatory 20, crystal_palace 22,
+radio_tower 75, grand_opera 28, sky_spire 170 (it tops the 32-storey joined
+level-8 skyscraper with its mast, ~125 m). The model keeps its footprint fit
+in x/z and reaches the height by a plain vertical stretch while that stays
+within `LandmarkModels.MAX_STRETCH` (1.6; the gothic cathedral takes 2.9,
+its lancets and spires read well tall). Beyond that a stretched model reads
+as wrong, so the shape names a `band`: a slice of the model's own height
+that reads well repeated (the clock tower's timber storey, the observatory's
+first floor and wing, the palace's glass tiers, a lattice section of the
+mast, the spire's terraces). The triangles are cut at both ends of the
+band, the band is stacked until the height fits with a mild stretch
+(`BAND_STRETCH` ~1.3, per shape `stretch`), and the part above sits on the
+last copy. With `taper` the copies narrow along one line from the band's
+bottom width to its top width, so the mast and the spire keep one clean
+silhouette; no copy grows past the fitted footprint. Bands were picked by
+eye from `screenshot_kit raw=1` shots: a band with open floors or a roof
+in it stacks into a ladder. The Grand Opera's low shell hall cannot be
+stacked, so it stands on a `podium`: `KitLandmarks.podium` draws a 16 m
+glass foyer block (rising storey by storey with the site) and the shells,
+stretched 2.4x, crown it. Stacking costs one to two seconds per model, so
+`LandmarkModels.warm()` runs it on a worker thread as soon as the site is
+staked out (loading and the final ArrayMesh stay on the main thread: they
+talk to the RenderingServer, and waiting on a task that does would
+deadlock). Finished models have no lit windows, so two warm floodlights
+(`SpotLight3D`, no shadows, `ValleyBuildings.set_night`) wash each one from
+the street front at night. `tools/screenshot_kit.gd -- raw=1` shows the
+models as fitted, and ids like `skyscraper@8:8x6` put era homes beside a
+landmark for review.
+
+While a landmark is built, a reveal variant
 (`landmark_reveal.gdshader`, shared per source material) discards everything
 above the per-instance `reveal_y` (model height x
 `KitLandmarks.reveal_share(progress)`, updated every second) inside
 procedural scaffolding that steps up every 10 % of progress. Landmark nodes
 stay out of the merged blocks. Without a model, `KitLandmarks` draws a
-procedural stand-in per id that rises bottom-up inside scaffolding
+procedural stand-in per id, stretched to the same height
+(`MeshBuilder.stretch_y`), that rises bottom-up inside scaffolding
 (`MeshBuilder.clip_above`).
 
 **Budgets** (`test_view_eras.gd`, `test_view_perf.gd`): finished main meshes

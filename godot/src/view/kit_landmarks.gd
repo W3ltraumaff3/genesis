@@ -22,10 +22,14 @@ static func build(c: BuildingKit.Ctx, type: String, w: float, d: float, stage: i
 	if mh > 0.0 and stage >= 1:
 		var key := "stone" if IDS.find(type) < 5 else "concrete"
 		c.b.box(key, Vector3(0.3, -1.0, 0.3), Vector3(w - 0.3, 0.06, d - 0.3), c.stone if key == "stone" else KitParts.CONCRETES[0])
+		var podium_h := float(ViewCatalog.landmark_shape(type).get("podium", 0.0))
 		if stage < 3:
 			var h := mh * reveal_share(float(o.get("progress", 0.5)))
+			podium(c, w, d, podium_h, h)
 			scaffold(c, w, d, maxf(h + 1.5, 2.5), mh > 25.0)
 			BuildingKit._piles(c, w, d - 1.0, stage)
+		else:
+			podium(c, w, d, podium_h, podium_h)
 		c.top(mh)
 		return
 	if stage == 0:
@@ -36,6 +40,7 @@ static func build(c: BuildingKit.Ctx, type: String, w: float, d: float, stage: i
 		BuildingKit._piles(c, w, d - 1.0, 1)
 		return
 	_finished(c, type, w, d)
+	_to_height(c, ViewCatalog.landmark_height(type))
 	if stage == 2:
 		var h := c.height
 		var cut := maxf(h * 0.45, 2.0)
@@ -61,6 +66,24 @@ static func _finished(c: BuildingKit.Ctx, type: String, w: float, d: float) -> v
 		"radio_tower": _radio_tower(c, w, d)
 		"grand_opera": _grand_opera(c, w, d)
 		_: _sky_spire(c, w, d)
+
+
+## Stretches the finished stand-in to the landmark's height (the GLB model's
+## height, ViewCatalog.LANDMARK_SHAPE) with its lights, glows and smoke.
+static func _to_height(c: BuildingKit.Ctx, target: float) -> void:
+	if target <= 0.0 or c.height <= 0.1:
+		return
+	var k := target / c.height
+	if absf(k - 1.0) < 0.01:
+		return
+	c.b.stretch_y(k)
+	c.d.stretch_y(k)
+	for arr: PackedVector3Array in [c.lights, c.glows, c.smoke]:
+		for i in arr.size():
+			arr[i].y *= k
+	for s in c.spinners:
+		s["pos"] = Vector3(s["pos"].x, s["pos"].y * k, s["pos"].z)
+	c.height = target
 
 
 ## Share of a landmark model shown at construction `progress` (0..1).
@@ -106,6 +129,30 @@ static func scaffold(c: BuildingKit.Ctx, w: float, d: float, h: float, crane: bo
 	c.top(h + 1.0)
 	if crane:
 		KitParts.crane(c, Vector3(w + 1.2, 0, d * 0.4), h + 12.0, maxf(w, 10.0))
+
+
+## The glass podium a landmark model stands on (ViewCatalog.LANDMARK_SHAPE
+## "podium" metres; the Grand Opera's shells crown a foyer block), built
+## storey by storey up to `upto` while the site rises.
+static func podium(c: BuildingKit.Ctx, w: float, d: float, top: float, upto: float) -> void:
+	if top <= 0.0:
+		return
+	var m := 0.3
+	var fh := 4.0
+	var col := KitParts.CONCRETES[3]
+	var y := 0.0
+	while y < minf(top, upto) - 0.01:
+		var y1 := minf(y + fh, top)
+		KitParts.facade_box(c, "f_glass", m, m, w - 2.0 * m, d - 2.0 * m, y, y1 - 0.4, 1.8, Color(0.86, 0.92, 0.96))
+		KitParts.band(c, "concrete", m, m, w - 2.0 * m, d - 2.0 * m, y1 - 0.4, 0.4, 0.06, col)
+		c.b.box("concrete", Vector3(m + 0.1, y1 - 0.4, m + 0.1), Vector3(w - m - 0.1, y1 - 0.05, d - m - 0.1), col)
+		c.top(y1)
+		y = y1
+	if upto >= top:
+		# Entrance canopy on the street front and the roof terrace edge.
+		c.b.box("concrete", Vector3(w * 0.25, 3.4, d - m - 0.05), Vector3(w * 0.75, 3.6, d + 0.6), col)
+		KitParts.band(c, "concrete", m, m, w - 2.0 * m, d - 2.0 * m, top, 0.9, 0.0, col)
+		c.top(top + 0.9)
 
 
 static func _plinth(c: BuildingKit.Ctx, x0: float, z0: float, x1: float, z1: float, top: float, col: Color) -> void:

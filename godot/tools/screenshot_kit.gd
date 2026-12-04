@@ -8,13 +8,15 @@ extends SceneTree
 ##   godot --path godot -s res://tools/screenshot_kit.gd -- ids=cottage,house,... [stages=3|0,1,2,3]
 ##         [shots=day,night] [view=row|each] [out=<dir>] [prefix=] [size=1600x900]
 ##         [preset=high] [frames=90] [yaw=] [dist=] [tilt=] [hour=] [gap=1]
-##         [seq=1] [seq_frames=24] [levels=] [focus=<index>] [joined=4x2,...] [lines=rail,...]
-##         [district=N bench=SECS] [landmark_dir=<dir with <id>/<id>.glb>]
+##         [seq=1] [seq_frames=24] [levels=] [focus=<index>,..] [joined=4x2,...] [lines=rail,...]
+##         [district=N bench=SECS] [landmark_dir=<dir with <id>/<id>.glb>] [raw=1]
 ##
 ## `stages=0,1,2,3` adds a row per construction stage (front row finished).
 ## `view=each` takes the shots per building, `row` frames the whole gallery.
 ## `seq=N` takes N shots per view, `seq_frames` apart (spinning parts).
 ## `levels=1,2,..` draws the first id at each home level (upgrade in place).
+## An id written `home@6` is drawn at level 6, `home@8:8x6` as a joined
+## level-8 block of 8x6 tiles (mixed rows: a landmark beside its homes).
 ## `district=N` builds a dense modern district of N homes (levels 6-8, some
 ## joined blocks) on a street grid; with `bench=SECS` the camera orbits it and
 ## the frame time, GPU time and draw calls are printed (graphics.md §8).
@@ -62,6 +64,9 @@ func _initialize() -> void:
 		root.add_child(settings)
 	settings.set("graphics_preset", str(_args.get("preset", "high")))
 	settings.set("graphics_overrides", {})
+	if _args.get("raw", "0") == "1":
+		# Landmark models as fitted, without their target heights.
+		LandmarkModels.use_heights = false
 	if _args.has("landmark_dir"):
 		# Review landmark GLBs before they are committed (<dir>/<id>/<id>.glb).
 		LandmarkModels.root_dir = str(_args["landmark_dir"])
@@ -129,7 +134,17 @@ func _gallery_world() -> World:
 			entries.append([_ids()[0], lv, j])
 	elif levels.is_empty():
 		for id in _ids():
-			entries.append([id, 0])
+			# "id@level" sets a home's level, "id@level:WxH" joins its lots.
+			var parts := id.split("@")
+			if parts.size() < 2:
+				entries.append([id, 0])
+				continue
+			var lv_sz := parts[1].split(":")
+			if lv_sz.size() > 1:
+				var wh := lv_sz[1].split("x")
+				entries.append([parts[0], int(lv_sz[0]), Vector2i(int(wh[0]), int(wh[1]))])
+			else:
+				entries.append([parts[0], int(lv_sz[0])])
 	else:
 		for lv in levels:
 			entries.append([_ids()[0], lv])
@@ -302,7 +317,8 @@ func _plan_jobs() -> void:
 	var each := str(_args.get("view", "row")) == "each"
 	var targets: Array[int] = []
 	if _args.has("focus"):
-		targets.append(int(_args["focus"]))
+		for f in str(_args["focus"]).split(",", false):
+			targets.append(int(f))
 	elif each:
 		for i in _placed.size():
 			targets.append(i)
@@ -392,7 +408,7 @@ func _setup(job: Dictionary) -> void:
 		var mid := (mn + mx) * 0.5
 		target = Vector3(mid.x, 0.0, mid.y)
 		dist = maxf((mx.x - mn.x) * 0.95, tall * 1.6) + 10.0
-		target.y = terrain.height_at(target.x, target.z) + minf(tall * 0.35, 30.0)
+		target.y = terrain.height_at(target.x, target.z) + minf(tall * 0.4, 80.0)
 	else:
 		var p: Dictionary = _placed[t]
 		var tile: Vector2i = p["tile"]

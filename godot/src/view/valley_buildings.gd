@@ -45,6 +45,11 @@ const SYNC_BUDGET_MS := 6.0
 const DETAIL_RANGE := 120.0
 ## Landmark models switch to their `_lod` model beyond this distance.
 const LANDMARK_LOD := 220.0
+## Tall landmarks switch later: metres of distance per metre of height.
+const LANDMARK_LOD_PER_M := 2.5
+## Energy of a landmark floodlight at full night.
+const FLOOD_ENERGY := 6.0
+var _floods: Dictionary = {}    ## id -> floodlights of a finished landmark model
 ## Landmark sites whose GLB model rises bottom-up: id -> [MeshInstance3D, model height].
 var _reveals: Dictionary = {}
 ## Services that keep their lights on in the evening when finished.
@@ -558,11 +563,15 @@ func _build(st: Structure) -> Node3D:
 
 
 ## The GLB model of a landmark id ({} when there is none: the KitLandmarks
-## stand-in draws it).
+## stand-in draws it; {} while only staked out).
 func _landmark_model(st: Structure) -> Dictionary:
 	if not (ViewCatalog.category_of(st.type) == "landmarks") and not KitLandmarks.IDS.has(st.type):
 		return {}
 	if st.state == Structure.State.RUIN or not LandmarkModels.has_model(st.type):
+		return {}
+	if st.stage < 1:
+		# Staked out: build the model in the background until it rises.
+		LandmarkModels.warm(st.type, kit_size(st))
 		return {}
 	return LandmarkModels.get_model(st.type, kit_size(st))
 
@@ -587,16 +596,62 @@ func _add_landmark_model(st: Structure, node: Node3D) -> bool:
 		return true
 	mi.mesh = lm["mesh"]
 	node.add_child(mi)
+	_add_floodlights(st, node, float(lm["height"]))
 	var lod: Variant = lm.get("lod")
 	if lod is ArrayMesh:
-		mi.visibility_range_end = LANDMARK_LOD
+		# Tall landmarks keep the full model farther out; the far LOD has no
+		# end, so the Sky Spire stays on the skyline across the valley.
+		var at := landmark_lod_at(float(lm["height"]))
+		mi.visibility_range_end = at
 		var far := MeshInstance3D.new()
 		far.name = "ModelLod"
 		far.mesh = lod
-		far.visibility_range_begin = LANDMARK_LOD
+		far.visibility_range_begin = at
 		far.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 		node.add_child(far)
 	return true
+
+
+## Two warm spotlights at the street front wash a finished landmark model
+## at night (the model has no lit windows of its own), reaching its top.
+func _add_floodlights(st: Structure, node: Node3D, h: float) -> void:
+	var sz := kit_size(st)
+	var w := float(sz.x) * World.TILE_SIZE
+	var d := float(sz.y) * World.TILE_SIZE
+	var aim := Vector3(w * 0.5, h * 0.5, d * 0.5)
+	var lamps: Array = []
+	for side in [-1.0, 1.0]:
+		var sp := SpotLight3D.new()
+		sp.name = "Flood%d" % lamps.size()
+		var pos := Vector3(w * 0.5 + side * w * 0.3, 0.3, d + 1.2 + h * 0.08)
+		sp.transform = Transform3D(Basis.looking_at(aim - pos, Vector3.UP), pos)
+		sp.spot_range = pos.distance_to(Vector3(w * 0.5, h, d * 0.5)) * 1.1
+		sp.spot_angle = clampf(rad_to_deg(atan2(maxf(w, h * 0.9) * 0.6, pos.distance_to(aim))), 12.0, 50.0)
+		sp.spot_attenuation = 0.6
+		sp.light_color = Color(1.0, 0.86, 0.66)
+		sp.shadow_enabled = false
+		sp.light_specular = 0.2
+		sp.visible = false
+		node.add_child(sp)
+		lamps.append(sp)
+	_floods[st.id] = lamps
+
+
+## Night (0..1) for the landmark floodlights.
+func set_night(night: float) -> void:
+	for id in _floods.keys():
+		for sp: Variant in _floods[id]:
+			if not is_instance_valid(sp) or (sp as Node).is_queued_for_deletion():
+				_floods.erase(id)
+				break
+			(sp as SpotLight3D).visible = night > 0.05
+			(sp as SpotLight3D).light_energy = FLOOD_ENERGY * night
+
+
+## Distance at which a landmark model of `height` metres switches to its
+## far LOD.
+static func landmark_lod_at(height: float) -> float:
+	return maxf(LANDMARK_LOD, height * LANDMARK_LOD_PER_M)
 
 
 ## Moves the cut of rising landmark models to the current progress.

@@ -105,6 +105,42 @@ static func is_bridge(id: String) -> bool:
 	return bool(e.get("on_water", id == "bridge"))
 
 
+## How tall each stage landmark stands, in metres (graphics.md §8). A view
+## concern only: the sim never reads it. "height" is the finished height of
+## the GLB model and of the procedural stand-in. The model keeps its
+## footprint fit and reaches the height by a plain vertical stretch up to
+## "max_stretch" (default LandmarkModels.MAX_STRETCH); beyond it the slice
+## "band" (from..to as shares of the model's own height: a storey, drum,
+## glass tier or lattice section that reads well repeated) is stacked until
+## the height fits with a mild "stretch". "taper": the stacked copies narrow
+## towards the band's top width (one clean silhouette). "podium": metres of
+## procedural glass foyer the model stands on (KitLandmarks.podium). Each
+## landmark tops the homes of its stage; the Sky Spire tops the 32-storey
+## joined skyscraper with its mast.
+const LANDMARK_SHAPE := {
+	"founders_totem": {"height": 10.0},
+	"stone_circle": {"height": 4.0},
+	"bell_tower": {"height": 24.0},
+	"clock_tower": {"height": 28.0, "band": [0.36, 0.52]},
+	"cathedral": {"height": 48.0, "max_stretch": 3.0},
+	"observatory": {"height": 20.0, "band": [0.18, 0.40], "stretch": 1.5},
+	"crystal_palace": {"height": 22.0, "band": [0.10, 0.58], "stretch": 1.5},
+	"radio_tower": {"height": 75.0, "band": [0.40, 0.85], "taper": true},
+	"grand_opera": {"height": 28.0, "podium": 16.0, "max_stretch": 2.5},
+	"sky_spire": {"height": 170.0, "band": [0.20, 0.80], "taper": true},
+}
+
+
+## The landmark's shape entry ({} for ids without one: drawn as modelled).
+static func landmark_shape(id: String) -> Dictionary:
+	return LANDMARK_SHAPE.get(id, {})
+
+
+## Finished height of a landmark in metres (0 when it has no target).
+static func landmark_height(id: String) -> float:
+	return float(landmark_shape(id).get("height", 0.0))
+
+
 ## Buildings without a builder of their own could borrow one of the same
 ## footprint here; every catalog id has its own now (graphics.md §8).
 const STAND_IN := {}

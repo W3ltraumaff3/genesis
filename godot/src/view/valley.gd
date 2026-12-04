@@ -444,6 +444,7 @@ func _process(delta: float) -> void:
 	var h := time_override if time_override >= 0.0 else world.time_of_day()
 	atmosphere.set_hour(h)
 	ViewMaterials.set_night(atmosphere.night)
+	buildings.set_night(atmosphere.night)
 	_pmark("atmosphere")
 	if world.terrain_revision != _terrain_rev:
 		_terrain_rev = world.terrain_revision

@@ -290,6 +290,20 @@ func clip_above(y: float) -> void:
 		s["i"] = kept
 
 
+## Stretches everything built so far by `k` in height (normals follow;
+## UV2.x, the height above the base, too, so facades keep their storey).
+func stretch_y(k: float) -> void:
+	for key in _order:
+		var s: Dictionary = _surfaces[key]
+		var verts: PackedVector3Array = s["v"]
+		var norms: PackedVector3Array = s["n"]
+		var uv2s: PackedVector2Array = s["uv2"]
+		for i in verts.size():
+			verts[i].y *= k
+			norms[i] = Vector3(norms[i].x, norms[i].y / k, norms[i].z).normalized()
+			uv2s[i].x *= k
+
+
 ## Surface keys that need tangents (normal-mapped materials).
 const TANGENT_KEYS := ["roof", "stone", "plaster", "timber", "planks", "thatch", "cobble",
 	"brick", "ashlar", "concrete", "steel", "slate", "copper", "paving", "asphalt", "ballast",
