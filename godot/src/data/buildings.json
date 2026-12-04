@@ -1110,8 +1110,8 @@
       "category": "landmarks",
       "tier": "industrial_city",
       "size": [
-        12,
-        10
+        16,
+        14
       ],
       "cost": {
         "bricks": 80,
