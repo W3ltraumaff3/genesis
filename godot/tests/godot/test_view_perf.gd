@@ -643,6 +643,7 @@ func test_dense_modern_district_stays_light() -> void:
 	assert_true(detail > 0, "near-only detail exists")
 	assert_true(build_ms < 60000, "built in reasonable time (%d ms)" % build_ms)
 	b.free()
+	t.free()
 
 # --- street traffic (graphics.md §9) ---------------------------------------------------
 
