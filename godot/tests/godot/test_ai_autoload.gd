@@ -158,8 +158,11 @@ func test_background_is_gated_by_speed_and_headless() -> void:
 	var player: AiTicket = ai.request("dialogue", 0, 1, "person:2", "s", "p")
 	assert_true(player.accepted, "player requests ignore the speed gate")
 	ai.set_game_speed(1.0)
-	var ok: AiTicket = ai.request("backstory", 1, 0, "person:3", "s", "p")
+	var ok: AiTicket = ai.request("petition", 1, 0, "person:3", "s", "p")
 	assert_true(ok.accepted)
+	var off: AiTicket = ai.request("backstory", 1, 0, "person:4", "s", "p")
+	assert_false(off.accepted, "background AI is for prayers only (ai.md §12.1)")
+	assert_true(off.error.contains("prayers only"), off.error)
 	assert_eq(ai.status()["background_blocked"], null)
 
 

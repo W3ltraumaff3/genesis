@@ -1,9 +1,13 @@
 extends TestCase
 ## Living villagers' AI (ai.md §12): facts carry the dream and the open
-## prayer, prayer wording and reactions with fallbacks, the goal choice
-## parser (whitelist only), the director turning a model's pick into
-## choose_life_goal and ignoring invalid ids, bubble batching, caching and
-## the per-minute cap, and the remote petition_text request on the host.
+## prayer, prayer wording and reactions with fallbacks, the prayer prompt
+## (era, tone, topic, twist, the town, the dead they miss, recent prayers to
+## avoid), the policy "background AI is prayers only" (bubbles, backstories,
+## chronicle and goal choices use templates), the goal choice parser
+## (whitelist only), the director turning a model's pick into
+## choose_life_goal and ignoring invalid ids when goals are switched back on,
+## bubble batching, caching and the per-minute cap (switched back on), and
+## the remote petition_text request on the host.
 
 const AREAS := ["ai"]
 
@@ -139,6 +143,141 @@ func test_petition_wording_and_reactions() -> void:
 	assert_eq(ai.petition_cached(int(pe["id"]), "expired"), "", "fallbacks are not cached")
 
 
+## A widow whose husband died yesterday of illness, praying for comfort, with
+## whatever the SIM puts into `data` (theme, tone, topic, twist, town note).
+func _grief_petition(data: Dictionary = {}) -> Dictionary:
+	var hh := SimPeople.create_household(w, town, "Moss")
+	var widow := SimPeople.create(w, town, hh, Person.Sex.FEMALE, 40.0, town.center)
+	var lost := SimPeople.create(w, town, hh, Person.Sex.MALE, 42.0, town.center)
+	widow.partner_id = lost.id
+	lost.partner_id = widow.id
+	lost.alive = false
+	lost.death_tick = w.tick
+	w.tick += World.TICKS_PER_DAY # a new world starts at 07:00 of day 1: he died a day ago
+	lost.death_cause = "illness"
+	var d := {"target": widow.id, "lost": lost.id}
+	d.merge(data, true)
+	return SimFaith.add_petition(w, town, "grief", widow.id, hh.id, "Comfort me, I miss %s" % lost.first_name, d)
+
+
+func test_prayer_prompt_carries_everything() -> void:
+	var earlier := SimFaith.add_petition(w, town, "water", _single().id, 0, "Bring the well closer, my back is breaking")
+	var pe := _grief_petition({"theme": "empty_chair", "tone": "moving", "topic": "his chair by the hearth stays empty",
+		"twist": "they set out his cup out of habit", "town": "wood piles up everywhere while families go hungry"})
+	var lost: Person = w.people[int(pe["data"]["lost"])]
+	var spec := AiLifePrompts.petition(w, pe, "open")
+	var system := str(spec["system"])
+	var prompt := str(spec["prompt"])
+	assert_true(system.contains("medieval age") and system.contains("No guns"), "the era and its everyday life: %s" % system)
+	assert_false(system.contains("cozy"), "no more cozy medieval")
+	assert_false(system.contains("humble plea"), "no more humble pleas")
+	assert_true(system.contains("under 45 words"), "1-3 sentences under 45 words")
+	assert_true(system.contains("petty or existential"), "the whole human range")
+	assert_true(prompt.contains("Tone: moving (tender"), prompt)
+	assert_true(prompt.contains("The worry: his chair by the hearth stays empty"), "the topic")
+	assert_true(prompt.contains("How they pray: they set out his cup out of habit"), "the twist")
+	assert_true(prompt.contains("THE TOWN") and prompt.contains("in the medieval age"), "the town block with stage and era")
+	assert_true(prompt.contains("What people notice: wood piles up everywhere while families go hungry"), "the town note")
+	assert_true(prompt.contains("%s (their partner), died yesterday (illness), aged" % AiPrompts.full_name(lost)),
+		"the lost one, how and when: %s" % prompt)
+	assert_true(prompt.contains("widowed"), "their state")
+	assert_true(prompt.contains("RECENT PRAYERS IN TOWN") and prompt.contains(str(earlier["text"])), "recent prayers to avoid")
+	assert_eq(float(spec["temperature"]), 0.95)
+	assert_eq(int(spec["max_chars"]), 240)
+	var thanks := str(AiLifePrompts.petition(w, pe, "answered")["prompt"])
+	assert_true(thanks.contains("Tone: moving") and thanks.contains("The worry: his chair") and thanks.contains("OUTCOME: they received"),
+		"reactions keep theme, tone and topic and know the outcome")
+
+
+func test_prayer_prompt_without_sim_extras() -> void:
+	var pe := _partner_petition(_single())
+	var prompt := str(AiLifePrompts.petition(w, pe, "open")["prompt"])
+	assert_true(prompt.contains("THE TOWN"), "the town block is always there")
+	assert_false(prompt.contains("What people notice"), "no town note without data.town")
+	assert_false(prompt.contains("How they pray"), "no twist line without data.twist")
+	assert_false(prompt.contains("The worry:"), "no topic line without data.topic")
+	assert_true(prompt.contains("Tone: "), "a default tone for old saves")
+	assert_true(AiLifePrompts.TONES.has(AiLifePrompts.tone_of(pe)), "a known tone")
+	assert_eq(AiLifePrompts.tone_of(_grief_petition({"tone": "silly"})), "moving", "grief is never silly")
+	assert_eq(AiLifePrompts.tone_of(_grief_petition({"tone": "dark"})), "moving", "nor darkly funny")
+
+
+func test_prayer_tones_dramatic_and_dark() -> void:
+	var pe := _partner_petition(_single())
+	pe["data"]["tone"] = "dramatic"
+	var prompt := str(AiLifePrompts.petition(w, pe, "open")["prompt"])
+	assert_true(prompt.contains("Tone: dramatic (an over-the-top lament"), prompt)
+	pe["data"]["tone"] = "dark"
+	var spec := AiLifePrompts.petition(w, pe, "open")
+	assert_true(str(spec["prompt"]).contains("Tone: dark (rare dark humour"), str(spec["prompt"]))
+	var system := str(spec["system"])
+	for limit in ["never graphic", "never children as victims", "never self-harm", "never mocking real-world groups"]:
+		assert_true(system.contains(limit), "safety limit in the system text: " + limit)
+
+
+func test_prayer_text_cap_and_era() -> void:
+	var long := "I pray " + "and pray ".repeat(60)
+	var parsed := AiLifePrompts.parse_petition(JSON.stringify({"text": long}))
+	assert_true(parsed.length() > 0 and parsed.length() <= AiLifePrompts.PETITION_MAX_CHARS, "capped at 240 (%d)" % parsed.length())
+	var pe := _partner_petition(_single())
+	town.tier = 6
+	var system := str(AiLifePrompts.petition(w, pe, "open")["system"])
+	assert_true(system.contains("industrial age") and system.contains("factories"), "the town's era: %s" % system)
+	town.tier = 0
+
+
+func test_director_lists_its_own_prayers_to_avoid() -> void:
+	var first := _partner_petition(_single())
+	var t: AiTicket = ai.petition_text(w, int(first["id"]), "open")
+	_run(10)
+	assert_eq(t.source, "ai")
+	var second := _grief_petition()
+	assert_true(ai.director.prayers_to_avoid(w, second).has("Hear me, holy one."), "the AI wording of the town's last prayer")
+	assert_false(ai.director.prayers_to_avoid(w, first).has("Hear me, holy one."), "never its own words")
+	ai.petition_text(w, int(second["id"]), "open")
+	_run(10)
+	var last: Dictionary = seen[-1]
+	assert_eq(str(last["purpose"]), "petition")
+	assert_true(str(last["prompt"]).contains("- \"Hear me, holy one.\""), "sent as words not to repeat")
+
+
+func test_background_ai_is_prayers_only() -> void:
+	assert_eq(ai.background_purposes, AiScheduler.background_purposes(), "the policy comes from ai_profiles.json")
+	assert_true(ai.background_allowed("petition"), "prayers")
+	assert_true(ai.background_allowed("book"), "and the Book of the Valley")
+	for purpose in ["bubble", "backstory", "group_backstory", "chronicle", "strategy"]:
+		assert_false(ai.background_allowed(purpose), purpose + " uses its template")
+	var p := _single()
+	SimLifeGoals.offer(w, p)
+	var pe := _partner_petition(p)
+	var ids: Array = []
+	for pid in SimTowns.residents(w, town.id):
+		ids.append(pid)
+	assert_eq(ai.bubble_line("k1", "chat", int(ids[0]), int(ids[1]), "template"), "template", "bubble: the template")
+	assert_eq(ai.director.bubble_queue.size(), 0, "no bubble queued")
+	var b: AiTicket = ai.backstory(w, p.id)
+	assert_true(b.done and b.source == "fallback" and b.text == AiPrompts.backstory_fallback(w, p.id), "backstory: the template")
+	var c: AiTicket = ai.chronicle(w, town.id, ["A quiet harvest"])
+	assert_true(c.done and c.source == "fallback", "chronicle: the template")
+	var group := {"id": 1, "kind": "single", "family_name": "Vogel", "backstory_seed": 7,
+		"members": [{"first_name": "Marta", "sex": 0, "age": 30.0}]}
+	var g: AiTicket = ai.group_backstory(w, town.id, group)
+	assert_true(g.done and g.source == "fallback", "settler group story: the template")
+	var goal: AiTicket = ai.life_goal_choice(w, p.id)
+	assert_true(goal.done and goal.text == "", "goal choice: the SIM's utility pick later")
+	var raw: AiTicket = ai.request("bubble", 3, 0, "bubbles:x", "s", "p")
+	assert_false(raw.accepted, "the raw path is gated too")
+	_run(30)
+	var purposes := {}
+	for r in seen:
+		purposes[str(r["purpose"])] = true
+	assert_eq(purposes.keys(), ["petition"], "only prayers reached the model")
+	assert_eq(ai.petition_cached(int(pe["id"]), "open"), "Hear me, holy one.", "the prayer was worded")
+	assert_eq(int(ai.director.stats["goal_asks"]), 0, "no goal asks")
+	assert_eq(int(ai.director.stats["bubble_calls"]), 0, "no bubble calls")
+	assert_false(p.goal_offer.is_empty(), "the offer waits for the SIM's pick")
+
+
 func test_goal_parser_accepts_only_offered_ids() -> void:
 	var ids := ["marry", "own_home"]
 	assert_eq(AiLifePrompts.parse_goal("{\"goal\": \"marry\"}", ids), "marry")
@@ -150,6 +289,7 @@ func test_goal_parser_accepts_only_offered_ids() -> void:
 
 
 func test_director_turns_a_choice_into_the_command() -> void:
+	ai.background_purposes.append("strategy")
 	var p := _single()
 	SimLifeGoals.offer(w, p)
 	var ids: Array[String] = []
@@ -175,6 +315,7 @@ func test_director_turns_a_choice_into_the_command() -> void:
 
 
 func test_director_ignores_invalid_choice() -> void:
+	ai.background_purposes.append("strategy")
 	var p := _single()
 	SimLifeGoals.offer(w, p)
 	answers["strategy"] = "{\"goal\": \"become_king\"}"
@@ -204,6 +345,7 @@ func test_director_waits_when_background_is_blocked() -> void:
 
 
 func test_bubbles_batch_cache_and_cap() -> void:
+	ai.background_purposes.append("bubble")
 	var ids: Array = []
 	for pid in SimTowns.residents(w, town.id):
 		ids.append(pid)

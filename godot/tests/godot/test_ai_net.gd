@@ -174,6 +174,12 @@ func test_group_backstory_over_the_network() -> void:
 		"members": [{"first_name": "Marta", "sex": 0, "age": 30.0}, {"first_name": "Hagen", "sex": 1, "age": 31.0}]}
 	hw.pending_settlers[town_id] = [g]
 	var cai: Node = c["ai"]
+	# Settler stories are off by default (ai.md §12.1, prayers only); the
+	# remote path still works when ai_profiles.json switches them back on.
+	var off: AiTicket = cai.group_backstory((c["net"] as Node).replica.world, town_id, g)
+	assert_true(off.done and off.source == "fallback", "off by default: the seeded story at once, no host round trip")
+	for ai_node: Node in [cai, host["ai"] as Node]:
+		ai_node.background_purposes.append("group_backstory")
 	var t: AiTicket = cai.group_backstory((c["net"] as Node).replica.world, town_id, g)
 	assert_true(_pump(func() -> bool: return t.done))
 	assert_eq(t.source, "ai")
