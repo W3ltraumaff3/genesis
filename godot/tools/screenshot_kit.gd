@@ -9,7 +9,7 @@ extends SceneTree
 ##         [shots=day,night] [view=row|each] [out=<dir>] [prefix=] [size=1600x900]
 ##         [preset=high] [frames=90] [yaw=] [dist=] [tilt=] [hour=] [gap=1]
 ##         [seq=1] [seq_frames=24] [levels=] [focus=<index>,..] [joined=4x2,...] [lines=rail,...]
-##         [district=N bench=SECS] [landmark_dir=<dir with <id>/<id>.glb>] [raw=1]
+##         [district=N bench=SECS] [landmark_dir=<dir with <id>/<id>.glb>] [raw=1] [ground=<m>]
 ##
 ## `stages=0,1,2,3` adds a row per construction stage (front row finished).
 ## `view=each` takes the shots per building, `row` frames the whole gallery.
@@ -424,6 +424,9 @@ func _setup(job: Dictionary) -> void:
 		target = Vector3(cxz.x, terrain.height_at(cxz.x, cxz.y) + h * 0.42, cxz.y)
 		dist = maxf(maxf(float(sz.x), float(sz.y)) * World.TILE_SIZE * 1.9, h * 1.55) + 6.0
 	dist = float(_args.get("dist", dist))
+	if _args.has("ground"):
+		# Aim like the game camera: at the ground (plus `ground` metres).
+		target.y = terrain.height_at(target.x, target.z) + float(_args["ground"])
 	rig.input_enabled = false
 	rig.set_view(target, deg_to_rad(float(_args.get("yaw", s["yaw"]))), dist, deg_to_rad(float(_args.get("tilt", s["tilt"]))))
 	rig.snap()
