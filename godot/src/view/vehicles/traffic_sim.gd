@@ -372,9 +372,47 @@ func step() -> void:
 	steps += 1
 	time += STEP
 	if graph != null and not agents.is_empty():
+		_street_rail()
 		_step_agents(steps % 2)
 	for tr in trains:
 		_step_train(tr)
+
+
+## Tram cars on the street, as segments vehicles must not drive into.
+var _rail_a := PackedVector2Array()
+var _rail_b := PackedVector2Array()
+
+
+func _street_rail() -> void:
+	_rail_a.resize(0)
+	_rail_b.resize(0)
+	for tr in trains:
+		if tr.mode != "tram":
+			continue
+		for k in tr.kinds.size():
+			var cd: Array = train_car(tr, k)
+			var c: Vector2 = cd[0]
+			var d: Vector2 = cd[1]
+			var half := tr.lengths[k] * 0.5
+			_rail_a.append(c - d * half)
+			_rail_b.append(c + d * half)
+
+
+## Stops short of a tram car crossing or standing in the way.
+func _avoid_trams(a: Agent, f: Vector2, h: Vector2, look: float, want: float) -> float:
+	var reach := a.width * 0.5 + 1.1
+	for k in _rail_a.size():
+		var p := _rail_a[k]
+		var q := _rail_b[k]
+		for t in [0.0, 0.25, 0.5, 0.75, 1.0]:
+			var rel := p.lerp(q, t) - f
+			var along := rel.dot(h)
+			if along <= -0.2 or along > look:
+				continue
+			if absf(rel.cross(h)) > reach:
+				continue
+			want = minf(want, maxf(0.0, along - GAP) * 1.3)
+	return want
 
 
 func _step_agents(parity: int) -> void:
@@ -511,6 +549,8 @@ func _drive(a: Agent, i: int) -> void:
 	var k2 := _bucket(f + h * look)
 	if k2 != k1 and k2 != k0:
 		want = _follow(i, k2, f, h, look, want)
+	if not _rail_a.is_empty() and a.waited < CROSS_PATIENCE:
+		want = _avoid_trams(a, f, h, look, want)
 	var ni := graph.idx(nx)
 	# Villagers on the next tiles: crawl.
 	if not _walkers.is_empty():

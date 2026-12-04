@@ -15,13 +15,13 @@ extends SceneTree
 ## pop=residents) and prints the traffic CPU update time and GPU frame times.
 
 const SHOTS := {
-	"street": {"follow": true, "dist": 16.0, "yaw": 35.0, "tilt": 0.0, "hour": 11.0},
+	"street": {"follow": true, "dist": 15.0, "yaw": 35.0, "tilt": 16.0, "hour": 11.0},
 	"plaza": {"off": Vector2(2.0, 3.0), "dist": 26.0, "yaw": 15.0, "tilt": 3.0, "hour": 16.3},
 	"wide": {"off": Vector2(-3.0, -4.0), "dist": 100.0, "yaw": 62.0, "tilt": -31.0, "hour": 15.0},
-	"night": {"follow": true, "dist": 18.0, "yaw": 40.0, "tilt": 0.0, "hour": 22.3},
+	"night": {"follow": true, "dist": 17.0, "yaw": 40.0, "tilt": 16.0, "hour": 22.3},
 	"night_wide": {"off": Vector2(0.0, -3.0), "dist": 78.0, "yaw": 30.0, "tilt": -18.0, "hour": 22.5},
 	"lineup": {"lineup": true, "dist": 11.0, "yaw": 0.0, "tilt": -4.0, "hour": 10.5},
-	"train": {"train": true, "dist": 24.0, "yaw": 40.0, "tilt": -8.0, "hour": 16.0},
+	"train": {"train": true, "dist": 26.0, "yaw": 40.0, "tilt": 20.0, "hour": 16.0},
 }
 
 ## Vehicles worth following per era (first found wins).

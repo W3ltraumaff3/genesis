@@ -51,7 +51,7 @@ const ROAD_MIX := [
 	{"hand_cart": 2.0, "horse_cart": 3.0, "carriage": 3.0, "coach": 2.0, "covered_wagon": 1.0},
 	{"hand_cart": 1.0, "horse_cart": 2.0, "carriage": 2.0, "coach": 1.5, "dray": 3.0, "bicycle": 0.5},
 	{"bicycle": 3.0, "early_car": 4.0, "early_lorry": 2.0, "dray": 1.0, "carriage": 0.7},
-	{"car": 10.0, "van": 2.0, "bus": 1.2, "lorry": 1.0, "bicycle": 2.0},
+	{"car": 10.0, "van": 2.0, "bus": 0.6, "lorry": 0.8, "bicycle": 2.0},
 ]
 const MIN_STAGE := {"horse_cart": 2, "covered_wagon": 3, "ox_cart": 1}
 
