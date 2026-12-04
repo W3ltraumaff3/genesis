@@ -605,3 +605,70 @@ func test_bot_lays_an_access_road_and_clears_a_garden() -> void:
 	assert_eq(int(room.get("structure", 0)), g.id, "the garden is cleared (an access road follows if need be)")
 	assert_eq(SimAutoPlayer._make_room(w, town, "healer", g.tile, 3), {}, "one clearing a day")
 	assert_eq(SimAutoPlayer._make_room(w, town, "cottage", g.tile, 3), {}, "never for homes")
+
+
+func test_rent_grows_with_home_level_and_books_balance() -> void:
+	town.tier = Town.Tier.MEGACITY
+	var low := _done("tenement")
+	low.tenants = 20
+	town.econ["upkeep_paused"] = false
+	var r5 := SimTenants.payday(w, town)
+	low.level = 7
+	town.econ["tenant_rent_carry"] = 0.0
+	var r7 := SimTenants.payday(w, town)
+	var lv: Dictionary = SimCatalog.bal("tenants.rent_level", {})
+	assert_true(float(lv.get("7", 1.0)) > float(lv.get("5", 1.0)), "taller homes pay more per tenant")
+	assert_true(r7 > r5, "the same tenants pay more rent in a highrise (%d > %d)" % [r7, r5])
+	assert_eq(int(SimCatalog.building("department_store").get("business_coins", 0)), 2, "department stores pay business tax")
+	SimEconomy.reconcile(w)
+	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "money books balance")
+
+
+func test_tenants_staff_services_after_named_villagers() -> void:
+	town.tier = Town.Tier.INDUSTRIAL_CITY
+	var healer := _done("healer")
+	var field := _done("farm_field")
+	var mill := _done("steel_mill")
+	var home := _done("tenement")
+	home.tenants = 12
+	var st := SimTenants.compute_staffing(w, town)
+	assert_eq(int(st.get(healer.id, 0)), 1, "a tenant works at the healer")
+	assert_true(int(st.get(mill.id, 0)) > 0, "and in industry")
+	assert_eq(int(st.get(field.id, 0)), 0, "fields only get what is left (6 workers: 1 healer, 5 mill)")
+	# Named villagers keep their jobs: a named healer leaves no slot for tenants.
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		if SimPeople.age_years(w, p) >= 16.0:
+			SimTowns.take_job(w, p, healer.id)
+			break
+	assert_eq(int(SimTenants.compute_staffing(w, town).get(healer.id, 0)), 0, "named villagers come first")
+	# With more tenants the fields get hands too (food for the tenants).
+	home.tenants = 60
+	assert_true(int(SimTenants.compute_staffing(w, town).get(field.id, 0)) > 0, "tenants work the fields last")
+
+
+func test_deposits_every_kind_outside_coop() -> void:
+	for mode in ["solo", "rivals", "coop"]:
+		var v := SimSetup.start_new_world(192, 5, mode, [1, 2] if mode != "solo" else [1], "wagon")
+		var per_site := {}
+		for d in v.deposits:
+			if int(d["site"]) >= 0:
+				var ks: Dictionary = per_site.get(int(d["site"]), {})
+				ks[str(d["kind"])] = true
+				per_site[int(d["site"])] = ks
+		var full := 0
+		for sid in per_site:
+			if (per_site[sid] as Dictionary).size() == SimDeposits.kinds().size():
+				full += 1
+		if mode == "coop":
+			assert_true(full < v.town_sites.size(), "co-op sites stay unequal")
+		else:
+			assert_eq(full, v.town_sites.size(), "%s: every site holds every kind" % mode)
+	# An older solo save without the extra kinds gets them on load.
+	var old := SimSetup.start_new_world(192, 5, "coop", [1], "wagon")
+	old.mode = "solo"
+	var n0 := old.deposits.size()
+	var back := SimCodec.decode(SimCodec.encode(old))
+	assert_true(back.deposits.size() > n0, "missing kinds added on load")
+	var again := SimCodec.decode(SimCodec.encode(back))
+	assert_eq(again.deposits.size(), back.deposits.size(), "only once")

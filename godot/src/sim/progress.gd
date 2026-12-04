@@ -302,6 +302,7 @@ static func knowledge_terms(w: World, town: Town) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	out.append({"label": "Elders' lore", "value": SimCatalog.balf("research.base_per_day", 2.0)})
 	var paused := SimCoins.paused(w, town)
+	var tenant_staff := SimTenants.sim_staffing(w, town)   # schools and libraries staffed by tenants teach too
 	var by_type: Dictionary = {}
 	for sid in SimTowns.index(w, town.id)["workplaces"]:
 		var s: Structure = w.structures[sid]
@@ -309,7 +310,7 @@ static func knowledge_terms(w: World, town: Town) -> Array[Dictionary]:
 		var k := float(b.get("knowledge", 0.0))
 		if k <= 0.0 or (paused and int(b.get("upkeep", 0)) > 0) or SimServices.closed(w, s):
 			continue
-		var staff := SimTowns.workers_of(w, sid)
+		var staff := SimTowns.workers_of(w, sid) + int(tenant_staff.get(sid, 0))
 		if staff > 0:
 			by_type[s.type] = float(by_type.get(s.type, 0.0)) + k * float(staff)
 	var keys: Array = by_type.keys()

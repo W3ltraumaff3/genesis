@@ -151,9 +151,10 @@ static func market_on(w: World, town: Town) -> bool:
 	if not cached.is_empty() and int(cached[0]) == w.tick / World.TICKS_PER_HOUR:
 		return bool(cached[1])
 	var on := false
+	var tenants := SimTenants.sim_staffing(w, town)   # tenants staff services too (simulation.md §16b)
 	for sid in SimTowns.index(w, town.id)["workplaces"]:
 		var s: Structure = w.structures[sid]
-		if s.type == "market" and SimTowns.workers_of(w, sid) >= SimEconData.i("economy.market.min_merchants", 1):
+		if s.type == "market" and SimTowns.workers_of(w, sid) + int(tenants.get(sid, 0)) >= SimEconData.i("economy.market.min_merchants", 1):
 			on = true
 			break
 	w.cache[key] = [w.tick / World.TICKS_PER_HOUR, on]
@@ -457,7 +458,7 @@ static func _bakery_staffed(w: World, town: Town) -> bool:
 	var on := false
 	for sid in SimTowns.index(w, town.id)["workplaces"]:
 		var s: Structure = w.structures[sid]
-		if s.type == "mill_bakery" and SimTowns.workers_of(w, sid) > 0:
+		if s.type == "mill_bakery" and SimTowns.workers_of(w, sid) + int(SimTenants.sim_staffing(w, town).get(sid, 0)) > 0:
 			on = true
 			break
 	w.cache[key] = [w.tick / World.TICKS_PER_HOUR, on]

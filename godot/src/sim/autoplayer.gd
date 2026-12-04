@@ -687,9 +687,10 @@ static func _providers_working(w: World, town: Town, id: String) -> bool:
 		jobs = int(raw)
 	if jobs <= 0:
 		return true
+	var tenants := SimTenants.sim_staffing(w, town)
 	for sid in SimTowns.index(w, town.id)["all"]:
 		var s: Structure = w.structures[sid]
-		if s.type == id and s.state == Structure.State.DONE and SimTowns.workers_of(w, sid) == 0 and SimTenants.staffed(w, sid) == 0:
+		if s.type == id and s.state == Structure.State.DONE and SimTowns.workers_of(w, sid) + int(tenants.get(sid, 0)) == 0:
 			return false
 	return true
 
