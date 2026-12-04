@@ -285,7 +285,7 @@ func test_wood_piles_up_while_people_starve() -> void:
 	for n in notes:
 		if str(n["id"]) == "glut_famine":
 			found = n
-	assert_false(found.is_empty(), "the glut and famine note: %s" % _note_ids())
+	assert_false(found.is_empty(), "the glut and famine note: %s" % [str(_note_ids())])
 	assert_eq(str(found["slots"]["plenty"]), "wood", "wood piles up")
 	assert_true(str(found["text"]).contains("wood"), "plain text: %s" % found["text"])
 	assert_true(bool(found["severe"]), "severe")
@@ -301,7 +301,7 @@ func test_a_god_behind_the_age() -> void:
 	for n in SimPetitions.town_notes(w, town):
 		if str(n["id"]) == "god_dozed_off":
 			found = n
-	assert_false(found.is_empty(), "the falling-behind note: %s" % _note_ids())
+	assert_false(found.is_empty(), "the falling-behind note: %s" % [str(_note_ids())])
 	assert_eq(str(found["slots"]["scarce"]), "steel", "the age's material is missing")
 	assert_eq(str(found["slots"]["plenty"]), "stone", "an old one piles up")
 	town.stock["steel"] = 10

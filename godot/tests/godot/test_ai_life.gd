@@ -191,6 +191,8 @@ func test_prayer_prompt_carries_everything() -> void:
 
 func test_prayer_prompt_without_sim_extras() -> void:
 	var pe := _partner_petition(_single())
+	for k in ["theme", "tone", "topic", "twist", "town"]:
+		(pe["data"] as Dictionary).erase(k)   # as in a save from before the prayer themes
 	var prompt := str(AiLifePrompts.petition(w, pe, "open")["prompt"])
 	assert_true(prompt.contains("THE TOWN"), "the town block is always there")
 	assert_false(prompt.contains("What people notice"), "no town note without data.town")

@@ -531,7 +531,10 @@ static func new_petition(w: World, town: Town) -> Dictionary:
 static func add_petition(w: World, town: Town, kind: String, person: int, household: int, text: String,
 		data: Dictionary = {}, own_words: bool = false) -> Dictionary:
 	var d := data.duplicate()
-	var line := SimPrayers.voice(w, town, kind, person, d)
+	# A caller that already chose the voice (tests, tools) keeps it.
+	var line := ""
+	if not (d.has("theme") or d.has("tone") or d.has("topic") or d.has("twist")):
+		line = SimPrayers.voice(w, town, kind, person, d)
 	if own_words and not line.is_empty():
 		text = line
 	var p: Person = w.people.get(person)
