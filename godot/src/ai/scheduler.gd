@@ -14,6 +14,11 @@ const CIRCUIT_FAILURE_MS := 60_000
 const CIRCUIT_TIMEOUT_MS := 120_000
 
 const PROFILES_PATH := "res://src/data/ai_profiles.json"
+## Background purposes that may reach the model when the profiles file does
+## not list them (ai.md §12.1, owner after the 0.3.0 playtest: prayers only,
+## plus the Book of the Valley). Bubbles, backstories, chronicle lines and
+## life goal choices use their templates unless the file switches them on.
+const BACKGROUND_PURPOSES: Array[String] = ["petition", "book"]
 
 ## Schema ranges from packages/contracts/src/config.ts (aiProfileSchema).
 ## key -> [min, max, is_int, default]
@@ -97,6 +102,20 @@ static func load_profiles(path := PROFILES_PATH) -> Dictionary:
 		return {}
 	var parsed: Variant = AiProvider.parse_json(f.get_as_text())
 	return parsed if parsed is Dictionary else {}
+
+
+## Background purposes allowed to start model requests (ai.md §12.1): the
+## file's "background_purposes" list, else BACKGROUND_PURPOSES.
+static func background_purposes(path := PROFILES_PATH) -> Array[String]:
+	var out: Array[String] = []
+	var raw: Variant = load_profiles(path).get("background_purposes")
+	if not (raw is Array):
+		out.assign(BACKGROUND_PURPOSES)
+		return out
+	for p in raw:
+		if p is String and str(p) != "":
+			out.append(str(p).left(80))
+	return out
 
 
 ## Profile by name from the JSON file (falls back to its default, then to

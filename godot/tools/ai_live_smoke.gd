@@ -102,11 +102,13 @@ func _run() -> void:
 	if order.size() >= 2 and not order[1].begins_with("p2"):
 		failures.append("fair share: player 2 was not served second (%s)" % ", ".join(order))
 
-	var story := await _timed(ai.backstory(world, cast[1]))
+	# Background purposes off by policy (ai_profiles.json background_purposes,
+	# ai.md §12.1: prayers only) answer with their template and are not failures.
+	var story := await _timed(ai.backstory(world, cast[1]), -1, ai.background_allowed("backstory"))
 	print("\n[backstory P1] %d ms (%s)\n  %s" % [story["ms"], story["source"], story["text"]])
 	var plea := await _timed(ai.petition(world, cast[3], petition_need))
 	print("\n[petition P1] %d ms (%s)\n  %s" % [plea["ms"], plea["source"], plea["text"]])
-	var news := await _timed(ai.chronicle(world, town_id, events))
+	var news := await _timed(ai.chronicle(world, town_id, events), -1, ai.background_allowed("chronicle"))
 	print("\n[chronicle P4] %d ms (%s)\n  %s" % [news["ms"], news["source"], news["text"]])
 
 	if not OS.get_cmdline_user_args().has("nolife"):
@@ -155,10 +157,14 @@ func _living() -> void:
 	var ids: Array[String] = []
 	for o in lonely.goal_offer["options"]:
 		ids.append(str(o["id"]))
-	var g := await _timed(ai.life_goal_choice(lw, lonely.id))
+	var g := await _timed(ai.life_goal_choice(lw, lonely.id), -1, ai.background_allowed("strategy"))
 	print("\n[life goal P2] %s offered %s -> %s (%s, %d ms)" % [lonely.first_name, ", ".join(ids), g["text"], g["source"], g["ms"]])
 	if g["source"] == "ai" and not ids.has(str(g["text"])):
 		failures.append("life goal not from the offer: %s" % g["text"])
+	if not ai.background_allowed("bubble"):
+		print("
+[bubbles P3] off (background purposes): templates only")
+		return
 	var speakers: Array[int] = [lonely.id, other.id]
 	for pid in SimTowns.residents(lw, town.id):
 		if speakers.size() < 5 and (lw.people[pid] as Person).stage >= Person.Stage.TEEN and not speakers.has(pid):
@@ -189,11 +195,11 @@ func _living() -> void:
 		failures.append("no bubble line came back from the model")
 
 
-func _timed(t: AiTicket, since := -1) -> Dictionary:
+func _timed(t: AiTicket, since := -1, expect_ai := true) -> Dictionary:
 	var start := Time.get_ticks_msec() if since < 0 else since
 	var r: Dictionary = await t.wait()
 	r["ms"] = Time.get_ticks_msec() - start
-	if r["source"] != "ai":
+	if expect_ai and r["source"] != "ai":
 		failures.append("%s fell back: %s" % [t.purpose, r["error"]])
 	return r
 

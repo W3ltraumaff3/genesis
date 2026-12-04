@@ -65,6 +65,11 @@ func test_ai_group_backstory_with_mock_and_disabled() -> void:
 	(Engine.get_main_loop() as SceneTree).root.add_child(ai)
 	ai.configure({"provider": "mock", "allow_background_headless": true,
 		"mock": {"response": "{\"text\":\"The Vogels came over the pass with one goat and great hopes.\"}"}})
+	var off: AiTicket = ai.group_backstory(null, 1, _group())
+	assert_eq(off.source, "fallback", "settler stories are off by default (ai.md §12.1: background AI is prayers only)")
+	assert_eq(off.text, AiPrompts.group_backstory_fallback(null, 1, _group()))
+	assert_eq(ai.scheduler.provider.calls, 0, "no model request")
+	ai.background_purposes.append("group_backstory")
 	var t: AiTicket = ai.group_backstory(null, 1, _group())
 	assert_true(t.done and t.source == "ai")
 	assert_eq(t.text, "The Vogels came over the pass with one goat and great hopes.")
