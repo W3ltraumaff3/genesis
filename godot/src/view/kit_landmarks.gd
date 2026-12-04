@@ -25,19 +25,27 @@ static func build(c: BuildingKit.Ctx, type: String, w: float, d: float, stage: i
 		return
 	var area := ViewCatalog.landmark_area(type, w, d)
 	var ringed := area.size != Vector2(w, d)
+	var o: Dictionary = opts if opts is Dictionary else {}
+	if o.get("summit") is Vector3:
+		# The hybrid's needle stands on the model's summit (footprint frame).
+		o = o.duplicate()
+		o["summit"] = (o["summit"] as Vector3) - Vector3(area.position.x, 0.0, area.position.y)
 	c.push(Vector3(area.position.x, 0.0, area.position.y))
-	_build_area(c, type, area.size.x, area.size.y, stage, opts if opts is Dictionary else {})
+	_build_area(c, type, area.size.x, area.size.y, stage, o)
 	c.pop()
 	if ringed:
 		var g: Dictionary = ViewCatalog.landmark_shape(type).get("grounds", {})
 		if stage >= 3:
-			KitGrounds.garden(c, str(g.get("style", "formal")), w, d, area)
+			KitGrounds.garden(c, str(g.get("style", "formal")), w, d, area, float(o.get("model_height", 0.0)) > 0.0)
 		else:
 			KitGrounds.site(c, w, d, area)
 
 
 static func _build_area(c: BuildingKit.Ctx, type: String, w: float, d: float, stage: int, o: Dictionary) -> void:
 	var mh := float(o.get("model_height", 0.0))
+	if mh > 0.0 and o.get("summit") is Vector3:
+		_hybrid_site(c, w, d, stage, o, mh)
+		return
 	if mh > 0.0:
 		var key := "stone" if IDS.find(type) < 5 else "concrete"
 		c.b.box(key, Vector3(0.3, -1.0, 0.3), Vector3(w - 0.3, 0.06, d - 0.3), c.stone if key == "stone" else KitParts.CONCRETES[0])
@@ -83,6 +91,31 @@ static func _finished(c: BuildingKit.Ctx, type: String, w: float, d: float) -> v
 		"radio_tower": _radio_tower(c, w, d)
 		"grand_opera": _grand_opera(c, w, d)
 		_: KitMarvels.sky_spire(c, w, d, ViewCatalog.landmark_height(type))
+
+
+## The hybrid Sky Spire around its GLB mountain: the procedural needle from
+## the summit (rising with the site), scaffolding round the base while it
+## rises and round the needle above it, a crane.
+static func _hybrid_site(c: BuildingKit.Ctx, w: float, d: float, stage: int, o: Dictionary, mh: float) -> void:
+	var top: Vector3 = o["summit"]
+	var r0 := float(o.get("summit_r", 2.0))
+	c.b.box("concrete", Vector3(0.3, -1.0, 0.3), Vector3(w - 0.3, 0.06, d - 0.3), KitParts.CONCRETES[0])
+	KitMarvels.spire_needle(c, top, r0, mh)
+	if stage >= 3:
+		return
+	var h := mh * reveal_share(float(o.get("progress", 0.5)))
+	c.b.clip_above(h)
+	c.d.clip_above(h)
+	c.lights.clear()
+	c.glows.clear()
+	c.height = h
+	scaffold(c, w, d, maxf(minf(h, top.y) + 1.5, 2.5), false)
+	if h > top.y:
+		var s := r0 + 1.2
+		c.push(Vector3(top.x - s, top.y, top.z - s))
+		scaffold(c, s * 2.0, s * 2.0, h - top.y + 1.5, true)
+		c.pop()
+	BuildingKit._piles(c, w, d - 1.0, stage)
 
 
 ## Stretches the finished stand-in to the landmark's height (the GLB model's

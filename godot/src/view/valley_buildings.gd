@@ -510,6 +510,9 @@ func _build(st: Structure) -> Node3D:
 		if not lm.is_empty():
 			opts["model_height"] = lm["height"]
 			opts["progress"] = st.progress
+			if lm.has("summit"):
+				opts["summit"] = lm["summit"]
+				opts["summit_r"] = lm["summit_r"]
 		var model := _model_for(st)
 		if model != "":
 			kit = _model_kit(st, model)
@@ -601,7 +604,8 @@ func _add_landmark_model(st: Structure, node: Node3D) -> bool:
 		return true
 	mi.mesh = lm["mesh"]
 	node.add_child(mi)
-	_add_floodlights(st, node, float(lm["height"]))
+	# Floodlights wash the model (a hybrid's mountain, not its needle).
+	_add_floodlights(st, node, float(lm.get("base_height", lm["height"])))
 	var lod: Variant = lm.get("lod")
 	if lod is ArrayMesh:
 		# Tall landmarks keep the full model farther out; the far LOD has no
@@ -642,17 +646,21 @@ func _add_floodlights(st: Structure, node: Node3D, h: float) -> void:
 	_floods[st.id] = lamps
 
 
-## A reflection probe over the reflecting pool of "palace" grounds, so the
-## water mirrors the palace and the sky (captured once, again when the light
-## changes: see set_night).
+## A reflection probe over the reflecting pool of "palace" grounds (over
+## the whole lot for the "moat"), so the water mirrors the landmark and the
+## sky (captured once, again when the light changes: see set_night).
 func _add_pool_probe(st: Structure, node: Node3D) -> void:
 	var g: Dictionary = ViewCatalog.landmark_shape(st.type).get("grounds", {})
-	if str(g.get("style", "")) != "palace":
+	var style := str(g.get("style", ""))
+	if style != "palace" and style != "moat":
 		return
 	var sz := kit_size(st)
 	var w := float(sz.x) * World.TILE_SIZE
 	var d := float(sz.y) * World.TILE_SIZE
-	var pool := KitGrounds.pool_rect(w, d, ViewCatalog.landmark_area(st.type, w, d))
+	var glb := ViewCatalog.landmark_uses_glb(st.type) and LandmarkModels.has_model(st.type)
+	var pool := Rect2(0.0, 0.0, w, d)
+	if style == "palace":
+		pool = KitGrounds.pool_rect(w, d, ViewCatalog.landmark_area(st.type, w, d), glb)
 	var probe := ReflectionProbe.new()
 	probe.name = "PoolProbe"
 	probe.position = Vector3(pool.get_center().x, 0.6, pool.get_center().y)

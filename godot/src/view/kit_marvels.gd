@@ -15,6 +15,7 @@ const WHITE_FIN := Color(0.92, 0.92, 0.9)
 const LIGHT_LINE := Color(0.62, 0.9, 1.0)
 const SPIRE_GLASS := Color(0.55, 0.75, 0.92)
 const GREEN := Color(0.26, 0.5, 0.18)
+const JADE_GLASS := Color(0.5, 0.84, 0.86)  ## the hybrid needle, tuned to the GLB's jade
 
 
 # =============================================================================
@@ -72,9 +73,10 @@ static func crystal_palace(c: BuildingKit.Ctx, w: float, d: float, h: float) -> 
 	b.blob("metal", Vector3(cx, top + 1.45, cz), Vector3(0.4, 0.4, 0.4), GOLD)
 	b.cylinder("metal", Vector3(cx, top + 1.8, cz), 0.1, 0.0, maxf(h - top - 1.8, 0.3), 6, GOLD, false)
 	c.top(h)
-	# Side pavilions.
-	for sx: float in [-1.0, 1.0]:
-		_pavilion(c, Vector3(cx + sx * (a + 3.9), ty, cz), 2.5)
+	# Side pavilions (where the terrace is wide enough).
+	if cx - a - 3.9 - 2.6 > 1.6:
+		for sx: float in [-1.0, 1.0]:
+			_pavilion(c, Vector3(cx + sx * (a + 3.9), ty, cz), 2.5)
 	# Minarets on the terrace corners.
 	var mh := h * 0.86 - ty
 	for sx: float in [-1.0, 1.0]:
@@ -206,7 +208,6 @@ static func _minaret(c: BuildingKit.Ctx, p: Vector3, h: float) -> void:
 ## light lines; a glowing crystal crown in three halo rings, a needle, a
 ## beacon at `h` and a beam of light into the night sky.
 static func sky_spire(c: BuildingKit.Ctx, w: float, d: float, h: float) -> void:
-	var b := c.b
 	var cx := w * 0.5
 	var cz := d * 0.5
 	var half := minf(w, d) * 0.5 - 0.3
@@ -233,32 +234,63 @@ static func sky_spire(c: BuildingKit.Ctx, w: float, d: float, h: float) -> void:
 	for k in 4:
 		var ang := PI * 0.25 + PI * 0.5 * float(k)
 		_flare(c, Vector3(cx, 0, cz), Vector3(cos(ang), 0, sin(ang)), shaft0 * 0.95, half * 1.38, wing_top, y, h - 32.0)
-	# The shaft.
-	var crown_y := h - 32.0
+	_shaft(c, cx, cz, y, h - 32.0, shaft0, half * 0.12, "f_glass")
+	_crown(c, cx, cz, h - 32.0, half * 0.12, h)
+
+
+## The hybrid Sky Spire's needle (graphics.md §8): rises from the summit of
+## the GLB mountain at `p` (its cut, half-width `r0` there) to `h` as a
+## crystal shaft on a concave taper with fins, light lines and sky-garden
+## rings, crowned like the procedural spire.
+static func spire_needle(c: BuildingKit.Ctx, p: Vector3, r0: float, h: float) -> void:
+	var a0 := maxf(r0 * 1.05, 1.8)
+	var a_end := clampf(a0 * 0.45, 0.9, 1.4)
+	# The model's own needle flows into the shaft: a faceted crystal flare
+	# sunk into the summit, a light ring where the shaft begins.
+	var y0 := p.y + 3.0
+	lathe(c, "crystal", Vector3(p.x, p.y - 3.0, p.z), [Vector2(a0 * 1.55, 0.0), Vector2(a0 * 1.3, 2.0),
+		Vector2(a0 * 1.12, 4.2), Vector2(a0 * 1.02, 6.0)], 8, JADE_GLASS, true)
+	walls(c, "lamp", ring(p.x, p.z, a0 + 0.08), y0 - 0.2, y0, LIGHT_LINE)
+	_shaft(c, p.x, p.z, y0, h - 32.0, a0, a_end, "crystal", JADE_GLASS)
+	_crown(c, p.x, p.z, h - 32.0, a_end, h)
+
+
+## A shaft of 14 octagonal segments from y0 to y1 on a concave taper from
+## half-width a0 to a1: walls of `key` (facade glass or crystal), white
+## bands and setbacks, fins with light lines, lit sky gardens on every
+## fourth setback.
+static func _shaft(c: BuildingKit.Ctx, cx: float, cz: float, y0: float, y1: float, a0: float, a1: float, key: String, tint := CRYSTAL) -> void:
 	var n := 14
-	var seg_h := (crown_y - y) / float(n)
-	var a_end := half * 0.12
+	var seg_h := (y1 - y0) / float(n)
 	for i in n:
-		var a := _shaft_a(shaft0, a_end, float(i) / float(n))
-		var next := _shaft_a(shaft0, a_end, float(i + 1) / float(n))
-		var y0 := y + float(i) * seg_h
-		var y1 := y0 + seg_h
-		walls(c, "f_glass", ring(cx, cz, a), y0, y1 - 0.45, SPIRE_GLASS, 1.6)
+		var a := _shaft_a(a0, a1, float(i) / float(n))
+		var next := _shaft_a(a0, a1, float(i + 1) / float(n))
+		var s0 := y0 + float(i) * seg_h
+		var s1 := s0 + seg_h
+		if key == "crystal":
+			walls(c, "crystal", ring(cx, cz, a), s0, s1 - 0.45, tint)
+		else:
+			walls(c, key, ring(cx, cz, a), s0, s1 - 0.45, SPIRE_GLASS, 1.6)
 		var band := ring(cx, cz, a + 0.12)
-		walls(c, "ashlar", band, y1 - 0.45, y1, MARBLE)
-		ring_cap(c, "ashlar", band, ring(cx, cz, next), y1, MARBLE)
-		_fins(c, cx, cz, a, y0, y1, 0.4)
+		walls(c, "ashlar", band, s1 - 0.45, s1, MARBLE)
+		ring_cap(c, "ashlar", band, ring(cx, cz, next), s1, MARBLE)
+		_fins(c, cx, cz, a, s0, s1, clampf(a * 0.09, 0.25, 0.4))
 		if i % 4 == 3:
-			_sky_garden(c, cx, cz, a + 0.12, next, y1)
-	# Crown of light: crystal lantern, glowing spike, three halo rings.
-	var cy := crown_y
+			_sky_garden(c, cx, cz, a + 0.12, next, s1)
+
+
+## Crown of light from `cy` (shaft half-width a_end there) to `h`: crystal
+## lantern, glowing spike, three halo rings, a needle with light rings, the
+## beacon and a beam of light into the night sky.
+static func _crown(c: BuildingKit.Ctx, cx: float, cz: float, cy: float, a_end: float, h: float) -> void:
+	var b := c.b
 	walls(c, "crystal", ring(cx, cz, a_end), cy, cy + 4.0, CRYSTAL)
 	_fins(c, cx, cz, a_end, cy, cy + 4.0, 0.3)
 	lathe(c, "lamp", Vector3(cx, cy + 4.0, cz), [Vector2(a_end * 1.1, 0.0), Vector2(a_end * 1.5, 2.6), Vector2(a_end * 0.75, 9.0),
 		Vector2(0.35, 13.0), Vector2(0.0, 13.4)], 8, Color(0.7, 0.9, 1.0), true)
 	for k in 3:
 		var hy := cy + 3.0 + float(k) * 4.0
-		var hr := a_end * (2.3 - 0.4 * float(k))
+		var hr := maxf(a_end * (2.3 - 0.4 * float(k)), a_end + 1.2)
 		for i in 24:
 			KitGrounds._ring_piece(c, "lamp", cx, cz, hr - 0.14, hr, TAU * float(i) / 24.0, TAU * float(i + 1) / 24.0, hy, hy + 0.18, LIGHT_LINE)
 		for s in 4:
@@ -270,7 +302,6 @@ static func sky_spire(c: BuildingKit.Ctx, w: float, d: float, h: float) -> void:
 	for k in 3:
 		b.cylinder("lamp", Vector3(cx, ny + 2.5 + float(k) * 3.5, cz), 0.34, 0.32, 0.25, 8, LIGHT_LINE)
 	b.blob("lamp", Vector3(cx, h - 0.45, cz), Vector3(0.5, 0.6, 0.5), Color(1.0, 0.97, 0.92))
-	# A beam of light into the night sky.
 	b.cylinder("beam", Vector3(cx, h - 0.2, cz), 0.45, 4.0, 300.0, 10, Color(0.65, 0.88, 1.0, 1.0), false)
 	b.cylinder("beam", Vector3(cx, cy + 4.0, cz), a_end * 1.6, a_end * 2.6, 9.0, 12, Color(0.6, 0.85, 1.0, 0.09), false)
 	c.glow(Vector3(cx, h - 0.4, cz))

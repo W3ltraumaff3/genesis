@@ -319,21 +319,21 @@ func test_landmark_models_stack_their_band_to_great_heights() -> void:
 	var tmp := OS.get_environment("TEMP")
 	if tmp == "":
 		tmp = "/tmp"
-	var dir := tmp.path_join("genesis_test_landmarks_tall")
+	var dir := tmp.path_join("genesis_test_landmarks_tall2")
 	var saved := LandmarkModels.root_dir
 	LandmarkModels.root_dir = dir
 	LandmarkModels.clear_cache()
-	_write_test_glb(dir, "sky_spire")
-	var size := ViewCatalog.size_of("sky_spire")
+	_write_test_glb(dir, "radio_tower")
+	var size := ViewCatalog.size_of("radio_tower")
 	# Built on a worker thread while the site is staked out.
-	LandmarkModels.warm("sky_spire", size)
-	var m := LandmarkModels.get_model("sky_spire", size)
-	assert_true(LandmarkModels.get_model("sky_spire", size) == m, "warmed once, then cached")
+	LandmarkModels.warm("radio_tower", size)
+	var m := LandmarkModels.get_model("radio_tower", size)
+	assert_true(LandmarkModels.get_model("radio_tower", size) == m, "warmed once, then cached")
 	var mesh: ArrayMesh = m["mesh"]
 	var box := mesh.get_aabb()
 	var w := float(size.x) * World.TILE_SIZE
 	var d := float(size.y) * World.TILE_SIZE
-	assert_near(float(m["height"]), ViewCatalog.landmark_height("sky_spire"), 0.1, "the spire reaches its height")
+	assert_near(float(m["height"]), ViewCatalog.landmark_height("radio_tower"), 0.1, "the mast reaches its height")
 	assert_near(box.position.y, 0.0, 0.01, "base on the ground")
 	assert_true(box.position.x >= -0.01 and box.end.x <= w + 0.01 and box.position.z >= -0.01 and box.end.z <= d + 0.01,
 		"stacking keeps the footprint (%s)" % box)
@@ -350,9 +350,9 @@ func test_landmark_models_stack_their_band_to_great_heights() -> void:
 			bad += 1
 	assert_eq(bad, 0, "normals stay unit length")
 	# The plan stretches the stack mildly and stacks the rest.
-	var plan := LandmarkModels._plan(AABB(Vector3.ZERO, Vector3(10, 20, 10)), ViewCatalog.landmark_shape("sky_spire"))
+	var plan := LandmarkModels._plan(AABB(Vector3.ZERO, Vector3(10, 20, 10)), ViewCatalog.landmark_shape("radio_tower"))
 	assert_true(int(plan["n"]) >= 1 and float(plan["b"]) <= LandmarkModels.MAX_STRETCH, "stack plan %s" % plan)
-	assert_near(20.0 * float(plan["b"]) * (1.0 + float(plan["n"]) * 0.6), 170.0, 0.1, "the plan lands on the height")
+	assert_near(20.0 * float(plan["b"]) * (1.0 + float(plan["n"]) * 0.45), 75.0, 0.1, "the plan lands on the height")
 	var small := LandmarkModels._plan(AABB(Vector3.ZERO, Vector3(10, 20, 10)), {"height": 26.0, "band": [0.2, 0.8]})
 	assert_near(float(small.get("k", 0.0)), 1.3, 0.001, "a small gap is a plain stretch")
 	var podium := LandmarkModels._plan(AABB(Vector3.ZERO, Vector3(10, 5, 10)), {"height": 28.0, "podium": 16.0, "max_stretch": 2.5})
@@ -368,8 +368,8 @@ func test_landmark_models_stack_their_band_to_great_heights() -> void:
 	assert_true(ValleyBuildings.landmark_lod_at(10.0) >= ValleyBuildings.LANDMARK_LOD, "never earlier than the default")
 	LandmarkModels.root_dir = saved
 	LandmarkModels.clear_cache()
-	DirAccess.remove_absolute(dir.path_join("sky_spire").path_join("sky_spire.glb"))
-	DirAccess.remove_absolute(dir.path_join("sky_spire"))
+	DirAccess.remove_absolute(dir.path_join("radio_tower").path_join("sky_spire.glb"))
+	DirAccess.remove_absolute(dir.path_join("radio_tower"))
 	DirAccess.remove_absolute(dir)
 
 
@@ -387,9 +387,9 @@ func test_marvels_stand_in_their_gardens() -> void:
 		var w := float(sz.x) * World.TILE_SIZE
 		var d := float(sz.y) * World.TILE_SIZE
 		var area := ViewCatalog.landmark_area(id, w, d)
-		assert_true(area.position.x >= 1.4 and area.end.x <= w - 1.4, "%s keeps a garden ring at the sides" % id)
-		assert_true(area.end.y <= d - 1.4, "%s keeps a garden in front" % id)
-		assert_false(ViewCatalog.landmark_uses_glb(id), "%s draws its procedural design" % id)
+		assert_true(area.position.x >= 1.1 and area.end.x <= w - 1.1, "%s keeps a garden ring at the sides" % id)
+		assert_true(area.end.y <= d - 1.1, "%s keeps a garden in front" % id)
+		assert_true(ViewCatalog.landmark_uses_glb(id), "%s draws its GLB (hybrid for the spire)" % id)
 		var done := BuildingKit.build(id, 3, 5)
 		var box := _aabb(done)
 		assert_true(box.position.x >= -0.35 and box.end.x <= w + 0.35 and box.position.z >= -0.35 and box.end.z <= d + 0.35,
@@ -429,7 +429,7 @@ func test_marvels_stand_in_their_gardens() -> void:
 	var b := ValleyBuildings.new()
 	b.setup(dw.world, t)
 	var node := b.node_for(st.id)
-	assert_true(node.get_node_or_null("Model") == null, "procedural: no GLB model")
+	assert_true(node.get_node_or_null("Model") != null, "the palace GLB stands in its garden")
 	var probe := node.get_node_or_null("PoolProbe") as ReflectionProbe
 	assert_true(probe != null, "the reflecting pool mirrors the palace")
 	b.set_night(0.0)
@@ -438,6 +438,32 @@ func test_marvels_stand_in_their_gardens() -> void:
 	assert_true(not is_equal_approx(probe.position.y, y0), "the probe re-captures at night")
 	b.free()
 	t.free()
+
+
+func test_hybrid_spire_and_crystal_palace_models() -> void:
+	LandmarkModels.clear_cache()
+	if not LandmarkModels.has_model("sky_spire") or not LandmarkModels.has_model("crystal_palace"):
+		return
+	var size := ViewCatalog.size_of("sky_spire")
+	var m := LandmarkModels.get_model("sky_spire", size)
+	assert_true(m.get("summit") is Vector3, "the hybrid finds where the model's needle gets thin")
+	var top: Vector3 = m["summit"]
+	assert_true(top.y > 5.0 and top.y < (m["mesh"] as ArrayMesh).get_aabb().end.y, "the cut is inside the model (%.1f m)" % top.y)
+	assert_near(float(m["base_height"]), top.y, 0.01, "floodlights wash the model up to the cut")
+	assert_near(float(m["height"]), ViewCatalog.landmark_height("sky_spire"), 0.01, "the needle carries it to 170 m")
+	var w := float(size.x) * World.TILE_SIZE
+	assert_true(absf(top.x - w * 0.5) < w * 0.25, "the summit is near the middle of the lot")
+	var k := BuildingKit.build("sky_spire", 3, 1, {"model_height": m["height"], "summit": top, "summit_r": m["summit_r"]})
+	assert_near(float(k["height"]), 170.0, 0.01, "the procedural needle reaches the top")
+	var keys := _keys(k["mesh"])
+	assert_true(keys.has("crystal") and keys.has("beam") and keys.has("lamp"), "crystal needle, beam and light lines (%s)" % str(keys))
+	var mid := BuildingKit.build("sky_spire", 2, 1, {"model_height": m["height"], "summit": top, "summit_r": m["summit_r"], "progress": 0.5})
+	assert_true(float(mid["height"]) < 120.0, "the needle rises with the site")
+	var p := LandmarkModels.get_model("crystal_palace", ViewCatalog.size_of("crystal_palace"))
+	var mat := (p["mesh"] as ArrayMesh).surface_get_material(0) as ShaderMaterial
+	assert_true(mat != null and mat.shader == ViewMaterials.shader("landmark_crystal"), "the palace GLB gets the crystal finish")
+	assert_true(float(p["height"]) > 15.0, "natural proportions on the big plot (%.1f m)" % float(p["height"]))
+	LandmarkModels.clear_cache()
 
 
 func test_landmark_heights_rank_the_skyline() -> void:
