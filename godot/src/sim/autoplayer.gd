@@ -30,10 +30,13 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 		out.append_array(maybe_upgrade(w, town))
 		out.append_array(progress_moves(w, town))
 	var famine := town.food_days < 2.0 and town.population > 0 and not _site_of(w, town, "farm_field")
-	if (idx["sites"] as Array).size() >= 3 and not famine:
+	# Open sites at once: three, five in a modern town (more builders, and the
+	# last coverage gaps must not wait behind homes and woodcutters).
+	var site_cap := 3 if town.tier < Town.Tier.INDUSTRIAL_CITY else 5
+	if (idx["sites"] as Array).size() >= site_cap and not famine:
 		return out
 	var want := _next_building(w, town, style)
-	if (idx["sites"] as Array).size() >= 3 and want != "farm_field":
+	if (idx["sites"] as Array).size() >= site_cap and want != "farm_field":
 		return out
 	if want.is_empty():
 		return out
