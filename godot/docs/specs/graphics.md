@@ -477,6 +477,33 @@ the street front at night. `tools/screenshot_kit.gd -- raw=1` shows the
 models as fitted, and ids like `skyscraper@8:8x6` put era homes beside a
 landmark for review.
 
+*Grounds and the two marvels.* A landmark must not vanish between its
+neighbours, so the Crystal Palace (12x10 tiles) and the Sky Spire (12x12)
+keep a garden ring inside their footprint (`LANDMARK_SHAPE` "grounds":
+ring and front metres, style). The building, or a GLB model, fills only
+`ViewCatalog.landmark_area()`; `KitGrounds` lays the ring when the landmark
+is finished (a raw site with materials before): lawn, gravel walks, clipped
+hedges with a gate on the axis, flower beds (near-only detail), trees at the
+edge and fountains. The "palace" style has a long reflecting pool on the
+front axis between cypress rows (the `mirror` material: dark, nearly
+smooth water; a `ReflectionProbe` over the pool, captured once and again
+when the light changes, mirrors the palace and the sky), lanterns and two
+round fountains. The "plaza" style is a round paved plaza: a ring channel
+of water with jets (dry on the four axes), light strips in the paving,
+trees, benches and modern lamps in the corners. The other landmarks keep
+their footprints: a ring inside them would only shrink the building.
+`"model": "procedural"` draws the `KitMarvels` design even when a GLB
+exists (`"glb"` switches back; `"natural"` keeps a GLB's own proportions).
+The Crystal Palace is a crystal Taj Mahal at natural proportions: a marble
+terrace with steps, an octagonal hall in `crystal` glass (white frame grid
+in the shader, lit from inside at night) with white pishtaq portals, roof
+chhatris, an onion dome with white ribs on a drum, a gold finial at 22 m
+and four crystal minarets. The Sky Spire (170 m) stands on four planted
+terraces of glass and white stone and rises as a shaft of short octagonal
+segments on a concave taper, with white fins and light lines on four
+corners, lit sky gardens every fourth setback, a glowing crystal crown, a
+white needle with light rings and a beacon at the tip.
+
 While a landmark is built, a reveal variant
 (`landmark_reveal.gdshader`, shared per source material) discards everything
 above the per-instance `reveal_y` (model height x
