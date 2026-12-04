@@ -404,8 +404,22 @@ strip, flat roof, water tank), 7 high-rise (concrete with balcony bands or
 ribbon windows with fins, lobby on pilotis, machine room), 8 skyscraper
 (stone podium, double-height lobby, curtain-wall shaft with corner fins,
 setback, crown with spire, lit glass crown or mast, warning light). The lot
-never changes; upper storeys per level for a single lot 2/3/5/7/11 (levels
-4-8), joined lots add up to 0/1/2/5/13 more with their area. The level is
+never changes. **Height follows the lot area** (`KitHomes.upper_floors`,
+storeys above the ground floor; "lots" = footprint tiles / 6, a 2x3 lot):
+
+| Level | 1 lot | 2 lots | 4 lots | more |
+|---|---|---|---|---|
+| 4 rowhouse | 2 | 2 | 3 | 3 |
+| 5 tenement | 3 | 4 | 4 | 4 |
+| 6 apartment | 4 | 5 | 6 | up to 7 at 8 lots |
+| 7 high-rise | 6 | 10 | 13 | up to 16 at 8 lots |
+| 8 skyscraper | 8 | 15 | 24 | up to 32 at 8 lots |
+
+In between it interpolates linearly; a 2x2 lot gets ~10 % less. So a single
+lot tops out as a slim mid-rise (level 8: ~10 storeys with its crown, still
+glass and crowned), real towers need joined lots. Tenant capacity (stream
+5) can follow the same storey counts. The skyscraper crown (spire or mast)
+scales with the shaft. The level is
 `max(catalog home level of the id, Structure.level)`; the footprint is the
 structure's own (`ValleyBuildings.kit_size`). **Joined lots**: the SIM's
 `Structure.lots` (world tiles) become local rectangles

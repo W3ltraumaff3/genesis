@@ -84,6 +84,30 @@ func test_home_levels_grow_on_the_same_lot() -> void:
 			assert_eq(_tris(a["mesh"]), _tris(b["mesh"]), "%s = cottage at level %d" % [HOMES[lv - 1], lv])
 
 
+func test_tower_height_follows_the_lot_area() -> void:
+	# A single lot tops out as a slim mid-rise; towers need joined lots.
+	var one := float(BuildingKit.build("skyscraper", 3, 4, {"size": Vector2i(2, 3)})["height"])
+	var two := float(BuildingKit.build("skyscraper", 3, 4, {"size": Vector2i(4, 3)})["height"])
+	var four := float(BuildingKit.build("skyscraper", 3, 4, {"size": Vector2i(4, 6)})["height"])
+	assert_true(one < 50.0, "level 8 on one lot is a mid-rise (%.0f m)" % one)
+	assert_true(two > one + 10.0 and four > two + 15.0, "joined lots grow taller (%.0f, %.0f, %.0f m)" % [one, two, four])
+	assert_true(KitHomes.upper_floors(8, Vector2i(2, 3)) <= 11, "8-12 storeys on one lot")
+	assert_true(KitHomes.upper_floors(7, Vector2i(2, 3)) <= 8, "level 7 on one lot")
+	assert_true(KitHomes.upper_floors(8, Vector2i(4, 6)) >= 20, "a full skyscraper on four lots")
+	assert_true(KitHomes.upper_floors(7, Vector2i(2, 2)) <= KitHomes.upper_floors(7, Vector2i(2, 3)), "smaller lot, not taller")
+
+
+func test_fronts_stay_on_their_lots() -> void:
+	for id in ["steel_mill", "rail_station", "hospital", "department_store"]:
+		var sz := ViewCatalog.size_of(id)
+		for seed_i in [1, 2, 3, 4, 5, 6]:
+			var box := _aabb(BuildingKit.build(id, 3, seed_i))
+			var w := float(sz.x) * World.TILE_SIZE
+			var d := float(sz.y) * World.TILE_SIZE
+			assert_true(box.end.z <= d + 0.35 and box.position.z >= -0.35, "%s seed %d stays on its lot in z (%.2f)" % [id, seed_i, box.end.z - d])
+			assert_true(box.end.x <= w + 0.35 and box.position.x >= -0.35, "%s seed %d stays on its lot in x" % [id, seed_i])
+
+
 func test_joined_lots_keep_the_rhythm_of_their_lots() -> void:
 	for size in [Vector2i(4, 2), Vector2i(6, 2), Vector2i(8, 2), Vector2i(4, 4), Vector2i(4, 6), Vector2i(6, 6)]:
 		var lots: Array = []
