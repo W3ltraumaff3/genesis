@@ -651,6 +651,8 @@ func _build_structure(w: World, s: Structure) -> void:
 		_hasten_button(row, s)
 		con.add_child(row)
 		_kv(con, tr("Work"), tr("%s hours for builders") % str(snappedf(SimConstruction.work_hours_of(s), 0.1)))
+		if SimGreatWork.is_site(s):
+			_great_work_rows(w, s)
 	else:
 		_built_details(w, s, b)
 	var desc := _section(tr("About"))
@@ -689,6 +691,14 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 		var cap := SimHomes.capacity(s)
 		_kv(sec, tr("Home"), tr("%s, level %d") % [tr(SimHomes.name_of(s)), s.level])
 		_kv(sec, tr("Beds"), tr("%d of %d taken · room for %d households") % [load.x, cap.x, cap.y])
+		var tcap := SimTenants.capacity(s)
+		if tcap > 0:
+			var tl := _kv(sec, tr("Tenants"), tr("%d / %d (mood %d)") % [s.tenants, tcap, roundi(s.tenant_mood)])
+			var why: Array[String] = []
+			for e in SimTenants.mood_terms(w, s):
+				why.append("%s %+d" % [tr(str(e["label"])), roundi(float(e["value"]))])
+			tl.tooltip_text = "\n".join(why)
+			tl.mouse_filter = Control.MOUSE_FILTER_PASS
 		var any := false
 		for hid in World.sorted_ids(w.households):
 			var hh: Household = w.households[hid]
@@ -794,6 +804,38 @@ func _home_growth(w: World, s: Structure) -> void:
 		jb.icon = UiIcons.icon("join_homes", 32)
 		jb.add_theme_constant_override("icon_max_width", 18)
 		sec.add_child(jb)
+
+
+## The Great Work (simulation.md §15f): what the phase still needs, the
+## towns still to give a part, and an offering of the god's faith.
+func _great_work_rows(w: World, s: Structure) -> void:
+	var n := SimGreatWork.needs(w, s.town_id)
+	if not bool(n.get("ok", false)):
+		return
+	var sec := _section(tr("The Great Work"))
+	_kv(sec, tr("Phase"), tr("%d of %d: %s") % [int(n["phase"]) + 1, int(n["phases"]), tr(str(n["name"]))])
+	_kv(sec, tr("Faith"), tr("%d of %d offered") % [roundi(float(n["faith_paid"])), roundi(float(n["faith"]))])
+	var missing: Array = SimGreatWork.towns_missing(w, s)
+	if not missing.is_empty():
+		var names: Array[String] = []
+		for tid in missing:
+			var t: Town = w.towns.get(int(tid))
+			if t != null:
+				names.append(t.name)
+		_kv(sec, tr("Still to give a part"), ", ".join(names))
+	var need := ceili(SimGreatWork.faith_missing(s))
+	if need <= 0:
+		return
+	var sid := s.id
+	var cmd := {"type": "offer_faith", "structure": sid, "amount": need}
+	var ok := ui.world() != null and bool(SimCommands.validate(w, ui.player_id(), cmd)["ok"])
+	var b := GameUiStyle.button(tr("Offer %d faith") % need, "PrimaryButton", func() -> void:
+		ui.submit({"type": "offer_faith", "structure": sid, "amount": need}, func(r: Dictionary) -> void:
+			if bool(r.get("ok", false)):
+				ui.toast(tr("The faithful raise the Great Work"), "ok")),
+		tr("The phase can't be finished without faith from your pool"))
+	b.disabled = not ok
+	sec.add_child(b)
 
 
 ## Landmark: chosen bonus (or the choice), and what it is for.

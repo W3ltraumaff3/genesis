@@ -16,6 +16,7 @@
       "first_built": true, "tier_up": true, "goal": true, "trader": true, "market_open": true,
       "scenario_won": true, "scenario_lost": true, "rivals_won": true,
       "fire": true, "disaster": true, "outbreak": true, "landmark_done": true, "upkeep_unpaid": true,
+      "valley_complete": true, "tenants_arrived": false, "great_work_gift": false,
       "research_done": false, "landmark_phase": false, "landmark_bonus": false, "homes_joined": false, "upkeep_paid": false,
       "upgrade_started": false,
       "settlers_arrived": false, "wedding_delayed": false, "coming_of_age": false, "left_home": false,
@@ -29,7 +30,8 @@
       "tier_up": "the settlement grew", "goal": "a goal reached", "trader": "a trader arrived", "market_open": "the market opened",
       "scenario_won": "the scenario is won", "scenario_lost": "the scenario is lost", "rivals_won": "a god has won",
       "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads",
-      "landmark_done": "a landmark is finished", "upkeep_unpaid": "the treasury can't pay the upkeep"
+      "landmark_done": "a landmark is finished", "upkeep_unpaid": "the treasury can't pay the upkeep",
+      "valley_complete": "the Great Work is finished"
     }
   },
   "walk": {

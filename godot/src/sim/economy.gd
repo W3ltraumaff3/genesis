@@ -566,7 +566,7 @@ static func scavenge(w: World, town: Town, hour: int) -> void:
 			continue
 		if not town.econ.has(key):
 			town.econ[key] = w.tick
-		if w.tick - int(town.econ[key]) < World.TICKS_PER_DAY:
+		if w.tick - int(town.econ[key]) < SimEconData.i("economy.scavenge.wait_hours", 24) * World.TICKS_PER_HOUR:
 			continue
 		if hour < SimEconData.i("economy.scavenge.start_hour", 7) or hour >= SimEconData.i("economy.scavenge.end_hour", 18):
 			continue

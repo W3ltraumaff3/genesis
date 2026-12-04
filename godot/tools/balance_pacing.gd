@@ -1,7 +1,8 @@
 extends SceneTree
 ## Stage pacing (plans/PROGRESSION_PLAN.md §2): plays a wagon (or big_valley)
 ## start with the greedy bot and reports the game day each stage is reached
-## (targets: hamlet ~3, village ~12, market town ~30, town ~60, city ~100),
+## (targets: hamlet ~3, village ~12, market town ~30, town ~60, city ~100,
+## industrial city ~150, electric city ~210, metropolis ~280, megacity ~360),
 ## the first settlers, techs known, landmarks and the treasury over time.
 ## 1x = 5 ticks/s: 1 hour of play = 12.5 game days.
 ##   godot --headless --path godot -s res://tools/balance_pacing.gd -- [days=140] [seed=1] [preset=wagon] [difficulty=normal] [size=192] [every=10]
@@ -34,7 +35,8 @@ func _initialize() -> void:
 	var w := SimSetup.start_new_world(size, seed_value, "solo", [1], preset, difficulty)
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
 	var marks := {}
-	print("day | stage | pop | happy | food_d | treasury | upkeep/d | techs | research | wood stone tools bricks goods | landmarks")
+	print("day | stage | pop+tenants | happy | food_d | treasury | upkeep/d | techs | research | wood stone tools bricks goods steel concrete | ms/tick | landmarks")
+	var t_day := Time.get_ticks_usec()
 	for d in days:
 		for h in 24:
 			for cmd in SimAutoPlayer.think(w, town, "greedy"):
@@ -50,6 +52,8 @@ func _initialize() -> void:
 			marks["gen1"] = d + 1
 		if town.stats.has("first_settlers") and not marks.has("first_settlers"):
 			marks["first_settlers"] = d + 1
+		var ms := float(Time.get_ticks_usec() - t_day) / 1000.0 / float(World.TICKS_PER_DAY)
+		t_day = Time.get_ticks_usec()
 		if d % every == every - 1 or d == days - 1:
 			var lms: Array[String] = []
 			for sid in SimTowns.index(w, town.id)["all"]:
@@ -57,12 +61,25 @@ func _initialize() -> void:
 				if SimCatalog.is_landmark(SimCatalog.building(s.type)):
 					lms.append("%s%s" % [s.type, "" if s.state == Structure.State.DONE else "(p%d)" % (s.phase + 1)])
 			var r := SimProgress.research(town)
-			print("%3d | %s | %d | %d | %.1f | %d | %d | %d | %s | %d %d %d %d %d | %s" % [d + 1, SimProgress.stage_id(town.tier),
-				town.population, roundi(float(town.stats.get("happiness", 0.0))), town.food_days, town.treasury,
+			print("%3d | %s | %d+%d | %d | %.1f | %d | %d | %d | %s | %d %d %d %d %d %d %d | %.2f | %s" % [d + 1, SimProgress.stage_id(town.tier),
+				town.population, SimTenants.total(w, town), roundi(SimTenants.mean_happiness(w, town)), town.food_days, town.treasury,
 				SimCoins.upkeep_per_day(w, town), SimProgress.techs_known(town), str(r.get("current", "")),
 				SimTowns.stock(town, "wood"), SimTowns.stock(town, "stone"), SimTowns.stock(town, "tools"),
-				SimTowns.stock(town, "bricks"), SimTowns.stock(town, "goods"), ",".join(lms)])
-		if town.tier >= SimProgress.open_top():
+				SimTowns.stock(town, "bricks"), SimTowns.stock(town, "goods"), SimTowns.stock(town, "steel"), SimTowns.stock(town, "concrete"),
+				ms, ",".join(lms)])
+			if town.tier < SimProgress.open_top():
+				var miss: Array[String] = []
+				for req in SimProgress.requirements(w, town, town.tier + 1):
+					if not bool(req["ok"]):
+						miss.append("%s %s/%s" % [req["id"], str(req["have"]), str(req["need"])])
+				print("      missing: %s" % ", ".join(miss))
+				var sites: Array[String] = []
+				for sid in SimTowns.index(w, town.id)["sites"]:
+					var st: Structure = w.structures[sid]
+					sites.append("%s(%s)" % [st.type, SimConstruction.status_text(w, st)])
+				print("      sites: %s" % ", ".join(sites))
+		if town.tier >= SimProgress.open_top() and SimGreatWork.site(w, town.id) != null 				and SimGreatWork.site(w, town.id).state == Structure.State.DONE:
+			marks["great_work"] = d + 1
 			break
 	var next := town.tier + 1
 	if next <= SimProgress.open_top():

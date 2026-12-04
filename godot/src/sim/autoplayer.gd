@@ -175,12 +175,30 @@ static func progress_moves(w: World, town: Town) -> Array[Dictionary]:
 			for t in SimProgress.required_techs(st):
 				if pick.is_empty() and SimProgress.research_fail(w, town, t).is_empty():
 					pick = t
+				elif pick.is_empty() and SimProgress.research_fail(w, town, t) == "tech_after":
+					for a in SimProgress.tech(t).get("after", []):
+						if pick.is_empty() and SimProgress.research_fail(w, town, str(a)).is_empty():
+							pick = str(a)
+		# Then what unlocks the homes and buildings of the stage (dense homes first).
+		if pick.is_empty():
+			for t in ["steelmaking", "railways", "electricity", "trams", "fire_brigades", "reinforced_concrete", "steel_frames",
+					"higher_learning", "skyscraper_design", "aqueducts", "stone_paving"]:
+				if pick.is_empty() and SimProgress.research_fail(w, town, t).is_empty():
+					pick = t
 		if pick.is_empty():
 			for t in SimProgress.tech_ids():
 				if pick.is_empty() and SimProgress.research_fail(w, town, t).is_empty():
 					pick = t
 		if not pick.is_empty():
 			out.append({"type": "research", "town": town.id, "tech": pick})
+	var gw := SimGreatWork.site(w, town.id)
+	if gw != null and gw.state != Structure.State.DONE and SimGreatWork.faith_missing(gw) > 0.0:
+		var pool := SimFaith.pool(w, _god(town)) - 20.0
+		var n := mini(int(pool), ceili(SimGreatWork.faith_missing(gw)))
+		if n >= mini(50, ceili(SimGreatWork.faith_missing(gw))):
+			var cmd := {"type": "offer_faith", "structure": gw.id, "amount": n}
+			if bool(SimCommands.validate(w, _god(town), cmd)["ok"]):
+				out.append(cmd)
 	for lm in SimProgress.pending_choices(w, town):
 		var opts := SimProgress.bonuses(lm)
 		if opts.is_empty():
@@ -277,7 +295,7 @@ static func _can_build(town: Town, id: String) -> bool:
 
 ## The provider the autoplayer builds for a coverage kind.
 const COVERAGE_PROVIDER := {"water": "well", "faith": "shrine", "health": "healer", "school": "school",
-	"running_water": "aqueduct", "market": "market"}
+	"running_water": "aqueduct", "market": "market", "power": "power_plant", "transport": "rail_station", "safety": "fire_station"}
 
 
 ## What the next stage still lacks that a building fixes: listed buildings,
@@ -295,19 +313,37 @@ static func _stage_wants(w: World, town: Town) -> String:
 	var lm := SimProgress.landmark_for_stage(town.tier)
 	if not lm.is_empty() and _count(w, town, lm) == 0 and _can_build(town, lm) and _affordable(w, town, lm):
 		return lm   # (its coins first: an unaffordable want must not block the others)
-	# Chains of stages 5-6: raw material first, then the workshop.
-	for pair: Array in [["clay_pit", "brickworks"], ["iron_mine", "smithy"], ["sheep_farm", "weaver"], ["sand_pit", "glassworks"]]:
+	# Chains of stages 5-10: raw material first, then the workshop.
+	for pair: Array in CHAINS:
 		for id in pair:
 			if _count(w, town, str(id)) == 0 and _can_build(town, str(id)) and _chain_ready(w, town, str(id)) and _affordable(w, town, str(id)):
 				return str(id)
-	var cov: Dictionary = req.get("coverage", {})
-	for k in ["water", "faith", "health", "school", "running_water"]:
+	# More of a chain while its material runs short (late stages eat bricks,
+	# steel and concrete by the cartload).
+	for row: Array in MORE_WHEN_SHORT:
+		var good := str(row[0])
+		var id := str(row[1])
+		var have := _count(w, town, id)
+		if have > 0 and have < int(row[2]) and SimTowns.stock(town, good) < int(row[3]) and _can_build(town, id) \
+				and _chain_ready(w, town, id) and _affordable(w, town, id) and not _site_of(w, town, id):
+			return id
+	var cov: Dictionary = (req.get("coverage", {}) as Dictionary).duplicate()
+	# Dense homes need these services to grow (and their tenants to stay).
+	if town.tier >= Town.Tier.INDUSTRIAL_CITY:
+		for k in ["running_water", "market", "health", "school"]:
+			cov[k] = maxf(float(cov.get(k, 0.0)), 0.8)
+	if town.tier >= Town.Tier.ELECTRIC_CITY:
+		cov["power"] = maxf(float(cov.get("power", 0.0)), 0.85)
+	if town.tier >= Town.Tier.METROPOLIS:
+		cov["transport"] = maxf(float(cov.get("transport", 0.0)), 0.7)
+		cov["safety"] = maxf(float(cov.get("safety", 0.0)), 0.7)
+	for k in ["water", "faith", "health", "school", "running_water", "market", "power", "transport", "safety"]:
 		if not cov.has(k) or not COVERAGE_PROVIDER.has(k):
 			continue
 		var share := SimCoverage.homes_share(w, town.id, k)
 		if share.y == 0 or float(share.x) / float(share.y) >= float(cov[k]):
 			continue
-		var id := str(COVERAGE_PROVIDER[k])
+		var id := _provider(w, town, k)
 		if not _can_build(town, id) or not _affordable(w, town, id):
 			continue
 		# Near an uncovered home, a different one each day: a crowded corner
@@ -320,14 +356,73 @@ static func _stage_wants(w: World, town: Town) -> String:
 			var pick: int = open[SimRng.hash_ints(town.id, w.tick / World.TICKS_PER_DAY) % open.size()]
 			w.cache["ap_near_%d" % town.id] = (w.structures[pick] as Structure).entrance
 			return id
+	return _dense_home(w, town, req)
+
+
+## Chains the bot builds once unlocked, raw material first.
+const CHAINS: Array = [["clay_pit", "brickworks"], ["iron_mine", "smithy"], ["sheep_farm", "weaver"], ["sand_pit", "glassworks"],
+	["iron_mine", "coal_mine", "steel_mill"], ["coal_mine", "factory"], ["coal_mine", "cement_works"]]
+## [good, building, at most, build another below this stock].
+const MORE_WHEN_SHORT: Array = [["bricks", "clay_pit", 3, 60], ["bricks", "brickworks", 3, 60], ["stone", "quarry", 4, 40],
+	["steel", "iron_mine", 3, 40], ["steel", "coal_mine", 3, 40], ["steel", "steel_mill", 3, 40], ["concrete", "cement_works", 3, 60],
+	["goods", "factory", 2, 20], ["wood", "woodcutter", 6, 40]]
+
+
+static func _site_of(w: World, town: Town, id: String) -> bool:
+	for sid in SimTowns.index(w, town.id)["sites"]:
+		if (w.structures[sid] as Structure).type == id:
+			return true
+	return false
+
+
+## The provider for a coverage kind at the town's stage (hospitals and
+## stations where the small early services no longer reach far enough).
+static func _provider(w: World, town: Town, kind: String) -> String:
+	match kind:
+		"health":
+			if _can_build(town, "hospital") and _count(w, town, "hospital") > 0:
+				return "hospital"
+		"market":
+			if _can_build(town, "department_store") and _count(w, town, "power_plant") > 0:
+				return "department_store"
+		"transport":
+			if _can_build(town, "tram_stop") and SimCoverage.homes_share(w, town.id, "power").x > 0 and _count(w, town, "rail_station") > 0:
+				return "tram_stop"
+		"safety":
+			return "police_station" if _count(w, town, "police_station") < _count(w, town, "fire_station") else "fire_station"
+	return str(COVERAGE_PROVIDER[kind])
+
+
+## Dense homes when the next stage needs people or home levels the named
+## residents can't give (stage 7+): a new tenement / apartment block /
+## highrise / skyscraper of the best unlocked kind.
+static func _dense_home(w: World, town: Town, req: Dictionary) -> String:
+	if town.tier < Town.Tier.INDUSTRIAL_CITY:
+		return ""
+	var need_people := int(req.get("people", 0)) > SimProgress.population(w, town)
+	var short_levels := false
+	var levels: Dictionary = req.get("home_levels", {})
+	for lv in levels:
+		if SimHomes.lots_at_level(w, town, int(lv)) < int(levels[lv]):
+			short_levels = true
+	if not need_people and not short_levels:
+		return ""
+	for sid in SimTowns.index(w, town.id)["sites"]:
+		if SimCatalog.is_home(SimCatalog.building((w.structures[sid] as Structure).type)):
+			return ""   # one new home at a time
+	for id in ["skyscraper", "highrise", "apartment", "tenement"]:
+		if _can_build(town, id) and _affordable(w, town, id):
+			return id
 	return ""
 
 
 ## A chain workshop only after its raw material is dug (deposits exist).
 static func _chain_ready(w: World, town: Town, id: String) -> bool:
-	var raw := {"brickworks": "clay_pit", "smithy": "iron_mine", "weaver": "sheep_farm", "glassworks": "sand_pit"}
-	if raw.has(id):
-		return _count(w, town, str(raw[id])) > 0
+	var raw := {"brickworks": ["clay_pit"], "smithy": ["iron_mine"], "weaver": ["sheep_farm"], "glassworks": ["sand_pit"],
+		"steel_mill": ["iron_mine", "coal_mine"], "factory": ["coal_mine"], "cement_works": ["coal_mine", "quarry"]}
+	for r in raw.get(id, []):
+		if _count(w, town, str(r)) == 0:
+			return false
 	return true
 
 
@@ -338,9 +433,14 @@ static func buy_materials(w: World, town: Town) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if not SimEconomy.trader_present(w, town):
 		return out
-	var makers := {"stone": "quarry", "wood": "woodcutter", "tools": "workshop"}
-	for g in ["stone", "wood", "tools"]:
+	var makers := {"stone": "quarry", "wood": "woodcutter", "tools": "workshop", "bricks": "brickworks", "steel": "steel_mill",
+		"concrete": "cement_works"}
+	var short := SimEconomy.site_shortfall(w, town)
+	for g in ["stone", "wood", "tools", "bricks", "steel", "concrete"]:
 		if SimTowns.stock(town, g) >= (5 if g == "tools" else 20) or _count(w, town, str(makers[g])) > 0:
+			continue
+		# The later materials only for a site that waits for them.
+		if g in ["bricks", "steel", "concrete"] and int(short.get(g, 0)) <= 0:
 			continue
 		var n := 5 if g == "tools" else 20
 		while n > 0 and SimEconomy.trade_quote(town, g, n) > town.treasury / 2:
@@ -435,6 +535,30 @@ static func extend_roads(w: World, town: Town, length: int) -> Array[Dictionary]
 		if placed >= 3:
 			return out
 		out.clear()
+	# Every radial street reached the edge: side streets off the existing
+	# roads open the land between them (balance pass, stream modern).
+	var roads: Array = SimTowns.index(w, town.id)["roads"]
+	if roads.is_empty():
+		return out
+	for k in 16:
+		var s: Structure = w.structures[roads[absi(SimRng.hash_ints(town.id, w.tick / 60, k)) % roads.size()]]
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+			# Leave a lot's depth (3 tiles) along the road before turning off.
+			if _is_road(w, s.tile + d) or _is_road(w, s.tile - d):
+				continue
+			var t := s.tile
+			var placed := 0
+			while placed < length:
+				var nt := t + d
+				if Vector2(nt - town.center).length() > float(town.radius) \
+						or not bool(SimCommands.check_placement(w, town, "road_dirt", nt, 0)["ok"]):
+					break
+				out.append({"type": "place_blueprint", "building": "road_dirt", "tile": nt, "rotation": 0, "town": town.id})
+				t = nt
+				placed += 1
+			if placed >= 4:
+				return out
+			out.clear()
 	return out
 
 

@@ -473,3 +473,48 @@ func test_dense_town_runs_deterministically() -> void:
 		Sim.run(w1, World.TICKS_PER_DAY)
 		hashes.append(str(SimCodec.state_hash(w1)))
 	assert_eq(hashes[0], hashes[1], "same seed, same commands, same world")
+
+
+# --- Performance: a megacity is mostly tenants ------------------------------------
+
+## One megacity: 300 named residents and well over a thousand tenants in
+## skyscrapers, industry staffed by tenants. Tenants are numbers, so the tick
+## cost must stay about what the named residents cost (simulation.md §15b).
+func test_megacity_of_tenants_within_budget() -> void:
+	w = SimSetup.start_new_world(384, 5, "solo", [1], "wagon")
+	town = w.towns[World.sorted_ids(w.towns)[0]]
+	town.radius = 40
+	town.tier = Town.Tier.MEGACITY
+	town.stock["food"] = 20000
+	town.stock["goods"] = 5000
+	var made := 0
+	while made < 300:
+		var hh := SimPeople.create_household(w, town, SimPeople.new_family_name(w))
+		for k in 3:
+			SimPeople.create(w, town, hh, k % 2, 20.0 + k * 9.0, SimSetup.camp_tile(w, town))
+		made += 3
+	Sim.run(w, 60)
+	var t0 := Time.get_ticks_usec()
+	Sim.run(w, 720)
+	var named_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / 720.0
+	for i in 12:
+		var s := _done("skyscraper")
+		if s == null:
+			break
+		s.tenants = SimTenants.capacity(s)
+		s.tenant_mood = 70.0
+	for id in ["factory", "steel_mill", "cement_works", "power_plant", "office", "hospital", "rail_station", "fire_station"]:
+		_done(id)
+	var tenants := SimTenants.total(w, town)
+	assert_true(tenants >= 1000, "a megacity of tenants (%d)" % tenants)
+	assert_true(SimProgress.population(w, town) >= 1300, "population counts them (%d)" % SimProgress.population(w, town))
+	Sim.run(w, 60)
+	t0 = Time.get_ticks_usec()
+	Sim.run(w, 720)
+	var dense_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / 720.0
+	var tps := 1000.0 / dense_ms
+	print("    megacity: %d named + %d tenants: %.3f ms/tick (named only %.3f), %.0f ticks/s" % [town.population, tenants,
+		dense_ms, named_ms, tps])
+	assert_true(tps >= 100.0, "20x speed needs 100 ticks/s, got %.0f" % tps)
+	assert_true(dense_ms < named_ms * 1.5 + 0.05, "tenants keep the tick cost flat (%.3f vs %.3f ms)" % [dense_ms, named_ms])
+	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "books balance")

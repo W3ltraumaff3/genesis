@@ -44,7 +44,7 @@ const PRIORITY := {
 	"death": 1, "emigration_warning": 1, "left_town": 1, "crime": 1, "feud_started": 1, "petition_expired": 1,
 	"scenario_lost": 1, "fire": 1, "disaster": 1, "outbreak": 1, "leaving": 1,
 	"petition": 2, "player_arrived": 2, "player_joined_town": 2,
-	"tierup": 3, "tier_up": 3, "scenario_won": 3, "rivals_won": 3, "wedding": 3, "birth": 3, "goal": 3,
+	"tierup": 3, "tier_up": 3, "scenario_won": 3, "rivals_won": 3, "wedding": 3, "birth": 3, "goal": 3, "valley_complete": 3,
 }
 const DEFAULT_PRIORITY := 4
 

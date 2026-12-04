@@ -57,8 +57,8 @@
         2
       ],
       "cost": {
-        "wood": 16,
-        "stone": 4,
+        "wood": 18,
+        "stone": 0,
         "tools": 0
       },
       "work_hours": 12,
@@ -96,8 +96,8 @@
         2
       ],
       "cost": {
-        "wood": 12,
-        "stone": 4,
+        "wood": 14,
+        "stone": 0,
         "tools": 0
       },
       "work_hours": 8,
@@ -118,7 +118,7 @@
       ],
       "cost": {
         "wood": 4,
-        "stone": 10,
+        "stone": 6,
         "tools": 0
       },
       "work_hours": 6,
@@ -156,8 +156,8 @@
         2
       ],
       "cost": {
-        "wood": 8,
-        "stone": 16,
+        "wood": 10,
+        "stone": 10,
         "tools": 0
       },
       "work_hours": 10,
@@ -877,7 +877,7 @@
       ],
       "cost": {
         "wood": 10,
-        "stone": 36
+        "stone": 26
       },
       "work_hours": 30,
       "landmark": true,
@@ -896,14 +896,14 @@
         {
           "name": "Raise the stones",
           "cost": {
-            "stone": 24
+            "stone": 16
           },
           "work_hours": 14
         },
         {
           "name": "Set the lintels",
           "cost": {
-            "stone": 12
+            "stone": 10
           },
           "work_hours": 10
         }
