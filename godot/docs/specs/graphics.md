@@ -442,3 +442,93 @@ level 6-8 shells under 3k. Dense district (288 level 6-8 homes on 2x3 lots,
 headless): 12 draw instances, ~280 shell triangles per home, ~80k detail
 triangles within 120 m. GPU numbers: `godot -s
 res://tools/screenshot_kit.gd -- district=300 bench=20` (GPU lock).
+
+## 9. Vehicles and street traffic (view only)
+
+Streets show the era: carts in a medieval village, carriages in an early
+modern city, drays and steam trains in an industrial one, trams, bicycles
+and the first cars in an electric city, buses and car traffic in a modern
+one. All of it lives in `src/view/vehicles/` and is **view only**: derived
+from contract fields (road ground, structures, towns, people, caravans),
+deterministic from the world seed, never written back and never synced.
+
+- **Era of a town** (`VehicleEra.of_town`): the stage index in `Town.tier`
+  mapped by the progression's `SimCatalog.ERAS` (the same table as
+  `VillagerEra.era_for_stage`): stages 0-4 medieval, 5 early modern,
+  6 industrial, 7 electric, 8-9 modern.
+- **VehicleKit**: code-built meshes in the spirit of `BuildingKit`, one
+  surface per mesh and one shared material (`vehicle.gdshader`). The surface
+  kind sits in UV2.x (paint, trim, wood, metal, iron, glass, lit window,
+  front/rear lamp, lantern, cloth, tinted cloth, rubber, hide, skin, legs);
+  per instance (MultiMesh custom data) the paint colour, a clothes/canvas
+  tint, the light bits (lamps on, braking) and the leg phase, so one mesh
+  serves every colour of a kind. Horse, ox, walker and cyclist legs swing in
+  the vertex shader. Kinds: hand cart, ox cart, horse cart, covered wagon,
+  carriage, coach, dray, bicycle, early car, early lorry, car (sedan,
+  hatchback, SUV), van, bus, lorry, steam locomotive, tender, rail coach,
+  goods wagon (open, van), multiple-unit cab and car, tram, low-floor tram,
+  monorail cab and car. Two LODs: full detail with shadows up to 70 m, a
+  simplified mesh without shadows up to 280 m (200 m on Low), nothing
+  beyond. Scale: a little under real size so they fit 2 m road tiles.
+- **Road graph** (`RoadGraph`): road ground (every `World.Ground.ROAD_*`,
+  so a later avenue counts), finished road and bridge structures (roads
+  over water are bridges); four-neighbour links, a diagonal link only where
+  neither corner is road (old trails). Kerbs: road tiles next to a building
+  on a street (not in a plaza). Each road tile belongs to the nearest town
+  within 1.3x its radius.
+- **Ambient traffic** (`TrafficSim`): per town `round(population x
+  per-capita[era] x quality)`, at most one vehicle per 9/7/6/5/3.5 road
+  tiles (medieval .. modern) and a town cap of 8/14/24/48/110; the global
+  cap per preset is Low 60, Medium 110, High 180, Ultra 260 (towns scale
+  down alike). The kind comes from the era's mix by seed and slot. Fixed
+  steps of 1/30 s, half of the vehicles per step (each moves at 15 Hz);
+  drawing extrapolates between steps. Vehicles drive on the right (lane
+  offset from their width), cross each tile on a curve from edge to edge,
+  prefer going straight and staying in their town, avoid plazas, U-turn
+  only at dead ends, slow in turns, keep 0.7 m to the vehicle ahead in
+  their lane, enter a junction tile one at a time (first come; after 4 s of
+  waiting they go anyway), crawl where villagers walk on the road, and now
+  and then pull off a straight street onto open land beside a building
+  (never onto a structure, water or another road) for 8-30 s. Cars give way
+  to trams on the street. The same world seed and the same
+  time give the same streets at any frame rate (`test_view_traffic.gd`).
+- **Caravans** (`World.caravans`) are drawn as the source town's era
+  vehicle: ox cart (camp), covered wagon (medieval, early modern), dray
+  (industrial), early lorry (electric), lorry (modern), on the road path
+  between the towns (`RoadGraph.path_between`, the same rule as
+  `SimTrade.route`) at `(tick - depart) / (arrive - depart)` of its length;
+  without a road path the sim's `SimTrade.caravan_pos` is used.
+- **Tracks** (`TrackLine`): an ordered tile list becomes smooth curves
+  (`build`), long rail cars get a moving average over 2.5 m (`smooth`; tram
+  1 m, monorail 3 m); `TrackLine.chain(tiles)` splits an unordered set at
+  ends and junctions and finds loops. Feeding API for the rail/tram sim:
+  `ValleyTraffic.set_track_tiles(mode, tiles, stop_tiles, stage)` or
+  `set_track_lines(mode, [{tiles, loop, stops, stage}])`, mode `rail`,
+  `tram` or `monorail`. Without a feed the view looks for finished `rail`
+  and `monorail` structures (stops next to `rail_station`) and runs a tram
+  along the roads between a town's `tram_stop`s. One consist per open line
+  (push-pull: it halts at stations and reverses at the end), one per 160 m
+  on a loop (at most 4). Consists by era: steam locomotive, tender and
+  coaches or goods wagons (industrial, electric), a multiple unit (modern);
+  a tram (electric) or a low-floor tram (modern); monorail cars 5.5 m up.
+  Rails set into the street are drawn for trams; rails and sleepers or the
+  monorail beam only while `BuildingKit` has no builder for that structure.
+- **Night**: lanterns on carts and coaches, lamps and lit windows from the
+  electric era on (emission scaled by the valley's `night`), brake lights
+  while slowing, and an additive light pool on the road ahead of lit
+  vehicles (one MultiMesh, within 160 m).
+- **Drawing**: one MultiMesh per kind, variant and LOD, filled from one
+  buffer per frame (12 floats transform, 4 colour, 4 custom), frustum culled
+  per vehicle. A busy modern district (180 vehicles, 4 trains, everything in
+  view) costs about 3 ms CPU per frame headless and about 20 draw calls
+  (`test_view_perf.gd` bounds it at 8 ms, which leaves room for a busy test machine, and 40 draws).
+- **Sound hooks**: `ValleyTraffic.sound_cue(name, pos)` raises
+  `cart_rumble`, `hooves`, `bicycle_bell`, `engine_old`, `engine`,
+  `engine_bus` from a moving vehicle near the camera every few seconds and
+  `<mode>_halt` / `<mode>_depart` for trains; the valley plays a cue only
+  when `Audio.SFX` has that name (none yet: no licensed traffic audio).
+- **Screenshots and benchmark**: `godot --path godot -s
+  res://src/view/vehicles/traffic_shots.gd -- eras=0,5,6,7,9
+  shots=street,wide,night,lineup,train` (GPU lock) renders every era with
+  synthetic rail, tram and monorail lines; `bench=10` prints the traffic
+  CPU time and GPU frame time with and without traffic.
