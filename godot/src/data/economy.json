@@ -49,6 +49,7 @@
     "upkeep_alert_days": 0
   },
   "found": {
+    "daughter_towns": false,
     "min_tier": 1,
     "min_cart": { "wood": 30, "food": 30 },
     "min_distance": 30

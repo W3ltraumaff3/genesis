@@ -172,7 +172,8 @@ func _draw_map() -> void:
 		if not taken and (kept or not spots_full):
 			var c := _to_map(w, Vector2(site["tile"]) + Vector2(0.5, 0.5))
 			_canvas.draw_arc(c, 7.0, 0, TAU, 20, Color(GameUiStyle.CREAM, 0.7), 1.5, true)
-			var label := tr("free site · click to found a town") if GameUi.has_command("send_founders") or GameUi.has_command("found_town") else tr("free site")
+			var can_found := (GameUi.has_command("send_founders") and SimTrade.daughter_towns()) or (GameUi.has_command("found_town") and own_town(w) == 0)
+			var label := tr("free site · click to found a town") if can_found else tr("free site")
 			if kept:
 				# Kept for a player still to come (simulation.md §11a): its land is shown, nobody may build there.
 				_canvas.draw_arc(c, float(int(site["radius"])) * k, 0, TAU, 48, Color(GameUiStyle.CREAM, 0.35), 1.5, true)
@@ -415,7 +416,7 @@ func site_clicked(w: World, site: int) -> bool:
 	if own_town(w) == 0 and GameUi.has_command("found_town"):
 		_found_first_dialog(site)
 		return true
-	if GameUi.has_command("send_founders"):
+	if GameUi.has_command("send_founders") and SimTrade.daughter_towns():
 		_found_dialog(w, site)
 		return true
 	return false

@@ -86,10 +86,20 @@ func _fit_height() -> void:
 	var used := 0.0
 	for c in col.get_children():
 		if c != self and (c as Control).visible:
-			used += (c as Control).size.y + 10.0
-	var avail := maxf(200.0, col.size.y - used - 36.0)
+			used += (c as Control).get_combined_minimum_size().y + 10.0
+	# The room comes from the column's anchors and offsets, not its size: a
+	# container grows to fit its children, so measuring it fed the panel's own
+	# height back in and the panel grew to the bottom, then shrank again
+	# (0.3.0 playtest; the event cards had the same bug).
+	var room := col.size.y
+	var holder := col.get_parent() as Control
+	if holder != null:
+		room = holder.size.y * (col.anchor_bottom - col.anchor_top) + col.offset_bottom - col.offset_top
+	var avail := maxf(200.0, room - used - 36.0)
 	var want := _body.get_combined_minimum_size().y + 4.0
-	_scroll.custom_minimum_size.y = minf(want, avail)
+	var h := minf(want, avail)
+	if absf(_scroll.custom_minimum_size.y - h) >= 2.0:
+		_scroll.custom_minimum_size.y = h
 
 
 func _process(delta: float) -> void:
@@ -813,8 +823,13 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 				if (Vector2(h.tile) + Vector2(h.footprint) * 0.5).distance_to(c) <= float(cov[k]):
 					homes += 1
 			_kv(sec, tr(str(k).capitalize()), tr("%d tiles around · reaches %d homes") % [int(cov[k]), homes])
+		# Only kinds with an overlay (0.3.0 playtest: power, transport, safety
+		# opened an empty "<null>" legend); running water shows the water map.
 		var ov := str(cov.keys()[0])
-		sec.add_child(GameUiStyle.button(tr("Show coverage"), "SecondaryButton", func() -> void: ui.overlay_bar.set_overlay(ov)))
+		if ov == "running_water":
+			ov = "water"
+		if OverlayGrids.KINDS.has(ov):
+			sec.add_child(GameUiStyle.button(tr("Show coverage"), "SecondaryButton", func() -> void: ui.overlay_bar.set_overlay(ov)))
 	var row := GameUiStyle.hbox(8)
 	var up := BuildTool.upgrade_target(s.type)
 	if up != "":

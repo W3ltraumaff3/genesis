@@ -68,7 +68,22 @@ func test_trade_between_two_towns() -> void:
 	assert_eq(str(SimCommands.validate(w, 2, {"type": "set_policy", "town": b.id, "policy": "curfew", "value": 1})["code"]), "bad_policy", "bad policy")
 
 
+func after_each() -> void:
+	SimEconData._cache.erase("economy.found.daughter_towns")
+
+
+## 0.3.0 playtest: "daughter towns can go". One settlement per player.
+func test_daughter_towns_are_off() -> void:
+	var w := SimSetup.start_new_world(192, 33, "solo", [1], "wagon")
+	var town: Town = _towns(w)[0]
+	town.tier = Town.Tier.VILLAGE
+	var r := SimCommands.validate(w, 1, {"type": "send_founders", "town": town.id, "site": 1, "households": [], "cart": {"wood": 40, "food": 40}})
+	assert_eq(str(r.get("code", "")), "one_settlement", "refused: %s" % r)
+	assert_false(SimTrade.daughter_towns(), "switched off in economy.json")
+
+
 func test_send_founders_founds_a_town() -> void:
+	SimEconData._cache["economy.found.daughter_towns"] = true   # the switched-off mechanics stay tested
 	var w := SimSetup.start_new_world(384, 33, "solo", [1], "big_valley")
 	Sim.step(w)
 	var town: Town = _towns(w)[0]

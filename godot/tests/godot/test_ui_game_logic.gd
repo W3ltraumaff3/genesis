@@ -23,6 +23,7 @@ func before_each() -> void:
 
 
 func after_each() -> void:
+	SimEconData._cache.erase("economy.found.daughter_towns")
 	silence_audio((Engine.get_main_loop() as SceneTree).root)
 	ui.free()
 	game.free()
@@ -630,6 +631,7 @@ func test_rival_god_founds_first_town_from_the_map() -> void:
 ## toast after clicking. It now lists the cart against the stock and keeps
 ## "Send them" disabled with the reason until the stores have enough.
 func test_send_founders_shows_the_shortfall_before_sending() -> void:
+	SimEconData._cache["economy.found.daughter_towns"] = true   # the switched-off mechanics stay tested
 	var w := _w()
 	var t := _town()
 	if t.tier < Town.Tier.HAMLET:
@@ -731,3 +733,38 @@ func test_steel_and_concrete_chips_appear_with_their_stage() -> void:
 	ui._summary = {}
 	ui.hud_top.refresh()
 	assert_true((ui.hud_top._chips["concrete"]["panel"] as Control).visible, "concrete chip once there is concrete")
+
+
+## 0.3.0 playtest: "if I click on 2 more it always vanishes again and I
+## can't read it". A card brought up with "n more" stays until closed.
+func test_card_from_n_more_stays_until_closed() -> void:
+	var cards := ui.cards
+	cards.clear_all()
+	cards.now_ms = 90000
+	for k in ["festival", "harvest", "market_open"]:
+		cards.push(EventFeed.make(k, 1, ui.town_id, "News: %s" % k, "", []))
+	cards._show_next()
+	var key := str(cards.shown[cards.shown.size() - 1]["key"])
+	assert_true(bool(cards.shown[cards.shown.size() - 1].get("pinned", false)), "the asked-for card is pinned")
+	cards.now_ms += int((EventCards.INFO_LIFETIME + 5.0) * 1000.0)
+	cards.refresh()
+	var still := false
+	for c in cards.shown:
+		if str(c["key"]) == key:
+			still = true
+	assert_true(still, "it does not retire on its own")
+	cards.dismiss(key)
+	for c in cards.shown:
+		assert_true(str(c["key"]) != key, "closed by its X")
+
+
+## 0.3.0 playtest: a "<null>" legend. Overlay kinds without a map (power,
+## transport, safety) are ignored instead of opening an empty legend.
+func test_unknown_overlay_kind_opens_no_empty_legend() -> void:
+	ui.overlay_bar.set_overlay("power")
+	assert_eq(ui.overlay_bar.current, "", "no overlay for power")
+	assert_false(ui.overlay_bar._legend.visible, "no empty legend")
+	ui.overlay_bar.set_overlay("water")
+	assert_eq(ui.overlay_bar.current, "water")
+	assert_eq(ui.overlay_bar._legend_title.text, "Water")
+	ui.overlay_bar.set_overlay("")

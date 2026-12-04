@@ -80,6 +80,11 @@
 - **A dream job never empties a workplace:** villagers who want a new trade no longer leave as the last worker of their workplace.
 - **Mines and quarries on slopes:** quarries, mines, clay and sand pits can be built on hillsides (up to 6 m of rise) and on rocky ground; they sit into the slope instead of floating.
 - **A new look for the iron mine:** a rough rock outcrop around the timbered adit and a heap of ore chunks, instead of a flat grey block and a big red ball.
+- **One settlement per player:** towns can no longer send founders to start daughter towns; a town's land grows with the stages instead. Daughter towns in older saves stay.
+- **Steady side panel:** the inspector (town overview and others) no longer grows to the bottom of the screen and shrinks back while it is open.
+- **More land in the later stages:** a town's land grows faster from the city on (industrial city 62 tiles instead of 55, megacity 94 instead of 70), so landmarks and dense districts have room.
+- **News cards stay readable:** a card you bring up with "n more" stays until you close it, and no card retires while the mouse is over it.
+- **No empty "<null>" overlay legend:** "Show coverage" on power, transport and safety buildings no longer opens an empty overlay (running water shows the water overlay).
 - **The goals panel stays open** when you unfold it, even while a decision card waits; before, it folded again every half second.
 - **Finished landmarks** no longer leave a "Choose a bonus" card behind: the bonus window opens by itself, and the alert and the landmark's panel still lead back to it.
 - The camera keys no longer move the map while you type in the chat or other text fields.

@@ -27,6 +27,7 @@ const REASONS := {
 	"not_enough_goods": "Not enough in the storehouse",
 	"trader_sold_out": "The trader can't trade that much",
 	"tier_too_low": "Founding a new town needs a hamlet first",
+	"one_settlement": "Each god builds one settlement; it grows with the stages",
 	"no_households": "Choose households to send (someone must stay)",
 	"other_household": "That household lives elsewhere",
 	"cart_too_small": "The cart needs more supplies",
