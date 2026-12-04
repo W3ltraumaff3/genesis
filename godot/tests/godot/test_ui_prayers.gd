@@ -160,6 +160,8 @@ func test_answer_feud_and_work_prefill() -> void:
 	assert_eq(int(plan["options"][0]["cmd"]["feud"]), int(pe["data"]["feud"]), "that feud first")
 	var wc := SimSetup.place_done(_w(), _town(), "woodcutter", _town().center, 20)
 	var idle := _person("Idle", Person.Sex.MALE, 30.0)
+	# Work prayers come only after a whole day without a job (faith_and_goals.md §4a).
+	_town().econ["jobless_since"] = {str(idle.id): _w().tick - World.TICKS_PER_DAY}
 	var pw := _petition("work", idle.id)
 	assert_false(pw.is_empty(), "work prayer")
 	plan = MiracleTargets.petition_plan(_w(), 1, ui.town_id, pw)

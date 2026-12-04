@@ -47,6 +47,13 @@ func _add(c: Array) -> Dictionary:
 	return SimFaith.add_petition(w, town, str(c[0]), int(c[1]), int(c[2]), str(c[3]), c[4])
 
 
+## Work prayers come only after a whole day without a job (§4a).
+func _idle_for_a_day(p: Person) -> void:
+	var since: Dictionary = town.econ.get("jobless_since", {})
+	since[str(p.id)] = w.tick - World.TICKS_PER_DAY
+	town.econ["jobless_since"] = since
+
+
 func _cast(cmd: Dictionary) -> Dictionary:
 	return SimCommands.execute(w, 1, cmd)
 
@@ -146,6 +153,7 @@ func test_work_prayer_and_command() -> void:
 	var wc := SimSetup.place_done(w, town, "woodcutter", town.center, 20)
 	assert_true(wc != null, "a workplace")
 	var p := _person(_hh("Idle"), Person.Sex.MALE, 30.0)
+	_idle_for_a_day(p)
 	var c := _cand_for("work", p.id)
 	assert_false(c.is_empty(), "an unemployed adult prays for work")
 	assert_true(int(c[4]["workplace"]) != 0, "a workplace is suggested")
@@ -158,6 +166,7 @@ func test_work_prayer_and_command() -> void:
 func test_work_prayer_fulfilled_by_a_job() -> void:
 	var wc := SimSetup.place_done(w, town, "woodcutter", town.center, 20)
 	var p := _person(_hh("Idle"), Person.Sex.MALE, 30.0)
+	_idle_for_a_day(p)
 	var pe := _add(_cand_for("work", p.id))
 	SimTowns.take_job(w, p, wc.id)
 	SimFaith.update_petitions(w, town)

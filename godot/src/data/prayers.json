@@ -1,0 +1,3944 @@
+{
+  "_doc": "Prayer themes and voices (faith_and_goals.md 4a). kinds.<kind>.themes: {id, eras ('all' or SimCatalog.ERAS), topic (one plain sentence for the AI), tones, weight, lines, optional tone_lines {tone: [lines]}, needs [person states], relations [self|partner|child|parent|sibling|other], causes [death causes], ages [min, max]}. Slots: {name} the petitioner, {family} their family name, {place} the town, {age} their age (grief: the age the lost one died at), {lost} the one who died, {other} the other one in the prayer (partner suggestion, spouse, the sick one, the other family's name in a feud), {child} their youngest child, {job} their trade (work: the workplace they ask for), {plenty}/{scarce} only in town_notes. A line with a slot that has no value is skipped. thanks/sighs: plain lines without slots.",
+  "version": 1,
+  "slots": [
+    "name",
+    "lost",
+    "other",
+    "family",
+    "place",
+    "child",
+    "job",
+    "age",
+    "plenty",
+    "scarce"
+  ],
+  "tones": [
+    "silly",
+    "eerie",
+    "moving",
+    "plain",
+    "bitter",
+    "hopeful",
+    "dramatic",
+    "dark"
+  ],
+  "rules": {
+    "town_history": 3,
+    "person_cap": 200,
+    "twist_history": 6,
+    "needs_weight": 3.0,
+    "dark_share": 0.07,
+    "town_note_chance": 0.35,
+    "town_note_chance_severe": 0.7,
+    "note_line_chance": 0.5,
+    "work_idle_days": 1.0,
+    "state_recent_days": 6,
+    "sick_health": 50.0,
+    "lonely_social": 30.0,
+    "bored_fun": 25.0,
+    "broke_purse": 0,
+    "envy_ratio": 4,
+    "envy_gap": 60,
+    "death_days": 3
+  },
+  "kinds": {
+    "heal": {
+      "themes": [
+        {
+          "id": "fever_night",
+          "eras": "all",
+          "topic": "a fever that will not break and is worst at night",
+          "tones": [
+            "moving",
+            "plain",
+            "eerie"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Heal {other}, please. The fever climbs every night and I count the breaths until morning.",
+            "{other} is burning up and does not know my face. Cool the fever, I beg you.",
+            "My skin is fire and my bones are ice. Take this fever from me, I still have work to do.",
+            "I am {age} and I have never been this sick. Let me see the end of this week."
+          ]
+        },
+        {
+          "id": "cough",
+          "eras": "all",
+          "topic": "a cough that has gone on too long and now there is blood in it",
+          "tones": [
+            "plain",
+            "bitter",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{other} coughs until the walls shake. Let the chest clear before the cold comes.",
+            "This cough moved in like a lodger who will not pay. Throw it out, please.",
+            "Every breath scrapes. Give me back one easy breath, that is all I ask."
+          ]
+        },
+        {
+          "id": "sick_child",
+          "eras": "all",
+          "topic": "their child is sick and has gone far too quiet",
+          "tones": [
+            "moving",
+            "plain",
+            "eerie"
+          ],
+          "weight": 1.5,
+          "lines": [
+            "{other} has stopped asking for anything. A child should be loud. Make {other} loud again.",
+            "Take it from {other} and give it to me. I am {age}, I have had my years.",
+            "I sit by {other}'s bed and sing the same song over and over. Let the song be enough."
+          ],
+          "relations": [
+            "child"
+          ]
+        },
+        {
+          "id": "old_parent",
+          "eras": "all",
+          "topic": "an ageing parent is growing weaker and talks to people long dead",
+          "tones": [
+            "moving",
+            "eerie",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{other} carried us all our lives. Let me carry {other} a little longer.",
+            "{other} talks to people who died long ago as if they were in the room. Not yet, please. Not yet.",
+            "Heal {other}, or at least let the pain go quiet."
+          ],
+          "relations": [
+            "parent"
+          ]
+        },
+        {
+          "id": "partner_sick",
+          "eras": "all",
+          "topic": "their partner is sick and the house feels wrong",
+          "tones": [
+            "moving",
+            "plain",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{other} is too sick to argue with me. I miss the arguing. Heal {other}, please.",
+            "Half the bed is cold and half is burning. Bring {other} back to the middle.",
+            "We promised each other many more winters. Help {other} keep that promise."
+          ],
+          "relations": [
+            "partner"
+          ]
+        },
+        {
+          "id": "injury_work",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "hurt at work: a fall from a roof or an axe that slipped",
+          "tones": [
+            "plain",
+            "bitter",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The axe slipped and the leg will not hold me. Knit the bone, I cannot farm on one leg.",
+            "{other} fell from the scaffold. The barber-surgeon shakes his head. Show him he is wrong.",
+            "Mend my hand. A {job} with one hand is half a {job}.",
+            "I fell from the hayloft like a sack of turnips. Put the turnips back together, please."
+          ]
+        },
+        {
+          "id": "sickness_spreads",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "a sickness goes from house to house and they fear the marked door",
+          "tones": [
+            "eerie",
+            "moving",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "They are painting crosses on doors in the next street. Pass over {other}, please.",
+            "I keep a sprig of rue under my tongue and a prayer on it. Keep the sickness away from me.",
+            "The bell rang four times today. Do not let the fifth be for us."
+          ]
+        },
+        {
+          "id": "factory_lungs",
+          "eras": [
+            "industrial",
+            "electric"
+          ],
+          "topic": "the mill dust has settled in their lungs",
+          "tones": [
+            "bitter",
+            "plain",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The mill dust has made a nest in my chest. Sweep it out, I cannot afford a day off.",
+            "{other} coughs black in the mornings. The foreman says it is nothing. Prove him a liar.",
+            "Twelve hours of soot and smoke. Let my lungs remember the fields."
+          ]
+        },
+        {
+          "id": "hospital_wait",
+          "eras": [
+            "electric",
+            "modern"
+          ],
+          "topic": "waiting in a hospital corridor for the doctor's verdict",
+          "tones": [
+            "plain",
+            "hopeful",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The doctor said we will know more tomorrow. Make tomorrow kind to {other}.",
+            "I have read every poster on this hospital wall twice. Let the results be good.",
+            "The machines beep for {other} all night. Make them beep like good news."
+          ]
+        },
+        {
+          "id": "omen_dream",
+          "eras": "all",
+          "topic": "they dreamt a dead relative called them and fear it is an omen",
+          "tones": [
+            "eerie",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Grandmother stood at the foot of my bed last night and said nothing. Tell her I am not ready.",
+            "{other} says the dead are knocking. Tell them we are not home.",
+            "I heard my name called from the well. Heal me before I answer it."
+          ]
+        },
+        {
+          "id": "healer_far",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "the healer is too far away or wants more than they can pay",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The healer wants a goat for a look and a cow for a cure. We have neither. Will you do it for a prayer?",
+            "It is a day's walk to the healer and {other} cannot walk an hour. Come to us instead.",
+            "I have tried the willow bark and the onion poultice. Now I try you."
+          ]
+        },
+        {
+          "id": "dying_of_a_cold",
+          "eras": "all",
+          "topic": "an ordinary cold treated like a deathbed",
+          "tones": [
+            "dramatic",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "This is the end. Tell {place} I loved it. The others say it is only a cold, but they do not feel what I feel.",
+            "My nose is a river and my head a drum. Heal me, or at least make them believe me.",
+            "{other} has a sniffle and has already dictated a will. Heal {other} before the speeches get longer."
+          ]
+        },
+        {
+          "id": "long_illness",
+          "eras": "all",
+          "topic": "a long illness wears them down and they are tired of being tired",
+          "tones": [
+            "bitter",
+            "moving",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I have been sick so long the chair knows my shape. Let me stand up and walk to the well.",
+            "I am tired of soup and of being careful. Give me one day of feeling ordinary.",
+            "Heal {other}. And if you have a little left over, I could use some too."
+          ],
+          "needs": [
+            "sick"
+          ]
+        },
+        {
+          "id": "appointment",
+          "eras": [
+            "modern"
+          ],
+          "topic": "the next doctor's appointment is weeks away",
+          "tones": [
+            "bitter",
+            "plain",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The earliest appointment is in six weeks. Could you see {other} sooner?",
+            "I looked up my symptoms and now I have every disease there is. Heal the real one.",
+            "Heal me. The pharmacy queue is long and my patience is short."
+          ]
+        }
+      ],
+      "thanks": [
+        "I can breathe again. Thank you!",
+        "The fever broke at dawn. Bless you, holy one.",
+        "The colour came back into the face. Thank you.",
+        "I ate a whole bowl and asked for more. Thank you.",
+        "The cough is gone and the house is quiet in the good way.",
+        "I walked to the door on my own feet today. Thank you.",
+        "Whatever you did, please do not undo it. Thank you.",
+        "We slept the whole night through, for the first time in a week."
+      ],
+      "sighs": [
+        "The fever stays. So do I, at the bedside.",
+        "I prayed until my knees ached. Nothing changed.",
+        "Maybe the sick are beneath your notice.",
+        "The healer came in the end. You did not.",
+        "Still coughing. Still waiting. Still here.",
+        "I suppose healing is for other people.",
+        "I lit the last candle for nothing."
+      ]
+    },
+    "hunger": {
+      "themes": [
+        {
+          "id": "empty_pot",
+          "eras": "all",
+          "topic": "the cooking pot is empty and the children keep looking into it",
+          "tones": [
+            "moving",
+            "plain",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The pot is empty and {child} keeps lifting the lid as if bread might grow there. Fill it, please.",
+            "We boiled the same bones three times. There is nothing left in them, or in us.",
+            "Our family is hungry. Not a little hungry. The quiet kind of hungry."
+          ]
+        },
+        {
+          "id": "parents_skip",
+          "eras": "all",
+          "topic": "the parents skip meals so the children can eat",
+          "tones": [
+            "moving",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I tell {child} I already ate. I have been telling that lie for days.",
+            "Feed the children first. I can wait. I have been waiting.",
+            "The little ones get the crust and we get the smell of it. Send bread."
+          ]
+        },
+        {
+          "id": "why_starve",
+          "eras": "all",
+          "topic": "they shout at the god: why let children starve while the god looks on",
+          "tones": [
+            "dramatic",
+            "bitter"
+          ],
+          "weight": 1.5,
+          "lines": [
+            "Why? Why let the children of {place} starve? Is this a test? I failed it. Send food!",
+            "WHY, holy one, WHY? Is a loaf of bread too much for the one who made the sun?",
+            "I have shouted at the sky all morning. Answer with bread, not thunder."
+          ]
+        },
+        {
+          "id": "winter_store",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "the winter store ran out before the thaw",
+          "tones": [
+            "plain",
+            "moving",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The root cellar is bare and the snow is still deep. Hold us until the thaw.",
+            "We counted the turnips wrong. Forgive us the arithmetic and send a sack.",
+            "The last of the barley is gone. The mice look as thin as we do."
+          ]
+        },
+        {
+          "id": "tithe",
+          "eras": [
+            "medieval"
+          ],
+          "topic": "the lord's steward took the grain as tithe",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The steward took his tenth and then some. Our tenth was all we had.",
+            "We paid the tithe in grain and now we pay it in hunger. Is that what you wanted?",
+            "The granary is full of the lord's sacks and our bowls are full of nothing."
+          ]
+        },
+        {
+          "id": "wages_late",
+          "eras": [
+            "industrial",
+            "electric"
+          ],
+          "topic": "wages are late and the grocer has stopped giving credit",
+          "tones": [
+            "bitter",
+            "plain",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The grocer has stopped writing us in his little book. Feed us until Friday.",
+            "Pay day was Tuesday. It is Thursday. The children do not understand calendars.",
+            "I pawned the good coat for bread. The clock is next. Help before the clock goes."
+          ]
+        },
+        {
+          "id": "empty_shelves",
+          "eras": [
+            "electric",
+            "modern"
+          ],
+          "topic": "the shelves are empty and the prices keep climbing",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I stood in the queue all morning and the shelf was bare when I reached it.",
+            "Prices doubled again. My purse did not. Make the numbers kinder.",
+            "The icebox hums over nothing. Fill it, please, even if it is only milk."
+          ]
+        },
+        {
+          "id": "hunger_visions",
+          "eras": "all",
+          "topic": "hunger makes them see and smell things that are not there",
+          "tones": [
+            "eerie",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I am so hungry the bread in my dreams has started talking. It says you will come.",
+            "At night I smell baking from a cold oven. Is that you? Then do not tease.",
+            "The hunger whispers in my ear all day. I would rather hear you."
+          ]
+        },
+        {
+          "id": "stolen_sack",
+          "eras": "all",
+          "topic": "the little food they had was stolen",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Someone took our sack from the doorstep. I hope they needed it. We did too.",
+            "Thieves in the night and nothing in the morning. Fill the gap they left.",
+            "We shared with the neighbours, and then the neighbours shared with themselves."
+          ]
+        },
+        {
+          "id": "too_proud",
+          "eras": "all",
+          "topic": "too proud to beg the neighbours, so they beg the god",
+          "tones": [
+            "moving",
+            "plain",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I will not beg at another door. I am a {family}. But I will beg at yours.",
+            "Nobody in {place} knows how empty our table is. Keep it secret, and fill it.",
+            "My father never begged. I am begging now. Please do not tell him."
+          ]
+        },
+        {
+          "id": "field_failed",
+          "eras": "all",
+          "topic": "the crop failed and the field gave nothing",
+          "tones": [
+            "moving",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The field gave us straw and stones. Give us what the field would not.",
+            "We planted with hope and harvested dust.",
+            "{age} years I have lived and I have never seen the ears this empty."
+          ]
+        },
+        {
+          "id": "month_too_long",
+          "eras": [
+            "modern"
+          ],
+          "topic": "the money runs out before the month does",
+          "tones": [
+            "bitter",
+            "dramatic",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The month is longer than the money. It always is. Feed us to the end of it.",
+            "I checked the account three times hoping it was a mistake. It was not. Help.",
+            "Toast for dinner again. Even the toast looks tired."
+          ]
+        }
+      ],
+      "thanks": [
+        "Bread on the table! Bless you.",
+        "The children ate tonight and fell asleep smiling. Thank you.",
+        "Full bellies, warm hearts. Thank you, holy one.",
+        "I ate slowly so it would last. Thank you.",
+        "The pot steams again. We are grateful.",
+        "Even the dog got the scraps. Bless you.",
+        "We said grace and meant every word.",
+        "Never has porridge tasted so much like a feast."
+      ],
+      "sighs": [
+        "Another night of empty bowls.",
+        "The children cried themselves to sleep. So did I.",
+        "You fed the birds this morning. Not us.",
+        "We tightened our belts again. There are no holes left.",
+        "Hunger is a long prayer with no amen.",
+        "We will eat the seed grain. What else is there?",
+        "I suppose bread falls only on other roofs."
+      ]
+    },
+    "grief": {
+      "themes": [
+        {
+          "id": "empty_chair",
+          "eras": "all",
+          "topic": "the lost one's chair at the table stays empty and nobody will sit in it",
+          "tones": [
+            "moving",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Comfort me. {lost}'s chair is still at the table and none of us will sit in it.",
+            "I set out a bowl for {lost} again this morning. My hands have not heard the news.",
+            "Tell {lost} the soup turned out well today. {lost} always said I used too much salt."
+          ]
+        },
+        {
+          "id": "small_habits",
+          "eras": "all",
+          "topic": "small habits of the dead keep coming back: a whistle, a hum, a handkerchief",
+          "tones": [
+            "moving",
+            "eerie",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I still listen for {lost}'s whistle at dusk. Let me stop listening, or let me hear it once more.",
+            "{lost} hummed while mending. The house is so quiet now I can hear the needle.",
+            "I found {lost}'s handkerchief in my pocket. I don't know how it got there. Was that you?"
+          ]
+        },
+        {
+          "id": "partner_bed",
+          "eras": "all",
+          "topic": "their partner died and they still sleep on their own side of the bed",
+          "tones": [
+            "moving",
+            "plain",
+            "dramatic"
+          ],
+          "weight": 1.5,
+          "lines": [
+            "I still sleep on my side of the bed. {lost}'s side is cold. Keep {lost} warm wherever {lost} is now.",
+            "{lost} and I were married all those years and I never learned how to be alone. Teach me gently.",
+            "{lost} would laugh at me talking to you like this. Let me hear that laugh in my head a while longer."
+          ],
+          "relations": [
+            "partner"
+          ]
+        },
+        {
+          "id": "child_order",
+          "eras": "all",
+          "topic": "their child died before them; nothing is in the right order any more",
+          "tones": [
+            "moving",
+            "bitter",
+            "plain",
+            "eerie"
+          ],
+          "weight": 1.5,
+          "lines": [
+            "{lost} was only {age}. Parents should not bury their children. You got the order wrong.",
+            "I keep {lost}'s little shoes by the door. I cannot move them. Do not ask me to.",
+            "Hold {lost} for me. {lost} was afraid of the dark."
+          ],
+          "relations": [
+            "child"
+          ]
+        },
+        {
+          "id": "nobodys_child",
+          "eras": "all",
+          "topic": "they lost a parent and feel like nobody's child now",
+          "tones": [
+            "moving",
+            "plain",
+            "hopeful"
+          ],
+          "weight": 1.5,
+          "lines": [
+            "{lost} was {age}. Long enough, everyone says. Not long enough for me.",
+            "I am nobody's child now. {lost} was the last one who remembered me small.",
+            "I keep turning to ask {lost} how to do things. The answers are gone. Lend me some."
+          ],
+          "relations": [
+            "parent"
+          ]
+        },
+        {
+          "id": "full_life",
+          "eras": "all",
+          "topic": "they died of old age after a full life, but the gap is huge",
+          "tones": [
+            "moving",
+            "hopeful",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{lost} lived {age} years and remembered every one of them out loud. Thank you for them. Comfort us anyway.",
+            "Everyone says {lost} had a good long life. I wanted a longer one.",
+            "{lost} fell asleep in the sun and did not wake. A gentle end. Give me a gentle grief."
+          ],
+          "causes": [
+            "old age"
+          ]
+        },
+        {
+          "id": "long_nursing",
+          "eras": "all",
+          "topic": "a long illness ended; relief and guilt are mixed up together",
+          "tones": [
+            "moving",
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I nursed {lost} for weeks and now my hands do not know what to do. Give them something.",
+            "{lost} fought so hard. I am angry and relieved and ashamed of both. Hold all of it.",
+            "The sickness took {lost} slowly, then all at once. Take my anger, it is too heavy."
+          ],
+          "causes": [
+            "illness"
+          ]
+        },
+        {
+          "id": "starved",
+          "eras": "all",
+          "topic": "they died of hunger; the survivor blames the god and themselves",
+          "tones": [
+            "bitter",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{lost} starved in a valley full of your gifts. Explain that to me, or comfort me. I would take either.",
+            "{lost} gave the last portions to the little ones. Let that count for something up there.",
+            "No one should die of an empty bowl. {lost} did. Never let it happen again in {place}."
+          ],
+          "causes": [
+            "hunger"
+          ]
+        },
+        {
+          "id": "knocking",
+          "eras": "all",
+          "topic": "the dead seem to visit: three knocks, a pipe smell, the dog wagging at nothing",
+          "tones": [
+            "eerie",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Last night someone knocked three times, the way {lost} always did. I did not open. Should I have?",
+            "The dog still waits at the gate for {lost}. Yesterday its tail wagged at nothing.",
+            "I smelled {lost}'s pipe in the empty room. Tell {lost} I am all right. Even if I am not."
+          ]
+        },
+        {
+          "id": "last_words",
+          "eras": "all",
+          "topic": "their last words to the dead were a petty quarrel and they never made up",
+          "tones": [
+            "moving",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The last thing I said to {lost} was about the firewood. Tell {lost} I meant something else.",
+            "We quarrelled over nothing and then {lost} was gone. Carry my sorry to {lost}.",
+            "I owe {lost} an apology and three coins. Give {lost} the apology. I will spend the coins on flowers."
+          ]
+        },
+        {
+          "id": "candle_vigil",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "the wake with candles, the bell and the long winter ahead",
+          "tones": [
+            "moving",
+            "plain",
+            "eerie"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "We kept the candles burning all night for {lost}. Keep one burning for me now.",
+            "The bell rang for {lost} and the whole village stopped. Make the hurting stop too.",
+            "The ground is hard for digging this time of year. Make it soft for {lost}."
+          ]
+        },
+        {
+          "id": "lunch_tin",
+          "eras": [
+            "industrial",
+            "electric"
+          ],
+          "topic": "the mill sent a wreath and docked the day; the shifts go on as if nothing happened",
+          "tones": [
+            "bitter",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The mill sent a wreath for {lost} and docked the day. Comfort me, because they will not.",
+            "The whistle blew this morning as if {lost} was not gone. Make the world stop for one minute.",
+            "{lost}'s lunch tin is still on the shelf. I cannot wash it."
+          ]
+        },
+        {
+          "id": "recording",
+          "eras": [
+            "electric",
+            "modern"
+          ],
+          "topic": "they keep the dead one's voice on an old recording and photographs",
+          "tones": [
+            "moving",
+            "eerie",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I still have {lost}'s voice on the old recording. I play it when the house is too quiet.",
+            "Every photograph of {lost} is blurred because {lost} never stood still. Let {lost} rest now, at last.",
+            "People bring casseroles for {lost}. I do not want casseroles. I want {lost}."
+          ]
+        },
+        {
+          "id": "loud_grief",
+          "eras": "all",
+          "topic": "a loud, theatrical grief, wailing at the sky",
+          "tones": [
+            "dramatic",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I have wept so loudly for {lost} that the neighbours brought me a blanket and a cake. Neither helps. You might.",
+            "Take the sun, take the rain, but why {lost}? Why?",
+            "I will wear black for {lost} forever. Or at least until spring. Help me get to spring."
+          ],
+          "relations": [
+            "partner",
+            "parent",
+            "sibling",
+            "other"
+          ]
+        },
+        {
+          "id": "sibling_secrets",
+          "eras": "all",
+          "topic": "they lost a brother or sister who knew all their secrets",
+          "tones": [
+            "moving",
+            "hopeful",
+            "bitter"
+          ],
+          "weight": 1.5,
+          "lines": [
+            "{lost} knew every one of my secrets. Now only you do. Keep them, and keep {lost}.",
+            "We fought over everything as children, {lost} and I. I would let {lost} win every fight now.",
+            "Who will I squabble with now? {lost} was the only one who dared."
+          ],
+          "relations": [
+            "sibling"
+          ]
+        }
+      ],
+      "thanks": [
+        "Thank you. The pain is softer now.",
+        "I still miss them, but I can stand again.",
+        "I slept without dreaming of the funeral. Thank you.",
+        "I laughed today, remembering. I did not think I could.",
+        "The ache is still there, but it has learned to sit quietly.",
+        "Thank you for holding me up when my knees would not.",
+        "I talked about them today without crying. Mostly.",
+        "The house feels less empty. Not full. Less empty."
+      ],
+      "sighs": [
+        "Nobody came. Not even you.",
+        "The grief sits on my chest every morning, as heavy as ever.",
+        "I asked for comfort and got silence. I know silence well now.",
+        "You took them and left me the questions.",
+        "Grief is lonely enough without a god who looks away.",
+        "I will carry it alone, then.",
+        "Even the candles gave up."
+      ]
+    },
+    "home": {
+      "themes": [
+        {
+          "id": "rain_on_face",
+          "eras": "all",
+          "topic": "they sleep under the open sky and the rain wakes them",
+          "tones": [
+            "silly",
+            "plain",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "We need a roof over our heads. The rain has opinions about my face and shares them every night.",
+            "We sleep under the stars. The stars are very nice. They are also very cold.",
+            "I woke up with a frog on my chest. A roof, please, for both of us."
+          ]
+        },
+        {
+          "id": "children_cold",
+          "eras": "all",
+          "topic": "the children shiver at night in the camp",
+          "tones": [
+            "moving",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{child} sleeps between us to stay warm. Give us four walls so {child} can sleep safe.",
+            "The little ones' lips are blue by morning. A roof, a hearth, anything.",
+            "Every family in {place} closes a door at night. We only have a blanket to close."
+          ]
+        },
+        {
+          "id": "something_prowls",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "something prowls around the camp at night",
+          "tones": [
+            "eerie",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Something circles the camp at night, breathing. Give us a door to bar.",
+            "The fire dies down and the eyes come closer. A house with walls, please, and a stout latch.",
+            "My grandmother said the forest counts the people who sleep outside. Do not let it count us."
+          ]
+        },
+        {
+          "id": "looked_down_on",
+          "eras": "all",
+          "topic": "everyone else has a house and they feel looked down on",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The {family} family camps by the road like tinkers and every passer-by stares. Give us walls to hide behind.",
+            "Half of {place} has a chimney. We have a smoke rag. Even it up a little.",
+            "I have built houses for other people. Build one for me."
+          ]
+        },
+        {
+          "id": "tent_down",
+          "eras": "all",
+          "topic": "the camp's makeshift roof blew away, a catastrophe in their eyes",
+          "tones": [
+            "dramatic",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The wind took our blanket-roof and carried it to the river like a bride. A real roof, please, one the wind cannot marry.",
+            "Our shelter collapsed at dawn. On me. With my dignity inside. A house, please.",
+            "Is it so much to ask? Four walls! One door! A roof that is not a sheet!"
+          ]
+        },
+        {
+          "id": "no_room_to_rent",
+          "eras": [
+            "industrial",
+            "electric"
+          ],
+          "topic": "no landlord has a room for them",
+          "tones": [
+            "bitter",
+            "plain",
+            "eerie"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Every landlord in {place} shakes his head. Shake one of them for us.",
+            "We have the rent but nobody has the room. Find us a door with a number on it.",
+            "We sleep under the railway arches. The trains are loud, but at least the bricks are warm."
+          ]
+        },
+        {
+          "id": "waiting_list",
+          "eras": [
+            "modern"
+          ],
+          "topic": "the housing waiting list is years long",
+          "tones": [
+            "bitter",
+            "silly",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "We are number four hundred on the housing list. Could you skip us ahead, just a little?",
+            "We sleep in the car. The seat leans back. My hope does not.",
+            "Every flat we see is too dear or already gone. Give us one key, any key."
+          ]
+        },
+        {
+          "id": "just_arrived",
+          "eras": "all",
+          "topic": "they arrived in the valley only days ago and have no house yet",
+          "tones": [
+            "hopeful",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "We came to {place} with a cart and a good feeling. The cart is still here. Help the good feeling stay too.",
+            "New valley, new start, old blanket. A roof, please, to make the start real.",
+            "We have been here only days and everyone is kind. A roof would make it home."
+          ],
+          "needs": [
+            "moved_recently"
+          ]
+        },
+        {
+          "id": "old_bones",
+          "eras": "all",
+          "topic": "an old person sleeping outside, the damp in every joint",
+          "tones": [
+            "bitter",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I am {age}. These bones have slept on enough ground. Give them a bed.",
+            "The damp has crept into my knees and taken up residence. Evict it with a roof.",
+            "At my age the ground is too far down and the sky too far up. Something in between, please."
+          ],
+          "ages": [
+            55,
+            200
+          ]
+        },
+        {
+          "id": "haunted_house",
+          "eras": [
+            "early_modern",
+            "industrial",
+            "electric"
+          ],
+          "topic": "the only empty house is said to be haunted and they would take it anyway",
+          "tones": [
+            "eerie",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "There is an empty house at the end of the lane that everyone says is haunted. We will take it. Tell the ghost to budge up.",
+            "We would share with a ghost if the ghost has a roof.",
+            "They say the old place moans at night. So do we. We will get along."
+          ]
+        }
+      ],
+      "thanks": [
+        "A roof at last. Thank you for hearing us.",
+        "Four walls and a hearth. We are grateful.",
+        "We closed our own door tonight, just to hear it close.",
+        "The rain is outside now, where it belongs. Thank you.",
+        "The children ran from room to room. All two of them. Thank you.",
+        "A real bed! My back thanks you more than I can.",
+        "Home. The word tastes different now."
+      ],
+      "sighs": [
+        "Another night under the open sky.",
+        "The ground was hard again. So is my heart.",
+        "Everyone has a door but us.",
+        "The wind found us again. You did not.",
+        "We will camp another week. Or a year. Who knows.",
+        "I suppose roofs are for people you like."
+      ]
+    },
+    "bigger_home": {
+      "themes": [
+        {
+          "id": "snoring",
+          "eras": "all",
+          "topic": "grandmother snores like a sawmill and they all sleep in one room",
+          "tones": [
+            "silly",
+            "dramatic",
+            "plain",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Grandmother snores like a sawmill and we all sleep in the same room. More room, please, or more patience.",
+            "Five of us in one room and one of us snores. I know who. Everyone knows who.",
+            "Our home has one room and four elbows in every corner. Give the elbows some space."
+          ],
+          "tone_lines": {
+            "dark": [
+              "I love my family. I would love them even more from the far side of a thick wall. Or the far side of the valley.",
+              "One more night of that snoring and I will bury it in the garden. The snoring. I mean the snoring."
+            ]
+          }
+        },
+        {
+          "id": "no_privacy",
+          "eras": "all",
+          "topic": "a married couple without a minute to themselves",
+          "tones": [
+            "silly",
+            "plain",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "We have been married for years and have not had one minute alone. You know what I mean. A bigger house, please.",
+            "Even my thoughts have to share a bed in this house.",
+            "I would like one corner of this house where nobody asks me anything."
+          ]
+        },
+        {
+          "id": "baby_no_room",
+          "eras": "all",
+          "topic": "a new baby arrived and brought no room with it",
+          "tones": [
+            "hopeful",
+            "moving",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The baby came and brought no room with it. Babies should come with a room.",
+            "The cradle stands in the doorway. Everyone trips over it at night and the baby laughs. More room, please.",
+            "{child} is here, loud and wonderful. Give the wonder some space to grow."
+          ],
+          "needs": [
+            "new_baby"
+          ]
+        },
+        {
+          "id": "sulking_youth",
+          "eras": "all",
+          "topic": "the eldest child wants a corner of their own and sulks",
+          "tones": [
+            "silly",
+            "bitter",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Our eldest sulks in the woodpile for want of a room. Give the youth a room, or give me strength.",
+            "The young ones need a door to slam. We do not even have the door.",
+            "Our eldest says they will die if they share a bed one more night. They will not. My nerves might."
+          ]
+        },
+        {
+          "id": "in_laws",
+          "eras": "all",
+          "topic": "the in-laws moved in 'for a week' and that was in spring",
+          "tones": [
+            "silly",
+            "bitter",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "My partner's mother moved in for a week. That was in spring. A bigger house, please, or a shorter week.",
+            "The in-laws have opinions about every corner of this house. We need more corners.",
+            "Two families, one hearth, one pot, eleven opinions."
+          ],
+          "tone_lines": {
+            "dark": [
+              "Give me a bigger house, or give my in-laws a long journey to somewhere with no road back.",
+              "I have started reading about poisonous mushrooms. Purely out of interest. A bigger house would make the interest go away."
+            ]
+          }
+        },
+        {
+          "id": "goats_inside",
+          "eras": [
+            "medieval"
+          ],
+          "topic": "in winter they share the house with the animals",
+          "tones": [
+            "silly",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "In winter we sleep with the goats. The goats are warm, but they eat my blanket. A bigger house, please, with a goat wall.",
+            "The cow has more room than my children. Even it out.",
+            "Our hall is one room, one fire and twelve sneezes. Give us another room."
+          ]
+        },
+        {
+          "id": "one_rented_room",
+          "eras": [
+            "industrial",
+            "electric"
+          ],
+          "topic": "a whole family crammed into one rented room",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Nine of us in one rented room above the bakery. At least the floor is warm. A second room, please.",
+            "We sleep in shifts, like at the mill. Nobody should sleep in shifts at home.",
+            "Through one wall I hear the neighbours. Through the other wall, the other neighbours. Give us walls of our own."
+          ]
+        },
+        {
+          "id": "kitchen_office",
+          "eras": [
+            "modern"
+          ],
+          "topic": "a small flat where the kitchen table is also the office and the bedroom",
+          "tones": [
+            "silly",
+            "bitter",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "My office is the kitchen table, the kitchen table is the dining room, and the dining room is also the bedroom. Help.",
+            "The flat was cosy when there were two of us. Now it is cosy like a tin of fish.",
+            "We measure the furniture in centimetres and our patience in seconds."
+          ]
+        },
+        {
+          "id": "a_parlour",
+          "eras": [
+            "early_modern",
+            "industrial"
+          ],
+          "topic": "they want a parlour and a second floor like the neighbours",
+          "tones": [
+            "bitter",
+            "silly",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The {family} family deserves a second floor. The neighbours have one and look down on us. From their second floor.",
+            "A bigger house is not vanity. A bigger house is a bigger table for guests. Mostly vanity. Please.",
+            "I want a parlour. I do not know what one does in a parlour. I want to find out."
+          ],
+          "tone_lines": {
+            "dark": [
+              "The neighbours have the bigger house. I do not wish them ill. I wish them a long, long trip abroad, and I would water their plants.",
+              "Give us more rooms, holy one. The neighbours have plenty, and accidents with ladders happen to everyone. I am only observing."
+            ]
+          }
+        },
+        {
+          "id": "herrings",
+          "eras": "all",
+          "topic": "too many elbows in too small a house, told as a tragedy",
+          "tones": [
+            "dramatic",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I cannot breathe in this house! Not from sickness. From my brother-in-law's elbow.",
+            "Every night I dream of hallways. Long, empty hallways. Grant me one hallway.",
+            "We are packed like herrings and I do not even like herrings."
+          ]
+        }
+      ],
+      "thanks": [
+        "Room for all of us now. Thank you.",
+        "I stretched out my arms and touched nothing. Bliss. Thank you.",
+        "Everyone has a corner. Peace in the house! Thank you.",
+        "The snoring is a whole room away now. Bless you.",
+        "We each have a hook for our coat. A small thing. A big thing. Thank you.",
+        "The children have room to grow. So do we.",
+        "A door I can close. Thank you, holy one."
+      ],
+      "sighs": [
+        "Still one room, still five elbows.",
+        "We will squeeze tighter, I suppose.",
+        "The walls are no further apart than yesterday.",
+        "I asked for space and got silence. At least silence takes no room.",
+        "Another night of somebody's foot in my ear.",
+        "Perhaps you like us crowded."
+      ]
+    },
+    "water": {
+      "themes": [
+        {
+          "id": "long_walk",
+          "eras": "all",
+          "topic": "the walk to the water is long and the buckets are heavy",
+          "tones": [
+            "plain",
+            "bitter",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Bring water closer to our home. My arms are a hand longer than last year from the buckets.",
+            "I walk to the water before dawn and back after it. Make the walk shorter or the buckets lighter.",
+            "{child} carries the small bucket now. It is too heavy for {child}. Bring the water to us."
+          ]
+        },
+        {
+          "id": "singing_well",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "the old well is said to have a spirit and nobody draws from it after dark",
+          "tones": [
+            "eerie",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The old well sings at night and nobody will draw from it after dark. A new well, please, a quiet one.",
+            "Grandmother says the well wants a coin before it gives water. We have no coins. A well that works for free?",
+            "Something lives at the bottom of the old well. It can keep it. We want our own."
+          ]
+        },
+        {
+          "id": "frog_water",
+          "eras": "all",
+          "topic": "the only water nearby is muddy and tastes of frog",
+          "tones": [
+            "silly",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The ditch water tastes of frog. I like frogs. Not in my tea.",
+            "We boil the water twice and it is still brown. Make it clear, or make us like brown.",
+            "Our water has more life in it than we do. Clean water, please."
+          ]
+        },
+        {
+          "id": "washing_day",
+          "eras": "all",
+          "topic": "washing day is a disaster without water nearby",
+          "tones": [
+            "silly",
+            "plain",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "It is washing day and the nearest water is half a morning away. The shirts are giving up. So am I.",
+            "We smell like the goats. The goats are offended. Water, please.",
+            "I want to wash my hair before the wedding. I want it more than the wedding."
+          ]
+        },
+        {
+          "id": "fire_fear",
+          "eras": "all",
+          "topic": "without water close by they fear a fire",
+          "tones": [
+            "eerie",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "If a spark jumps there is no water to throw. Bring water near, before the fire finds out.",
+            "I dream of flames every night now and wake up reaching for a bucket that is not there.",
+            "Our roof is dry and our water is far. Fix one of the two."
+          ]
+        },
+        {
+          "id": "pump_queue",
+          "eras": [
+            "industrial",
+            "electric"
+          ],
+          "topic": "the street pump is broken and the queue at the next one is endless",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The street pump coughs and gives nothing. The other pump has a queue like a church at Easter.",
+            "Water for the factory boilers, none for our kettle. Funny how that works.",
+            "We carry the water up four flights of stairs. Come up with us, at least."
+          ]
+        },
+        {
+          "id": "magic_taps",
+          "eras": [
+            "electric",
+            "modern"
+          ],
+          "topic": "the neighbours have running water and they don't",
+          "tones": [
+            "silly",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The neighbours turn a handle and water comes out. Like magic. We want magic too.",
+            "Every house on the hill has running water except ours. Even the dog has a bowl.",
+            "I hear you can drink straight from a tap now. Is it true? Prove it to us."
+          ]
+        },
+        {
+          "id": "spring_dry",
+          "eras": "all",
+          "topic": "the spring dried up and the stream is only a crack",
+          "tones": [
+            "bitter",
+            "eerie",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The spring is a mouth with nothing to say. Teach it to speak again.",
+            "The stream is a dry crack and the frogs have moved away. We would follow if we had somewhere to go.",
+            "Not a drop since the new moon. Is the sky angry with us? Ask it nicely."
+          ]
+        },
+        {
+          "id": "thirsty_garden",
+          "eras": "all",
+          "topic": "the vegetable garden wilts for want of water",
+          "tones": [
+            "plain",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The beans hang their heads like scolded children. Bring water so they can look up again.",
+            "Our garden drinks more than we do and we cannot carry enough for both.",
+            "A little water close by and I promise you the best cabbages in {place}."
+          ]
+        }
+      ],
+      "thanks": [
+        "Clean water close by. Thank you.",
+        "The buckets are lighter already. Bless you.",
+        "I washed my face and found I was younger under the dust.",
+        "Water at our door! The children splash and I let them.",
+        "The kettle sings every morning now. Thank you.",
+        "My arms thank you. My back thanks you louder.",
+        "Cool and clear. I drank three cups in your honour."
+      ],
+      "sighs": [
+        "Still the long walk with the buckets.",
+        "Thirsty again. Patient again. For how long?",
+        "The water stays far away, and so do you.",
+        "I carried water all day and nobody carried me.",
+        "Dust in the throat, dust in the prayers.",
+        "I will dig the well myself, then."
+      ]
+    },
+    "harvest": {
+      "themes": [
+        {
+          "id": "thin_ears",
+          "eras": "all",
+          "topic": "the grain stands thin and pale",
+          "tones": [
+            "plain",
+            "bitter",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Let our field grow. The ears stand as thin as an old man's hair.",
+            "I walked the rows this morning. They are polite, but they are not growing.",
+            "{age} years old and I have never seen the soil sulk like this. Wake it up."
+          ]
+        },
+        {
+          "id": "crow_council",
+          "eras": "all",
+          "topic": "the crows eat the seed faster than it can sprout",
+          "tones": [
+            "silly",
+            "bitter",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The crows have held a council and decided our field is theirs. Overrule them.",
+            "My scarecrow has been adopted by the crows. They sit on its shoulders and laugh at me.",
+            "Make the seed grow faster than the crows can eat it."
+          ],
+          "tone_lines": {
+            "dark": [
+              "I am not asking you to strike the crows down. A mild warning. Perhaps one very public example.",
+              "Grant me a good harvest and a crow pie. The pie I can manage myself."
+            ]
+          }
+        },
+        {
+          "id": "neighbours_wheat",
+          "eras": "all",
+          "topic": "the neighbour's field is lush right next to their barren one",
+          "tones": [
+            "bitter",
+            "silly",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The neighbour's wheat is up to his chin and mine is up to my ankles. Same rain, same sun. Explain.",
+            "Across the fence everything is green. On my side everything is sorry.",
+            "I swear the neighbour's turnips are mocking mine."
+          ],
+          "tone_lines": {
+            "dark": [
+              "Let our field grow. Or let the neighbour's field have a modest plague of beetles, just enough to make it fair.",
+              "If my field stays bare and the neighbour's field happens to catch a little of the bad luck, I will not complain. Out loud."
+            ]
+          }
+        },
+        {
+          "id": "buried_egg",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "they buried an egg in the field like grandmother taught and fear they did it wrong",
+          "tones": [
+            "eerie",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I buried an egg at the corner of the field, the way grandmother taught. Nothing. Did I bury it upside down?",
+            "There are rings of dead grass in the field this week. Someone has danced there who should not have.",
+            "At night I hear something walking the furrows. In the morning, no footprints and no green."
+          ]
+        },
+        {
+          "id": "wrong_rain",
+          "eras": "all",
+          "topic": "the rain always comes at the wrong time",
+          "tones": [
+            "plain",
+            "bitter",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Rain on the day we sow, sun on the day it should rain. Is someone mixing up your calendar?",
+            "One corner of the field is drowned and the other is parched. Make it all the same kind of good.",
+            "I am at the mercy of the clouds. I would rather be at the mercy of you."
+          ]
+        },
+        {
+          "id": "tired_soil",
+          "eras": "all",
+          "topic": "the soil is worn out after too many seasons of the same crop",
+          "tones": [
+            "moving",
+            "plain",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "This field fed my father and his father. It is tired, like them. Give it one more good year.",
+            "We asked too much of the earth. Help it forgive us.",
+            "Rest the field without starving us. I know it is a lot to ask."
+          ]
+        },
+        {
+          "id": "lords_share",
+          "eras": [
+            "medieval"
+          ],
+          "topic": "a poor harvest still owes the lord his share",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "If the field fails, the lord still takes his share. Let it grow, for his sake and ours.",
+            "The steward counts the sheaves before they are cut. Give him a lot to count.",
+            "Half of nothing is still owed to the manor. Make it half of something."
+          ]
+        },
+        {
+          "id": "miracle_fertiliser",
+          "eras": [
+            "industrial",
+            "electric",
+            "modern"
+          ],
+          "topic": "the new fertiliser from the travelling salesman smells terrible and does nothing",
+          "tones": [
+            "silly",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I bought the new fertiliser from the travelling salesman. It smells like a battlefield and works like a nap.",
+            "The farming bulletin says the yield should double. My field did not read the bulletin.",
+            "The machine ploughs faster than my father ever could. The wheat grows as slowly as ever."
+          ]
+        },
+        {
+          "id": "beetle_tavern",
+          "eras": "all",
+          "topic": "pests eat the plants and they describe it as a catastrophe",
+          "tones": [
+            "dramatic",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Beetles! Thousands of them! Eating my beans with the manners of a tavern on pay day!",
+            "A plague of slugs, holy one. I am not exaggerating. Very much.",
+            "The moles have dug a whole town under my field. They are thriving. I am not."
+          ]
+        },
+        {
+          "id": "first_field",
+          "eras": "all",
+          "topic": "a young farmer's first field of their own",
+          "tones": [
+            "hopeful",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "This is my first field of my own. Let it be kind to a beginner.",
+            "I planted every seed with a wish. Grant a few of them.",
+            "Let our field grow, and let {child} see what a full harvest looks like."
+          ]
+        }
+      ],
+      "thanks": [
+        "The field is green again. Thank you.",
+        "Ears as full as fists! Bless you.",
+        "The furrows look proud this morning. So do I.",
+        "There will be bread this winter. Thank you.",
+        "The crows are sulking. Wonderful. Thank you.",
+        "My boots are muddy and my heart is light.",
+        "I could hear the wheat growing. Thank you, holy one."
+      ],
+      "sighs": [
+        "The field stays pale. So do we.",
+        "I suppose the weeds prayed harder.",
+        "Another season of thin ears.",
+        "I tilled, I sowed, I prayed. Two out of three worked.",
+        "The soil is as deaf as the sky.",
+        "The crows will eat well this year, at least."
+      ]
+    },
+    "marriage": {
+      "themes": [
+        {
+          "id": "warm_bench",
+          "eras": "all",
+          "topic": "a long marriage, still in love",
+          "tones": [
+            "moving",
+            "plain",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Bless the marriage of {name} and {other}. After all these winters I still save {other} the warm end of the bench.",
+            "{other} still makes me laugh at the worst moments. Keep it that way.",
+            "We have quarrelled about every chair in this house and stayed together in all of them. Bless us."
+          ]
+        },
+        {
+          "id": "newlyweds",
+          "eras": "all",
+          "topic": "just married and giddy about it",
+          "tones": [
+            "hopeful",
+            "silly",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{other} and I married only days ago. I keep saying 'my spouse' to strangers. Bless us before they tire of it.",
+            "We are new at this. Bless us while we work out who gets which side of the bed.",
+            "Bless the marriage of {name} and {other}. May the wedding bread last longer than the wedding headache."
+          ],
+          "needs": [
+            "newlywed"
+          ]
+        },
+        {
+          "id": "goat_ate_bread",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "their goat ate the bread meant for the wedding",
+          "tones": [
+            "silly",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The goat ate the wedding bread and the ribbon from the bride's hair. Bless the marriage anyway. Do not bless the goat.",
+            "The wedding was perfect apart from the goat. Bless {other} and me, and teach the goat some shame.",
+            "We married under the old oak and a pigeon blessed us first. Please do it better."
+          ]
+        },
+        {
+          "id": "humming_spouse",
+          "eras": "all",
+          "topic": "the spouse's little habits drive them mad: snoring, humming, boots in the doorway",
+          "tones": [
+            "silly",
+            "bitter",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Bless our marriage and make {other} snore more quietly. Mostly the second one.",
+            "{other} leaves boots in the doorway every night. Bless us with patience, or with a boot shelf.",
+            "I love {other} more than bread. Bread does not hum while it eats."
+          ],
+          "tone_lines": {
+            "dark": [
+              "Bless our marriage, holy one. And if {other} hums at supper one more time, bless my alibi.",
+              "Till death do us part, the vows said. {other} keeps testing how serious I was about that part."
+            ]
+          }
+        },
+        {
+          "id": "coin_counting",
+          "eras": "all",
+          "topic": "they argue about money every evening",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Every evening we count our coins and every evening we count them differently. Bless our arithmetic.",
+            "{other} wants a new cart and I want a new roof. Bless us with enough for one and peace about the other.",
+            "We are rich in children and poor in everything else. Hold us together."
+          ]
+        },
+        {
+          "id": "matched_over_a_pig",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "an arranged marriage slowly turning into love",
+          "tones": [
+            "hopeful",
+            "moving",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Our fathers made this match over a pig. Let it be worth more than the pig.",
+            "I did not choose {other}, but lately I would. Bless what is growing.",
+            "We were strangers at the altar. Make us friends by the harvest."
+          ]
+        },
+        {
+          "id": "far_away_letters",
+          "eras": [
+            "industrial",
+            "electric"
+          ],
+          "topic": "the spouse works far away and the letters are rare",
+          "tones": [
+            "moving",
+            "eerie",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{other} writes from far away and the letters come in bunches, like grapes. Keep {other} safe until the next bunch.",
+            "Bless our marriage across all these miles. Make the post faster, or the miles fewer.",
+            "Last night I dreamt {other} came home soaked and silent. Let it be only a dream."
+          ]
+        },
+        {
+          "id": "notes_on_the_fridge",
+          "eras": [
+            "modern"
+          ],
+          "topic": "both work too much and only meet at the door",
+          "tones": [
+            "bitter",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{other} and I meet at the door: one coming home, one going out. Bless the door, I suppose.",
+            "We share a calendar and nothing else this month. Bless us with one free evening.",
+            "We talk in notes on the fridge. The notes are very loving. Bless the notes."
+          ]
+        },
+        {
+          "id": "jealous_eyes",
+          "eras": "all",
+          "topic": "someone in town looks at their spouse too long",
+          "tones": [
+            "bitter",
+            "dramatic",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Someone in {place} looks at {other} too long. Bless our marriage and give that person a stiff neck.",
+            "{other} laughed at the baker's joke. The joke was not funny. Bless us anyway.",
+            "Keep {other}'s eyes on me, and mine off everyone else at the market."
+          ],
+          "tone_lines": {
+            "dark": [
+              "Bless our marriage. And if that charming stranger keeps smiling at {other}, a small cliff could appear in their path. Nothing fatal. Just educational.",
+              "I will not do anything foolish about the one who flirts with {other}. I am asking you to do it instead."
+            ]
+          }
+        },
+        {
+          "id": "going_together",
+          "eras": "all",
+          "topic": "an old couple afraid that one will go before the other",
+          "tones": [
+            "moving",
+            "eerie"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I am {age} and {other} is not much younger. Let us go together, a long time from now.",
+            "Every night I check that {other} is still breathing. Every morning I am grateful. Bless the mornings.",
+            "Bless us, holy one. It has been a long marriage. Give it a long ending."
+          ],
+          "ages": [
+            55,
+            200
+          ]
+        }
+      ],
+      "thanks": [
+        "Our house is full of joy. Thank you.",
+        "We laughed together tonight like in the first year.",
+        "Bless you, holy one. We held hands at supper.",
+        "The quarrels are smaller and the kisses bigger.",
+        "Thank you. We are a good team again.",
+        "Even the goat seems happier.",
+        "Our hearth is warm in every way. Thank you."
+      ],
+      "sighs": [
+        "We quarrelled again tonight. Nobody blessed anything.",
+        "Two people, one roof and a long silence.",
+        "I prayed for us. Perhaps we were not loud enough.",
+        "We will have to bless ourselves, then.",
+        "Love is hard work. You could have helped.",
+        "Our marriage limps on, unblessed."
+      ]
+    },
+    "child": {
+      "themes": [
+        {
+          "id": "empty_cradle",
+          "eras": "all",
+          "topic": "they carved a cradle and it stays empty",
+          "tones": [
+            "moving",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Bless us with a child. {other} carved a cradle in the spring and it has been rocking empty ever since.",
+            "There is so much love in this house it rattles the shutters. Give it someone small to land on.",
+            "I keep folding the little blanket. Give me a reason to unfold it."
+          ]
+        },
+        {
+          "id": "sibling_wish",
+          "eras": "all",
+          "topic": "their child keeps asking for a baby brother or sister",
+          "tones": [
+            "hopeful",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{child} asks for a baby brother every night. Or a dog. We would prefer the brother.",
+            "{child} has named the baby already. Three times. Help us make one of the names true.",
+            "Our little one needs someone to boss around. Bless us with a second."
+          ]
+        },
+        {
+          "id": "every_month",
+          "eras": "all",
+          "topic": "years of hoping and every month a disappointment",
+          "tones": [
+            "bitter",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Every month I hope and every month I am wrong. Be on my side this time.",
+            "The other mothers of {place} carry babies on their hips. I carry the washing. Bless us.",
+            "{other} pretends it does not matter. It matters. Bless us with a child."
+          ]
+        },
+        {
+          "id": "old_remedies",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "they have tried every folk remedy for a child",
+          "tones": [
+            "silly",
+            "eerie"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I have eaten the raw egg, slept with the horseshoe and walked three times around the oak. Your turn.",
+            "The midwife says to put a knife under the bed. We did. Now we have a knife under the bed. Please help.",
+            "The wise woman gave us a bitter root and a wink. The root did nothing. The wink did less."
+          ]
+        },
+        {
+          "id": "child_on_the_step",
+          "eras": "all",
+          "topic": "they dream of a child waiting to be let in",
+          "tones": [
+            "eerie",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I dreamt of a child sitting on our step, waiting to be let in. Open the door for it.",
+            "Three nights now a little voice has called me mother in my sleep. Is that a promise?",
+            "There is a small handprint on the frosted window every morning. Is someone waiting to come?"
+          ]
+        },
+        {
+          "id": "family_name",
+          "eras": [
+            "early_modern",
+            "industrial"
+          ],
+          "topic": "family pressure to carry on the name",
+          "tones": [
+            "bitter",
+            "plain",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The {family} name ends with us unless you help. My father-in-law reminds me at every meal.",
+            "{other}'s mother counts the months out loud. Bless us before she learns to count higher.",
+            "A child to carry the {family} name, please. Even a loud one. Especially a loud one."
+          ]
+        },
+        {
+          "id": "doctors_say",
+          "eras": [
+            "electric",
+            "modern"
+          ],
+          "topic": "the doctors find nothing wrong and still the nursery is empty",
+          "tones": [
+            "plain",
+            "hopeful",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The doctor says there is nothing wrong. Then why is the nursery still empty?",
+            "We have read every book in the library about babies. We are ready for the exam. Send the baby.",
+            "The tests say unexplained. Explain it to us with a child."
+          ]
+        },
+        {
+          "id": "matching_set",
+          "eras": "all",
+          "topic": "they just had a baby and already want another",
+          "tones": [
+            "silly",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "We just had one and we want another. I know. I know. Bless us anyway.",
+            "The baby is so lovely we would like a matching set.",
+            "{child} is barely a month old and already lonely. A brother or sister, please."
+          ],
+          "needs": [
+            "new_baby"
+          ]
+        },
+        {
+          "id": "late_hope",
+          "eras": "all",
+          "topic": "they feel too old for a child but still hope",
+          "tones": [
+            "moving",
+            "bitter",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I am {age}. The midwife says late. I say not yet too late. Take my side.",
+            "We waited for the right time and the right time waited for us to grow older. Bless us now.",
+            "Every grey hair is a little clock. Bless us before the clocks win."
+          ],
+          "ages": [
+            32,
+            60
+          ]
+        }
+      ],
+      "thanks": [
+        "We will hope with all our hearts. Thank you.",
+        "Our hearts are full of hope. Thank you.",
+        "I already hear small feet in my dreams. Thank you.",
+        "We cleared a corner for the cradle. Thank you.",
+        "Something feels different in the house. Bless you.",
+        "We hold hands and hope. Thank you, holy one.",
+        "The cradle rocked a little in the wind tonight, as if it knew."
+      ],
+      "sighs": [
+        "The cradle stays empty.",
+        "Another month, another quiet house.",
+        "You give children to others so easily.",
+        "We will keep hoping. It is all we have.",
+        "I folded the little blanket away again.",
+        "Even hope gets tired."
+      ]
+    },
+    "inspire": {
+      "themes": [
+        {
+          "id": "broken_heart",
+          "eras": "all",
+          "topic": "a courtship ended and their heart is broken",
+          "tones": [
+            "moving",
+            "dramatic",
+            "bitter",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Give me strength. The courtship is over and I still walk past that house the long way, just in case.",
+            "My heart is broken. Not cracked, broken. In several pieces. Some of them rolled under the bed.",
+            "Help me through this horrible part of my life. Everyone says there are other fish. I do not want fish.",
+            "I wrote a song about my broken heart. It is terrible. Please make me feel better before I sing it."
+          ],
+          "needs": [
+            "heartbreak"
+          ]
+        },
+        {
+          "id": "jilted",
+          "eras": "all",
+          "topic": "they were jilted and are angry at the one who left",
+          "tones": [
+            "bitter",
+            "dramatic",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "We were going to marry. Now they walk past me like I am a fence post. Give me strength, and a better fence.",
+            "Everyone in {place} knows we are finished. Even the chickens look sorry for me.",
+            "I gave them my best years. Well, my best weeks. Still."
+          ],
+          "needs": [
+            "heartbreak"
+          ],
+          "tone_lines": {
+            "dark": [
+              "Give me strength to forgive the one who left me. If the strength runs out, give them a light cold. Just the sniffles, for a month.",
+              "I am not wishing them ill. I am wishing them a long, dull marriage to someone who chews loudly."
+            ]
+          }
+        },
+        {
+          "id": "why_me",
+          "eras": "all",
+          "topic": "they rage at the god: why always me",
+          "tones": [
+            "dramatic",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Why me? Why always me? The rain falls on everyone, but somehow it lands on me twice.",
+            "WHY, holy one? What did I do? Name one thing. No, do not name it, I know which one.",
+            "I am losing heart. If you have a spare one, I will take it, even a used one."
+          ]
+        },
+        {
+          "id": "too_many_logs",
+          "eras": "all",
+          "topic": "melodramatic despair over a petty trouble, like logs lying around everywhere",
+          "tones": [
+            "dramatic",
+            "silly"
+          ],
+          "weight": 1.5,
+          "lines": [
+            "There are logs everywhere! Logs on the way to the well, logs on the way home. Give me strength, or fewer logs.",
+            "My favourite spoon broke this morning and I think it was the last good thing in my life.",
+            "I lost my good hat in the river and now nothing will ever be right again. Except perhaps a new hat."
+          ]
+        },
+        {
+          "id": "nobody_notices",
+          "eras": "all",
+          "topic": "they have no friends and nobody to talk to",
+          "tones": [
+            "moving",
+            "bitter",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I talk to the chickens more than to people. The chickens are good listeners but bad at advice.",
+            "Nobody in {place} would notice if I stayed in for a week. Make someone notice.",
+            "Send me one friend. Not a crowd. One person who saves me a seat."
+          ],
+          "needs": [
+            "lonely"
+          ]
+        },
+        {
+          "id": "knees_forecast",
+          "eras": "all",
+          "topic": "they feel old and in the way",
+          "tones": [
+            "moving",
+            "bitter",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I am {age} and my knees forecast the weather better than any almanac. Give me strength for the stairs.",
+            "The young ones are kind to me the way you are kind to a chair. Make me useful again.",
+            "I have outlived my friends and my teeth. Let me keep my wits a while longer."
+          ],
+          "needs": [
+            "old"
+          ]
+        },
+        {
+          "id": "echoing_purse",
+          "eras": "all",
+          "topic": "their purse is empty and the debts are not",
+          "tones": [
+            "bitter",
+            "dramatic",
+            "silly",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "My purse is so empty it echoes. Give me strength, or one coin to keep the echo company.",
+            "I owe the baker, the cobbler and my brother. Give me strength to walk past all three.",
+            "Everything costs money. Even the cheap things. Especially the cheap things."
+          ],
+          "needs": [
+            "broke"
+          ],
+          "tone_lines": {
+            "dark": [
+              "My purse is empty and the rich man's is not. I am not suggesting anything. I am just noticing out loud, to you.",
+              "Give me strength to resist the moneylender's open window. Or send a moonless night and a long pole."
+            ]
+          }
+        },
+        {
+          "id": "neighbours_cart",
+          "eras": "all",
+          "topic": "a richer neighbour shows off their wealth and they are eaten by envy",
+          "tones": [
+            "bitter",
+            "silly",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The neighbours bought a new cart and drive it past my door twice a day. Give me strength not to care.",
+            "Everyone in {place} seems to have more coins than me, more luck, more chickens.",
+            "I am not jealous of the neighbours. I am just losing heart in their general direction."
+          ],
+          "needs": [
+            "envious"
+          ],
+          "tone_lines": {
+            "dark": [
+              "Lord, grant me patience with my neighbour. Or a shovel and an alibi.",
+              "Teach me not to envy the neighbours' fine new roof. Or send one small, theatrical storm that only touches their side of the lane."
+            ]
+          }
+        },
+        {
+          "id": "dream_left",
+          "eras": "all",
+          "topic": "they gave up a dream this week",
+          "tones": [
+            "moving",
+            "bitter",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I gave up a dream this week. It did not even fight. Give me a new one, smaller, that I can carry.",
+            "Everyone says dreams change. Mine did not change. It left.",
+            "Help me let go of what I wanted, and want something again."
+          ],
+          "needs": [
+            "gave_up_dream"
+          ]
+        },
+        {
+          "id": "cooking_for_six",
+          "eras": "all",
+          "topic": "the children moved out and the house is too quiet",
+          "tones": [
+            "moving",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The children have moved out and I still cook for six. The pigs have never eaten so well.",
+            "The house is so quiet I can hear the bread rise. Give me strength to like it.",
+            "{child} has a home of their own now. I am proud and I cry into the laundry. Both."
+          ],
+          "needs": [
+            "empty_nest"
+          ]
+        },
+        {
+          "id": "two_spoons",
+          "eras": "all",
+          "topic": "living on alone after their partner died",
+          "tones": [
+            "moving",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Since my partner died the evenings are twice as long. Fill a few of them.",
+            "I set the table for one and still put out two spoons. Give me strength to put one away.",
+            "Help me get up in the mornings. There is nobody left to bring tea to."
+          ],
+          "needs": [
+            "widowed"
+          ]
+        },
+        {
+          "id": "no_sleep",
+          "eras": "all",
+          "topic": "an exhausted parent of a newborn",
+          "tones": [
+            "silly",
+            "dramatic",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The baby has not slept since it was born and neither have I. Give me strength, or give the baby a nap.",
+            "I have been awake so long I said good morning to the moon.",
+            "I love {child} with my whole heart, and I would trade my whole heart for six hours of sleep."
+          ],
+          "needs": [
+            "new_baby"
+          ]
+        },
+        {
+          "id": "duck_cloud",
+          "eras": "all",
+          "topic": "life is dull and nothing ever happens",
+          "tones": [
+            "silly",
+            "dramatic",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Nothing happens in {place}. Yesterday a cloud looked like a duck and it was the event of the week.",
+            "Give me strength, or give me something to do. Even a small disaster. A small one.",
+            "I counted the planks in the ceiling again. Still twenty-three. I was hoping for twenty-four."
+          ],
+          "needs": [
+            "bored"
+          ]
+        },
+        {
+          "id": "the_trough",
+          "eras": "all",
+          "topic": "they made a fool of themselves in public",
+          "tones": [
+            "silly",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I fell into the trough in front of the whole market. Give me strength, or make everyone forget.",
+            "I sang at the festival. Badly. Loudly. Make the echo stop.",
+            "I called the priest 'mother'. In front of everyone. Help me leave the house again."
+          ]
+        },
+        {
+          "id": "wet_ground",
+          "eras": "all",
+          "topic": "sleeping outside wears down their courage",
+          "tones": [
+            "bitter",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Every morning I fold the blanket I slept under and pretend it is a home. Give me strength to keep pretending.",
+            "It is hard to be brave on wet ground.",
+            "Give me strength until we have a roof. After that I will manage."
+          ],
+          "needs": [
+            "homeless"
+          ]
+        },
+        {
+          "id": "homesick",
+          "eras": "all",
+          "topic": "homesick in the new town",
+          "tones": [
+            "moving",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{place} is kind, but it does not smell like home yet. Give me strength until it does.",
+            "I miss the old bell, the old well, the old faces. Help me love the new ones.",
+            "Everything here is new. Even my shoes feel like strangers."
+          ],
+          "needs": [
+            "moved_recently"
+          ]
+        },
+        {
+          "id": "glaring",
+          "eras": "all",
+          "topic": "worn out by the feud with the neighbours",
+          "tones": [
+            "bitter",
+            "dramatic",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The quarrel with the neighbours takes the joy out of every day. Give me strength to say good morning first.",
+            "I have glared at the neighbours so long my face is stuck that way.",
+            "Every time I pass their door my heart gets heavier. Lift it."
+          ],
+          "needs": [
+            "feud"
+          ],
+          "tone_lines": {
+            "dark": [
+              "Give me strength not to fill their boots with honey again. Last time was very satisfying, which is the problem.",
+              "I am not plotting anything against the neighbours. I am simply keeping a list. A long list. In ink."
+            ]
+          }
+        },
+        {
+          "id": "bad_omens",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "bad omens everywhere and they feel doomed",
+          "tones": [
+            "eerie",
+            "bitter",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "A black cat, a cracked mirror and a crow on the roof, all before breakfast. Give me strength, or a different breakfast.",
+            "The comet hangs over {place} like a raised hand. Tell me it is not for us.",
+            "I spilled the salt and the milk soured the same day. Something is following me. Make it go."
+          ]
+        },
+        {
+          "id": "a_cog",
+          "eras": [
+            "industrial",
+            "electric"
+          ],
+          "topic": "the grind of factory work",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Twelve hours at the loom and the loom does not even know my name. Give me strength for tomorrow.",
+            "The whistle, the shift, the soot, the bed. Again. Give me strength to see something else.",
+            "I am a cog. A tired cog. Oil me with a little hope."
+          ]
+        },
+        {
+          "id": "unread_messages",
+          "eras": [
+            "modern"
+          ],
+          "topic": "burnout: too many messages and nothing feels real",
+          "tones": [
+            "bitter",
+            "silly",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I have forty unread messages and no energy left. Give me strength, or a flat battery.",
+            "Everyone online seems happier than me. They are lying, I know. Still.",
+            "I am so tired I fell asleep in the bath, on the bus and in a meeting. In that order."
+          ]
+        },
+        {
+          "id": "stars_look_back",
+          "eras": "all",
+          "topic": "staring at the stars, wondering if anything matters",
+          "tones": [
+            "eerie",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Is anyone up there? I am asking politely. The sky is very big tonight and I am very small.",
+            "I lay in the meadow and the stars looked back. Tell me I matter to at least one of them.",
+            "Some days I feel like a guest in my own life. Help me move in properly."
+          ]
+        },
+        {
+          "id": "wireless_news",
+          "eras": [
+            "electric"
+          ],
+          "topic": "the news on the wireless makes them anxious",
+          "tones": [
+            "eerie",
+            "bitter",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The wireless says the world is going to pieces. Tell me {place} is not one of the pieces.",
+            "I listen to the radio every evening and go to bed worried about places I have never seen.",
+            "A song came on the radio that my mother used to sing. Now I cannot stop crying. Help."
+          ]
+        },
+        {
+          "id": "losing_heart",
+          "eras": "all",
+          "topic": "an ordinary low mood with no clear reason",
+          "tones": [
+            "plain",
+            "moving",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Give me strength, I am losing heart. I do not even know why. Maybe you do.",
+            "Everything is fine and nothing feels fine. Lend me a little light.",
+            "I am {name}, from the {family} house, and I am tired in a way sleep does not fix."
+          ]
+        }
+      ],
+      "thanks": [
+        "I feel strong again. Thank you.",
+        "My heart is light. Thank you, holy one.",
+        "I whistled on the way to work. I had forgotten I could.",
+        "The fog in my head lifted this morning. Thank you.",
+        "I laughed at something silly today. It felt like spring.",
+        "I got up before the rooster and did not mind. Thank you.",
+        "Whatever you sent, it reached me. Thank you."
+      ],
+      "sighs": [
+        "The grey days go on.",
+        "I asked for strength and got another heavy morning.",
+        "Nobody up there is listening to someone like me.",
+        "I will drag myself through it alone, then.",
+        "Even my shadow looks tired.",
+        "Perhaps you only cheer up the cheerful."
+      ]
+    },
+    "partner": {
+      "themes": [
+        {
+          "id": "forget_hands",
+          "eras": "all",
+          "topic": "they like someone but cannot say it",
+          "tones": [
+            "hopeful",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Send me someone to share my life with. Or give me the courage to say good morning to {other}.",
+            "I practised talking to {other} with the goat. The goat said yes. {other} has not been asked.",
+            "Every time {other} walks past, I forget how hands work."
+          ]
+        },
+        {
+          "id": "fire_talks_less",
+          "eras": "all",
+          "topic": "the evenings alone are long",
+          "tones": [
+            "moving",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The evenings are long and the fire talks back less every year. Send me someone.",
+            "I am {age} and I eat supper with the cat. The cat leaves early.",
+            "Let someone say my name the way people say the names of the ones they love."
+          ]
+        },
+        {
+          "id": "matchmaking_mother",
+          "eras": "all",
+          "topic": "their mother keeps trying to match them with everyone in town",
+          "tones": [
+            "silly",
+            "bitter",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "My mother has introduced me to every unmarried soul in {place} twice. Help her, or stop her.",
+            "Mother says I am too picky. I am not picky, I am waiting for someone who laughs at my jokes. {other} laughed once.",
+            "Find me someone before my aunt does."
+          ]
+        },
+        {
+          "id": "festival_dance",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "a festival dance is coming and they want to be asked",
+          "tones": [
+            "hopeful",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "There is a dance at the harvest festival. Let {other} ask me, or let my feet be brave enough to ask first.",
+            "I have new ribbons for the dance. Let someone notice the ribbons, and then me.",
+            "I dance like a startled hen. Find me someone who likes hens."
+          ]
+        },
+        {
+          "id": "unsent_letters",
+          "eras": [
+            "early_modern",
+            "industrial",
+            "electric"
+          ],
+          "topic": "they write love letters they never send",
+          "tones": [
+            "moving",
+            "hopeful",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I have written {other} eleven letters and sent none. Send the twelfth for me.",
+            "My letters to nobody are getting rather good. Give me somebody to read them.",
+            "I wrote a poem for {other}. It rhymes 'heart' with 'cart'. Help."
+          ]
+        },
+        {
+          "id": "second_dates",
+          "eras": [
+            "modern"
+          ],
+          "topic": "modern dating is exhausting",
+          "tones": [
+            "silly",
+            "bitter",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "This month I met three people: one talked about his car, one about her ex, one about nothing. {other} seems different. Please.",
+            "I am tired of first dates. Send me a second one.",
+            "Everyone in {place} is either married or my cousin. Except {other}, maybe."
+          ]
+        },
+        {
+          "id": "carts_come_back",
+          "eras": "all",
+          "topic": "they think they are too old for love",
+          "tones": [
+            "moving",
+            "bitter",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I am {age}. Everyone says that cart has left. I say carts come back.",
+            "I am old enough to know better and young enough to want it anyway. Send me someone.",
+            "Late love is still love. Let {other} think so too."
+          ],
+          "ages": [
+            35,
+            200
+          ]
+        },
+        {
+          "id": "apple_peel",
+          "eras": "all",
+          "topic": "a fortune teller or an omen promised them a partner",
+          "tones": [
+            "eerie",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "A fortune teller said I would marry someone whose name sounds like {other}'s. Was she right? Nudge fate a little.",
+            "I threw an apple peel over my shoulder and it landed like a letter. Make the letter mean something.",
+            "Last night a moth sat on my hand until dawn. Grandmother said that means love is coming. Hurry it up."
+          ]
+        },
+        {
+          "id": "bigger_flowers",
+          "eras": "all",
+          "topic": "someone else is courting the one they like",
+          "tones": [
+            "bitter",
+            "silly",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Someone else brings flowers to {other}. Bigger flowers. Help me find bigger flowers.",
+            "My rival for {other} has better teeth and a better cart. I have a better heart. Make that count.",
+            "Send me someone. Preferably {other}. Preferably before the baker's son gets there."
+          ],
+          "tone_lines": {
+            "dark": [
+              "Send {other} my way, and send my rival on a long, long errand to a town with no road back.",
+              "I will not trip my rival at the dance. I will only pray that the floor is slippery on their side."
+            ]
+          }
+        },
+        {
+          "id": "glued_heart",
+          "eras": "all",
+          "topic": "hurt before and scared to try again",
+          "tones": [
+            "moving",
+            "dramatic",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The last courtship ended in tears. Mine. Give me the courage to try again with {other}.",
+            "My heart is glued back together. Let {other} handle it gently.",
+            "I swore never again. I take it back. Send me someone. Carefully."
+          ],
+          "needs": [
+            "heartbreak"
+          ]
+        }
+      ],
+      "thanks": [
+        "My heart feels lighter already. Thank you.",
+        "Perhaps I will not be alone much longer.",
+        "Someone smiled at me today. Really smiled. Thank you.",
+        "I said good morning and got a good morning back! Bless you.",
+        "My hands are shaking, but in the good way.",
+        "We walked home the long way. Together. Thank you.",
+        "I comb my hair twice a day now. Thank you, holy one."
+      ],
+      "sighs": [
+        "Another evening with only the fire for company.",
+        "Nobody noticed me again.",
+        "Love is for others, I suppose.",
+        "I combed my hair for nothing.",
+        "The heart stays empty and the bench stays half full.",
+        "I will grow old talking to goats."
+      ]
+    },
+    "feud": {
+      "themes": [
+        {
+          "id": "exhausted_fence",
+          "eras": "all",
+          "topic": "a quarrel over a fence line that keeps moving",
+          "tones": [
+            "silly",
+            "bitter",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "End the quarrel between us and the {other} family. They moved the fence a foot. I moved it back. They moved it again. The fence is exhausted.",
+            "The {other} family says the apple tree is theirs. The apples say nothing. Make peace before the apples rot.",
+            "We have argued about the fence for so long that the fence has grown moss."
+          ],
+          "tone_lines": {
+            "dark": [
+              "End the quarrel with the {other} family, or at least let their new fence fall over in a light breeze. A very light one.",
+              "Lord, grant me patience with the {other} family. Or a shovel and an alibi."
+            ]
+          }
+        },
+        {
+          "id": "spiteful_rooster",
+          "eras": "all",
+          "topic": "the neighbours' chickens and rooster cause endless trouble",
+          "tones": [
+            "silly",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The {other} hens lay their eggs in our barn and now they want the eggs back. Whose eggs are they? Settle it.",
+            "Their rooster crows at our window first, every morning, out of spite. I am sure it is spite.",
+            "Peace with the {other} family, please. And with their goat."
+          ]
+        },
+        {
+          "id": "forgotten_insult",
+          "eras": "all",
+          "topic": "an old insult nobody remembers exactly",
+          "tones": [
+            "bitter",
+            "dramatic",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Our grandfathers quarrelled with the {other} family about something. Nobody remembers what. We keep it going out of respect.",
+            "The {other} family said something about my mother's bread at a wedding nine years ago. I have not forgotten. Help me forget.",
+            "I am tired of crossing the lane to avoid the {other} family. Make the lane narrow again."
+          ]
+        },
+        {
+          "id": "children_made_peace",
+          "eras": "all",
+          "topic": "their children play together despite the feud",
+          "tones": [
+            "moving",
+            "hopeful"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Our children play with the {other} children behind the barn and come home happy. Let the grown-ups learn from them.",
+            "{child} asked me why we hate the {other} family. I could not remember. End it.",
+            "The children have made peace with the {other} family already. The parents are slower. Hurry us."
+          ]
+        },
+        {
+          "id": "missing_hen",
+          "eras": "all",
+          "topic": "they believe the other family stole something",
+          "tones": [
+            "bitter",
+            "dark",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Our best hen went missing and the {other} family had chicken on Sunday. Coincidence? End the quarrel, but I want the truth first.",
+            "Someone took the good axe. The {other} family has a new axe. End this.",
+            "Make peace between us and the {other} family, and make them give back the ladder."
+          ],
+          "tone_lines": {
+            "dark": [
+              "The {other} family took our hen. I will take their peace of mind. Unless you step in first, which would honestly be better for everyone.",
+              "End this feud before I end the {other} family's prize turnips. One by one. At night."
+            ]
+          }
+        },
+        {
+          "id": "boots_oath",
+          "eras": "all",
+          "topic": "a theatrical feud full of speeches and oaths",
+          "tones": [
+            "dramatic",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Hear me! The {other} family has wronged us for the last time! Probably. End it before I write a song about it.",
+            "I swore on my father's boots never to speak to the {other} family again. The boots are worn out. Help me take it back.",
+            "The {other} family glares and we glare back. My eyes are tired. End it."
+          ]
+        },
+        {
+          "id": "duel_at_dawn",
+          "eras": [
+            "early_modern"
+          ],
+          "topic": "there is talk of a duel at dawn",
+          "tones": [
+            "dramatic",
+            "silly",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The {other} son has challenged mine to a duel at dawn. Neither can shoot. End this before someone loses a hat.",
+            "There is talk of pistols between us and the {other} family. There should be talk of soup. Make peace.",
+            "We have exchanged three very rude letters with the {other} family. The fourth will be ruder. Stop the ink."
+          ]
+        },
+        {
+          "id": "picket_line",
+          "eras": [
+            "industrial",
+            "electric"
+          ],
+          "topic": "the families are on opposite sides at the mill, foreman against strikers",
+          "tones": [
+            "bitter",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The {other} father is the foreman and mine is on strike. Supper is cold on both sides of the lane. End it.",
+            "One family on the picket line, the {other} family in the office. The lane between us has gone quiet.",
+            "End the quarrel with the {other} family. The fight at the mill followed us home."
+          ]
+        },
+        {
+          "id": "parked_across",
+          "eras": [
+            "modern"
+          ],
+          "topic": "a feud over parking and loud music",
+          "tones": [
+            "silly",
+            "bitter",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The {other} family parks across our gate every night. Make peace, or make them better at parking.",
+            "Their music, our music, their music louder. End the quarrel with the {other} family before the speakers win.",
+            "We have stuck notes on each other's doors for a month. The notes are getting longer."
+          ],
+          "tone_lines": {
+            "dark": [
+              "The {other} family parked across our gate again. I pray for peace, and also for a large, gentle tree to fall on their car. Empty. Just the car.",
+              "End the quarrel, holy one. My patience has a very short fuse and the {other} family has a very loud stereo."
+            ]
+          }
+        },
+        {
+          "id": "sour_milk_curse",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "they think the other family cursed them",
+          "tones": [
+            "eerie",
+            "bitter"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "The {other} grandmother looked at our cow and now the cow gives sour milk. End the quarrel, and the curse.",
+            "There is a knot of hair on our doorstep every morning. I know it is the {other} family. End this, gently.",
+            "Since the quarrel with the {other} family the hens have stopped laying and the dog howls at their house. Make peace before the dog does something."
+          ]
+        }
+      ],
+      "thanks": [
+        "Peace at last. Thank you for hearing us.",
+        "No more shouting across the lane. Bless you.",
+        "We shared a bench at the well today and nobody died. Thank you.",
+        "Their rooster still crows at us, but now it sounds friendly.",
+        "We gave back the ladder. They gave back a smile.",
+        "Old grudges, new handshakes. Thank you, holy one.",
+        "I nodded at them and they nodded back. A miracle."
+      ],
+      "sighs": [
+        "The quarrel goes on. So does the glaring.",
+        "Still crossing the lane to avoid them.",
+        "No peace for us, it seems.",
+        "They slammed the shutter again. Louder this time.",
+        "I will carry this grudge to my grave, then.",
+        "Even you could not get between us."
+      ]
+    },
+    "work": {
+      "themes": [
+        {
+          "id": "debts_at_table",
+          "eras": "all",
+          "topic": "debts pile up while they cannot work",
+          "tones": [
+            "bitter",
+            "plain",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Give me honest work. The debts sit at my table every evening like guests who will not leave.",
+            "I owe money to half of {place}. The other half hide when they see me coming. Let me earn my way out.",
+            "A place at the {job}, please. Every day I do not work, the debt grows a little taller than me."
+          ]
+        },
+        {
+          "id": "shoes_to_buy",
+          "eras": "all",
+          "topic": "a child to feed and no wage coming in",
+          "tones": [
+            "moving",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "{child} grows out of shoes faster than I can pay for them. Give me work.",
+            "I want to come home tired and with a full sack, not just tired.",
+            "Let me work at the {job}. I have mouths to feed and hands that are idle."
+          ]
+        },
+        {
+          "id": "somewhere_to_be",
+          "eras": "all",
+          "topic": "their pride is wounded by idleness",
+          "tones": [
+            "bitter",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I walk through {place} and everyone has somewhere to be but me. Give me somewhere to be.",
+            "My father worked until the day he died. I have not worked for days. Let me be his child again.",
+            "I am too proud to beg and too idle to be proud. Fix one of those."
+          ]
+        },
+        {
+          "id": "not_dead_yet",
+          "eras": "all",
+          "topic": "they are told they are too old to be hired",
+          "tones": [
+            "bitter",
+            "moving",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "They say I am too old for the {job}. I am {age}, not dead. Let me show them.",
+            "My back is old but my hands remember. Give the hands something to do.",
+            "The young ones get the work and I get the bench. I am tired of the bench."
+          ],
+          "ages": [
+            50,
+            200
+          ]
+        },
+        {
+          "id": "sawdust_sleeves",
+          "eras": "all",
+          "topic": "they love a craft and long to practise it",
+          "tones": [
+            "hopeful",
+            "moving"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I have dreamt of working at the {job} since I was small. Let me in.",
+            "Some people want money. I want sawdust on my sleeves. Well, and money.",
+            "I love good work the way some people love music. Give me something to play."
+          ]
+        },
+        {
+          "id": "snapped_handle",
+          "eras": [
+            "medieval",
+            "early_modern"
+          ],
+          "topic": "their only tool broke and they cannot afford a new one",
+          "tones": [
+            "bitter",
+            "silly"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "My axe handle snapped and the smith wants more than I have. Give me work that pays for an axe.",
+            "Without tools I am a pair of hands with nothing to say.",
+            "Let me work at the {job}. They have tools there, and mine are firewood now."
+          ]
+        },
+        {
+          "id": "factory_gate",
+          "eras": [
+            "industrial",
+            "electric"
+          ],
+          "topic": "they stand at the factory gate every morning hoping to be picked",
+          "tones": [
+            "bitter",
+            "plain",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Every morning I stand at the gate with fifty others. The foreman picks ten. Make me one of the ten.",
+            "Work at the {job}, please. Even the night shift. Especially the night shift, nobody wants it.",
+            "I have shined my boots for the hiring line so often there is no leather left."
+          ],
+          "tone_lines": {
+            "dark": [
+              "Make the foreman pick me. Or make the man ahead of me in the line sneeze very hard at the right moment.",
+              "I am not wishing anyone at the {job} a bad fall. I am wishing for an opening. Those are different. Mostly."
+            ]
+          }
+        },
+        {
+          "id": "forty_applications",
+          "eras": [
+            "modern"
+          ],
+          "topic": "dozens of applications and no answer",
+          "tones": [
+            "silly",
+            "bitter",
+            "dramatic"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I have sent forty applications and received two rejections and thirty-eight silences. Break the silence.",
+            "They want ten years of experience for the beginner's job. Give me the job and I will get the experience.",
+            "Let the {job} call me back. I keep the phone on loud and jump at every sound."
+          ]
+        },
+        {
+          "id": "the_nephew",
+          "eras": "all",
+          "topic": "someone with connections got the job they wanted",
+          "tones": [
+            "bitter",
+            "silly",
+            "dark"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "Someone else got the place at the {job}. Someone with a cousin in the right place. Give me a cousin, or a job.",
+            "They hired the headman's nephew. The nephew cannot tell a hammer from a ham.",
+            "Give me honest work. The dishonest kind seems to be taken already."
+          ],
+          "tone_lines": {
+            "dark": [
+              "They gave the place at the {job} to a fool. Fools do have accidents. Small, harmless ones. Just saying, in case you need ideas.",
+              "Grant me work, holy one, or grant the lazy one at the {job} a long nap at a convenient moment."
+            ]
+          }
+        },
+        {
+          "id": "new_trade",
+          "eras": "all",
+          "topic": "bored of the old trade, they want to learn something new",
+          "tones": [
+            "hopeful",
+            "plain"
+          ],
+          "weight": 1.0,
+          "lines": [
+            "I have done the same work so long I do it in my sleep. Let me try the {job}, awake.",
+            "A new trade, please. My hands are bored and my head is louder than my hands.",
+            "Let me work at the {job}. I want to learn something before I am too old to learn."
+          ]
+        }
+      ],
+      "thanks": [
+        "Thank you for the work. I will do it well.",
+        "Honest work at last. I am grateful.",
+        "Tired hands and a full purse. Bless you.",
+        "I came home dirty and proud. Thank you.",
+        "Somewhere to be in the morning! Thank you, holy one.",
+        "My debts look smaller already.",
+        "The tools feel like old friends. Thank you."
+      ],
+      "sighs": [
+        "Another day on the bench.",
+        "Nobody needs my hands, it seems.",
+        "I polished my boots for nothing.",
+        "The work goes to others. The waiting comes to me.",
+        "Idle hands, heavy heart.",
+        "Perhaps you are hiring? No? I thought not."
+      ]
+    }
+  },
+  "twists": [
+    {
+      "id": "haggle",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "plain",
+        "bitter",
+        "dramatic",
+        "dark"
+      ],
+      "text": "they haggle with the god like at the market"
+    },
+    {
+      "id": "whisper",
+      "eras": "all",
+      "tones": "all",
+      "text": "they whisper so the neighbours can't hear"
+    },
+    {
+      "id": "clumsy_rhyme",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "hopeful",
+        "moving",
+        "dramatic"
+      ],
+      "text": "they pray in a clumsy rhyme and lose the rhyme halfway"
+    },
+    {
+      "id": "small_confession",
+      "eras": "all",
+      "tones": "all",
+      "text": "they confess something small on the side, like a stolen apple or a white lie"
+    },
+    {
+      "id": "angry_first",
+      "eras": "all",
+      "tones": [
+        "bitter",
+        "dramatic",
+        "dark",
+        "plain"
+      ],
+      "text": "they are angry at the god first and only then ask"
+    },
+    {
+      "id": "child_interrupts",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "plain",
+        "hopeful",
+        "dramatic"
+      ],
+      "text": "a child keeps interrupting with questions"
+    },
+    {
+      "id": "while_working",
+      "eras": "all",
+      "tones": [
+        "plain",
+        "bitter",
+        "silly",
+        "hopeful"
+      ],
+      "text": "they pray while working and keep losing their count"
+    },
+    {
+      "id": "half_asleep",
+      "eras": "all",
+      "tones": "all",
+      "text": "they pray half asleep and drift off in the middle of a sentence"
+    },
+    {
+      "id": "grandmother_says",
+      "eras": "all",
+      "tones": "all",
+      "text": "they keep quoting their grandmother's sayings"
+    },
+    {
+      "id": "years_away",
+      "eras": "all",
+      "tones": "all",
+      "text": "they apologise for not having prayed in years"
+    },
+    {
+      "id": "promise_back",
+      "eras": "all",
+      "tones": "all",
+      "text": "they promise something in return: a candle, giving up ale, a kind deed"
+    },
+    {
+      "id": "big_words",
+      "eras": "all",
+      "tones": [
+        "plain",
+        "moving",
+        "dramatic",
+        "silly"
+      ],
+      "text": "they use grand old-fashioned words they don't quite understand"
+    },
+    {
+      "id": "account_book",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "bitter",
+        "plain"
+      ],
+      "text": "they list their good deeds like entries in an account book"
+    },
+    {
+      "id": "small_thanks_first",
+      "eras": "all",
+      "tones": [
+        "hopeful",
+        "moving",
+        "plain"
+      ],
+      "text": "they first thank the god for small things before they ask"
+    },
+    {
+      "id": "animal_kneels",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "moving",
+        "eerie"
+      ],
+      "text": "an animal sits beside them as if it were praying too"
+    },
+    {
+      "id": "laugh_and_cry",
+      "eras": "all",
+      "tones": [
+        "moving",
+        "bitter",
+        "dramatic"
+      ],
+      "text": "they cry and laugh at the same time"
+    },
+    {
+      "id": "in_the_rain",
+      "eras": "all",
+      "tones": [
+        "moving",
+        "bitter",
+        "eerie",
+        "dramatic"
+      ],
+      "text": "they pray outside in the rain on purpose, so the god sees them suffer"
+    },
+    {
+      "id": "old_friend",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "plain",
+        "bitter"
+      ],
+      "text": "they talk to the god like an old drinking friend"
+    },
+    {
+      "id": "wrong_names",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "plain"
+      ],
+      "text": "they forget the god's proper title and try several"
+    },
+    {
+      "id": "trick_question",
+      "eras": "all",
+      "tones": [
+        "bitter",
+        "silly",
+        "eerie",
+        "dark"
+      ],
+      "text": "they suspect the god is not listening and test it with a trick question"
+    },
+    {
+      "id": "for_the_animals",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "moving"
+      ],
+      "text": "they ask on behalf of their animals too"
+    },
+    {
+      "id": "long_list",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "dramatic",
+        "bitter"
+      ],
+      "text": "they sneak a long list of extra wishes in at the end"
+    },
+    {
+      "id": "mumble",
+      "eras": "all",
+      "tones": [
+        "moving",
+        "hopeful",
+        "plain"
+      ],
+      "text": "they are so shy they mumble and start over twice"
+    },
+    {
+      "id": "just_mentioning",
+      "eras": "all",
+      "tones": [
+        "bitter",
+        "plain",
+        "dramatic",
+        "silly"
+      ],
+      "text": "they insist they are not really asking, only mentioning it"
+    },
+    {
+      "id": "at_the_grave",
+      "eras": "all",
+      "tones": [
+        "moving",
+        "eerie"
+      ],
+      "text": "they pray at a grave, talking to the dead and the god at once"
+    },
+    {
+      "id": "midnight_candle",
+      "eras": "all",
+      "tones": [
+        "eerie",
+        "moving"
+      ],
+      "text": "they pray at midnight by a single candle and hear something answer"
+    },
+    {
+      "id": "old_tune",
+      "eras": "all",
+      "tones": [
+        "hopeful",
+        "moving",
+        "silly"
+      ],
+      "text": "they sing the prayer to an old tune"
+    },
+    {
+      "id": "neighbours_first",
+      "eras": "all",
+      "tones": [
+        "bitter",
+        "dark",
+        "silly"
+      ],
+      "text": "they point out that the neighbours were helped first"
+    },
+    {
+      "id": "pray_to_weather",
+      "eras": "all",
+      "tones": [
+        "dramatic",
+        "bitter",
+        "dark",
+        "silly"
+      ],
+      "text": "they threaten, very politely, to start praying to the weather instead"
+    },
+    {
+      "id": "tired_god",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "moving",
+        "hopeful"
+      ],
+      "text": "they worry the god is tired and offer to wait"
+    },
+    {
+      "id": "hands_full",
+      "eras": "all",
+      "tones": [
+        "silly",
+        "plain"
+      ],
+      "text": "they pray with their hands full of washing, bread or tools"
+    },
+    {
+      "id": "rooftop",
+      "eras": "all",
+      "tones": [
+        "dramatic"
+      ],
+      "text": "they shout it from the roof for the whole town to hear"
+    },
+    {
+      "id": "sharp_stone",
+      "eras": "all",
+      "tones": [
+        "silly"
+      ],
+      "text": "they kneel on something sharp halfway through and carry on bravely"
+    },
+    {
+      "id": "kinder_promise",
+      "eras": "all",
+      "tones": [
+        "moving",
+        "hopeful"
+      ],
+      "text": "they promise to be kinder to someone they have wronged"
+    },
+    {
+      "id": "dead_voice",
+      "eras": "all",
+      "tones": [
+        "eerie"
+      ],
+      "text": "they pray in the voice of someone long dead without noticing"
+    },
+    {
+      "id": "sarcastic",
+      "eras": "all",
+      "tones": [
+        "bitter",
+        "dark",
+        "silly"
+      ],
+      "text": "they are very sarcastic and then apologise for it"
+    },
+    {
+      "id": "bad_latin",
+      "eras": [
+        "medieval",
+        "early_modern"
+      ],
+      "tones": [
+        "plain",
+        "dramatic",
+        "silly"
+      ],
+      "text": "they sprinkle in scraps of Latin from the priest, mostly wrong"
+    },
+    {
+      "id": "barefoot_vow",
+      "eras": [
+        "medieval"
+      ],
+      "tones": [
+        "moving",
+        "hopeful",
+        "plain"
+      ],
+      "text": "they vow a barefoot pilgrimage to the old standing stone if they are heard"
+    },
+    {
+      "id": "candle_stub",
+      "eras": [
+        "medieval",
+        "early_modern"
+      ],
+      "tones": [
+        "moving",
+        "plain",
+        "eerie"
+      ],
+      "text": "they light a candle stub they saved for months"
+    },
+    {
+      "id": "almanac",
+      "eras": [
+        "early_modern"
+      ],
+      "tones": [
+        "silly",
+        "plain"
+      ],
+      "text": "they quote the almanac's prediction and ask the god to make it come true"
+    },
+    {
+      "id": "pamphlet",
+      "eras": [
+        "early_modern",
+        "industrial"
+      ],
+      "tones": [
+        "bitter",
+        "dramatic"
+      ],
+      "text": "they word it like a printed pamphlet with numbered complaints"
+    },
+    {
+      "id": "telegram",
+      "eras": [
+        "industrial",
+        "electric"
+      ],
+      "tones": [
+        "plain",
+        "silly",
+        "dramatic"
+      ],
+      "text": "they say it like a telegram, in short words, with STOP after each line"
+    },
+    {
+      "id": "before_the_whistle",
+      "eras": [
+        "industrial"
+      ],
+      "tones": [
+        "bitter",
+        "plain"
+      ],
+      "text": "they hurry to finish before the factory whistle"
+    },
+    {
+      "id": "gaslight",
+      "eras": [
+        "industrial"
+      ],
+      "tones": [
+        "eerie",
+        "moving"
+      ],
+      "text": "they pray under a flickering gas lamp that dims at every pause"
+    },
+    {
+      "id": "radio_at_night",
+      "eras": [
+        "electric"
+      ],
+      "tones": [
+        "eerie",
+        "moving",
+        "silly"
+      ],
+      "text": "they say it into the radio at night, as if the god might be listening on that wavelength"
+    },
+    {
+      "id": "telephone",
+      "eras": [
+        "electric",
+        "modern"
+      ],
+      "tones": [
+        "silly",
+        "plain"
+      ],
+      "text": "they hold the telephone receiver as if the god could pick up"
+    },
+    {
+      "id": "headlines",
+      "eras": [
+        "electric"
+      ],
+      "tones": [
+        "bitter",
+        "plain"
+      ],
+      "text": "they read the newspaper headlines aloud first, then add their own"
+    },
+    {
+      "id": "typed_and_deleted",
+      "eras": [
+        "modern"
+      ],
+      "tones": [
+        "silly",
+        "plain",
+        "bitter"
+      ],
+      "text": "they type it like a message, delete it and start again"
+    },
+    {
+      "id": "voice_note",
+      "eras": [
+        "modern"
+      ],
+      "tones": [
+        "silly",
+        "dramatic"
+      ],
+      "text": "they record it like a voice note and say 'um' a lot"
+    },
+    {
+      "id": "stuck_in_traffic",
+      "eras": [
+        "modern"
+      ],
+      "tones": [
+        "bitter",
+        "silly"
+      ],
+      "text": "they pray stuck in traffic, between honks"
+    },
+    {
+      "id": "own_reflection",
+      "eras": [
+        "early_modern",
+        "industrial",
+        "electric",
+        "modern"
+      ],
+      "tones": [
+        "eerie",
+        "dramatic"
+      ],
+      "text": "they say it to their own reflection, unsure who is listening"
+    },
+    {
+      "id": "shovel_glance",
+      "eras": "all",
+      "tones": [
+        "dark"
+      ],
+      "text": "they keep glancing at the shovel by the door while they pray"
+    },
+    {
+      "id": "grudge_list",
+      "eras": "all",
+      "tones": [
+        "dark"
+      ],
+      "text": "they read from a list of people who have annoyed them, with notes in the margin"
+    },
+    {
+      "id": "not_that_i_would",
+      "eras": "all",
+      "tones": [
+        "dark"
+      ],
+      "text": "they keep adding 'not that I would ever do anything' a little too often"
+    },
+    {
+      "id": "innocent_whistle",
+      "eras": "all",
+      "tones": [
+        "dark",
+        "silly"
+      ],
+      "text": "they whistle innocently between sentences"
+    }
+  ],
+  "town_notes": [
+    {
+      "id": "glut_famine",
+      "when": {
+        "rule": "glut_famine",
+        "goods": [
+          "wood",
+          "stone",
+          "bricks",
+          "steel",
+          "concrete"
+        ],
+        "min": 1000,
+        "days": 3
+      },
+      "text": "there is {plenty} piled up everywhere while families go hungry",
+      "severe": true,
+      "eras": "all",
+      "lines": [
+        "And while I have your ear: why is {plenty} lying around everywhere while we go hungry? Can we eat {plenty}? We cannot.",
+        "There is enough {plenty} in {place} to build a staircase up to you, and not a crumb on the table. Explain.",
+        "Our god is a wonderful collector of {plenty}. Now collect some food.",
+        "Nobody can chew {plenty}. Believe me, we have looked at it very hungrily."
+      ]
+    },
+    {
+      "id": "food_short",
+      "when": {
+        "rule": "food_below",
+        "days": 3
+      },
+      "text": "the town has food for less than three days",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "Also, the granary is nearly empty. I thought you should know, in case you were busy.",
+        "The stores will not last the week. You might want to look at that.",
+        "We are counting loaves in {place} now, not sacks."
+      ]
+    },
+    {
+      "id": "famine",
+      "when": {
+        "rule": "food_below",
+        "days": 1
+      },
+      "text": "the town's food is all but gone",
+      "severe": true,
+      "eras": "all",
+      "lines": [
+        "WHY, holy one, why let children starve in {place}? The stores are empty. Empty!",
+        "There is no food left in {place}. None. Are you watching this?",
+        "The granary echoes. Fill it, or at least make it stop echoing."
+      ]
+    },
+    {
+      "id": "site_waits",
+      "when": {
+        "rule": "site_waits",
+        "min": 5
+      },
+      "text": "the building sites stand idle, waiting for {scarce}",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "And the builders stand around waiting for {scarce}. They have started a choir. Send {scarce} before they get good.",
+        "Half of {place} is scaffolding waiting for {scarce}. Did the {scarce} get lost on the way down from heaven?",
+        "We have plans, we have hands, we have no {scarce}."
+      ]
+    },
+    {
+      "id": "imbalance",
+      "when": {
+        "rule": "imbalance",
+        "goods": [
+          "wood",
+          "stone",
+          "bricks",
+          "steel"
+        ],
+        "plenty": 500,
+        "scarce": 5
+      },
+      "text": "there is {plenty} everywhere and no {scarce} at all",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "There is {plenty} everywhere and not a scrap of {scarce}. Did someone up there order the wrong thing?",
+        "Holy one, I say this with love: we do not need more {plenty}. We need {scarce}.",
+        "A mountain of {plenty} and a hole where the {scarce} should be. Somebody lost the shopping list."
+      ]
+    },
+    {
+      "id": "god_dozed_off",
+      "when": {
+        "rule": "behind_age",
+        "min": 300,
+        "ages": [
+          {
+            "good": "bricks",
+            "stage": 4,
+            "old": [
+              "wood",
+              "stone"
+            ]
+          },
+          {
+            "good": "steel",
+            "stage": 6,
+            "old": [
+              "stone",
+              "bricks"
+            ]
+          },
+          {
+            "good": "concrete",
+            "stage": 8,
+            "old": [
+              "bricks",
+              "steel",
+              "stone"
+            ]
+          }
+        ]
+      },
+      "text": "the town has piles of {plenty} but no {scarce}, as if the new age passed it by",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "We have so much {plenty} and no {scarce} at all. Did you doze off for a second in god time and miss that we moved on to a new age?",
+        "Every other town builds with {scarce} now. We still stack {plenty} like our great-grandparents. Wake up, holy one, it is a new age.",
+        "Is our god behind the times? Asking for {place}. We have {plenty} enough for a castle and not one piece of {scarce}."
+      ]
+    },
+    {
+      "id": "behind_the_times",
+      "when": {
+        "rule": "behind_age",
+        "min": 300,
+        "ages": [
+          {
+            "good": "bricks",
+            "stage": 4,
+            "old": [
+              "wood",
+              "stone"
+            ]
+          },
+          {
+            "good": "steel",
+            "stage": 6,
+            "old": [
+              "stone",
+              "bricks"
+            ]
+          },
+          {
+            "good": "concrete",
+            "stage": 8,
+            "old": [
+              "bricks",
+              "steel",
+              "stone"
+            ]
+          }
+        ]
+      },
+      "text": "{scarce} is nowhere to be found while {plenty} piles up",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "Our grandparents built with {plenty}. Our grandchildren will ask why we still did.",
+        "The travellers laugh at our {plenty} houses. Send {scarce}, or send better travellers.",
+        "We have entered a new age, holy one. Kindly join us."
+      ]
+    },
+    {
+      "id": "families_outside",
+      "when": {
+        "rule": "homeless",
+        "min": 2
+      },
+      "text": "families in town still sleep outside",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "Some families in {place} still sleep under the sky. You see them, I suppose? From up there you see everything.",
+        "Not everyone in {place} has a roof yet. Just mentioning it.",
+        "There are people camping by the road in {place}. The rain falls on them too, in case nobody told you."
+      ]
+    },
+    {
+      "id": "camp_bigger_than_town",
+      "when": {
+        "rule": "homeless",
+        "min": 4
+      },
+      "text": "many families in town have no roof",
+      "severe": true,
+      "eras": "all",
+      "lines": [
+        "Half the families of {place} sleep in the open. Is this a town or a campsite?",
+        "So many people without a roof. Are you saving the houses for something?",
+        "The camp is bigger than the town. That is not how towns work, holy one."
+      ]
+    },
+    {
+      "id": "idle_hands",
+      "when": {
+        "rule": "unemployed",
+        "min": 3,
+        "share": 0.25
+      },
+      "text": "many people in town have no work",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "Half of {place} stands around with nothing to do. Find them work, or at least a hobby.",
+        "So many idle hands in {place}. Grandmother said the devil finds work for idle hands. Find it first.",
+        "We have more people than jobs. Is that a lesson? I do not understand the lesson."
+      ]
+    },
+    {
+      "id": "fresh_graves",
+      "when": {
+        "rule": "deaths",
+        "min": 2
+      },
+      "text": "the town has buried several people in the last few days",
+      "severe": true,
+      "eras": "all",
+      "lines": [
+        "The graves are fresh and too many. What is happening in {place}?",
+        "We have buried more people this week than we have hands to dig. Stop it, please.",
+        "The bell has rung too often lately. Let it rest a while."
+      ]
+    },
+    {
+      "id": "after_the_fire",
+      "when": {
+        "rule": "fire",
+        "days": 2
+      },
+      "text": "a fire burned in town only days ago",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "And the fire, holy one. Where were you during the fire?",
+        "The smell of smoke is still in every curtain in {place}. Keep the sparks away from us.",
+        "Since the fire nobody in {place} sleeps well. Send rain, or a well, or both."
+      ]
+    },
+    {
+      "id": "empty_chest",
+      "when": {
+        "rule": "treasury",
+        "max": 0,
+        "min_pop": 8
+      },
+      "text": "the town treasury is empty",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "The town chest is empty. Even the mice have moved to a richer town.",
+        "{place} is broke. I mention it in case you have a spare coin up there.",
+        "Taxes in, wages out, nothing left. Is that how heaven keeps its books too?"
+      ]
+    },
+    {
+      "id": "gloomy_town",
+      "when": {
+        "rule": "unhappy",
+        "max": 35
+      },
+      "text": "the whole town is in a gloomy mood",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "Nobody in {place} smiles any more. Is that on purpose?",
+        "The whole town is grumpy. Even the dogs. Especially the dogs.",
+        "The mood in {place} is lower than the river in August."
+      ]
+    },
+    {
+      "id": "no_shrine",
+      "when": {
+        "rule": "no_shrine",
+        "min_pop": 6
+      },
+      "text": "there is no shrine in town to pray at",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "We pray in the open because there is no shrine. You could at least give us a roof to pray under. For you, really.",
+        "No shrine in {place}. I am praying to a tree stump. The stump is very patient.",
+        "If you want more prayers, a shrine would help. Just a thought."
+      ]
+    },
+    {
+      "id": "no_tools",
+      "when": {
+        "rule": "stock_zero",
+        "good": "tools",
+        "min_pop": 6
+      },
+      "text": "the town has run out of {scarce}",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "Not a single tool left in {place}. We are digging with spoons, holy one.",
+        "Our tools have all broken. Our patience is close behind.",
+        "Send tools. Or teach us to build with our fingernails."
+      ]
+    },
+    {
+      "id": "suspiciously_well",
+      "when": {
+        "rule": "plenty",
+        "days": 12,
+        "coins": 400
+      },
+      "text": "the town is doing suspiciously well",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "Everything in {place} is going well. Too well. What are you planning?",
+        "Full stores, full purses, nobody sick. I do not trust it. Is it a trick?",
+        "Thank you for the good times. Please do not take them all back at once."
+      ]
+    },
+    {
+      "id": "grown_up_town",
+      "when": {
+        "rule": "stage_up",
+        "days": 2
+      },
+      "text": "the town has just grown into a bigger place",
+      "severe": false,
+      "eras": "all",
+      "lines": [
+        "{place} has grown so big! Are you proud? You can say it. We will not tell.",
+        "We are a proper town now. The new streets are lovely. Do you need a map?",
+        "{place} has come up in the world. Do not forget us, now that we are important."
+      ]
+    }
+  ]
+}
