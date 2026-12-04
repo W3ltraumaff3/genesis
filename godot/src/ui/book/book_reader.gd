@@ -164,7 +164,7 @@ func show_spread(i: int) -> void:
 
 
 func _title_page() -> void:
-	var art := BookArt.plate(["book_of_the_valley", "great_work"], Vector2(0, 430), "book")
+	var art := BookArt.plate(["book_of_the_valley", "great_work", "tierup"], Vector2(0, 430), "book")
 	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_left.add_child(art)
 	var t := UiKit.label(str(book.get("title", "")), "HeaderLarge")
@@ -267,7 +267,9 @@ func _chapter_page(ch: Dictionary) -> void:
 	prose.add_theme_font_size_override("font_size", 23)
 	prose.add_theme_color_override("font_color", UiTokens.INK)
 	prose.add_theme_constant_override("line_spacing", 6)
-	scroll2.add_child(UiKit.margin(prose, 0, 4, 12, 4))
+	var pad := UiKit.margin(prose, 0, 4, 12, 4)
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # else the wrapped text gets no width
+	scroll2.add_child(pad)
 	var foot := UiKit.label(tr("Chapter %d") % spread, "Caption")
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_right.add_child(foot)
@@ -291,10 +293,9 @@ func _portrait(p: Person) -> Control:
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	n.add_theme_color_override("font_color", UiTokens.INK)
 	v.add_child(n)
-	var born := SimBook.year_of(maxi(0, p.birth_tick))
-	var dates := tr("born in year %d") % born if p.birth_tick >= 0 else tr("came with the founders")
+	var dates := tr("aged %d") % SimBook.lifespan_years(world, p)
 	if not p.alive:
-		dates = tr("✝ aged %d") % SimBook.lifespan_years(world, p)
+		dates = tr("died aged %d") % SimBook.lifespan_years(world, p)
 	var d := UiKit.label(dates, "Caption", true)
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(d)

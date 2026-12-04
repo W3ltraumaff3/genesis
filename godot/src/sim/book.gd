@@ -571,7 +571,8 @@ static func _era(w: World, h: Dictionary, tid: int, idx: int) -> Dictionary:
 	paras.append(" ".join(p))
 	p = []
 	for line in ms_lines.slice(0, 4):
-		p.append(_sentence(str(line)))
+		# Event texts may end in a hint for the player ("! Choose its bonus").
+		p.append(_sentence(str(line).split("! ")[0]))
 	for l in _lines_of(era, ["wedding", "birth", "settlers"]).slice(0, 3):
 		p.append(_sentence(str(l["x"])))
 	if not p.is_empty():
@@ -587,8 +588,8 @@ static func _era(w: World, h: Dictionary, tid: int, idx: int) -> Dictionary:
 	var mc := int(n.get("miracle", 0)) + int(n.get("wrath", 0))
 	if mc > 0:
 		var first_m := "" if mir.is_empty() else " " + _sentence(str(mir[0]["x"]))
-		p.append(_pick(k + "m", ["The god's hand was seen %s." % plural(mc, "time", "times"),
-			"People counted %s." % plural(mc, "miracle", "miracles")]) + first_m)
+		p.append(_pick(k + "m", ["The god's hand was seen %s." % ("once" if mc == 1 else plural(mc, "time", "times")),
+			"People counted %s." % ("a miracle" if mc == 1 else plural(mc, "miracle", "miracles"))]) + first_m)
 	var deaths := _lines_of(era, ["death"])
 	if not deaths.is_empty():
 		p.append(_pick(k + "d", ["The valley mourned: ", "Among those laid to rest: "]) + _lower_first(_sentence(str(deaths[0]["x"]))))

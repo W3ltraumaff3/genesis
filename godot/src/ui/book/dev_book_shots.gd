@@ -151,6 +151,7 @@ func _shots(which: String, w: World) -> void:
 			await _frames(20)
 			await _shot("finale_book_" + k)
 	r.close()
+	ui.book.victory.back()
 	await _frames(20)
 	ui.toggle_register()
 	await _frames(20)

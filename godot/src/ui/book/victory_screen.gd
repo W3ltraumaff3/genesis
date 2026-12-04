@@ -40,8 +40,9 @@ static func tiles(s: Dictionary, local_player: int) -> Array:
 		if int(pl.get("id", 0)) == local_player:
 			faith = int(pl.get("faith", 0))
 	var days := int(s.get("days", 0))
-	var age := [str(days / World.DAYS_PER_YEAR), TranslationServer.translate("years")] if days >= World.DAYS_PER_YEAR \
-		else [str(maxi(1, days)), TranslationServer.translate("days")]
+	var years := days / World.DAYS_PER_YEAR
+	var age := [str(years), TranslationServer.translate("year" if years == 1 else "years")] if days >= World.DAYS_PER_YEAR \
+		else [str(maxi(1, days)), TranslationServer.translate("day" if days <= 1 else "days")]
 	return [age, [str(int(s.get("peak", 0))), TranslationServer.translate("peak population")],
 		[str(maxi(1, int(s.get("generations", 1)))), TranslationServer.translate("generations")],
 		[str(int(s.get("landmarks", 0))), TranslationServer.translate("landmarks")],
@@ -154,6 +155,7 @@ func _tile(value: String, caption: String) -> Control:
 func _players(players: Array) -> Control:
 	var p := PanelContainer.new()
 	p.name = "Players"
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	p.add_theme_stylebox_override("panel", GenesisTheme.flat(Color(UiTokens.WOOD_DEEP, 0.78), Color(UiTokens.GOLD_DEEP, 0.8), 1,
 		UiTokens.RADIUS_M, Vector4(22, 12, 22, 12)))
 	var grid := GridContainer.new()
