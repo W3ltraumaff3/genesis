@@ -384,6 +384,12 @@ static func _stage_wants(w: World, town: Town) -> String:
 		if req.get("coverage", {}).has(k):
 			w.cache["ap_near_%d" % town.id] = (w.structures[open[start % open.size()]] as Structure).entrance
 			return id
+	# Work for the tenants (they leave when there is none).
+	if town.tier >= Town.Tier.INDUSTRIAL_CITY and SimTenants.total(w, town) > 0 and SimTenants.employment(w, town) < 0.6:
+		for row: Array in [["office", 6], ["factory", 4], ["department_store", 3]]:
+			var id := str(row[0])
+			if _count(w, town, id) < int(row[1]) and _can_build(town, id) and _chain_ready(w, town, id) 					and _affordable(w, town, id) and not _site_of(w, town, id):
+				return id
 	return _dense_home(w, town, req)
 
 

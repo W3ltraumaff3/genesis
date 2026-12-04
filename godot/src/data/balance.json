@@ -387,7 +387,7 @@
     "walker_max": 40,
     "mood": {"base": 50.0, "water": 3.0, "no_water": -10.0, "market": 4.0, "health": 4.0, "school": 3.0, "fun": 3.0,
       "transport": 4.0, "power": 4.0, "no_power": -14.0, "safety": 3.0, "no_safety": -6.0, "goods": 4.0, "no_goods": -6.0,
-      "jobs": 4.0, "no_jobs": -8.0, "no_food": -10.0, "tax_high": -3.0, "tax_low": 2.0, "closed": -4.0,
+      "jobs": 4.0, "no_jobs": -5.0, "no_food": -10.0, "tax_high": -3.0, "tax_low": 2.0, "closed": -4.0,
       "beauty_div": 5.0, "beauty_min": -6.0, "beauty_max": 6.0}
   },
   "services": {
