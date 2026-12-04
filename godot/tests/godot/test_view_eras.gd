@@ -270,6 +270,7 @@ func test_landmark_models_fit_their_footprint_and_rise() -> void:
 	assert_true(box.position.x >= -0.01 and box.end.x <= w + 0.01, "fits the footprint in x")
 	assert_near(box.get_center().x, w * 0.5, 0.05, "centred")
 	assert_true(float(m["height"]) > w, "keeps its proportions (taller than wide)")
+	assert_near(float(m["height"]), ViewCatalog.landmark_height("bell_tower"), 0.05, "stretched to the bell tower's height")
 	var rv := LandmarkModels.reveal_mesh("bell_tower", size)
 	assert_true(rv.surface_get_material(0) is ShaderMaterial, "rising variant uses the reveal shader")
 	# The valley shows the model rising on a site and whole when finished.
@@ -299,6 +300,12 @@ func test_landmark_models_fit_their_footprint_and_rise() -> void:
 	b.sync()
 	model = b.node_for(st.id).get_node_or_null("Model") as MeshInstance3D
 	assert_true(model != null and model.mesh == m["mesh"], "the finished landmark shows the model")
+	var floods := b.node_for(st.id).find_children("Flood*", "SpotLight3D", false, false)
+	assert_eq(floods.size(), 2, "floodlights wash the finished model")
+	b.set_night(1.0)
+	assert_true((floods[0] as SpotLight3D).visible and (floods[0] as SpotLight3D).light_energy > 0.0, "lit at night")
+	b.set_night(0.0)
+	assert_false((floods[0] as SpotLight3D).visible, "off by day")
 	b.free()
 	t.free()
 	LandmarkModels.root_dir = saved
@@ -308,9 +315,79 @@ func test_landmark_models_fit_their_footprint_and_rise() -> void:
 	DirAccess.remove_absolute(dir)
 
 
+func test_landmark_models_stack_their_band_to_great_heights() -> void:
+	var tmp := OS.get_environment("TEMP")
+	if tmp == "":
+		tmp = "/tmp"
+	var dir := tmp.path_join("genesis_test_landmarks_tall")
+	var saved := LandmarkModels.root_dir
+	LandmarkModels.root_dir = dir
+	LandmarkModels.clear_cache()
+	_write_test_glb(dir, "sky_spire")
+	var size := ViewCatalog.size_of("sky_spire")
+	# Built on a worker thread while the site is staked out.
+	LandmarkModels.warm("sky_spire", size)
+	var m := LandmarkModels.get_model("sky_spire", size)
+	assert_true(LandmarkModels.get_model("sky_spire", size) == m, "warmed once, then cached")
+	var mesh: ArrayMesh = m["mesh"]
+	var box := mesh.get_aabb()
+	var w := float(size.x) * World.TILE_SIZE
+	var d := float(size.y) * World.TILE_SIZE
+	assert_near(float(m["height"]), ViewCatalog.landmark_height("sky_spire"), 0.1, "the spire reaches its height")
+	assert_near(box.position.y, 0.0, 0.01, "base on the ground")
+	assert_true(box.position.x >= -0.01 and box.end.x <= w + 0.01 and box.position.z >= -0.01 and box.end.z <= d + 0.01,
+		"stacking keeps the footprint (%s)" % box)
+	# A 12-triangle box: cut twice and its band repeated -> more triangles,
+	# every one of them whole (no degenerate slivers from the cuts).
+	var arr := mesh.surface_get_arrays(0)
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	assert_true(idx.size() / 3 > 12, "the band is stacked (%d triangles)" % (idx.size() / 3))
+	var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var bad := 0
+	for i in nrm.size():
+		if absf(nrm[i].length() - 1.0) > 0.01:
+			bad += 1
+	assert_eq(bad, 0, "normals stay unit length")
+	# The plan stretches the stack mildly and stacks the rest.
+	var plan := LandmarkModels._plan(AABB(Vector3.ZERO, Vector3(10, 20, 10)), ViewCatalog.landmark_shape("sky_spire"))
+	assert_true(int(plan["n"]) >= 1 and float(plan["b"]) <= LandmarkModels.MAX_STRETCH, "stack plan %s" % plan)
+	assert_near(20.0 * float(plan["b"]) * (1.0 + float(plan["n"]) * 0.6), 170.0, 0.1, "the plan lands on the height")
+	var small := LandmarkModels._plan(AABB(Vector3.ZERO, Vector3(10, 20, 10)), {"height": 26.0, "band": [0.2, 0.8]})
+	assert_near(float(small.get("k", 0.0)), 1.3, 0.001, "a small gap is a plain stretch")
+	var podium := LandmarkModels._plan(AABB(Vector3.ZERO, Vector3(10, 5, 10)), {"height": 28.0, "podium": 16.0, "max_stretch": 2.5})
+	assert_near(float(podium["lift"]), 16.0, 0.001, "a podium lifts the model")
+	assert_near(5.0 * float(podium["k"]) + 16.0, 28.0, 0.001, "model and podium make the height")
+	var site := BuildingKit.build("grand_opera", 2, 1, {"model_height": 28.0, "progress": 0.9})
+	var done := BuildingKit.build("grand_opera", 3, 1, {"model_height": 28.0, "progress": 1.0})
+	assert_true((done["mesh"] as ArrayMesh).get_aabb().end.y >= 16.0, "the finished podium carries the model")
+	assert_true((site["mesh"] as ArrayMesh).get_aabb().size.y > 10.0, "the podium rises with the site")
+	assert_true(verts.size() > 0)
+	# Tall landmarks keep the full model farther out before the far LOD.
+	assert_true(ValleyBuildings.landmark_lod_at(170.0) > ValleyBuildings.landmark_lod_at(10.0), "the spire switches LOD later")
+	assert_true(ValleyBuildings.landmark_lod_at(10.0) >= ValleyBuildings.LANDMARK_LOD, "never earlier than the default")
+	LandmarkModels.root_dir = saved
+	LandmarkModels.clear_cache()
+	DirAccess.remove_absolute(dir.path_join("sky_spire").path_join("sky_spire.glb"))
+	DirAccess.remove_absolute(dir.path_join("sky_spire"))
+	DirAccess.remove_absolute(dir)
+
+
+func test_landmark_heights_rank_the_skyline() -> void:
+	# Each stage's landmark outgrows the last tall one, and the finale tops
+	# a 32-storey joined skyscraper with its mast.
+	assert_true(ViewCatalog.landmark_height("sky_spire") > ViewCatalog.landmark_height("radio_tower") * 2.0, "the spire is the finale")
+	var tower := BuildingKit.build("skyscraper", 3, 4, {"level": 8, "size": Vector2i(8, 6)})
+	assert_true(ViewCatalog.landmark_height("sky_spire") > float(tower["height"]) + 20.0,
+		"the Sky Spire tops the tallest home (%.0f m)" % float(tower["height"]))
+	for id in KitLandmarks.IDS:
+		assert_true(ViewCatalog.landmark_height(id) > 0.0, "%s has a height" % id)
+
+
 func test_landmark_stand_ins_reveal_bottom_up() -> void:
 	for id in KitLandmarks.IDS:
 		var done := BuildingKit.build(id, 3, 2)
+		assert_near(float(done["height"]), ViewCatalog.landmark_height(id), 0.05, "%s stand-in has the model's height" % id)
 		var mid := BuildingKit.build(id, 2, 2)
 		assert_true(float(mid["height"]) < float(done["height"]), "%s rises inside scaffolding" % id)
 		assert_true((done["lights"] as PackedVector3Array).size() + (done["glows"] as PackedVector3Array).size() > 0, "%s lights up" % id)
