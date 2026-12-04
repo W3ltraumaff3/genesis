@@ -27,7 +27,7 @@ const ART := {
 	# queue (C1); `_art_for` falls back to an existing card until then.
 	"landmark_done": "landmark_done", "landmark_bonus": "landmark_choice", "research_done": "research_done",
 	"upkeep_unpaid": "petition", "homes_joined": "arrival",
-	# Co-op (ui.md §11): own card art when the GPU queue (C1) delivered it, else a related card.
+	# Co-op (ui.md §11c): own card art when the GPU queue (C1) delivered it, else a related card.
 	"cross_town_wedding": "cross_town_wedding", "towns_merged": "festival", "trade_offered": "trade_caravan",
 	"trade_accepted": "trade_caravan", "contract_proposed": "trade_caravan", "contract_started": "trade_caravan",
 	"contract_missed": "petition", "contract_ended": "trade_caravan", "merge_proposed": "festival", "contribution": "trade_caravan",
@@ -314,6 +314,36 @@ static func make(kind: String, tick: int, town: int, title: String, text: String
 		"actionable": false, "actions": []}
 
 
+## A prayer reaction's title from its data, so every line of a batched card
+## ("2 prayers were answered") names the villager and quotes them:
+## 'Ada Webb thanks the god: "..."' / 'Ada Webb sighs: "..."'. "" otherwise.
+static func _prayer_words(w: World, kind: String, e: Dictionary, people: Array) -> String:
+	if not (kind in ["petition_answered", "petition_expired"]) or people.is_empty() or w == null:
+		return ""
+	var d: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}
+	var words := str(d.get("thanks" if kind == "petition_answered" else "sigh", "")).strip_edges()
+	var p: Person = w.people.get(int(people[0]))
+	if words == "" or p == null:
+		return ""
+	var fmt := tr_("%s thanks the god: \"%s\"") if kind == "petition_answered" else tr_("%s sighs: \"%s\"")
+	return fmt % [SimEvents.full_name(p), words]
+
+
+## The finale's card (ui.md §12): one key per completion, so the event and
+## BookUi's watcher (which also sees a client's published history) make one.
+static func valley_card(w: World, tick: int, town_id: int) -> Dictionary:
+	var t: Town = w.towns.get(town_id) if w != null else null
+	var card := make(EventCards.VALLEY_COMPLETE, tick, town_id, tr_("The valley is complete"),
+		tr_("%s finished the Great Work. Read the Book of the Valley: the whole story of your families.")
+		% (t.name if t != null else tr_("The valley")), [])
+	card["key"] = "valley_complete:%d" % tick
+	card["art"] = _art_for("great_work", "tierup")
+	card["glyph"] = "crown"
+	card["actionable"] = true
+	card["news"] = true
+	return card
+
+
 ## Card from a SIM-LIFE event dictionary.
 static func from_event(w: World, e: Dictionary) -> Dictionary:
 	var kind := str(e.get("kind", e.get("type", ""))).to_lower()
@@ -333,6 +363,9 @@ static func from_event(w: World, e: Dictionary) -> Dictionary:
 		text = tr_(str(FLAVOR.get(kind, "")))
 	if title == "":
 		title = _default_title(w, kind, people)
+	var said := _prayer_words(w, kind, e, people)
+	if said != "":
+		title = said
 	if title == "" and text == "":
 		return {}
 	var card := make(kind, int(e.get("tick", w.tick)), int(e.get("town", 0)), title, text, people)
@@ -346,6 +379,8 @@ static func from_event(w: World, e: Dictionary) -> Dictionary:
 	if kind == "landmark_done":
 		card["actionable"] = true
 		card["landmark"] = str(edata.get("landmark", ""))
+	if kind == EventCards.VALLEY_COMPLETE:
+		return valley_card(w, int(e.get("tick", w.tick)), int(e.get("town", 0)))
 	card["quiet"] = kind in QUIET
 	card["news"] = kind in NEWS
 	var data: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}

@@ -7,7 +7,7 @@ extends PanelContainer
 ## (typing indicator, offline fallback). Building: state and construction
 ## needs ("Waiting for 8 stone"), residents/workers, coverage, condition,
 ## demolish/upgrade. Town: overview, stock, policies, alerts.
-## Co-op (ui.md §11): relatives in another town say where they live
+## Co-op (ui.md §11c): relatives in another town say where they live
 ## ("(in Oakford)"); a shareable service has a "Shared with neighbours"
 ## toggle and lists the towns it also serves; a site of another god's town
 ## takes materials from the player's towns ("Send materials…"); every site
@@ -436,7 +436,7 @@ func _build_person(w: World, p: Person) -> void:
 		_build_chat(w, p)
 
 
-## Dream: the life goal, how it is going and the last outcome (ui.md §12).
+## Dream: the life goal, how it is going and the last outcome (ui.md §11b).
 func _build_dream(w: World, p: Person) -> void:
 	if not p.alive or p.stage < Person.Stage.ADULT:
 		return
@@ -818,7 +818,7 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 	_body.add_child(row)
 
 
-# --- co-op: contributions, sharing, sending materials (ui.md §11) ---------------------------
+# --- co-op: contributions, sharing, sending materials (ui.md §11c) ---------------------------
 
 ## "Oakford sent 30 stone, 10 wood" per contributing town (by town id).
 static func contribution_lines(w: World, s: Structure) -> Array[String]:

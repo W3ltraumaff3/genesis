@@ -2,7 +2,7 @@ class_name OverlayBar
 extends VBoxContainer
 ## Overlay toggles (bottom left): water, faith, market, healer and school
 ## coverage, beauty, happiness heat, jobs, territory/devotion and deposits
-## (with a colour key, ui.md §11). The active
+## (with a colour key, ui.md §11c). The active
 ## overlay is projected onto the terrain by GameUi.ghost, with a legend card.
 ## O cycles through them.
 

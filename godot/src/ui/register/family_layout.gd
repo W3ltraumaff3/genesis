@@ -4,7 +4,7 @@ extends RefCounted
 ## children centred below their parents (a tidy tree), deceased kept with
 ## their years, partners who married in marked with their own family so the
 ## view can link to it. Relatives living in another town keep their place
-## in the tree; the card names their town (town_caption, ui.md §11).
+## in the tree; the card names their town (town_caption, ui.md §11c).
 ##
 ## compute() returns:
 ##   nodes:   { pid: { "x": float (slot units), "gen": int, "external": bool,

@@ -1,5 +1,5 @@
 extends TestCase
-## Speech bubbles on the map (ui.md §11): BubblePicker sources (chats,
+## Speech bubbles on the map (ui.md §11b): BubblePicker sources (chats,
 ## flirts, grumbles, events), the cap, one bubble per person, the person
 ## cooldown and the gap between new bubbles, events before chats, the
 ## selected villager first, off-screen speakers, text from the AI cache;

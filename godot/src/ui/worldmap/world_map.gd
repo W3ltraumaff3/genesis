@@ -3,7 +3,7 @@ extends UiWindow
 ## World map (M): the region from above with towns and their land, roads,
 ## trade flows between towns (ECON: `World.trade_routes`) and each god's
 ## believers (devotion of the residents). Click a town to switch to it, or
-## anywhere to move the camera there. Co-op (ui.md §11): deposit markers per
+## anywhere to move the camera there. Co-op (ui.md §11c): deposit markers per
 ## site and in the wild (rich bigger), a free site's deposits in its label,
 ## tooltip and the founding dialogs, the valley stage and a Trade button.
 

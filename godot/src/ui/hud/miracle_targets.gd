@@ -7,7 +7,7 @@ extends RefCounted
 ## Pure and static: candidate lists come from the local world, the host
 ## validates the command again. Courtship rules are SIM's own helpers
 ## (SimSocial.can_court, are_kin, crush_of), never copied here; partners
-## may come from a town linked by road (SimCrossTown.linked, ui.md §11).
+## may come from a town linked by road (SimCrossTown.linked, ui.md §11c).
 
 ## Power targets that act on a person (or, for "household", their household).
 const PERSON_KINDS: Array[String] = ["person", "household"]

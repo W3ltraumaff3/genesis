@@ -197,10 +197,11 @@ static func stack(c: BuildingKit.Ctx, p: Vector3, r: float, h: float, key: Strin
 static func street_lamp(c: BuildingKit.Ctx, p: Vector3, modern := false) -> void:
 	var b := c.b
 	if modern:
+		# The arm runs along the street (+X) so the lamp stays on the lot.
 		b.cylinder("steel", p, 0.08, 0.06, 5.5, 6, Color(0.5, 0.52, 0.55), false)
-		b.beam("steel", p + Vector3(0, 5.4, 0), p + Vector3(0, 5.6, 1.1), 0.08, Color(0.5, 0.52, 0.55))
-		b.box("lamp", p + Vector3(-0.15, 5.45, 0.9), p + Vector3(0.15, 5.55, 1.35), Color(1.0, 0.9, 0.7))
-		c.glow(p + Vector3(0, 5.3, 1.1))
+		b.beam("steel", p + Vector3(0, 5.4, 0), p + Vector3(1.0, 5.6, 0), 0.08, Color(0.5, 0.52, 0.55))
+		b.box("lamp", p + Vector3(0.8, 5.45, -0.15), p + Vector3(1.25, 5.55, 0.15), Color(1.0, 0.9, 0.7))
+		c.glow(p + Vector3(1.0, 5.3, 0))
 	else:
 		b.cylinder("iron", p, 0.12, 0.12, 0.5, 8, IRON)
 		b.cylinder("iron", p + Vector3(0, 0.5, 0), 0.06, 0.045, 2.6, 6, IRON, false)

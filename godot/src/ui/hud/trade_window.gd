@@ -1,6 +1,6 @@
 class_name TradeWindow
 extends UiWindow
-## Trade window (K, ui.md §11): offers between towns, standing contracts,
+## Trade window (K, ui.md §11c): offers between towns, standing contracts,
 ## caravans on the road, the towns of the valley (deposits, links, merging)
 ## and the valley's progress with the Great Work. Reads the replica through
 ## pure SIM helpers and sends commands through GameUi.submit, so it works the

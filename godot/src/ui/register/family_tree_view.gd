@@ -5,7 +5,7 @@ extends VBoxContainer
 ## greyed with their years, married-in partners linking to their own family,
 ## and optional friend/rival lines. Drag to pan, wheel to zoom. Relatives
 ## living in another town than the selected one show it under their name
-## ("in Oakford", ui.md §11).
+## ("in Oakford", ui.md §11c).
 
 const SLOT := 186.0
 const ROW := 150.0

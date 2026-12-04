@@ -1,8 +1,8 @@
 extends TestCase
 ## Wire and save codecs carry every stream's additions side by side
-## (networking.md protocol 9+): co-op state (economy.md §6b) and the living
-## villagers' life goals (ai.md §12) in one world, through a snapshot, a delta
-## and a save.
+## (networking.md protocol 10): co-op state (economy.md §6b), the living
+## villagers' life goals (ai.md §12) and the valley's history (simulation.md
+## §15) in one world, through a snapshot, a delta and a save.
 
 const AREAS := ["net"]
 
@@ -40,9 +40,19 @@ func _stamp(w: World, n: int) -> void:
 	p.life_goal = {"id": "marry", "target": 0, "since": w.tick, "until": w.tick + 500, "by": "fallback", "base": n}
 	p.goal_offer = {"options": [{"id": "own_home"}, {"id": "marry"}], "until": w.tick + 40}
 	p.goal_history = [{"id": "own_home", "state": "fulfilled", "tick": n}] as Array[Dictionary]
+	# The valley's history: the host keeps the record, clients get the view.
+	var h := SimHistory.of(w)
+	h["rev"] = 5 + n
+	h["peak"] = 40 + n
+	(h["ms"] as Array).append({"kind": "towns_merged", "tick": n, "text": "Twinford"})
+	SimHistory.publish(w, true)
 
 
-func _same(r: World, w: World, what: String) -> void:
+func _same(r: World, w: World, what: String, save: bool = false) -> void:
+	if save:
+		assert_eq(str(r.history), str(w.history), "%s: history" % what)
+	else:
+		assert_eq(str(r.history_view), str(w.history_view), "%s: history view" % what)
 	assert_eq(r.deposits, w.deposits, "%s: deposits" % what)
 	assert_eq(r.deals, w.deals, "%s: deals" % what)
 	assert_eq(r.contracts, w.contracts, "%s: contracts" % what)
@@ -76,9 +86,11 @@ func test_schema_has_every_stream() -> void:
 		assert_has(NetCodec.schema("structures"), f, "co-op structure field")
 	for f in ["life_goal", "goal_offer", "goal_history"]:
 		assert_has(NetCodec.schema("people"), f, "life goal field")
+	assert_has(world, "history_view", "history view")
+	assert_false(world.has("history"), "the full history stays on the host")
 
 
-func test_snapshot_carries_both_streams() -> void:
+func test_snapshot_carries_every_stream() -> void:
 	var w := _world()
 	var d := NetCodec.decode_snapshot(NetCodec.snapshot_of(w, 1))
 	assert_false(d.has("error"), "decodes: %s" % d.get("error", ""))
@@ -88,7 +100,7 @@ func test_snapshot_carries_both_streams() -> void:
 	assert_eq(NetCodec.world_hash(d["world"]), NetCodec.world_hash(w), "hash")
 
 
-func test_delta_carries_both_streams() -> void:
+func test_delta_carries_every_stream() -> void:
 	var host := _world()
 	var tracker := NetDeltaTracker.new()
 	tracker.reset(host)
@@ -104,8 +116,8 @@ func test_delta_carries_both_streams() -> void:
 	assert_eq(rep.state_hash(), NetCodec.world_hash(host), "replica equals host")
 
 
-func test_save_carries_both_streams() -> void:
+func test_save_carries_every_stream() -> void:
 	var w := _world()
 	var back := SimCodec.decode(SimCodec.encode(w))
-	_same(back, w, "save")
+	_same(back, w, "save", true)
 	assert_eq(SimCodec.state_hash(back), SimCodec.state_hash(w), "save hash")

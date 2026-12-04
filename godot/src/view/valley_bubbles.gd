@@ -1,6 +1,6 @@
 class_name ValleyBubbles
 extends CanvasLayer
-## Speech bubbles above villagers (ui.md §11): BubblePicker chooses who says
+## Speech bubbles above villagers (ui.md §11b): BubblePicker chooses who says
 ## what every 0.25 s; this layer draws the few active bubbles as small
 ## parchment panels with a tail, placed each frame above the villager's head
 ## (Camera3D.unproject_position), fading in, out and with distance. On the

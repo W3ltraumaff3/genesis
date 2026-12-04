@@ -316,7 +316,7 @@ func test_nudge_partners_follow_the_courtship_rules() -> void:
 
 
 ## Singles of a town linked by road are offered too, their town in the row
-## (ui.md §11); a crush across the road reads "Sweet on".
+## (ui.md §11c); a crush across the road reads "Sweet on".
 func test_nudge_partners_include_a_linked_town() -> void:
 	var w := SimSetup.start_new_world(192, 36, "coop", [1, 2, 3], "wagon", "normal", true)
 	Sim.step(w)

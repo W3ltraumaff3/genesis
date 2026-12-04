@@ -1,5 +1,5 @@
 extends TestCase
-## Trade window (ui.md §11): builds for host and client, the offer and
+## Trade window (ui.md §11c): builds for host and client, the offer and
 ## contract composers validate against the replica, incoming offers can be
 ## accepted or declined, contracts, caravans, towns with deposits and
 ## merging, the valley; co-op event cards.

@@ -216,6 +216,29 @@ func test_prayers_sorted_by_urgency() -> void:
 	assert_eq(str(list[0]["kind"]), "heal", "most urgent first")
 
 
+func test_batched_thanks_name_each_villager() -> void:
+	var a := _person("Ash", Person.Sex.MALE, 40.0)
+	var b := _person("Birch", Person.Sex.FEMALE, 33.0)
+	# The second event's text is bare (as a test fixture once had it): the
+	# card still names her and quotes her thanks.
+	var e1 := {"id": 9001, "kind": "petition_answered", "tick": _w().tick, "town": ui.town_id, "people": [a.id],
+		"text": "%s thanks the god: \"Healed!\"" % SimEvents.full_name(a), "data": {"thanks": "Healed!"}}
+	var e2 := {"id": 9002, "kind": "petition_answered", "tick": _w().tick, "town": ui.town_id, "people": [b.id],
+		"text": "thanks", "data": {"thanks": "You heard me!"}}
+	var c1 := EventFeed.from_event(_w(), e1)
+	var c2 := EventFeed.from_event(_w(), e2)
+	assert_eq(str(c2["title"]), "%s thanks the god: \"You heard me!\"" % SimEvents.full_name(b), "her own words")
+	ui.cards.queue.clear()
+	ui.cards._enqueue(c1)
+	assert_true(ui.cards._merge(c2), "the second thanks joins the first card")
+	var text := str(ui.cards.queue[0]["text"])
+	assert_true(text.contains(a.first_name) and text.contains("Healed!"), "first line: " + text)
+	assert_true(text.contains(b.first_name) and text.contains("You heard me!"), "second line: " + text)
+	var e3 := {"id": 9003, "kind": "petition_expired", "tick": _w().tick, "town": ui.town_id, "people": [b.id],
+		"text": "x", "data": {"sigh": "Nobody listens."}}
+	assert_eq(str(EventFeed.from_event(_w(), e3)["title"]), "%s sighs: \"Nobody listens.\"" % SimEvents.full_name(b), "sighs too")
+
+
 func test_prayer_card_answers_through_the_card_queue() -> void:
 	var a := _person("Ash", Person.Sex.MALE, 40.0)
 	a.needs["health"] = 30.0

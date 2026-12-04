@@ -4,7 +4,7 @@ extends VBoxContainer
 ## age and stage, household, home, job, happiness bar, top need and status
 ## icons, and their dream (life goal, faith_and_goals.md §8). Quick filters: needs attention, unemployed, children, elders,
 ## leaving, single (free to court), feuding, by town, plus a name search.
-## With "All towns" a Town column names each person's town (ui.md §11).
+## With "All towns" a Town column names each person's town (ui.md §11c).
 ## Click a row to focus the camera and open the inspector; double-click to
 ## follow; the row's sparkle button opens Miracles with them as the target.
 
@@ -358,7 +358,7 @@ func _fill(w: World, it: TreeItem, p: Person) -> void:
 
 
 ## The register's Dream cell: the goal's short text, "Deciding…" while an
-## offer is pending, else "" (ui.md §11).
+## offer is pending, else "" (ui.md §11b).
 static func goal_text(w: World, p: Person) -> String:
 	if p == null or not p.alive:
 		return ""

@@ -6,7 +6,7 @@ extends RefCounted
 ## kind -> PackedByteArray/PackedFloat32Array of size*size, 0..255 or 0..1),
 ## else it is derived from the catalog radii of finished buildings. Beauty,
 ## happiness, jobs and territory/devotion are derived from contract fields.
-## Deposits (economy.md §6b.1, ui.md §11) are World.deposits patches drawn as
+## Deposits (economy.md §6b.1, ui.md §11c) are World.deposits patches drawn as
 ## tinted discs: solid when rich, hatched and lighter when poor.
 
 const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "beauty", "happiness", "jobs", "territory", "deposits"]

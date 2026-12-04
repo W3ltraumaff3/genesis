@@ -14,7 +14,7 @@
       "settlers_waiting": true, "player_arrived": true, "player_joined_town": true, "petition": true,
       "birth": true, "death": true, "wedding": true, "feud_started": true, "emigration_warning": true,
       "first_built": true, "tier_up": true, "goal": true, "trader": true, "market_open": true,
-      "scenario_won": true, "scenario_lost": true, "rivals_won": true,
+      "scenario_won": true, "scenario_lost": true, "rivals_won": true, "valley_complete": true,
       "fire": true, "disaster": true, "outbreak": true, "landmark_done": true, "upkeep_unpaid": true,
       "research_done": false, "landmark_phase": false, "landmark_bonus": false, "homes_joined": false, "upkeep_paid": false,
       "upgrade_started": false,
@@ -31,7 +31,7 @@
       "feud_started": "a feud broke out", "emigration_warning": "a family wants to leave", "first_built": "a new building",
       "tier_up": "the settlement grew", "goal": "a goal reached", "trader": "a trader arrived", "market_open": "the market opened",
       "scenario_won": "the scenario is won", "scenario_lost": "the scenario is lost", "rivals_won": "a god has won",
-      "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads",
+      "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads", "valley_complete": "the valley is complete",
       "trade_offered": "a trade offer", "contract_proposed": "a contract offer", "merge_proposed": "a town wants to grow together",
       "cross_town_wedding": "a wedding between towns", "towns_merged": "two towns became one",
       "landmark_done": "a landmark is finished", "upkeep_unpaid": "the treasury can't pay the upkeep"

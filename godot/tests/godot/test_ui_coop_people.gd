@@ -1,5 +1,5 @@
 extends TestCase
-## Co-op people and places in the UI (ui.md §11): nudge partners from a
+## Co-op people and places in the UI (ui.md §11c): nudge partners from a
 ## linked town with their town in the row, the register and family tree
 ## naming other towns, the inspector's "(in Oakford)", sharing toggle and
 ## "Send materials…" rows (each validated before it is sent), contributions

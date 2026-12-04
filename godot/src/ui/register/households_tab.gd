@@ -3,7 +3,7 @@ extends VBoxContainer
 ## Register, Households tab: family name, members, home, purse, pantry days,
 ## mood bar and the reasons behind it. Click to inspect the household.
 ## With several towns a picker shows this town, all towns (with a Town
-## column) or one other town (ui.md §11).
+## column) or one other town (ui.md §11c).
 
 ## TOWN is last: the tree only has it while "All towns" is picked.
 enum Col { NAME, MEMBERS, HOME, PURSE, PANTRY, MOOD, REASONS, TOWN }

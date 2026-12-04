@@ -60,6 +60,8 @@ var _choice_shown: Dictionary = {}
 var tutorial: TutorialCards
 var help: HelpOverlay
 var session_banner: SessionBanner
+## The finale and the Book of the Valley (victory screen, reader, export).
+var book: BookUi
 var left_column: VBoxContainer
 var right_column: VBoxContainer
 ## Folds the top bar on narrow screens (runs after every hud_top refresh).
@@ -210,6 +212,9 @@ func _build() -> void:
 	add_child(powers.quick_panel)
 	move_child(powers.quick_panel, powers.get_index())
 	add_child(build_tool.tip_panel())
+	book = BookUi.new()
+	book.ui = self
+	add_child(book)
 
 
 func world() -> World:
@@ -803,7 +808,7 @@ func toggle_world_map() -> void:
 		world_map.open()
 
 
-## Trade window (K): offers, contracts, caravans, towns, the valley (ui.md §11).
+## Trade window (K): offers, contracts, caravans, towns, the valley (ui.md §11c).
 func toggle_trade(tab: int = -1) -> void:
 	if trade.visible and tab < 0:
 		trade.close()
