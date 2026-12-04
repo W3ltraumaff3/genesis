@@ -560,3 +560,45 @@ func test_bot_builds_industry_and_dense_homes() -> void:
 		if int(SimCatalog.building(id).get("tier_index", 0)) >= Town.Tier.INDUSTRIAL_CITY:
 			modern += 1
 	assert_true(modern >= 2, "the bot builds stage 7-8 buildings (%s)" % [placed.keys()])
+
+
+func test_bot_lays_an_access_road_and_clears_a_garden() -> void:
+	# Land far from any road: the healer finds no spot there, so the bot lays
+	# the shortest dirt road from the town's roads to a spot, after which
+	# the healer fits.
+	town.tier = Town.Tier.TOWN
+	for t in ["herb_lore", "masonry", "tool_making"]:
+		_know(t)
+	town.stock["wood"] = 500
+	town.stock["stone"] = 500
+	town.stock["tools"] = 50
+	var far := Vector2i(-1, -1)
+	var codes := {}
+	for r in range(6, 30):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var t := town.center + Vector2i(dx, dy)
+				if far.x >= 0 or maxi(absi(dx), absi(dy)) != r or not w.in_bounds(t.x, t.y):
+					continue
+				var code := str(SimCommands.check_placement(w, town, "healer", t, 0).get("code", ""))
+				codes[code] = int(codes.get(code, 0)) + 1
+				if code == "no_road" and not SimAutoPlayer._road_near(w, t, Vector2i(2, 2), 4):
+					far = t
+	assert_true(far.x >= 0, "land off the roads %s" % [codes])
+	assert_false(bool(SimSetup.find_spot(w, town, "healer", far, 2)["ok"]), "no healer spot there yet")
+	var cmds := SimAutoPlayer.access_road(w, town, "healer", far, 2)
+	assert_true(cmds.size() >= 1, "an access road")
+	for c in cmds:
+		assert_eq(str(c["type"]), "place_blueprint")
+		assert_true(bool(SimCommands.execute(w, 1, c)["ok"]), "every road tile can be placed")
+	assert_true(bool(SimSetup.find_spot(w, town, "healer", far, 2)["ok"]), "the healer fits beside the new road")
+	# A crowded corner: a garden by the road is cleared for the service.
+	var g := _done("garden")
+	var by_road := SimAutoPlayer._road_near(w, g.tile, g.footprint, 2)
+	var room := SimAutoPlayer._make_room(w, town, "healer", g.tile, 3)
+	if by_road:
+		assert_eq(int(room.get("structure", 0)), g.id, "the garden by the road is cleared")
+		assert_eq(SimAutoPlayer._make_room(w, town, "healer", g.tile, 3), {}, "one clearing a day")
+	else:
+		assert_eq(room, {}, "a garden off the roads stays")
+	assert_eq(SimAutoPlayer._make_room(w, town, "cottage", g.tile, 3), {}, "never for homes")
