@@ -36,8 +36,8 @@ const FALLBACK := {
 	# Stage landmarks (plan §5).
 	"founders_totem": [3, 3, "landmarks"], "stone_circle": [5, 5, "landmarks"], "bell_tower": [3, 3, "landmarks"],
 	"clock_tower": [4, 4, "landmarks"], "cathedral": [6, 8, "landmarks"], "observatory": [5, 5, "landmarks"],
-	"crystal_palace": [8, 5, "landmarks"], "radio_tower": [4, 4, "landmarks"], "grand_opera": [7, 6, "landmarks"],
-	"sky_spire": [8, 8, "landmarks"],
+	"crystal_palace": [12, 10, "landmarks"], "radio_tower": [4, 4, "landmarks"], "grand_opera": [7, 6, "landmarks"],
+	"sky_spire": [12, 12, "landmarks"],
 }
 
 ## Ids drawn as connected networks: each tile links to neighbours of the
