@@ -1,6 +1,6 @@
 class_name KitWorks
 extends RefCounted
-## Production chains and the camp (graphics.md §7): tent and campfire;
+## Production chains and the camp (graphics.md §8): tent and campfire;
 ## clay pit, brickworks, iron mine, smithy (stage 5); sand pit, glassworks,
 ## sheep farm, weaver (stage 6); factory, coal mine, steel mill (stage 7);
 ## power plant (stage 8); cement works (stage 9). Same frame as BuildingKit

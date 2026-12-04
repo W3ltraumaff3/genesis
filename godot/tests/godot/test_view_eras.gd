@@ -1,5 +1,5 @@
 extends TestCase
-## VIEW: later-era buildings of the BuildingKit (graphics.md §7): every new
+## VIEW: later-era buildings of the BuildingKit (graphics.md §8): every new
 ## id at every construction stage, home levels 1-8 on the same lot and on
 ## joined lots, shared materials, triangle budgets, smoke and night lights,
 ## network tiles, landmark models and their stand-ins.

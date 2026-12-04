@@ -1,6 +1,6 @@
 class_name KitCivic
 extends RefCounted
-## Services and civic buildings of the later eras (graphics.md §7): guild
+## Services and civic buildings of the later eras (graphics.md §8): guild
 ## hall, library and aqueduct (early modern), rail station and hospital
 ## (industrial), tram stop, department store, fire and police stations
 ## (electric), office, university and stadium (modern), park plaza. Same

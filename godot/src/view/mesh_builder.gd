@@ -219,7 +219,7 @@ func cylinder(key: String, base: Vector3, r0: float, r1: float, h: float, segs: 
 				tri(key, base, p01, p00, col)
 
 
-## Facade wall (graphics.md §7): a quad in the current frame from x 0..L at
+## Facade wall (graphics.md §8): a quad in the current frame from x 0..L at
 ## z = 0 (outward +Z), y0..y1, whose shader draws windows on `bays` bays per
 ## L and floors from y0 up. UV = metres (u from the left edge, v = -height
 ## above y0), UV2.y = bay width.

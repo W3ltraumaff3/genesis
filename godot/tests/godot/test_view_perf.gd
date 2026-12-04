@@ -579,7 +579,7 @@ func test_hitch_log_is_capped() -> void:
 	DirAccess.remove_absolute(log.path)
 
 
-# --- dense modern district (graphics.md §7) -----------------------------------------
+# --- dense modern district (graphics.md §8) -----------------------------------------
 
 ## 288 homes at levels 6-8 (apartments, high-rises, skyscrapers) on 2x3 lots
 ## plus joined blocks: the shader draws the windows, near-only detail sits in

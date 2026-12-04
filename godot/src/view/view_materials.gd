@@ -164,7 +164,7 @@ static func set_night(v: float) -> void:
 
 
 ## Building kit materials by surface key (see BuildingKit). Kinds 15+ are the
-## later eras (graphics.md §7): brick, dressed stone (ashlar), cast iron,
+## later eras (graphics.md §8): brick, dressed stone (ashlar), cast iron,
 ## concrete, steel, asphalt, slate, copper, paving, rail ballast.
 const KINDS := {
 	"plaster": 0, "timber": 1, "roof": 2, "stone": 3, "planks": 4, "thatch": 5,
@@ -183,7 +183,7 @@ const KIND_TEXTURE := {
 ## Facade materials: a wall kind with windows drawn by the shader on a grid
 ## of bays (UV2.y = bay width in metres) and floors (`floor_h`), so a tall
 ## building is a few quads and still shows hundreds of windows that light up
-## at night (graphics.md §7). key -> [wall key, mode, floor_h, win (w, h, sill
+## at night (graphics.md §8). key -> [wall key, mode, floor_h, win (w, h, sill
 ## as fractions of bay and floor, pane size m), night colour].
 ## Modes: 1 punched windows, 2 ribbon windows, 3 curtain wall, 4 factory sash.
 const FACADES := {

@@ -1,6 +1,6 @@
 class_name KitLandmarks
 extends RefCounted
-## Procedural stand-ins for the ten stage landmarks (plan §5, graphics.md §7)
+## Procedural stand-ins for the ten stage landmarks (plan §5, graphics.md §8)
 ## until their Pixal3D model exists (LandmarkModels). Every landmark draws
 ## stakes (stage 0), a foundation with materials (1), the finished building
 ## revealed bottom-up to 45 % inside scaffolding (2) and the finished

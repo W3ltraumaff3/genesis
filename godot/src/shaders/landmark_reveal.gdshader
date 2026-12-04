@@ -1,5 +1,5 @@
 // A landmark model (Pixal3D GLB) rising bottom-up while it is built
-// (graphics.md §7): the look of the model's StandardMaterial3D (albedo,
+// (graphics.md §8): the look of the model's StandardMaterial3D (albedo,
 // normal and roughness maps) with everything above the per-instance
 // `reveal_y` (metres above the building base) discarded, and a warm band of
 // fresh work along the cut.

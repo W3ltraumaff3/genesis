@@ -1,6 +1,6 @@
 class_name KitLines
 extends RefCounted
-## Network tiles (graphics.md §7): rail track, power lines, avenues and the
+## Network tiles (graphics.md §8): rail track, power lines, avenues and the
 ## monorail. Each tile joins the neighbours given by the link mask (E 1,
 ## W 2, S 4, N 8; -1 unknown = a straight piece along X): a straight piece,
 ## a quarter curve between two perpendicular links, or stubs from the centre

@@ -1,5 +1,5 @@
 extends SceneTree
-## Building gallery for visual review of BuildingKit (graphics.md §7): a flat
+## Building gallery for visual review of BuildingKit (graphics.md §8): a flat
 ## meadow with the given buildings in a row along a paved street (fronts face
 ## the street, +Z), rendered by the real valley (lighting, sky, shadows,
 ## night lights). Needs a GPU (run without --headless); take the GPU lock
@@ -17,7 +17,7 @@ extends SceneTree
 ## `levels=1,2,..` draws the first id at each home level (upgrade in place).
 ## `district=N` builds a dense modern district of N homes (levels 6-8, some
 ## joined blocks) on a street grid; with `bench=SECS` the camera orbits it and
-## the frame time, GPU time and draw calls are printed (graphics.md §7).
+## the frame time, GPU time and draw calls are printed (graphics.md §8).
 
 const SHOTS := {
 	"day": {"hour": 14.5, "yaw": 18.0, "tilt": -4.0},

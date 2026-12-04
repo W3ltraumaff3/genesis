@@ -1,6 +1,6 @@
 class_name LandmarkModels
 extends RefCounted
-## Pixal3D landmark models (plan §5, graphics.md §7):
+## Pixal3D landmark models (plan §5, graphics.md §8):
 ## `res://assets/models/landmarks/<id>/<id>.glb` and an optional
 ## `<id>_lod.glb`. Every mesh of the scene is merged into one mesh in the
 ## kit's local frame: base at y = 0, centred on the footprint (x 0..w,

@@ -1,6 +1,6 @@
 class_name KitParts
 extends RefCounted
-## Shared parts for the later-era buildings of BuildingKit (graphics.md §7):
+## Shared parts for the later-era buildings of BuildingKit (graphics.md §8):
 ## facade walls whose windows the shader draws, flat roofs and parapets,
 ## cornices, shop fronts, construction sites with scaffolding and tower
 ## cranes, chimneys, street furniture. Same local frame as BuildingKit

@@ -1,6 +1,6 @@
 class_name KitHomes
 extends RefCounted
-## Homes of every level on any lot (graphics.md §7, plan §4): a lot keeps its
+## Homes of every level on any lot (graphics.md §8, plan §4): a lot keeps its
 ## footprint at every level and only grows in height and detail; joined lots
 ## (a rectangle of neighbouring lots) become one building on the combined
 ## footprint that keeps the rhythm of the original lots along the street

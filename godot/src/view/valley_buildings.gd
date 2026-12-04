@@ -41,7 +41,7 @@ var _pending := false
 ## Script time per frame for structure rebuilds after the first build (ms).
 const SYNC_BUDGET_MS := 6.0
 ## Near-only building detail (sills, balconies, rooftop clutter; the kit's
-## "detail" mesh) is hidden beyond this distance (graphics.md §7).
+## "detail" mesh) is hidden beyond this distance (graphics.md §8).
 const DETAIL_RANGE := 120.0
 ## Landmark models switch to their `_lod` model beyond this distance.
 const LANDMARK_LOD := 220.0

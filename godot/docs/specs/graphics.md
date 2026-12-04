@@ -247,7 +247,7 @@ that had shown up as 1-2 s "frames" at the start of share phases.
 
 - **Every catalog id has its own builder** in `BuildingKit` (`BuildingKit.BUILDERS`,
   guarded by `test_view_kits.gd`, `test_view_bridges.gd` and `test_view_eras.gd`;
-  the later eras are in §7). An id without one renders as a neutral
+  the later eras are in §8). An id without one renders as a neutral
   placeholder (a grey stone plinth with a marker post, no windows, chimneys,
   smoke or lights) and logs one warning per id; it never falls back to a
   house.
@@ -283,7 +283,62 @@ that had shown up as 1-2 s "frames" at the start of share phases.
   land that lies below the river mouth stays land (it had rendered as a
   white sheet of shoreline foam). Foam stays a band along shores and rapids.
 
-## 7. Buildings of the later eras (stages 4-10)
+## 7. Villager era outfits
+
+Villagers dress for their town's era (plans/PROGRESSION_PLAN.md: medieval
+stages 1-5, early modern 6, industrial 7, electric 8, modern 9-10) on the
+existing bodies, kit and licensed alike: no new models, no per-person meshes
+or materials.
+
+- **Era** comes from one helper, `VillagerEra.era_for_stage(stage index)`
+  (0-4 medieval, 5 early modern, 6 industrial, 7 electric, 8-9 modern), fed by
+  `Town.tier`; people outside a town follow the most advanced town. Elders keep
+  the clothes of the era before with `VillagerEra.ELDER_LAG` (55 %),
+  deterministic by seed. `VillagerEra.force_era` overrides it for tools.
+- **Wardrobe** (`VillagerEra.dress`, called by `VillagerLook.make(..., era)`):
+  per era, sex, age and job class (workers, smart jobs such as merchants and
+  teachers, care, clergy, bakers, none), seeded by the appearance seed: palette
+  slots, hat, apron, rolled sleeves, a garment **cut** and **style flags**.
+  Faces, skin, hair and beards stay those of the register portrait. Medieval
+  looks are unchanged.
+- **Cuts** (`VillagerCuts`, cached per body mesh and cut by
+  `KitCharacterLibrary.body_meshes`): the body mesh's skirt pieces (tunic hem,
+  dress skirt, robe tail: connected pieces hanging around the hips below the
+  belt) and aprons get a new hem height (t-shirt `short`, `jacket`,
+  knee-length `coat`, `midi`/`knee` skirt, `pants` = a short top over the
+  legs) and narrow towards the waist; blend shapes move along. Each vertex
+  also carries its rest position in `CUSTOM0` (relative to the belt, in body
+  heights). The first use of a body mesh costs ~7-12 ms (analysis), each
+  further cut ~2-3 ms; medieval looks use the kit meshes as they are.
+- **Style flags** (shader instance uniform `style`, one of the shared villager
+  material's 15 instance uniforms) draw what the geometry doesn't have, per
+  pixel from the rest position: hem in the top/accent/bottom colour, jacket
+  (sleeves and torso in the accent colour, the shirt in a lapel V), tie,
+  breeches/shorts (legs below the knee in the shin colour), stockings under
+  short skirts, stripes and checks (anti-aliased, fading with distance).
+- **Accessories** (`VillagerAccessories`): era hats (tricorn, bonnet, top hat,
+  bowler, fedora, flat cap, cloche, hard hat, beanie) built in code on the
+  reference head and bound to `HeadAcc` like the kit's hats, two LODs; bags
+  (satchel, handbag, backpack) built per body variant from its measured torso,
+  bound to hips and chest, hidden at the far LOD. All in the kit's zone format
+  (colours from hat, hat2 and belt).
+- **Changing eras:** the look key includes the era, so a town that advances
+  rebuilds its people within `ValleyPeople.MAX_NEW_PER_FRAME` per frame (the
+  change ripples through town).
+- **Portraits:** `UiIcons.portrait` takes `assets/portraits/<era>/` when the
+  file exists (electric falls back to industrial, then modern; modern to
+  electric), else the medieval set.
+- **Cost** (RX 9070 XT, High, 1920x1080, `people_shots.gd bench=15
+  crowd=400`, licensed bodies): medieval 18.0 ms average / 26.0 ms p99,
+  modern 18.3 ms / 24.9 ms (within run-to-run noise), +13 MB VRAM. Deriving
+  all era meshes for a 150-person modern town: ~0.3 s on licensed bodies,
+  ~0.15 s on the kit, once; during an era change at most one first-time
+  derivation runs per frame (`CharacterLibrary.is_cheap`).
+- Review and benchmark: `people_shots.gd -- era=<era> [hour=21.5] [lib=kit]`
+  (see the script header; `docs/screenshots/view/people_era_*.jpg`); tests:
+  `test_view_outfits.gd`.
+
+## 8. Buildings of the later eras (stages 4-10)
 
 Every regular building is procedural (`BuildingKit` and its era kits); only
 the ten stage landmarks get Pixal3D models (plan §5). The valley must read as

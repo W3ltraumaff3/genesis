@@ -1,6 +1,6 @@
 class_name KitEras
 extends RefCounted
-## Dispatch for the non-home buildings of the later eras (graphics.md §7):
+## Dispatch for the non-home buildings of the later eras (graphics.md §8):
 ## production chains and camp (KitWorks), services and civic buildings
 ## (KitCivic), linear networks (KitLines: rail, power lines, avenues, the
 ## monorail).

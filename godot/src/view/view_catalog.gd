@@ -106,7 +106,7 @@ static func is_bridge(id: String) -> bool:
 
 
 ## Buildings without a builder of their own could borrow one of the same
-## footprint here; every catalog id has its own now (graphics.md §7).
+## footprint here; every catalog id has its own now (graphics.md §8).
 const STAND_IN := {}
 
 

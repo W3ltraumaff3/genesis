@@ -23,7 +23,7 @@ instance uniform float highlight = 0.0;
 // Merged town blocks (ValleyBuildings): CUSTOM0.x = the building's slot in
 // this texture (lit, highlight, origin x, origin z); 0 = a mesh of its own.
 uniform sampler2D state_tex : filter_nearest, repeat_disable;
-// Facade windows (graphics.md §7): 0 none, 1 punched, 2 ribbon, 3 curtain
+// Facade windows (graphics.md §8): 0 none, 1 punched, 2 ribbon, 3 curtain
 // wall, 4 factory sash. Bays from UV2.y (bay width, m) along u; floors of
 // `floor_h` up from the facade's bottom (v = -height). win = window width and
 // height (fractions of bay and floor), sill (fraction), pane size (m).

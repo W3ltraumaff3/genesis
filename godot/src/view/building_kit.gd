@@ -26,7 +26,7 @@ const LEAF := Color(0.2, 0.42, 0.12)
 class Ctx:
 	var b := MeshBuilder.new()
 	## Near-only detail (sills, balconies, rooftop clutter): its own mesh that
-	## the view hides beyond ValleyBuildings.DETAIL_RANGE (graphics.md §7).
+	## the view hides beyond ValleyBuildings.DETAIL_RANGE (graphics.md §8).
 	var d := MeshBuilder.new()
 	var rng := RandomNumberGenerator.new()
 	var plaster := Color.WHITE
@@ -67,7 +67,7 @@ class Ctx:
 const BUILDERS := ["cottage", "house", "townhouse", "tavern", "healer", "workshop", "storehouse", "woodcutter",
 	"mill_bakery", "market", "well", "fountain", "shrine", "chapel", "town_hall", "school", "quarry", "farm_field",
 	"garden", "lantern", "bench", "flower_bed", "road_dirt", "road_paved", "stockpile", "cemetery", "bridge",
-	# Later homes (levels 4-8; graphics.md §7).
+	# Later homes (levels 4-8; graphics.md §8).
 	"rowhouse", "tenement", "apartment", "highrise", "skyscraper",
 	# Camp and the later eras (KitEras).
 	"tent", "campfire", "clay_pit", "brickworks", "iron_mine", "smithy", "guild_hall", "library", "aqueduct",
