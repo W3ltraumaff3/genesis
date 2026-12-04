@@ -599,7 +599,19 @@ func _living_shots(w: World, t: Town) -> void:
 		SimEvents.add(w, "petition_answered", t.id, "thanks", [crowd[4].id], [], {"thanks": "You heard me! Thank you, holy one."})
 	ui.inspector.visible = false
 	_look_at(spot + Vector2(1.5, 1), 26.0)
-	await _frames(300)
+	await _frames(60)
+	var vb: ValleyBubbles = null
+	for n in root.find_children("Bubbles", "ValleyBubbles", true, false):
+		vb = n
+	# Bubbles live 5-7 s and a person waits 25 s to speak again: on a slow
+	# machine a fixed frame count can land in a gap, so wait for them.
+	for i in 40:
+		if vb == null or vb.shown() >= 2:
+			break
+		await _frames(15)
+	if vb != null:
+		var vis := (vb.people.visible_people(ValleyBubbles.MAX_DIST, root.get_camera_3d()) as Dictionary) if vb.people != null else {}
+		print("bubbles: shown %d, active %d, visible people %d, enabled %s" % [vb.shown(), vb.picker.active.size(), vis.size(), vb.enabled])
 	await _shot("30_bubbles")
 
 
