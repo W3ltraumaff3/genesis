@@ -288,6 +288,21 @@ static func make(kind: String, tick: int, town: int, title: String, text: String
 		"actionable": false, "actions": []}
 
 
+## The finale's card (ui.md §12): one key per completion, so the event and
+## BookUi's watcher (which also sees a client's published history) make one.
+static func valley_card(w: World, tick: int, town_id: int) -> Dictionary:
+	var t: Town = w.towns.get(town_id) if w != null else null
+	var card := make(EventCards.VALLEY_COMPLETE, tick, town_id, tr_("The valley is complete"),
+		tr_("%s finished the Great Work. Read the Book of the Valley: the whole story of your families.")
+		% (t.name if t != null else tr_("The valley")), [])
+	card["key"] = "valley_complete:%d" % tick
+	card["art"] = _art_for("great_work", "tierup")
+	card["glyph"] = "crown"
+	card["actionable"] = true
+	card["news"] = true
+	return card
+
+
 ## Card from a SIM-LIFE event dictionary.
 static func from_event(w: World, e: Dictionary) -> Dictionary:
 	var kind := str(e.get("kind", e.get("type", ""))).to_lower()
@@ -320,6 +335,8 @@ static func from_event(w: World, e: Dictionary) -> Dictionary:
 	if kind == "landmark_done":
 		card["actionable"] = true
 		card["landmark"] = str(edata.get("landmark", ""))
+	if kind == EventCards.VALLEY_COMPLETE:
+		return valley_card(w, int(e.get("tick", w.tick)), int(e.get("town", 0)))
 	card["quiet"] = kind in QUIET
 	card["news"] = kind in NEWS
 	var data: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}

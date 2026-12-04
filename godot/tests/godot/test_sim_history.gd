@@ -310,3 +310,39 @@ func test_coop_book_has_every_town() -> void:
 	assert_true(str(book["subtitle"]).contains((w.towns[tids[0]] as Town).name), "subtitle names the towns")
 	var ep := SimBook.chapter(w, "epilogue")
 	assert_true(str(ep["fallback"]).contains((w.towns[tids[1]] as Town).name), "epilogue names the town that finished")
+
+
+func test_progression_events_are_milestones() -> void:
+	var w := _world(413)
+	var t := _town(w)
+	w.tick += 600
+	# The ten-stage progression names the stage by id; tier holds the index.
+	SimEvents.add(w, "tier_up", t.id, "Now a market town", [], [], {"stage": "market_town", "era": "medieval"})
+	var rec := SimHistory.town_record(w, t.id)
+	assert_eq(int(rec["stage"]), SimCatalog.TIER_IDS.find("market_town"), "stage id read as its index")
+	SimEvents.add(w, "landmark_done", t.id, "%s finished the Clock Tower!" % t.name, [], [], {"landmark": "clock_tower"})
+	SimEvents.add(w, "landmark_bonus", t.id, "%s chose Market days for the clock tower" % t.name, [], [],
+		{"landmark": "clock_tower", "bonus": "market_days"})
+	SimEvents.add(w, "research_done", t.id, "%s learned Crop rotation" % t.name, [], [], {"tech": "crop_rotation"})
+	var kinds := {}
+	for m: Dictionary in rec["ms"]:
+		kinds[str(m["k"])] = m["d"]
+	assert_eq(str(kinds["landmark"]["landmark"]), "clock_tower", "landmark")
+	assert_eq(str(kinds["bonus"]["bonus"]), "market_days", "chosen bonus")
+	assert_eq(str(kinds["research"]["tech"]), "crop_rotation", "research milestone")
+	var era := SimBook.chapter(w, "era:%d:1" % t.id)
+	assert_true(str(era["fallback"]).contains("Clock Tower"), "the landmark leads the era's prose")
+	assert_true(str(era["fallback"]).contains("Market days"), "and the chosen bonus")
+
+
+func test_a_valley_complete_event_from_another_stream_completes_once() -> void:
+	var w := _world(414)
+	var t := _town(w)
+	SimEvents.add(w, "valley_complete", t.id, "The Sky Spire is finished", [], [], {"by": 1})
+	assert_true(SimHistory.is_complete(w), "bound to the event")
+	assert_eq(int(SimHistory.of(w)["done"]["by"]), 1, "who finished it")
+	assert_eq(SimEvents.count(w, "valley_complete"), 1, "no second event")
+	assert_eq(str(SimHooks.valley_complete(w, t.id)["code"]), "already_complete", "the hook is once only too")
+	var w2 := _world(415)
+	assert_true(bool(SimHooks.valley_complete(w2, _town(w2).id, 1)["ok"]), "the hook completes the valley")
+	assert_eq(SimEvents.count(w2, "valley_complete"), 1, "with its event")

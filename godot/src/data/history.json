@@ -26,10 +26,26 @@
     "market_open": "first",
     "scenario_won": "milestone",
     "rivals_won": "milestone",
-    "valley_complete": "complete"
+    "valley_complete": "complete",
+    "landmark_bonus": "bonus",
+    "research_done": "research"
   },
-  "milestones": ["founding", "stage", "landmark", "first", "milestone", "complete"],
-  "always_kept": ["founding", "stage", "landmark", "complete"],
+  "milestones": [
+    "founding",
+    "stage",
+    "landmark",
+    "bonus",
+    "research",
+    "first",
+    "milestone",
+    "complete"
+  ],
+  "always_kept": [
+    "founding",
+    "stage",
+    "landmark",
+    "complete"
+  ],
   "era_quota": {
     "birth": 2,
     "death": 2,
@@ -44,12 +60,14 @@
     "festival": 1,
     "goal": 2
   },
-  "max_milestones": 60,
+  "max_milestones": 100,
   "max_first": 12,
   "max_folk": 300,
   "max_founders": 8,
   "max_text": 160,
   "families_per_town": 4,
   "prose_max_chars": 1400,
-  "portraits_per_chapter": 4
+  "portraits_per_chapter": 4,
+  "max_research": 40,
+  "max_bonus": 20
 }

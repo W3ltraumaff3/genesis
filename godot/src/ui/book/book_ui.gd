@@ -26,6 +26,8 @@ var _seen_done := -1        ## history.done.t already known for this world
 var _poll := 0.0
 var _qa_at := -1.0
 var _resume_speed := -1
+var _victory_for := -1      ## completion tick the victory screen was opened for
+var _initial_done := -1     ## completion tick the world already had when we got it
 
 
 func _ready() -> void:
@@ -55,6 +57,7 @@ func poll() -> void:
 		_world = w
 		# A world that was already complete when we got it: no screen again.
 		_seen_done = int((SimHistory.record(w).get("done", {}) as Dictionary).get("t", -1)) if w != null else -1
+		_initial_done = _seen_done
 		return
 	if w == null:
 		return
@@ -64,7 +67,25 @@ func poll() -> void:
 	var t := int(done.get("t", -1))
 	if t != _seen_done:
 		_seen_done = t
-		open_victory()
+		# Through the card queue (highest priority); the card opens the screen.
+		if ui.cards != null:
+			ui.cards.push(EventFeed.valley_card(w, t, int(done.get("town", 0))))
+		else:
+			open_victory()
+
+
+## EventCards shows the finale's card: the victory screen opens once per
+## completion this session (a world complete before we got it shows none).
+func victory_card_shown(card: Dictionary) -> void:
+	var t := int(card.get("tick", -1))
+	if t == _victory_for or t == _initial_done:
+		return   # shown already, or complete before we got the world
+	var w := ui.world() if ui != null else null
+	if w == null or int((SimHistory.record(w).get("done", {}) as Dictionary).get("t", -2)) != t:
+		return
+	_victory_for = t
+	_seen_done = t
+	open_victory()
 
 
 func _push(s: ShellScreen) -> void:

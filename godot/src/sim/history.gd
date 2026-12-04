@@ -173,8 +173,7 @@ static func _record_event(w: World, h: Dictionary, e: Dictionary, cat: String) -
 		return
 	match cat:
 		"stage":
-			var stage := int((e.get("data", {}) as Dictionary).get("stage", (e.get("data", {}) as Dictionary).get("tier",
-				int(rec["stage"]) + 1)))
+			var stage := stage_of(e, int(rec["stage"]) + 1)
 			_add_milestone(rec["ms"], e, cat, {"stage": stage})
 			if stage > int(rec["stage"]):
 				var eras: Array = rec["eras"]
@@ -187,14 +186,17 @@ static func _record_event(w: World, h: Dictionary, e: Dictionary, cat: String) -
 				rec["stage_tick"] = w.tick
 			h["rev"] = int(h["rev"]) + 1
 			return
-		"landmark", "founding", "first", "milestone", "complete":
+		"landmark", "founding", "first", "milestone", "complete", "bonus", "research":
 			var d: Dictionary = e.get("data", {})
+			if cat == "complete" and not is_complete(w):
+				# The Great Work stream may raise valley_complete itself.
+				_finalize(w, h, tid, int(d.get("by", d.get("player", 0))))
 			var extra := {}
-			for k in ["landmark", "type", "structure"]:
+			for k in ["landmark", "type", "structure", "bonus", "tech"]:
 				if d.has(k) and (d[k] is String or d[k] is int):
 					extra[k] = d[k]
 			_add_milestone(rec["ms"], e, cat, extra)
-			if cat == "landmark":
+			if cat == "landmark" or cat == "bonus":
 				h["rev"] = int(h["rev"]) + 1
 			return
 	var era := _current_era(w, rec, tid)
@@ -250,12 +252,12 @@ static func _add_milestone(ms: Array, e: Dictionary, cat: String, extra: Diction
 	if not always:
 		if ms.size() >= cfg_i("max_milestones", 60):
 			return
-		if cat == "first":
-			var firsts := 0
+		if cat == "first" or cat == "research":
+			var same := 0
 			for m: Dictionary in ms:
-				if str(m["k"]) == "first":
-					firsts += 1
-			if firsts >= cfg_i("max_first", 12):
+				if str(m["k"]) == cat:
+					same += 1
+			if same >= cfg_i("max_" + cat, 12):
 				return
 	var m := {"t": int(e.get("tick", 0)), "k": cat, "x": _cut(str(e.get("text", ""))), "d": extra}
 	ms.append(m)
@@ -330,17 +332,35 @@ static func valley_complete(w: World, town_id: int, by_player: int = 0) -> Dicti
 	var h := of(w)
 	_ensure_towns(w, h)
 	_update_peaks(w, h)
+	_finalize(w, h, town_id, by_player)
+	SimEvents.add(w, "valley_complete", town_id, "%s finished the Great Work: the valley is complete" % town.name,
+		[], [], {"town": town_id, "by": by_player})
+	publish(w, true)
+	return {"ok": true, "code": "", "reason": "", "stats": h["done"]["stats"]}
+
+
+## Closes every era and stores the finale with its statistics (once).
+static func _finalize(w: World, h: Dictionary, town_id: int, by_player: int) -> void:
 	for tid in h["towns"]:
 		var era: Dictionary = ((h["towns"][tid] as Dictionary)["eras"] as Array).back()
 		if int(era["to"]) < 0:
 			era["to"] = w.tick
-	var stats := SimBook.valley_stats(w)
-	h["done"] = {"t": w.tick, "town": town_id, "by": by_player, "stats": stats}
+	h["done"] = {"t": w.tick, "town": town_id, "by": by_player, "stats": {}}
+	h["done"]["stats"] = SimBook.valley_stats(w)
 	h["rev"] = int(h["rev"]) + 1
-	SimEvents.add(w, "valley_complete", town_id, "%s finished the Great Work: the valley is complete" % town.name,
-		[], [], {"town": town_id, "by": by_player})
-	publish(w, true)
-	return {"ok": true, "code": "", "reason": "", "stats": stats}
+
+
+## Stage index of a stage event: data.tier (int), else data.stage (an index
+## or a stage id such as "market_town"), else `fallback`.
+static func stage_of(e: Dictionary, fallback: int) -> int:
+	var d: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}
+	for k in ["tier", "stage"]:
+		var v: Variant = d.get(k)
+		if v is int or v is float:
+			return int(v)
+		if v is String and SimCatalog.TIER_IDS.has(v):
+			return SimCatalog.TIER_IDS.find(v)
+	return fallback
 
 
 # --- commands ----------------------------------------------------------------------

@@ -11,6 +11,8 @@ const ERA_OF_STAGE: Array[String] = ["medieval", "medieval", "medieval", "mediev
 	"industrial", "electric", "modern", "modern"]
 const NUMBERS: Array[String] = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
 	"eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
+## Milestone kinds in the order an era's prose tells them.
+const MS_ORDER: Array[String] = ["founding", "landmark", "bonus", "milestone", "complete", "research", "first", "stage"]
 const LINE_ART := {"birth": "birth", "death": "funeral", "wedding": "wedding", "feud": "feud", "peace": "feud",
 	"miracle": "petition", "prayer": "petition", "settlers": "arrival", "festival": "festival"}
 
@@ -509,11 +511,15 @@ static func _era(w: World, h: Dictionary, tid: int, idx: int) -> Dictionary:
 		if t >= from and (t < end or (not closed and t <= end) or (t == end and str(m["k"]) == "complete")) \
 				and not (str(m["k"]) == "stage" and t == from and idx > 0):
 			if str(m["k"]) != "founding" or idx == 0:
-				ms_lines.append(str(m["x"]))
+				ms_lines.append([MS_ORDER.find(str(m["k"])), str(m["x"])])
 				dated.append([t, str(m["x"])])
 	for l: Dictionary in era["lines"]:
 		dated.append([int(l["t"]), str(l["x"])])
 	dated.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+	# Prose tells the big things first: landmarks, bonuses, wins, research.
+	ms_lines.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+	for i in ms_lines.size():
+		ms_lines[i] = ms_lines[i][1]
 	for e in dated:
 		facts.append("Day %d: %s" % [day_of(int(e[0])), e[1]])
 	for l: Dictionary in era["lines"]:
@@ -564,7 +570,7 @@ static func _era(w: World, h: Dictionary, tid: int, idx: int) -> Dictionary:
 			"The register of births and burials stayed quiet in %s." % _those(days)]))
 	paras.append(" ".join(p))
 	p = []
-	for line in ms_lines.slice(0, 3):
+	for line in ms_lines.slice(0, 4):
 		p.append(_sentence(str(line)))
 	for l in _lines_of(era, ["wedding", "birth", "settlers"]).slice(0, 3):
 		p.append(_sentence(str(l["x"])))

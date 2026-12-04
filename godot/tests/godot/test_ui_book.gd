@@ -243,3 +243,28 @@ func test_dev_hook_completes_as_the_world() -> void:
 	game.set("simulating", false)
 	assert_eq(str(ui.book.complete_valley_now()["code"]), "host_only", "never on a client")
 	game.set("simulating", true)
+
+
+func test_victory_card_goes_first_through_the_card_queue() -> void:
+	ui.book.poll()
+	# The column is full of decisions and news.
+	for i in 5:
+		ui.cards.push({"key": "test:%d" % i, "kind": "feud", "town": _town().id, "title": "Feud %d" % i, "text": "",
+			"people": [], "actionable": true, "actions": []})
+	SimHistory.valley_complete(_w(), _town().id, 1)
+	ui.book.poll()
+	var kinds: Array = []
+	for c in ui.cards.shown:
+		kinds.append(str(c["kind"]))
+	assert_has(kinds, "valley_complete", "the finale's card is on screen at once")
+	assert_eq(EventCards.priority({"kind": "valley_complete", "actionable": true}), -1, "ahead of decisions")
+	assert_eq(ui.book.shown, 1, "its card opened the victory screen")
+	# The same completion from the event log makes no second card or screen.
+	ui.feed.poll(_w())
+	ui.cards.refresh()
+	var n := 0
+	for c in ui.cards.shown + ui.cards.queue:
+		if str(c["kind"]) == "valley_complete":
+			n += 1
+	assert_eq(n, 1, "one card")
+	assert_eq(ui.book.shown, 1, "one screen")
