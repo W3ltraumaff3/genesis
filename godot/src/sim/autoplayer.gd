@@ -277,11 +277,17 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		return "quarry"
 	if SimTowns.stock(town, "wood") < 30 and _count(w, town, "woodcutter") < 1 + pop / 15 and in_reach(w, town, "forest"):
 		return "woodcutter"
-	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40 			and SimTowns.residents(w, town.id).size() < SimMigration.max_population(town) and _affordable(w, town, "cottage"):
-		return "cottage"   # room for newcomers (else the stage's needs come first)
 	if pop >= 8 and _count(w, town, "well") == 0:
 		return "well"
+	# The next stage's needs first once there are people enough for it (a
+	# town that only grows sprawls cottages before its services).
 	var stage_next := _stage_wants(w, town)
+	var need_pop := int(SimProgress.stage_req(mini(town.tier + 1, SimProgress.open_top())).get("people", 0))
+	if not stage_next.is_empty() and SimProgress.population(w, town) >= need_pop:
+		return stage_next
+	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40 			and SimTowns.residents(w, town.id).size() < SimMigration.max_population(town) and _affordable(w, town, "cottage"):
+		w.cache.erase("ap_near_%d" % town.id)
+		return "cottage"   # room for newcomers (else the stage's needs come first)
 	if not stage_next.is_empty():
 		return stage_next
 	if pop >= 8 and _count(w, town, "storehouse") == 0 and _can_build(town, "storehouse"):
