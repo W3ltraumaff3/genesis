@@ -507,8 +507,8 @@ static func _rail_station(c: BuildingKit.Ctx, w: float, d: float, stage: int) ->
 	var b := c.b
 	var x0 := 0.35
 	var bw := w - 0.7
-	var bz0 := 3.0
-	var zf := d - 0.45
+	var bz0 := 2.45   # track and platform behind, the station building in front
+	var zf := d - 0.35
 	var bd := zf - bz0
 	var yg := 4.2
 	var brick := KitParts.pick(c, KitParts.BRICKS)
@@ -521,12 +521,12 @@ static func _rail_station(c: BuildingKit.Ctx, w: float, d: float, stage: int) ->
 			for i in 5:
 				var x := w * (float(i) + 0.5) / 5.0
 				b.box("iron", Vector3(x - 0.08, 0.0, 0.12), Vector3(x + 0.08, 4.0, 0.28), KitParts.IRON)
-				b.box("iron", Vector3(x - 0.08, 0.55, 2.72), Vector3(x + 0.08, 4.0, 2.88), KitParts.IRON)
+				b.box("iron", Vector3(x - 0.08, 0.55, bz0 - 0.33), Vector3(x + 0.08, 4.0, bz0 - 0.17), KitParts.IRON)
 		return
 	# Platform.
-	b.box("ashlar", Vector3(0.0, -0.3, 2.0), Vector3(w, 0.5, bz0), stone.darkened(0.1))
-	b.box("paving", Vector3(0.0, 0.5, 2.0), Vector3(w, 0.56, bz0), stone.darkened(0.02))
-	c.d.box("plain", Vector3(0.0, 0.565, 2.1), Vector3(w, 0.57, 2.22), Color(0.95, 0.85, 0.3))
+	b.box("ashlar", Vector3(0.0, -0.3, 1.9), Vector3(w, 0.5, bz0), stone.darkened(0.1))
+	b.box("paving", Vector3(0.0, 0.5, 1.9), Vector3(w, 0.56, bz0), stone.darkened(0.02))
+	c.d.box("plain", Vector3(0.0, 0.565, 1.95), Vector3(w, 0.57, 2.05), Color(0.95, 0.85, 0.3))
 	# Station building: single-storey wings, a two-storey centre pavilion.
 	var pw := 3.6
 	var px0 := x0 + bw * 0.5 - pw * 0.5
@@ -554,24 +554,25 @@ static func _rail_station(c: BuildingKit.Ctx, w: float, d: float, stage: int) ->
 	for k in 2:
 		_arch_win(c, ww * (float(k) + 0.5) / 2.0, 1.1, 0.75, 1.7, stone)
 		_arch_win(c, ww + pw + ww * (float(k) + 0.5) / 2.0, 1.1, 0.75, 1.7, stone)
-	# Iron and glass entrance canopy on brackets.
-	b.box("glass", Vector3(px0 - x0 - 0.3, 3.35, 0.05), Vector3(px0 - x0 + pw + 0.3, 3.42, 1.4), Color.WHITE)
-	b.box("iron", Vector3(px0 - x0 - 0.3, 3.3, 1.35), Vector3(px0 - x0 + pw + 0.3, 3.45, 1.45), KitParts.IRON)
+	# Iron and glass entrance canopy on brackets (kept on the lot).
+	var cd := maxf(d - zf - 0.1, 0.15)
+	b.box("glass", Vector3(px0 - x0 - 0.3, 3.35, 0.05), Vector3(px0 - x0 + pw + 0.3, 3.42, cd), Color.WHITE)
+	b.box("iron", Vector3(px0 - x0 - 0.3, 3.3, cd - 0.05), Vector3(px0 - x0 + pw + 0.3, 3.45, cd + 0.03), KitParts.IRON)
 	for k in 4:
 		var kx := px0 - x0 - 0.2 + (pw + 0.4) * float(k) / 3.0
-		c.d.beam("iron", Vector3(kx, 2.6, 0.02), Vector3(kx, 3.32, 1.3), 0.06, KitParts.IRON)
+		c.d.beam("iron", Vector3(kx, 2.9, 0.02), Vector3(kx, 3.32, cd - 0.05), 0.06, KitParts.IRON)
 	_sign_board(c, px0 - x0 + 0.5, px0 - x0 + pw - 0.5, 3.55, 0.45, Color(0.95, 0.9, 0.75), Color(0.12, 0.14, 0.2), 0.08)
 	c.pop()
 	# Train shed: cast-iron columns and a glazed barrel vault over track and platform.
 	var cols := maxi(3, roundi(w / 2.5))
 	var vy := 4.0
-	var span := 2.9
+	var span := bz0 - 0.1
 	var vr := span * 0.5
 	var vz := 0.05 + vr
 	for i in cols + 1:
 		var x := clampf(w * float(i) / float(cols), 0.1, w - 0.1)
 		b.cylinder("iron", Vector3(x, 0.0, 0.2), 0.08, 0.07, vy, 6, KitParts.IRON, false)
-		b.cylinder("iron", Vector3(x, 0.55, 2.8), 0.08, 0.07, vy - 0.55, 6, KitParts.IRON, false)
+		b.cylinder("iron", Vector3(x, 0.55, bz0 - 0.25), 0.08, 0.07, vy - 0.55, 6, KitParts.IRON, false)
 		var prev := Vector3(x, vy, vz - vr)
 		for k in range(1, 7):
 			var t := PI * float(k) / 6.0
@@ -591,16 +592,17 @@ static func _rail_station(c: BuildingKit.Ctx, w: float, d: float, stage: int) ->
 				Vector3(0, 1, (za + zb) * 0.5 - vz))
 	b.box("iron", Vector3(0.0, vy + vr * 0.8, vz - 0.25), Vector3(w, vy + vr * 0.8 + 0.25, vz + 0.25), KitParts.IRON)
 	b.box("iron", Vector3(0.0, vy - 0.12, 0.05), Vector3(w, vy, 0.3), KitParts.IRON)
-	b.box("iron", Vector3(0.0, vy - 0.12, 2.75), Vector3(w, vy, 2.95), KitParts.IRON)
+	b.box("iron", Vector3(0.0, vy - 0.12, bz0 - 0.3), Vector3(w, vy, bz0 - 0.1), KitParts.IRON)
 	c.top(gy + 2.3)
 	# Platform lamps and benches.
 	for i in 3:
 		var lx := w * (float(i) + 0.5) / 3.0
-		c.d.box("iron", Vector3(lx - 0.02, vy - 0.9, 2.45), Vector3(lx + 0.02, vy - 0.1, 2.49), KitParts.IRON)
-		BuildingKit._lantern_box(c, Vector3(lx, vy - 1.3, 2.47))
-		BuildingKit._bench(c, Vector3(lx + 0.9, 0.56, 2.75), PI, 1.2)
-	BuildingKit._crate(c, Vector3(w - 0.6, 0.56, 2.55), 0.45, 0.2)
-	BuildingKit._barrel(c, Vector3(0.5, 0.56, 2.6), 0.7)
+		c.d.box("iron", Vector3(lx - 0.02, vy - 0.9, bz0 - 0.3), Vector3(lx + 0.02, vy - 0.1, bz0 - 0.26), KitParts.IRON)
+		BuildingKit._lantern_box(c, Vector3(lx, vy - 1.3, bz0 - 0.28))
+		if i != 1:
+			BuildingKit._bench(c, Vector3(lx + 0.9, 0.56, bz0 - 0.2), PI, 1.0)
+	BuildingKit._crate(c, Vector3(w - 0.6, 0.56, 2.1), 0.4, 0.2)
+	BuildingKit._barrel(c, Vector3(0.5, 0.56, 2.15), 0.6)
 	KitParts.street_lamp(c, Vector3(0.3, 0, d - 0.2))
 	KitParts.street_lamp(c, Vector3(w - 0.3, 0, d - 0.2))
 
@@ -625,7 +627,7 @@ static func _hospital(c: BuildingKit.Ctx, w: float, d: float, stage: int) -> voi
 	var x0 := 0.4
 	var z0 := 0.45
 	var bw := w - 0.8
-	var zf := d - 1.1
+	var zf := d - 2.0   # pavilion (0.6 m) and canopy (1.3 m) stay on the lot
 	var bd := zf - z0
 	var y0 := 0.6
 	var top := y0 + 3.0 * 3.2
@@ -667,7 +669,7 @@ static func _hospital(c: BuildingKit.Ctx, w: float, d: float, stage: int) -> voi
 	_face_lights(c, x0, z0, bw, bd, y0, top, 3)
 	BuildingKit._bench(c, Vector3(x0 + 1.0, 0, d - 0.25), PI, 1.3)
 	BuildingKit._flower_clump(c, Vector3(x0 + bw - 1.0, 0, d - 0.3), 0.3, 4)
-	KitParts.tree(c, Vector3(w - 0.5, 0, d - 0.45), 0.75)
+	KitParts.tree(c, Vector3(w - 0.9, 0, d - 0.9), 0.75)
 	KitParts.street_lamp(c, Vector3(0.3, 0, d - 0.2))
 
 
@@ -734,7 +736,7 @@ static func _department_store(c: BuildingKit.Ctx, w: float, d: float, stage: int
 	var x0 := 0.2
 	var z0 := 0.35
 	var bw := w - 0.4
-	var zf := d - 0.6
+	var zf := d - 1.6   # marquee (1.5 m) and awnings stay on the lot
 	var bd := zf - z0
 	var yg := 4.4
 	var moderne := c.rng.randf() < 0.45
@@ -764,7 +766,7 @@ static func _department_store(c: BuildingKit.Ctx, w: float, d: float, stage: int
 	c.glow(Vector3(mid, 3.0, 1.6))
 	c.pop()
 	c.push(Vector3(x0 + bw, 0, zf), PI * 0.5)
-	KitParts.shop_front(c, 0.2, bd - 0.2, yg - 0.3, frame, Color(0.95, 0.9, 0.7), c.rng.randf() < 0.6)
+	KitParts.shop_front(c, 0.2, bd - 0.2, yg - 0.3, frame, Color(0.95, 0.9, 0.7), false)   # side street: no awning over the neighbour
 	c.pop()
 	if moderne:
 		# Vertical sign blade on the corner.
