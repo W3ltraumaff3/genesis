@@ -5,8 +5,8 @@
   "town_generations": { "families": 1, "generations": 3 },
   "features": {
     "camp": [],
-    "hamlet": ["The Stone Circle landmark", "Research: crop rotation, woodcraft, herb lore"],
-    "village": ["Quarry, workshop and healer", "The Bell Tower landmark"],
+    "hamlet": ["Quarry and workshop: stone and tools", "The Stone Circle landmark", "Research: crop rotation, woodcraft, herb lore"],
+    "village": ["Storehouse and healer", "The Bell Tower landmark"],
     "market_town": ["Market economy: wages, rent and shopping", "Houses (home level 2)", "Schools make knowledge", "Festivals", "Trade policy", "Auto-upgrade homes"],
     "town": ["Bricks and iron tools", "Townhouses (home level 3)", "Town hall policies", "Shape the land", "The Cathedral"],
     "city": ["Goods from glass and cloth", "Rowhouses (home level 4)", "Running water", "The Observatory"],

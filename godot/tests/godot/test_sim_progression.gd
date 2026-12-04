@@ -60,7 +60,7 @@ func test_ten_stages_and_where_buildings_moved() -> void:
 	assert_eq(SimCatalog.TIER_IDS[3], "market_town", "stage 4 is the market town")
 	assert_eq(Town.Tier.TOWN, 4, "Town is stage 5")
 	var at := {"house": "market_town", "school": "market_town", "market": "market_town", "chapel": "town",
-		"quarry": "village", "storehouse": "village", "clay_pit": "town", "glassworks": "city", "founders_totem": "camp",
+		"quarry": "hamlet", "workshop": "hamlet", "storehouse": "village", "clay_pit": "town", "glassworks": "city", "founders_totem": "camp",
 		"cathedral": "town", "observatory": "city", "sky_spire": "megacity"}
 	for id in at:
 		assert_eq(str(SimCatalog.building(id).get("tier", "")), str(at[id]), "%s stage" % id)

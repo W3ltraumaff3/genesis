@@ -989,6 +989,15 @@ static func pantry_days(w: World, hh: Household) -> float:
 	return float(hh.pantry.get("food", 0)) / maxf(0.1, per * float(n))
 
 
+## A household is short of food only when its pantry and the town's stock
+## are both low: villagers eat from the stock whenever the pantry is empty,
+## and before the market opens nobody keeps pantries full.
+static func pantry_short(w: World, hh: Household) -> bool:
+	var town: Town = w.towns.get(hh.town_id)
+	var town_days := town.food_days if town != null else 0.0
+	return pantry_days(w, hh) < 1.0 and town_days < SimEconData.f("economy.alerts.food_warn_days", 3.0)
+
+
 ## Why a household feels the way it does (SIM-LIFE's reasons when present).
 static func household_mood_reasons(w: World, hh: Household) -> Array[String]:
 	for name in ["mood_reasons", "reasons", "leave_reasons"]:
@@ -1001,8 +1010,7 @@ static func household_mood_reasons(w: World, hh: Household) -> Array[String]:
 	var out: Array[String] = []
 	if hh.home_id == 0:
 		out.append(t("No home of their own"))
-	var pd := pantry_days(w, hh)
-	if pd < 1.0:
+	if pantry_short(w, hh):
 		out.append(t("Pantry almost empty"))
 	var members := SimTowns.members(w, hh)
 	var worst := ""

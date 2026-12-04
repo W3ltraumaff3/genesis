@@ -25,8 +25,8 @@ Population numbers count named residents plus tenants. Days are pacing targets a
 | # | id | Era | ~Pop | Target day | Unlocks (building ids) | New chain / service |
 |---|---|---|---|---|---|---|
 | 1 | `camp` | medieval | start | 1 | wagon, `stockpile`, `tent`, `campfire`, `cemetery`, landmark `founders_totem` | - |
-| 2 | `hamlet` | medieval | 12 | ~3 | `cottage`, `farm_field`, `woodcutter`, `well`, `shrine`, `road_dirt`, `garden`, `bench`, `lantern`, `flower_bed`, landmark `stone_circle` | food, water |
-| 3 | `village` | medieval | 30 | ~12 | `storehouse`, `quarry`, `workshop`, `healer`, `bridge`, landmark `bell_tower` | stone, tools, health |
+| 2 | `hamlet` | medieval | 12 | ~3 | `cottage`, `farm_field`, `woodcutter`, `well`, `shrine`, `road_dirt`, `garden`, `bench`, `lantern`, `flower_bed`, `quarry`, `workshop` (moved from the village after the 0.3.0 playtest), landmark `stone_circle` | food, water, stone, tools |
+| 3 | `village` | medieval | 30 | ~12 | `storehouse`, `healer`, `bridge`, landmark `bell_tower` | health |
 | 4 | `market_town` | medieval | 60 | ~30 | `house` (home lv2), `mill_bakery`, `market`, `tavern`, `school`, `fountain`, landmark `clock_tower` | bread, trade, schooling, knowledge |
 | 5 | `town` | medieval | 100 | ~60 | `townhouse` (lv3), `town_hall`, `chapel`, `road_paved`, `clay_pit`, `brickworks`, `iron_mine`, `smithy`, landmark `cathedral` | bricks, better tools |
 | 6 | `city` | early modern | 180 | ~100 | `rowhouse` (lv4), `guild_hall`, `library`, `aqueduct`, `sand_pit`, `glassworks`, `sheep_farm`, `weaver`, landmark `observatory` | goods (cloth, glass), running water |

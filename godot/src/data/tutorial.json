@@ -112,7 +112,7 @@
           "target": "build_tab:industry", "marker": {"type": "spot", "building": "woodcutter"}, "allow": ["industry"],
           "hint": "It needs forest within reach; the marked spot has some.", "show": {"do": "pick", "arg": "woodcutter"}, "guide": "production"},
         {"id": "storehouse", "kind": "info", "title": "Storehouses and tools come later",
-          "text": "Fields, quarries and builders use tools, and tools wear out. At the village stage a workshop turns wood into new ones and a storehouse gives haulers a hub. Greyed buildings in the bar name the stage that unlocks them.",
+          "text": "Fields, quarries and builders use tools, and tools wear out. From the hamlet stage a workshop turns wood into new ones and a quarry cuts stone; at the village stage a storehouse gives haulers a hub. Greyed buildings in the bar name the stage that unlocks them.",
           "target": "build_item:storehouse", "guide": "storage"},
         {"id": "signs", "kind": "info", "title": "Read the signs",
           "text": "The top bar shows how many days of food are left. When something runs short, an alert appears on the left with its causes and a fix. Click it to jump to the problem.",

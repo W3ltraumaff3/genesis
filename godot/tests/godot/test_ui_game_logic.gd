@@ -684,3 +684,25 @@ func test_send_founders_shows_the_shortfall_before_sending() -> void:
 	dlg.confirmed.emit()
 	game.call("step_tick")
 	assert_eq(w.towns.size(), towns_before + 1, "the founders founded a town")
+
+
+## Playtest 0.3.0: every pantry showed red "0.0 days" and "Pantry almost
+## empty" while the town had 15 days of food. Villagers eat from the stock
+## when the pantry is empty, so only both together are a shortage.
+func test_empty_pantry_is_no_shortage_while_the_stock_feeds_everyone() -> void:
+	var w: World = game.get("world")
+	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
+	var hh: Household = null
+	for hid in World.sorted_ids(w.households):
+		if (w.households[hid] as Household).town_id == town.id and not SimTowns.members(w, w.households[hid]).is_empty():
+			hh = w.households[hid]
+			break
+	assert_true(hh != null, "a household")
+	hh.pantry["food"] = 0
+	town.food_days = 15.0
+	assert_false(GameUiData.pantry_short(w, hh), "15 days in stock: not short")
+	assert_false("Pantry almost empty" in GameUiData.household_mood_reasons(w, hh), "no false reason")
+	town.food_days = 1.0
+	assert_true(GameUiData.pantry_short(w, hh), "empty pantry and 1 day in stock: short")
+	hh.pantry["food"] = 200
+	assert_false(GameUiData.pantry_short(w, hh), "a full pantry is never short")
