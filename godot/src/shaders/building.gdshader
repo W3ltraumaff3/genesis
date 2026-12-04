@@ -71,6 +71,9 @@ const int COPPER = 22;
 const int PAVING = 23;
 const int BALLAST = 24;
 const int LAMP = 25;
+const int CRYSTAL = 26;
+const int MIRROR = 27;
+const int FALLS = 28;
 
 // Anti-aliased grid line: 1 on a line of half-width `hw` (cell units).
 float grid_line(float x, float hw) {
@@ -403,6 +406,58 @@ void fragment() {
 		// Lamps, signs and warning lights: glow after dusk.
 		emit = base * (0.2 + 3.5 * night);
 		rough = 0.4;
+	} else if (kind == CRYSTAL) {
+		// Crystal (landmarks): prismatic panes in a fine white frame grid
+		// (metres). Every pane is tilted a little (its own facet), the edge
+		// of the glass shifts between aqua and rose (thin-film fresnel),
+		// panes catch the sun as sparkles, and the inside glows at night.
+		vec2 cell = uv / vec2(1.1, 1.4);
+		vec2 pid = floor(cell);
+		vec2 pg = fract(cell);
+		float fw = detail_fade(cell * 6.0);
+		float bar = clamp((1.0 - smoothstep(0.0, 0.045, min(pg.x, 1.0 - pg.x)))
+			+ (1.0 - smoothstep(0.0, 0.035, min(pg.y, 1.0 - pg.y))), 0.0, 1.0) * fw;
+		float h1 = hash12(pid + o_pos.xz * 0.13);
+		float h2 = hash12(pid * 1.7 + 3.1);
+		nmap = normalize(vec3((h1 - 0.5) * 0.55, (h2 - 0.5) * 0.55, 1.0)) * 0.5 + 0.5;
+		nmap_depth = fw;
+		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+		float phase = fr * 5.0 + w_pos.y * 0.12 + h1 * 2.5;
+		vec3 film = mix(vec3(0.55, 1.0, 0.92), vec3(1.0, 0.72, 0.88), 0.5 + 0.5 * sin(phase));
+		// Bright, glassy panes: the tint, a prismatic brightness per facet and
+		// a thin-film edge; light seems to pass through (a faint day glow).
+		float facet = 0.7 + 0.6 * h1;
+		vec3 pane = mix(base * 0.5, film, 0.15 + 0.55 * fr) * facet;
+		col = mix(pane, vec3(0.95, 0.96, 0.97), bar * 0.85);
+		rough = mix(0.02, 0.35, bar);
+		spec = 1.0;
+		metal = 0.35 * (1.0 - bar);
+		// Sparkles: panes flash as the view moves (fade with distance).
+		float glint = pow(hash12(pid * 3.3 + floor(dot(VIEW, vec3(17.0, 23.0, 29.0)) * 1.5)), 24.0) * fw;
+		emit = vec3(1.0, 0.98, 0.94) * glint * 4.0 * (1.0 - night * 0.7);
+		float pulse = 0.85 + 0.15 * sin(TIME * 0.5 + w_pos.y * 0.25 + h1 * 6.0);
+		vec3 inner = mix(base, film, 0.4) * (0.6 + 0.6 * h2);
+		emit += inner * (1.0 - bar * 0.85) * (0.07 * (1.0 - night) + 0.42 * night) * pulse;
+	} else if (kind == FALLS) {
+		// Falling water: streaks running down (UV.y in metres grows down a
+		// face), foam where it lands, a cool glow at night.
+		float s1 = texture(noise_tex, vec2(uv.x * 0.35, uv.y * 0.08 - TIME * 0.45)).r;
+		float s2 = texture(noise_tex, vec2(uv.x * 0.9 + 0.3, uv.y * 0.2 - TIME * 0.8)).g;
+		float streak = smoothstep(0.35, 0.8, s1 * 0.6 + s2 * 0.5);
+		col = mix(base * 0.55, vec3(0.92, 0.97, 1.0), streak * 0.75);
+		rough = 0.15;
+		spec = 0.6;
+		emit = vec3(0.35, 0.75, 1.0) * (0.3 + streak) * 0.5 * night;
+	} else if (kind == MIRROR) {
+		// Still reflecting pool: dark water, sharp reflections, faint ripples.
+		vec2 q = w_pos.xz * 0.9;
+		float r1 = texture(noise_tex, q * 0.3 + TIME * 0.02).r;
+		float r2 = texture(noise_tex, q * 0.31 - TIME * 0.015).r;
+		nmap = normalize(vec3((r1 - r2) * 0.08, (r1 + r2 - 1.0) * 0.08, 1.0)) * 0.5 + 0.5;
+		nmap_depth = 1.0;
+		col = base * 0.22;
+		rough = 0.03;
+		spec = 0.65;
 	}
 	if (facade > 0 && UV2.y > 0.01) {
 		// Windows on a bay x floor grid.
