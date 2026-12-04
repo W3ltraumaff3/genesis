@@ -786,7 +786,9 @@ const CHAINS: Array = [["clay_pit", "brickworks"], ["iron_mine", "smithy"], ["sh
 ## [good, building, at most, build another below this stock].
 const MORE_WHEN_SHORT: Array = [["bricks", "clay_pit", 3, 60], ["bricks", "brickworks", 3, 60], ["stone", "quarry", 4, 40],
 	["steel", "iron_mine", 3, 40], ["steel", "coal_mine", 3, 40], ["steel", "steel_mill", 3, 40], ["concrete", "cement_works", 3, 60],
-	["goods", "factory", 2, 20], ["wood", "woodcutter", 6, 40]]
+	["goods", "factory", 2, 20], ["wood", "woodcutter", 6, 40],
+	# (coal feeds steel, concrete and goods at once: one mine per consumer)
+	["concrete", "coal_mine", 5, 60], ["goods", "coal_mine", 6, 20]]
 
 
 static func _sites_of(w: World, town: Town, id: String) -> int:
@@ -886,16 +888,17 @@ static func buy_materials(w: World, town: Town) -> Array[Dictionary]:
 	var hl: Dictionary = SimProgress.stage_req(mini(town.tier + 1, SimProgress.open_top())).get("home_levels", {})
 	for lv in hl:
 		if SimHomes.lots_at_level(w, town, int(lv)) < int(hl[lv]):
-			for g in SimHomes.level_def(int(lv)).get("upgrade_per_tile", {}):
+			var d := SimHomes.level_def(int(lv))
+			for g in (d.get("upgrade_per_tile", {}) as Dictionary).keys() + (d.get("upgrade_per_lot", {}) as Dictionary).keys():
 				upgrade_goods[str(g)] = true
-	for g in ["food", "stone", "wood", "tools", "bricks", "steel", "concrete"]:
+	for g in ["food", "stone", "wood", "tools", "bricks", "steel", "concrete", "goods"]:
 		# Food whenever it runs out (a famine empties a city in weeks).
 		if g == "food":
 			if town.food_days >= 3.0 or town.population == 0:
 				continue
 		# The later materials only for a site that waits for them (even with
 		# a workshop of their own: a slow chain must not stall a landmark).
-		elif g in ["bricks", "steel", "concrete"]:
+		elif g in ["bricks", "steel", "concrete", "goods"]:
 			var need := int(short.get(g, 0))
 			if upgrade_goods.has(g):
 				need = maxi(need, 30)   # home upgrades the next stage needs
@@ -904,6 +907,8 @@ static func buy_materials(w: World, town: Town) -> Array[Dictionary]:
 		elif SimTowns.stock(town, g) >= (5 if g == "tools" else 20) 				or (_count(w, town, str(makers[g])) > 0 and town.treasury < 2000):
 			continue   # (a rich town buys even what it makes: its makers fall behind)
 		var n := 5 if g == "tools" else (30 if g == "food" else 20)
+		# (what the trader carries: a trader with 10 steel sells no 20)
+		n = mini(n, int((town.trader.get("stock", {}) as Dictionary).get(g, 0)))
 		if g != "food" and town.treasury < 3 * SimCoins.upkeep_per_day(w, town):
 			continue   # the upkeep first (closed services lose their coverage)
 		while n > 0 and SimEconomy.trade_quote(town, g, n) > town.treasury / 2:

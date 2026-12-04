@@ -718,3 +718,25 @@ func test_bot_keeps_unbuilt_homes_bounded_in_a_modern_town() -> void:
 	town.homeless = 120
 	for i in 3:
 		assert_eq(_home_blueprints(SimAutoPlayer.think(w, town)), 0, "no more homes while %d wait unbuilt" % SimAutoPlayer.HOME_SITES_MAX)
+
+
+func test_bot_buys_goods_and_mines_coal_for_highrises() -> void:
+	# The megacity asks for highrises: concrete and steel per tile, goods
+	# per lot. A rich bot buys the goods when its factories fall behind, and
+	# digs more coal (steel, concrete and goods all burn it).
+	town.tier = Town.Tier.METROPOLIS
+	town.policies["auto_trade"] = false
+	SimEconomy._trader_arrives(w, town)
+	town.food_days = 20.0
+	town.treasury = 5000
+	for g in ["wood", "stone", "tools", "bricks", "steel", "concrete"]:
+		town.stock[g] = 500
+	town.stock["goods"] = 0
+	var cmds := SimAutoPlayer.buy_materials(w, town)
+	assert_eq(cmds.size(), 1, "one purchase")
+	assert_eq(str(cmds[0].get("good", "")), "goods", "goods for the highrise upgrades")
+	var coal := false
+	for row: Array in SimAutoPlayer.MORE_WHEN_SHORT:
+		if str(row[1]) == "coal_mine" and str(row[0]) in ["concrete", "goods"] and int(row[2]) > 3:
+			coal = true
+	assert_true(coal, "more than three coal mines when concrete or goods run short")
