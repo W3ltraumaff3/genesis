@@ -2,7 +2,7 @@
 
 ## GENESIS 2 (Godot) 0.3.0
 
-**Status:** release candidate on `release/0.3.0` (not tagged yet; the tag will be `v0.3.0`, uploaded as a draft release by `release_local.py`).
+**Status:** beta, tag `v0.3.0-beta` (2026-12-04), built and uploaded as a draft pre-release by `release_local.py`.
 
 0.3.0 is the big progression update: a settlement now grows from a camp to a megacity in ten stages, villagers pray and dream for themselves, and co-op players have real reasons to work together. It also contains everything planned for 0.2.1-beta, which was never released on its own.
 
