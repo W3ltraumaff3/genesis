@@ -101,9 +101,14 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 | 4 | Clock Tower | +25 % rent and tax income | workers tire 20 % slower | miracles -10 % |
 | 5 | Cathedral | +10 attractiveness, traders pay 10 % more | 30 % less sickness and early death | +30 % prayer faith |
 | 6 | Observatory | +30 % knowledge | skills grow 50 % faster | miracles -15 % |
-| 7-10 (data) | Crystal Palace, Radio Tower, Grand Opera, Sky Spire (the Great Work; its phases also ask for faith) | trade prices, coverage reach, market income, +20 % output | happiness, attractiveness | faith, global sermons, cheaper miracles |
+| 7 | Crystal Palace | traders pay 25 % more | +5 happiness | +25 % prayer faith |
+| 8 | Radio Tower | services reach 20 % further | +4 happiness | radio sermons (below) |
+| 9 | Grand Opera | +20 % rent and tax income | +15 attractiveness | +20 % prayer faith, miracles -10 % |
+| 10 | Sky Spire (the Great Work, simulation.md §15f) | +20 % output everywhere | +8 happiness | +50 % prayer faith |
 
-**Milestone goals** (`goals.json`): `{id, text, metric, target, reward, min_tier}` (`min_tier` is the stage index). `Town.goals = {active: [ids], done: [ids], progress: {id: value}}`; 3 active at a time (first incomplete ones whose `min_tier` <= stage). Metrics: `homes_for_all`, `harvest`, `food_days`, `population`, `weddings`, `births`, `fed_days`, `household_size`, `feuds_resolved`, `water_homes` (share 0..1), `beautiful_tiles`, `petitions_answered`, `treasury`, `built`, `market_open`, `tier`, `generations` (families with 3 living generations: the old Town gate is now the milestones "A family with 3 living generations" and "Three families with 3 living generations"), `techs`, `home_upgrades`, `joined_homes`. Completion pays `reward` faith to the town's gods (split by devotion share in co-op, the founder in solo/rivals).
+**Radio sermons** (`sermon_global`): every home of the town counts as served by a shrine for the daily devotion drift (the radio reaches everyone), and in rival gods a sermon (`power_convert`) by that town's god reaches everyone in the target town (no 14-tile radius) and the rival god's other towns at half strength.
+
+**Milestone goals** (`goals.json`): `{id, text, metric, target, reward, min_tier}` (`min_tier` is the stage index). `Town.goals = {active: [ids], done: [ids], progress: {id: value}}`; 3 active at a time (first incomplete ones whose `min_tier` <= stage). Metrics: `homes_for_all`, `harvest`, `food_days`, `population`, `weddings`, `births`, `fed_days`, `household_size`, `feuds_resolved`, `water_homes` (share 0..1), `beautiful_tiles`, `petitions_answered`, `treasury`, `built`, `market_open`, `tier`, `generations` (families with 3 living generations: the old Town gate is now the milestones "A family with 3 living generations" and "Three families with 3 living generations"), `techs`, `home_upgrades`, `joined_homes`, `tenants` (tenants living in the town), `powered_homes` (share 0..1 with power), `rail_tiles`, `great_work` (Great Work phases finished). Stage 7-10 milestones: first tenants, 100 / 500 tenants, a powered town, a railway, phases of the Great Work. Completion pays `reward` faith to the town's gods (split by devotion share in co-op, the founder in solo/rivals).
 
 ## 6. Scenarios (`scenarios.json`, `configure_world {scenario}` at tick 0)
 
