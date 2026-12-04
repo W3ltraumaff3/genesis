@@ -62,7 +62,7 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 	elif (idx["roads"] as Array).size() < 12 + 2 * ((idx["all"] as Array).size() - (idx["roads"] as Array).size()):
 		# No spot near a road: open up new land (bounded, so a town never
 		# lays roads forever when something simply can't be built).
-		out.append_array(extend_roads(w, town, 8))
+		out.append_array(extend_roads(w, town, 8, near if near != town.center else Vector2i(-1, -1)))
 	return out
 
 
@@ -277,7 +277,7 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		return "quarry"
 	if SimTowns.stock(town, "wood") < 30 and _count(w, town, "woodcutter") < 1 + pop / 15 and in_reach(w, town, "forest"):
 		return "woodcutter"
-	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40 			and _affordable(w, town, "cottage"):
+	if SimTowns.free_beds(w, town) < 2 and town.food_days > 3.0 and SimTowns.stock(town, "wood") >= 40 			and SimTowns.residents(w, town.id).size() < SimMigration.max_population(town) and _affordable(w, town, "cottage"):
 		return "cottage"   # room for newcomers (else the stage's needs come first)
 	if pop >= 8 and _count(w, town, "well") == 0:
 		return "well"
@@ -357,9 +357,26 @@ static func _stage_wants(w: World, town: Town) -> String:
 		for sid in SimTowns.index(w, town.id)["homes"]:
 			if not bool(SimCoverage.home(w, sid).get(k, false)):
 				open.append(sid)
-		if not open.is_empty():
-			var pick: int = open[SimRng.hash_ints(town.id, w.tick / World.TICKS_PER_DAY) % open.size()]
-			w.cache["ap_near_%d" % town.id] = (w.structures[pick] as Structure).entrance
+		# An uncovered home with room for the service within its reach (a few
+		# tries a day, rotating, so a crowded corner never blocks the rest).
+		var reach := 4
+		for kk in SimCatalog.building(id).get("coverage", {}):
+			reach = maxi(reach, int(float(SimCatalog.building(id)["coverage"][kk]) * 0.6))
+		var start := absi(SimRng.hash_ints(town.id, w.tick / World.TICKS_PER_DAY, k.hash()))
+		for n in mini(6, open.size()):
+			var pick: int = open[(start + n * 7) % open.size()]
+			var at := (w.structures[pick] as Structure).entrance
+			var tried_key := "ap_tried_%d_%s_%d_%d" % [town.id, id, at.x, at.y]
+			if int(w.cache.get(tried_key, -1)) == w.structures_revision:
+				continue
+			if bool(SimSetup.find_spot(w, town, id, at, reach)["ok"]):
+				w.cache["ap_near_%d" % town.id] = at
+				return id
+			w.cache[tried_key] = w.structures_revision
+		# No room near any of them: ask for it anyway, so think() opens up
+		# land with a side street (the requirement must not stall).
+		if req.get("coverage", {}).has(k):
+			w.cache["ap_near_%d" % town.id] = (w.structures[open[start % open.size()]] as Structure).entrance
 			return id
 	return _dense_home(w, town, req)
 
@@ -515,7 +532,7 @@ static func _affordable(w: World, town: Town, building_id: String) -> bool:
 
 ## Lays a straight road from the town centre outward in the least-built
 ## direction, starting where the existing road ends. Returns the commands.
-static func extend_roads(w: World, town: Town, length: int) -> Array[Dictionary]:
+static func extend_roads(w: World, town: Town, length: int, near := Vector2i(-1, -1)) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1),
 		Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, -1)]
@@ -542,11 +559,18 @@ static func extend_roads(w: World, town: Town, length: int) -> Array[Dictionary]
 		out.clear()
 	# Every radial street reached the edge: side streets off the existing
 	# roads open the land between them (balance pass, stream modern).
-	var roads: Array = SimTowns.index(w, town.id)["roads"]
+	var roads: Array = (SimTowns.index(w, town.id)["roads"] as Array).duplicate()
 	if roads.is_empty():
 		return out
+	if near.x >= 0:
+		# Side streets where a service is wanted: the nearest roads first.
+		roads.sort_custom(func(a: int, b: int) -> bool:
+			var da := Vector2((w.structures[a] as Structure).tile - near).length_squared()
+			var db := Vector2((w.structures[b] as Structure).tile - near).length_squared()
+			return da < db if da != db else a < b)
 	for k in 16:
-		var s: Structure = w.structures[roads[absi(SimRng.hash_ints(town.id, w.tick / 60, k)) % roads.size()]]
+		var pick := k if near.x >= 0 else absi(SimRng.hash_ints(town.id, w.tick / 60, k))
+		var s: Structure = w.structures[roads[pick % roads.size()]]
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
 			# Leave a lot's depth (3 tiles) along the road before turning off.
 			if _is_road(w, s.tile + d) or _is_road(w, s.tile - d):
