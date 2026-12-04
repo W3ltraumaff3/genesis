@@ -37,6 +37,7 @@ static func start_new_world(size: int, seed_value: int, mode: String, players: A
 	w.mode = mode if MODES.has(mode) else "solo"
 	w.start_preset = preset if PRESETS.has(preset) else "wagon"
 	w.own_towns = w.mode == "rivals" or (w.mode == "coop" and own_towns)
+	SimDeposits.complete_kinds(w)   # every kind at every site, except in co-op
 	for pl in players:
 		if pl is Dictionary:
 			w.players.append({"id": int(pl.get("id", 1)), "name": str(pl.get("name", "Player"))})

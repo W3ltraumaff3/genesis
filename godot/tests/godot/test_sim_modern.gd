@@ -305,7 +305,8 @@ func test_tracks_keep_the_ground_and_give_no_road_access() -> void:
 
 func test_transit_routes_follow_the_track() -> void:
 	town.tier = Town.Tier.INDUSTRIAL_CITY
-	var t := _spot(Vector2i(8, 8))
+	var b := SimCatalog.building("sky_spire")
+	var t := _spot(Vector2i(int(b["w"]), int(b["h"])))   # (the size comes from data: eras may widen its grounds)
 	assert_true(t.x >= 0, "room for a line")
 	var laid: Array[Vector2i] = []
 	for i in 5:
@@ -606,3 +607,136 @@ func test_bot_lays_an_access_road_and_clears_a_garden() -> void:
 	assert_eq(int(room.get("structure", 0)), g.id, "the garden is cleared (an access road follows if need be)")
 	assert_eq(SimAutoPlayer._make_room(w, town, "healer", g.tile, 3), {}, "one clearing a day")
 	assert_eq(SimAutoPlayer._make_room(w, town, "cottage", g.tile, 3), {}, "never for homes")
+
+
+func test_rent_grows_with_home_level_and_books_balance() -> void:
+	town.tier = Town.Tier.MEGACITY
+	var low := _done("tenement")
+	low.tenants = 20
+	town.econ["upkeep_paused"] = false
+	var r5 := SimTenants.payday(w, town)
+	low.level = 7
+	town.econ["tenant_rent_carry"] = 0.0
+	var r7 := SimTenants.payday(w, town)
+	var lv: Dictionary = SimCatalog.bal("tenants.rent_level", {})
+	assert_true(float(lv.get("7", 1.0)) > float(lv.get("5", 1.0)), "taller homes pay more per tenant")
+	assert_true(r7 > r5, "the same tenants pay more rent in a highrise (%d > %d)" % [r7, r5])
+	assert_eq(int(SimCatalog.building("department_store").get("business_coins", 0)), 2, "department stores pay business tax")
+	SimEconomy.reconcile(w)
+	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "money books balance")
+
+
+func test_tenants_staff_services_after_named_villagers() -> void:
+	town.tier = Town.Tier.INDUSTRIAL_CITY
+	var healer := _done("healer")
+	var field := _done("farm_field")
+	var mill := _done("steel_mill")
+	var home := _done("tenement")
+	home.tenants = 12
+	var st := SimTenants.compute_staffing(w, town)
+	assert_eq(int(st.get(healer.id, 0)), 1, "a tenant works at the healer")
+	assert_true(int(st.get(mill.id, 0)) > 0, "and in industry")
+	assert_eq(int(st.get(field.id, 0)), 0, "fields only get what is left (6 workers: 1 healer, 5 mill)")
+	# Named villagers keep their jobs: a named healer leaves no slot for tenants.
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		if SimPeople.age_years(w, p) >= 16.0:
+			SimTowns.take_job(w, p, healer.id)
+			break
+	assert_eq(int(SimTenants.compute_staffing(w, town).get(healer.id, 0)), 0, "named villagers come first")
+	# With more tenants the fields get hands too (food for the tenants).
+	home.tenants = 60
+	assert_true(int(SimTenants.compute_staffing(w, town).get(field.id, 0)) > 0, "tenants work the fields last")
+
+
+func test_deposits_every_kind_outside_coop() -> void:
+	for mode in ["solo", "rivals", "coop"]:
+		var v := SimSetup.start_new_world(192, 5, mode, [1, 2] if mode != "solo" else [1], "wagon")
+		var per_site := {}
+		for d in v.deposits:
+			if int(d["site"]) >= 0:
+				var ks: Dictionary = per_site.get(int(d["site"]), {})
+				ks[str(d["kind"])] = true
+				per_site[int(d["site"])] = ks
+		var full := 0
+		for sid in per_site:
+			if (per_site[sid] as Dictionary).size() == SimDeposits.kinds().size():
+				full += 1
+		if mode == "coop":
+			assert_true(full < v.town_sites.size(), "co-op sites stay unequal")
+		else:
+			assert_eq(full, v.town_sites.size(), "%s: every site holds every kind" % mode)
+	# An older solo save without the extra kinds gets them on load.
+	var old := SimSetup.start_new_world(192, 5, "coop", [1], "wagon")
+	old.mode = "solo"
+	var n0 := old.deposits.size()
+	var dict := SimCodec.to_dict(old)
+	dict.erase("deposits_all")   # as saved before this change
+	var back := SimCodec.from_dict(dict)
+	assert_true(back.deposits.size() > n0, "missing kinds added on load")
+	var again := SimCodec.decode(SimCodec.encode(back))
+	assert_eq(again.deposits.size(), back.deposits.size(), "only once")
+
+
+func test_tenants_work_the_fields_first_in_a_food_shortage() -> void:
+	town.tier = Town.Tier.INDUSTRIAL_CITY
+	var healer := _done("healer")
+	var field := _done("farm_field")
+	var home := _done("tenement")
+	home.tenants = 1
+	while SimTenants.workers(w, town) < 1:
+		home.tenants += 1   # one tenant worker
+	town.food_days = 10.0
+	assert_eq(int(SimTenants.compute_staffing(w, town).get(healer.id, 0)), 1, "fed: the service first")
+	town.food_days = 1.0
+	var st := SimTenants.compute_staffing(w, town)
+	assert_eq(int(st.get(field.id, 0)), 1, "short of food: the field first")
+	assert_eq(int(st.get(healer.id, 0)), 0, "then the rest")
+
+
+func _home_blueprints(cmds: Array[Dictionary]) -> int:
+	var n := 0
+	for c in cmds:
+		if str(c.get("type", "")) == "place_blueprint" and SimCatalog.is_home(SimCatalog.building(str(c.get("building", "")))):
+			n += 1
+	return n
+
+
+func test_bot_keeps_unbuilt_homes_bounded_in_a_modern_town() -> void:
+	# Homes sit outside a modern town's site cap, but not without end: a
+	# crowd of homeless must not bury the land under unbuilt cottages.
+	town.tier = Town.Tier.INDUSTRIAL_CITY
+	town.stock["wood"] = 2000
+	town.stock["stone"] = 500
+	town.treasury = 500
+	town.homeless = 120
+	assert_eq(_home_blueprints(SimAutoPlayer.think(w, town)), 1, "homeless people get a cottage")
+	for i in SimAutoPlayer.HOME_SITES_MAX:
+		var b := SimCatalog.building("cottage")
+		var t := _spot(Vector2i(int(b["w"]), int(b["h"])))
+		SimConstruction.create(w, town, "cottage", t, 0, 1)
+	town.homeless = 120
+	for i in 3:
+		assert_eq(_home_blueprints(SimAutoPlayer.think(w, town)), 0, "no more homes while %d wait unbuilt" % SimAutoPlayer.HOME_SITES_MAX)
+
+
+func test_bot_buys_goods_and_mines_coal_for_highrises() -> void:
+	# The megacity asks for highrises: concrete and steel per tile, goods
+	# per lot. A rich bot buys the goods when its factories fall behind, and
+	# digs more coal (steel, concrete and goods all burn it).
+	town.tier = Town.Tier.METROPOLIS
+	town.policies["auto_trade"] = false
+	SimEconomy._trader_arrives(w, town)
+	town.food_days = 20.0
+	town.treasury = 5000
+	for g in ["wood", "stone", "tools", "bricks", "steel", "concrete"]:
+		town.stock[g] = 500
+	town.stock["goods"] = 0
+	var cmds := SimAutoPlayer.buy_materials(w, town)
+	assert_eq(cmds.size(), 1, "one purchase")
+	assert_eq(str(cmds[0].get("good", "")), "goods", "goods for the highrise upgrades")
+	var coal := false
+	for row: Array in SimAutoPlayer.MORE_WHEN_SHORT:
+		if str(row[1]) == "coal_mine" and str(row[0]) in ["concrete", "goods"] and int(row[2]) > 3:
+			coal = true
+	assert_true(coal, "more than three coal mines when concrete or goods run short")

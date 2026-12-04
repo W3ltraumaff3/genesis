@@ -233,11 +233,11 @@
     "industrial_city": {"people": 210, "happiness": 60.0, "buildings": ["library", "aqueduct", "weaver", "glassworks"],
       "coverage": {"water": 0.9, "faith": 0.7, "health": 0.7, "school": 0.6, "running_water": 0.5}, "home_levels": {"4": 8}},
     "electric_city": {"people": 400, "happiness": 60.0, "buildings": ["factory", "steel_mill", "hospital", "rail_station"],
-      "coverage": {"water": 0.9, "health": 0.75, "school": 0.7, "transport": 0.4}, "home_levels": {"5": 8}},
+      "coverage": {"water": 0.9, "health": 0.7, "school": 0.65, "transport": 0.35}, "home_levels": {"5": 8}},
     "metropolis": {"people": 650, "happiness": 61.0, "buildings": ["power_plant", "fire_station", "police_station", "department_store"],
-      "coverage": {"water": 0.9, "health": 0.8, "school": 0.75, "power": 0.8, "safety": 0.6}, "home_levels": {"6": 10}},
+      "coverage": {"water": 0.9, "health": 0.75, "school": 0.7, "power": 0.7, "safety": 0.5}, "home_levels": {"6": 10}},
     "megacity": {"people": 1000, "happiness": 62.0, "buildings": ["university", "office", "cement_works", "stadium"],
-      "coverage": {"water": 0.95, "health": 0.85, "school": 0.8, "power": 0.9, "safety": 0.75, "transport": 0.6}, "home_levels": {"7": 10}}
+      "coverage": {"water": 0.9, "health": 0.8, "school": 0.75, "power": 0.8, "safety": 0.65, "transport": 0.5}, "home_levels": {"7": 10}}
   },
   "research": {
     "base_per_day": 2.0,
@@ -385,9 +385,9 @@
     "tenant_skill": 0.9,
     "work_from_hour": 8,
     "work_until_hour": 17,
-    "rent": {"low": 0.3, "normal": 0.5, "high": 0.8},
+    "rent": {"low": 0.3, "normal": 0.5, "high": 0.8}, "rent_level": {"5": 1.0, "6": 1.2, "7": 1.45, "8": 1.75},
     "goods_per_tenant_day": 0.02,
-    "food_per_tenant_day": 0.1,
+    "food_per_tenant_day": 0.1, "fields_first_below_food_days": 4.0,
     "walker_per": 25,
     "walker_max": 40,
     "mood": {"base": 50.0, "water": 3.0, "no_water": -10.0, "market": 4.0, "health": 4.0, "school": 3.0, "fun": 3.0,

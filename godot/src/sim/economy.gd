@@ -151,9 +151,10 @@ static func market_on(w: World, town: Town) -> bool:
 	if not cached.is_empty() and int(cached[0]) == w.tick / World.TICKS_PER_HOUR:
 		return bool(cached[1])
 	var on := false
+	var tenants := SimTenants.sim_staffing(w, town)   # tenants staff services too (simulation.md §16b)
 	for sid in SimTowns.index(w, town.id)["workplaces"]:
 		var s: Structure = w.structures[sid]
-		if s.type == "market" and SimTowns.workers_of(w, sid) >= SimEconData.i("economy.market.min_merchants", 1):
+		if s.type == "market" and SimTowns.workers_of(w, sid) + int(tenants.get(sid, 0)) >= SimEconData.i("economy.market.min_merchants", 1):
 			on = true
 			break
 	w.cache[key] = [w.tick / World.TICKS_PER_HOUR, on]
@@ -379,7 +380,9 @@ static func auto_trade(w: World, town: Town) -> void:
 		var n := mini(int(sell.get(g, 0)), int((town.trader["demand"] as Dictionary).get(g, 0)))
 		if n > 0:
 			trade(w, town, g, -n)
-	var budget := int(float(town.treasury) * SimEconData.f("economy.trader.budget_share", 0.5))
+	# (two days of upkeep stay in the treasury: closed services lose their coverage)
+	var reserve := SimCoins.upkeep_per_day(w, town) * SimEconData.i("economy.trader.upkeep_reserve_days", 2)
+	var budget := int(float(maxi(0, town.treasury - reserve)) * SimEconData.f("economy.trader.budget_share", 0.5))
 	var wants := site_shortfall(w, town)
 	if market_on(w, town):
 		var keep := SimEconData.i("economy.market.goods_keep", 8) - SimTowns.stock(town, "goods")
@@ -457,7 +460,7 @@ static func _bakery_staffed(w: World, town: Town) -> bool:
 	var on := false
 	for sid in SimTowns.index(w, town.id)["workplaces"]:
 		var s: Structure = w.structures[sid]
-		if s.type == "mill_bakery" and SimTowns.workers_of(w, sid) > 0:
+		if s.type == "mill_bakery" and SimTowns.workers_of(w, sid) + int(SimTenants.sim_staffing(w, town).get(sid, 0)) > 0:
 			on = true
 			break
 	w.cache[key] = [w.tick / World.TICKS_PER_HOUR, on]

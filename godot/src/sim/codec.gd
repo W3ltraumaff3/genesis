@@ -73,6 +73,7 @@ static func to_dict(w: World, terrain: bool = true, with_log: bool = true) -> Di
 	if terrain:
 		for f in TERRAIN_FIELDS + NATURE_FIELDS:
 			d[f] = w.get(f)
+		d["deposits_all"] = true   # saves since every site holds every kind outside co-op
 	d["rng"] = w.rng.to_dict()
 	for kind in ["towns", "households", "people", "structures"]:
 		var src: Dictionary = w.get(kind)
@@ -122,6 +123,8 @@ static func from_dict(d: Dictionary) -> World:
 	# Saves from before resource sites: place them now (pure, from terrain and sites).
 	if not d.has("deposits") and d.has("ground"):
 		SimDeposits.generate(w)
+	if d.has("ground") and (not d.has("deposits_all") or not d.has("deposits")):
+		SimDeposits.complete_kinds(w)   # older solo/rival saves: the missing kinds, once
 	SimHistory.publish(w, true, true)   # clients read the published copy (simulation.md §15)
 	return w
 

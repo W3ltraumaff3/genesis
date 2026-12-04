@@ -107,13 +107,25 @@ static func compute_staffing(w: World, town: Town) -> Dictionary:
 			var p: Person = w.people[pid]
 			if p.workplace_id != 0:
 				named[p.workplace_id] = int(named.get(p.workplace_id, 0)) + 1
+		# Services first (healers, schools, stations: coverage and safety),
+		# then industry and offices, fields last (first while food runs
+		# short); by id within each.
+		var order: Array = []
 		for sid in SimTowns.index(w, town.id)["workplaces"]:
-			if left <= 0:
-				break
 			var s: Structure = w.structures[sid]
 			var b := SimCatalog.building(s.type)
 			if not bool(b.get("tenant_jobs", false)) or SimServices.closed(w, s):
 				continue
+			var prio := 2 if SimCatalog.is_field(b) else (1 if not str(b.get("produces", "")).is_empty() or b.has("business_coins") else 0)
+			if prio == 2 and town.food_days < tv("fields_first_below_food_days", 4.0):
+				prio = -1   # food runs short: the fields first
+			order.append([prio, sid])
+		order.sort()
+		for row: Array in order:
+			if left <= 0:
+				break
+			var sid := int(row[1])
+			var b := SimCatalog.building((w.structures[sid] as Structure).type)
 			var free := SimCatalog.job_slots(b) - int(named.get(sid, 0))
 			if free <= 0:
 				continue
@@ -121,6 +133,12 @@ static func compute_staffing(w: World, town: Town) -> Dictionary:
 			out[sid] = n
 			left -= n
 	return out
+
+
+## Tenant workers per workplace for sim rules ({} when the town has no
+## tenants, so the early game pays nothing for it). Computed fresh.
+static func sim_staffing(w: World, town: Town) -> Dictionary:
+	return compute_staffing(w, town) if total(w, town) > 0 else {}
 
 
 ## Tenant workers on one workplace.
@@ -316,7 +334,14 @@ static func payday(w: World, town: Town) -> int:
 	var rent := 0
 	if n > 0:
 		var per := float(SimCatalog.bal("tenants.rent", {}).get(str(town.policies.get("tax", "normal")), 0.5))
-		var acc := float(n) * per + float(town.econ.get("tenant_rent_carry", 0.0))
+		# Taller homes pay more rent (tenants.rent_level by home level):
+		# growing tall funds the upkeep of a modern town.
+		var levels: Dictionary = SimCatalog.bal("tenants.rent_level", {})
+		var weighted := 0.0
+		for sid in dense_homes(w, town.id):
+			var h: Structure = w.structures[sid]
+			weighted += float(h.tenants) * float(levels.get(str(h.level), 1.0))
+		var acc := weighted * per + float(town.econ.get("tenant_rent_carry", 0.0))
 		rent = int(acc)
 		town.econ["tenant_rent_carry"] = acc - float(rent)
 		SimEconomy.mint(w, town, "tenant_rent", rent)
