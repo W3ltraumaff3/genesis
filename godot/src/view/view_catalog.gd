@@ -133,7 +133,7 @@ const LANDMARK_SHAPE := {
 	"stone_circle": {"height": 4.0},
 	"bell_tower": {"height": 24.0},
 	"clock_tower": {"height": 28.0, "band": [0.36, 0.52]},
-	"cathedral": {"height": 48.0, "max_stretch": 3.0},
+	"cathedral": {"height": 22.0},
 	"observatory": {"height": 20.0, "band": [0.18, 0.40], "stretch": 1.5},
 	"crystal_palace": {"height": 30.0, "model": "glb", "natural": true, "crystal": true, "floods": true,
 		"grounds": {"side": 5.5, "back": 1.0, "front": 6.0, "style": "palace"}},

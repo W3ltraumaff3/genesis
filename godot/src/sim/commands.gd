@@ -552,6 +552,7 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 			return fail("reserved_site")
 	var is_road := SimCatalog.is_road(b)
 	var is_field := SimCatalog.is_field(b)
+	var hillside := bool(b.get("hillside", false))
 	var rocks := w.rock_mask()
 	if bool(b.get("on_water", false)):
 		return _check_bridge(w, tile, fp)
@@ -565,7 +566,7 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 			var g := w.ground[i]
 			if g == World.Ground.WATER:
 				return fail("water")
-			if g == World.Ground.ROCK or rocks[i] != 0:
+			if (g == World.Ground.ROCK and not hillside) or rocks[i] != 0:
 				return fail("rock")
 			if w.occupancy.size() == w.size * w.size and w.occupancy[i] != 0 and w.occupancy[i] != ignore_id:
 				return fail("occupied")
@@ -578,6 +579,8 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 		limit = SimCatalog.balf("placement.max_slope_road_m", 2.0)
 	elif is_field:
 		limit = SimCatalog.balf("placement.max_slope_field_m", 2.5)
+	elif hillside:
+		limit = SimCatalog.balf("placement.max_slope_hillside_m", 6.0)
 	# Height range over the footprint; single tiles use their local slope.
 	var rise := hi - lo
 	if fp == Vector2i.ONE:
