@@ -95,11 +95,15 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 ## into tents while food is plentiful); lets the others move on.
 static func answer_settlers(w: World, town: Town, style: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var pop_now := SimTowns.residents(w, town.id).size()
 	for g: Dictionary in w.pending_settlers.get(town.id, []):
 		var fits := SimMigration.group_fits(w, town, g)
 		# Greedy also takes people into tents when it can build them a home soon.
 		var bold := style == "greedy" and town.homeless == 0 and town.food_days > 4.0 			and SimTowns.stock(town, "wood") >= int(SimCatalog.building("cottage")["cost_int"].get("wood", 16))
-		if (fits and town.food_days > 1.5) or bold:
+		# (a grown town takes newcomers only with food in store: every named
+		# villager eats about two meals a day, and famines empty cities)
+		var fed := town.food_days > (1.5 if pop_now < 60 else 8.0)
+		if (fits and fed) or (bold and fed):
 			out.append({"type": "accept_settlers", "town": town.id, "group": g["id"]})
 			break   # one group per think: the next answer sees the new beds
 	return out
@@ -293,7 +297,8 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 			return "cottage"
 	# (more fields in a famine: fields far out yield less, and people leave)
 	var farm_cap := 2 + pop / 5 if town.food_days >= 2.0 else 4 + pop / 3
-	if town.food_days < 6.0 and farms < farm_cap and not _skipped(w, town, "farm_field"):
+	var food_aim := 6.0 if pop < 60 else 10.0   # a city keeps a bigger store
+	if town.food_days < food_aim and farms < farm_cap and not _skipped(w, town, "farm_field"):
 		return "farm_field"
 	if style == "passive":
 		return ""
