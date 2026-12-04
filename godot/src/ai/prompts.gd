@@ -16,7 +16,9 @@ const QUESTION_MAX_CHARS := 500
 const NAME_MAX_CHARS := 40
 
 const STAGE_NAMES := ["baby", "child", "teenager", "adult", "elder"]
-const TIER_NAMES := ["camp", "hamlet", "village", "town"]
+## Stage names for prompts (index == Town.tier; ten stages, plan §2).
+const TIER_NAMES := ["camp", "hamlet", "village", "market town", "town", "city", "industrial city", "electric city",
+	"metropolis", "megacity"]
 const NEED_ORDER := ["hunger", "health", "energy", "comfort", "social", "fun", "faith"]
 
 ## How a low need feels, in the villager's words (third person / first person).
@@ -471,7 +473,7 @@ static func person_facts(world: World, person_id: int) -> Dictionary:
 	var town := world.towns.get(p.town_id) as Town
 	if town != null:
 		f["town"] = _clean_name(town.name)
-		f["town_tier"] = TIER_NAMES[clampi(town.tier, 0, 3)]
+		f["town_tier"] = TIER_NAMES[clampi(town.tier, 0, TIER_NAMES.size() - 1)]
 		var pop := town.population
 		if pop <= 0:
 			for id in world.people:
@@ -1152,7 +1154,7 @@ static func group_backstory(world: World, town_id: int, group: Dictionary) -> Di
 	for m in members:
 		lines.append("- " + m)
 	if town != null:
-		lines.append("\nTHEY ASK TO JOIN\n%s, a %s of %d souls" % [_clean_name(town.name), TIER_NAMES[clampi(town.tier, 0, 3)], town.population])
+		lines.append("\nTHEY ASK TO JOIN\n%s, a %s of %d souls" % [_clean_name(town.name), TIER_NAMES[clampi(town.tier, 0, TIER_NAMES.size() - 1)], town.population])
 	return {
 		"purpose": "group_backstory",
 		"priority": 1,

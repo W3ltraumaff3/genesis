@@ -4,18 +4,10 @@ extends RefCounted
 ## with faith rewards (faith_and_goals.md §5).
 
 
-# --- Tiers --------------------------------------------------------------------
-
-## Extra tier rules beyond SIM's balance requirements (called by
-## SimTowns.update_tier through SimHooks.tier_extra_ok).
-static func tier_extra_ok(w: World, town: Town, tier: int) -> bool:
-	if tier == Town.Tier.TOWN:
-		return families_with_generations(w, town) >= SimEconData.i("goals.town_generations.families", 3)
-	return true
-
+# --- Stages ---------------------------------------------------------------------
 
 ## Families (by the eldest ancestor's family name) with 3 living
-## generations in the town.
+## generations in the town (a milestone goal, no longer a stage gate).
 static func families_with_generations(w: World, town: Town) -> int:
 	var gens := SimEconData.i("goals.town_generations.generations", 3)
 	var fams := {}
@@ -40,48 +32,22 @@ static func _ancestor(w: World, p: Person, up: int, town_id: int) -> Person:
 	return null
 
 
-## Requirements of the next tier for the HUD:
-## { tier, next, requirements: [{ id, text, have, need, ok }] } (next = -1 at the top).
+## Requirements of the next stage for the HUD:
+## { tier, next, top, requirements: [{ id, kind, text, have, need, ok }] }
+## (next = -1 at the highest stage of this version).
 static func tier_progress(w: World, town: Town) -> Dictionary:
 	var next := town.tier + 1
-	var out := {"tier": town.tier, "next": next if next <= Town.Tier.TOWN else -1, "requirements": []}
-	if next > Town.Tier.TOWN:
+	var top := SimProgress.open_top()
+	var out := {"tier": town.tier, "next": next if next <= top else -1, "top": top, "requirements": []}
+	if next > top:
 		return out
-	var req: Dictionary = SimCatalog.bal("tiers." + SimCatalog.TIER_IDS[next], {})
-	var list: Array = out["requirements"]
-	if req.has("people"):
-		list.append(_req("people", "%d people" % int(req["people"]), town.population, int(req["people"])))
-	if next == Town.Tier.HAMLET:
-		list.append(_req("housed", "Everyone housed", town.population - town.homeless, town.population))
-	if req.has("food_days"):
-		list.append(_req("food_days", "%d days of food" % int(req["food_days"]), snappedf(town.food_days, 0.1), float(req["food_days"])))
-	if req.has("happiness"):
-		list.append(_req("happiness", "Happiness %d" % int(req["happiness"]), roundi(float(town.stats.get("happiness", 0.0))), int(req["happiness"])))
-	var have: Dictionary = {}
-	for sid in SimTowns.index(w, town.id)["all"]:
-		var s: Structure = w.structures[sid]
-		if s.state == Structure.State.DONE:
-			have[s.type] = true
-	for b in req.get("buildings", []):
-		list.append(_req("building_" + str(b), str(SimCatalog.building(str(b)).get("name", b)), 1 if have.has(str(b)) else 0, 1))
-	if next == Town.Tier.TOWN:
-		var fams := SimEconData.i("goals.town_generations.families", 3)
-		list.append(_req("generations", "%d families with 3 generations" % fams, families_with_generations(w, town), fams))
+	out["requirements"] = SimProgress.requirements(w, town, next)
 	return out
 
 
-static func _req(id: String, text: String, have: Variant, need: Variant) -> Dictionary:
-	return {"id": id, "text": text, "have": have, "need": need, "ok": float(have) >= float(need)}
-
-
-## What a tier unlocks: { buildings: [ids], features: [texts] }.
+## What a stage unlocks: { buildings: [ids], techs: [ids], features: [texts] }.
 static func unlocks(tier: int) -> Dictionary:
-	var b: Array[String] = []
-	for id in SimCatalog.building_ids():
-		if int(SimCatalog.building(id)["tier_index"]) == tier:
-			b.append(id)
-	var feats: Array = SimEconData.get_value("goals.features." + SimCatalog.TIER_IDS[clampi(tier, 0, 3)], [])
-	return {"buildings": b, "features": feats.duplicate()}
+	return SimProgress.unlocks(tier)
 
 
 # --- Milestone goals ------------------------------------------------------------
@@ -136,6 +102,14 @@ static func metric(w: World, town: Town, m: String) -> float:
 			return float(town.stats.get("market_open", 0))
 		"tier":
 			return float(town.tier)
+		"generations":
+			return float(families_with_generations(w, town))
+		"techs":
+			return float(SimProgress.techs_known(town))
+		"home_upgrades":
+			return float(town.stats.get("home_upgrades", 0))
+		"joined_homes":
+			return float(town.stats.get("joined_homes", 0))
 	return 0.0
 
 
@@ -194,8 +168,9 @@ static func hourly(w: World, town: Town) -> void:
 			reward_gods(w, town, r)
 			var un := unlocks(t)
 			var feats: Array = un["features"]
-			SimEcon.event(w, "tier_up", town.id, "%s is now a %s! %s(+%d faith)" % [town.name, SimCatalog.TIER_IDS[t].capitalize(),
-				("Unlocked: " + ", ".join(feats) + " ") if not feats.is_empty() else "", int(r)], [], [], {"tier": t, "unlocks": un})
+			SimEcon.event(w, "tier_up", town.id, "%s is now a %s! %s(+%d faith)" % [town.name, SimProgress.stage_name(t).to_lower(),
+				("Unlocked: " + ", ".join(feats) + " ") if not feats.is_empty() else "", int(r)], [], [],
+				{"tier": t, "stage": SimProgress.stage_id(t), "era": SimProgress.era(t), "unlocks": un})
 	town.econ["tier_seen"] = town.tier
 
 

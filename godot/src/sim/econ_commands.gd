@@ -5,7 +5,7 @@ extends RefCounted
 ## so they share the replay log, NET and the Game queue.
 ##
 ##   configure_world  difficulty?: String, scenario?: String, rivals_win?: String, rivals_years?: int
-##   set_policy       town: int, policy: "tax"|"auto_trade"|"trade_open", value
+##   set_policy       town: int, policy: "tax"|"auto_trade"|"trade_open"|"auto_upgrade_homes", value
 ##   trade            town: int, good: String, amount: int (> 0 buy, < 0 sell)
 ##   send_founders    town: int, site: int, households: [int], cart: {good: int}, name?: String
 ##   power_*          see SimPowers; answer_petition petition: int, decline?: bool
@@ -26,7 +26,7 @@ const REASONS := {
 	"not_enough_coins": "The treasury can't pay for that",
 	"not_enough_goods": "Not enough in the storehouse",
 	"trader_sold_out": "The trader can't trade that much",
-	"tier_too_low": "Founding a new town needs a Hamlet first",
+	"tier_too_low": "Founding a new town needs a hamlet first",
 	"no_households": "Choose households to send (someone must stay)",
 	"other_household": "That household lives elsewhere",
 	"cart_too_small": "The cart needs more supplies",
@@ -141,7 +141,7 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 				"tax":
 					if not ["low", "normal", "high"].has(str(c.get("value", ""))):
 						return fail("bad_value")
-				"auto_trade", "trade_open":
+				"auto_trade", "trade_open", "auto_upgrade_homes":
 					if not c.has("value"):
 						return fail("bad_value")
 				_:

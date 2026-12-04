@@ -4,7 +4,8 @@ extends Node3D
 ## the active CharacterLibrary: our Blender kit, or a licensed pack), placed
 ## by interpolating prev_pos -> pos. SIM's `anim` hint is turned into a clip
 ## and props by VillagerAnimMap; the look comes from VillagerLook (matches
-## the register portrait).
+## the register portrait), dressed for the town's era (VillagerEra): when a
+## town reaches a new era its people change clothes a few per frame.
 ##
 ## Performance: mesh LOD by distance, animation LOD (far rigs advance every
 ## few frames with the summed delta), off-screen rigs don't animate, hidden
@@ -47,13 +48,20 @@ var make_usec := 0
 func setup(w: World, t: ValleyTerrain) -> void:
 	world = w
 	terrain = t
+	VillagerEra.world = w
 	if library == null:
 		library = CharacterLibrary.active()
 
 
-func _make_rig(p: Person) -> Dictionary:
-	var look := VillagerLook.of(p)
+func _look_of(p: Person) -> Dictionary:
+	var look := VillagerLook.of(p, VillagerEra.era_of(world, p))
 	look["scale"] = float(look["scale"]) * READABILITY
+	return look
+
+
+func _make_rig(p: Person, look: Dictionary = {}) -> Dictionary:
+	if look.is_empty():
+		look = _look_of(p)
 	var rig: CharacterRig = library.create(look) if library != null and library.is_ready() else null
 	var root: Node3D = rig if rig != null else Node3D.new()
 	root.name = "P%d" % p.id
@@ -71,12 +79,12 @@ func _make_rig(p: Person) -> Dictionary:
 	root.add_child(alert)
 	return {
 		"root": root, "rig": rig, "look": look, "alert": alert, "yaw": PI * 0.5 - p.facing,
-		"last": Vector3.INF, "speed": 0.0, "hl": 0.0, "key": _look_key(p), "alert_y": alert.position.y,
+		"last": Vector3.INF, "speed": 0.0, "hl": 0.0, "key": _look_key(p, world), "alert_y": alert.position.y,
 	}
 
 
-static func _look_key(p: Person) -> String:
-	return "%d:%d:%s:%d" % [p.stage, p.sex, p.profession, p.appearance_seed]
+static func _look_key(p: Person, w: World) -> String:
+	return "%d:%d:%s:%d:%s" % [p.stage, p.sex, p.profession, p.appearance_seed, VillagerEra.era_of(w, p)]
 
 
 func update(alpha: float, delta: float, cam: Vector3) -> void:
@@ -92,22 +100,34 @@ func update(alpha: float, delta: float, cam: Vector3) -> void:
 	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	stats = {"visible": 0, "animated": 0, "lod": [0, 0, 0]}
 	var made := 0
-	# The first frame of a world builds everyone; later arrivals are spread.
-	var max_new := MAX_NEW_PER_FRAME if not _rigs.is_empty() else 1 << 30
+	# The first frame of a world builds everyone; later arrivals are spread,
+	# and at most one of them may first derive era meshes (several ms).
+	var max_new := MAX_NEW_PER_FRAME if not _rigs.is_empty() else 1 << 28
+	var heavy := 0 if not _rigs.is_empty() else -(1 << 30)
+	var tries := 0
 	for id in world.people:
 		var p: Person = world.people[id]
-		if _rigs.has(id) and str(_rigs[id]["key"]) != _look_key(p):
-			# Grew up or changed profession: rebuild the character.
-			_drop(id)
-		if not _rigs.has(id):
-			# A family of settlers arrives at once: build a few characters per
-			# frame, the rest appear on the next frames.
-			if made >= max_new:
+		# New people, or a grown-up / new job / new era (rebuild): a few per
+		# frame, so a family of settlers or an era change ripples through town.
+		var rebuild := _rigs.has(id) and str(_rigs[id]["key"]) != _look_key(p, world)
+		if rebuild or not _rigs.has(id):
+			var ok := made < max_new and tries < max_new * 4
+			var look := {}
+			if ok:
+				tries += 1
+				look = _look_of(p)
+				if library != null and not library.is_cheap(look):
+					ok = heavy < 1
+					heavy += 1
+			if ok:
+				if rebuild:
+					_drop(id)
+				made += 1
+				var t0 := Time.get_ticks_usec()
+				_rigs[id] = _make_rig(p, look)
+				make_usec += Time.get_ticks_usec() - t0
+			elif not _rigs.has(id):
 				continue
-			made += 1
-			var t0 := Time.get_ticks_usec()
-			_rigs[id] = _make_rig(p)
-			make_usec += Time.get_ticks_usec() - t0
 		_update_one(p, _rigs[id], alpha, delta, cam, camera)
 	if alerts_now:
 		_update_alerts()

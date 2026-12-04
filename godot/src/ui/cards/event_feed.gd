@@ -23,9 +23,14 @@ const ART := {
 	"player_arrived": "arrival", "player_joined_town": "arrival",
 	"petition_answered": "prayer_answered", "petition_expired": "petition", "goal_fulfilled": "life_goal",
 	"goal_given_up": "life_goal", "moved_town": "arrival",
+	# Progression (plans/PROGRESSION_PLAN.md): painted cards come from the GPU
+	# queue (C1); `_art_for` falls back to an existing card until then.
+	"landmark_done": "landmark_done", "landmark_bonus": "landmark_choice", "research_done": "research_done",
+	"upkeep_unpaid": "petition", "homes_joined": "arrival",
 }
 ## Card art still being painted: the card shows this one until the file exists.
-const ART_FALLBACK := {"prayer_answered": "petition", "life_goal": "festival"}
+const ART_FALLBACK := {"prayer_answered": "petition", "life_goal": "festival", "landmark_done": "tierup",
+	"landmark_choice": "festival", "research_done": "harvest"}
 const GLYPH := {
 	"birth": "baby", "wedding": "ring2", "death": "grave", "funeral": "grave", "feud": "swords", "festival": "sun",
 	"tierup": "crown", "arrival": "wagon", "settlers": "wagon", "harvest": "wheat", "petition": "pray",
@@ -36,12 +41,15 @@ const GLYPH := {
 	"player_arrived": "wagon", "player_joined_town": "people",
 	"petition_answered": "pray", "petition_expired": "pray", "goal_fulfilled": "sparkle", "goal_given_up": "frown",
 	"moved_town": "wagon",
+	"landmark_done": "star", "landmark_bonus": "star", "research_done": "book", "upkeep_unpaid": "coins",
+	"homes_joined": "house",
 }
 ## Multiplayer news every player sees as a card, whichever town they look at.
 const NEWS: Array[String] = ["player_arrived", "player_joined_town"]
 ## SIM-LIFE kinds that go straight to the chronicle (no card).
 const QUIET: Array[String] = ["insult", "coming_of_age", "left_home", "settlers_declined", "settlers_moved_on",
-	"emigration_cancelled", "cemetery", "settlers_waiting", "goal_set", "goal_given_up", "petition_expired"]
+	"emigration_cancelled", "cemetery", "settlers_waiting", "landmark_phase", "upgrade_started", "upgraded", "upkeep_paid",
+	"landmark_bonus", "goal_set", "goal_given_up", "petition_expired"]
 ## A line under the event text: what it means for the player.
 const FLAVOR := {
 	"birth": "A new villager! Children need room at home, and a school later on.",
@@ -59,6 +67,10 @@ const FLAVOR := {
 	"player_joined_town": "Every town site is taken, so they help build an existing town.",
 	"petition_answered": "An answered prayer deepens their faith in you.",
 	"goal_fulfilled": "A dream come true lifts their mood for days.",
+	"landmark_done": "Choose its lasting bonus: economy, people or faith.",
+	"research_done": "Open Research (T) and choose what to learn next.",
+	"upkeep_unpaid": "Paid services stay closed until the treasury can pay. Sell surplus or raise taxes.",
+	"homes_joined": "Everyone still lives there, with a little more room.",
 }
 const KIND_ALIASES := {
 	"born": "birth", "marriage": "wedding", "married": "wedding", "died": "death", "tier": "tierup", "tier_up": "tierup",
@@ -268,6 +280,11 @@ func _diff(w: World, have_log: bool) -> Array[Dictionary]:
 	return out
 
 
+## `want` when that card art exists, else `fallback`.
+static func _art_for(want: String, fallback: String) -> String:
+	return want if UiIcons.card_art(want) != null else fallback
+
+
 static func tr_(s: String) -> String:
 	return TranslationServer.translate(s)
 
@@ -302,6 +319,14 @@ static func from_event(w: World, e: Dictionary) -> Dictionary:
 	var card := make(kind, int(e.get("tick", w.tick)), int(e.get("town", 0)), title, text, people)
 	if e.has("id"):
 		card["key"] = "ev:%s" % str(e["id"])
+	var edata: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}
+	if kind == "tierup" and edata.has("era"):
+		card["art"] = _art_for("stage_up_" + str(edata["era"]), "tierup")
+	elif ART_FALLBACK.has(str(card["art"])):
+		card["art"] = _art_for(str(card["art"]), str(ART_FALLBACK[card["art"]]))
+	if kind == "landmark_done":
+		card["actionable"] = true
+		card["landmark"] = str(edata.get("landmark", ""))
 	card["quiet"] = kind in QUIET
 	card["news"] = kind in NEWS
 	var data: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}

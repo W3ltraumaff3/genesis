@@ -43,16 +43,41 @@ Money lives in `Town.treasury` and `Household.purse` (ints) plus coins carried b
 | Wage tax | (kept by the treasury) | Same moment: `tax_rate[policy]` of the gross wage |
 | Rent | purse -> treasury | Daily 18:00, housed households, `rent[policy]` coins |
 | Market food | purse -> treasury | Hourly, households in market coverage whose pantry is below `market.pantry_target`: food moves stock -> pantry at `prices.food` |
-| Household goods | purse -> treasury | Daily, purse above `market.goods_threshold`: `market.goods_price` coins for a "+4 new things at home" mood effect (2 days) |
+| Household goods | purse -> treasury | Daily, purse above `market.goods_threshold` and **goods in the town stock**: one unit of goods leaves the stock for `market.goods_price` coins and a "+4 new things at home" mood effect (2 days). Goods come from the weaver and glassworks (stage 6) or from traders; with a market, auto-trade keeps `market.goods_keep` (8) in stock |
+| Builders' fee (sink) | treasury -> outside | Placing a workshop, service, farm building or landmark once the market runs (§3a) |
+| Upkeep (sink) | treasury -> outside | Daily 06:50, buildings with `upkeep` (§3a) |
+| Research (sink) | treasury -> outside | Starting a tech once the market runs (`tech.json coins`) |
+| Market bonus (source) | outside -> treasury | Payday: `market_income` effect (landmark, tech, guild hall) x the day's rent and wage tax, booked `market_bonus` |
 | Trader sales/purchases (sink/source) | treasury <-> outside | Trader visits (§4): buying from the trader is a sink at a premium, selling surplus is a source at a discount |
 | Caravans | treasury -> treasury | Inter-town trade (§6): coins move with the goods, conserved |
 | Life events | `econ.money.life` | Anything else that changed the world's coins between two passes (emigration with the purse, festivals, inheritance by SIM-LIFE) is booked as `life` so the ledger always balances |
 
-**Invariant (tested):** `Σ treasury + Σ purses + Σ caravan coins == money.start + money.trader_in - money.trader_out + money.life`. In the ECON branch alone `money.life` stays 0.
+**Invariant (tested):** `Σ treasury + Σ purses + Σ caravan coins == money.start + money.trader_in - money.trader_out + money.life - money.spent + money.bonus_in`. `SimEconomy.spend(w, town, key, n)` / `mint` / `refund` book the sinks and sources (town ledger keys are negative for spending: `construction`, `upkeep`, `research`). In the ECON branch alone `money.life` stays 0.
 
-**Communal economy before the market.** Camp and hamlet villages work for the common store: no wages, no rent, people take food from the stock (SIM's `stock_pantry`/eat). The **market economy** switches on per town once a market is finished and staffed (Village tier unlock): wages, taxes, rent and purchases run from then on. Unpaid wages (empty treasury) are booked as `wages_owed` and give "-6 Wages unpaid" to the worker until paid.
+**Communal economy before the market.** Camp, hamlet and village work for the common store: no wages, no rent, people take food from the stock (SIM's `stock_pantry`/eat). The **market economy** switches on per town once a market is finished and staffed (a market town unlock, stage 4): wages, taxes, rent and purchases run from then on. Unpaid wages (empty treasury) are booked as `wages_owed` and give "-6 Wages unpaid" to the worker until paid.
 
 **Policies** `Town.policies`: `tax` (`low`/`normal`/`high`: wage tax 10/20/30 %, rent 1/2/3 coins), `auto_trade` (bool, default true), `trade_open` (bool, default true; rival gods' borders). Command `set_policy`.
+
+### 3a. Coins that leave the valley: fees, upkeep, research, landmarks (plan §2 "Coins")
+
+All of it starts **with the market economy** (`SimCoins.active` = `market_on`): before the first market there is no wage, rent or tax flow, so coin costs would only drain the start purse and freeze the communal stages; they pay with materials and labour instead. From the market on, the treasury is what the tax and rent policy fills, and these costs make that policy a real trade-off:
+
+- **Builders' fee** at placement (`SimCoins.build_fee`): `ceil(work_hours x coins.build_fee_per_hour (0.5) x coins.fee_stage_factor[stage of the building])` (factor 1.0 up to stage 4, 1.25 town, 1.5 city, later 2-3.5). Homes, roads, decoration and fields are free (`fee_free_categories`; homes are paid with materials only, also their upgrades). Landmarks cost their `landmarks.json coins` instead (clock tower 120, cathedral 300, observatory 500; later 900-5000). The blueprint fails with `not_enough_coins (N needed)` when the treasury is short; `Structure.fee_paid` is refunded when the blueprint is cancelled.
+- **Upkeep** (`buildings.json upkeep`, coins per day; healer, tavern, market, clay pit, iron mine, sand pit, sheep farm 1; school, chapel, town hall, brickworks, smithy, glassworks, weaver 2; aqueduct, guild hall, library, cathedral, observatory 3; later hospital, power plant, rail as data). `SimCoins.daily` (06:50) pays the sum. Short of coins: `Town.econ.upkeep_paused` - every building with upkeep closes (no coverage, no production, no knowledge, residents "-4 Services closed"), a danger alert "Treasury can't pay the upkeep", events `upkeep_unpaid` / `upkeep_paid`. The next morning it tries again; no game over.
+- **Research** costs `tech.json coins` when the tech is started (once per tech, `Town.research.paid`).
+
+### 3b. Materials, goods and chains (plan §2 "Goods budget")
+
+The player manages at most eight materials (`SimCatalog.GOODS`): food, wood, stone, tools, **goods**, **bricks** (stage 5), steel (7), concrete (9). Prices (`economy.json prices`): goods 4, bricks 5, steel 12, concrete 6; traders stock goods 16 and bricks 20. **Intermediates** (`SimCatalog.CHAIN_GOODS`: clay, ore, sand, wool, coal) live in `Town.chain`, never in `Town.stock`, costs, the trader, caravans or the HUD; `SimTowns.stock/add_stock/take_stock` route them there, and only the chain buildings' panels show them.
+
+| Chain | Raw (deposit) | Workshop | Output |
+|---|---|---|---|
+| Bricks | `clay_pit` (clay; near water) | `brickworks` (2 clay + 1 wood) | bricks |
+| Iron tools | `iron_mine` (ore; near rock) | `smithy` (recipe `smithy_tools`: 2 ore + 1 wood, 0.5 per worker-hour) | tools; tech `smelting` adds `tool_bonus` +0.1 |
+| Goods (cloth) | `sheep_farm` (wool) | `weaver` (recipe `cloth`: 2 wool) | goods |
+| Goods (glassware) | `sand_pit` (sand; near rivers) | `glassworks` (recipe `glassware`: 2 sand + 1 wood) | goods |
+
+Production entries: `balance.json production.<good>` or `production.recipes.<recipe>` for buildings with a `recipe`. Deposits: `SimDeposits.site_ok(w, kind, tile, footprint)` (one replaceable function; co-op resource sites will place uneven deposits). Running water is a coverage service (`aqueduct`, kind `running_water`), not a stock. Level 4 homes use `goods_per_day` (0.25 per lot) from the stock; without it their residents get "-4 No goods for our fine home".
 
 ## 4. Traveling traders and tools
 

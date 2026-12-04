@@ -531,6 +531,12 @@ func _add_actions(card: Dictionary, row: HBoxContainer) -> void:
 	var kind := str(card.get("kind", ""))
 	var key := str(card["key"])
 	match kind:
+		"landmark_done":
+			var lm := str(card.get("landmark", ""))
+			var tid := int(card.get("town", ui.town_id))
+			if not lm.is_empty() and ui.landmark_choice != null:
+				row.add_child(GameUiStyle.button(tr("Choose a bonus"), "PrimaryButton", func() -> void:
+					ui.landmark_choice.show_for(tid, lm)))
 		"settlers":
 			var accept := GameUi.command_type(["accept_settlers", "settlers_accept", "answer_settlers", "settler_answer"])
 			var decline := GameUi.command_type(["decline_settlers", "settlers_decline", "answer_settlers", "settler_answer"])

@@ -64,7 +64,7 @@ Each effect can also be switched on its own (GI, indirect light, AO, fog, glow, 
 
 ## 3. Your first valley (wagon start)
 
-**New to GENESIS?** **Main menu -> Tutorial** teaches the game in ten short chapters (camera, building and roads, food and production, your people, newcomers, faith and miracles, coins and traders, goals and tiers, time and saving, playing together) in a calm practice valley. Play them in order or pick one; finished chapters are ticked off. In every game, short **tips** explain things the first time they happen (Settings -> Gameplay -> Show tips), and **F1** opens the searchable **Guide**.
+**New to GENESIS?** **Main menu -> Tutorial** teaches the game in ten short chapters (camera, building and roads, food and production, your people, newcomers, faith and miracles, coins and traders, goals and stages, time and saving, playing together) in a calm practice valley. Play them in order or pick one; finished chapters are ticked off. In every game, short **tips** explain things the first time they happen (Settings -> Gameplay -> Show tips), and **F1** opens the searchable **Guide**.
 
 1. **Main menu -> New world.** Pick **Solo**, the **Valley** size and the **Wagon start** (default). Difficulty **Gentle** is a relaxed first game; **Normal** is the intended balance; **Hard** is for veterans. Click **Found the valley**.
 2. A wagon arrives with **two families**, a cart of wood, stone, tools and food, and a small **shrine**. The **goal cards** tell you what the hamlet needs next.
@@ -74,7 +74,17 @@ Each effect can also be switched on its own (GI, indirect light, AO, fog, glow, 
 6. **Prayers:** villagers pray for what their lives need: healing, food, a home, but also a partner, an end to a family feud, work, comfort after a death or a child. **Miracles (F) -> Prayers** lists them, most urgent first. **Answer** opens the right miracle already aimed (Nudge hearts with the person they like, Mediate for that feud, Command to the workplace they hope for, Heal, Inspire, Provide, Bless field); pick the first entry to cast it at the usual price. The villager thanks you (devotion up, a good mood, a memory); a prayer left unanswered for two days disappoints them. Homes and wells answer the building prayers. Faith pays for miracles.
    **Miracles on someone:** select a villager (click them, or a row in the village register) or use the **Miracles** button in their panel or the sparkle on their register row, and the powers act on them without a click on the map. **Nudge hearts** offers a list of people they could marry (best friends first, marked *also looking*), **Mediate** goes straight to their family's feud (or lets you pick one when there are several), and **Command** lists the workplaces. Powers that can't help them are greyed out and say why. **✕** on the name drops the target, so the powers pick on the map again. In the register, the **Single** and **Feuding** filters find candidates.
    **Dreams:** grown-ups pick an ambition (marry, a child, a new trade, a home of their own, peace with a feuding family, a market stall, a new life in another town, seeing the town grow). The register's **Dream** column and the person panel show it; it nudges what they do, and they celebrate when it comes true or sigh when they give up. **Speech bubbles** show what villagers say when they chat, flirt, quarrel, pray or see a miracle (Settings -> Gameplay -> Show speech bubbles).
-7. Grow to **12 people** to reach the next tier and unlock new buildings. Open the **village register** (**P**) at any time to see every person, family, home and job, and *why* someone is unhappy.
+7. Build the **Founders' Totem** (Landmarks tab) and grow to **12 people** with everyone housed: the camp becomes a **hamlet** and new buildings unlock. Open the **village register** (**P**) at any time to see every person, family, home and job, and *why* someone is unhappy.
+
+### Growing from camp to city
+
+A settlement grows through **ten stages**: Camp, Hamlet, Village, Market town, Town, City, then Industrial city, Electric city, Metropolis and Megacity. The goals panel (**G**) lists what the next stage still needs, with "have / need" for each line: people, happiness, food, a few key buildings, from the market town on **services for most homes** (water, faith, a healer, a school), the **research** the stage requires, and the stage's **landmark**. Nothing in it is "just wait": every line is something to build, research or grow.
+
+- **Landmarks:** every stage has one (Founders' Totem, Stone Circle, Bell Tower, Clock Tower, Cathedral, Observatory, ...). It is built in phases, each with its own materials, and the next stage needs it. When it is finished you choose **one of three lasting bonuses** (economy, people or faith); you can change it later for a lot of faith.
+- **Research (T):** knowledge comes from the elders, schools (with a teacher), pupils and later libraries. Pick what to learn next in the Research window; techs marked "needed for the next stage" are your short-term goal. Some buildings and home levels need a tech first (the build bar tells you which).
+- **Homes grow in place:** select a home and press **Upgrade** (or **U**) once its stage, research and nearby services allow: a cottage becomes a house, a townhouse, a rowhouse, on the same lot, and the family stays. Neighbouring homes of the same level that together form a rectangle can be **joined** into one building with more beds. Tick **Auto-upgrade homes** to let the town do it by itself.
+- **Materials:** you only ever manage a few: food, wood, stone, tools, goods and (from the town stage) bricks. Clay, iron ore, sand and wool stay inside their production chains (clay pit -> brickworks, iron mine -> smithy for better tools, sheep farm -> weaver and sand pit -> glassworks for goods).
+- **Coins:** once the market opens, new workshops and services cost a builders' fee, service and chain buildings cost a little **upkeep** every morning, and research and landmarks cost coins. Homes, roads and decoration cost materials only. An empty treasury closes the paid services until it can pay again; raise taxes or sell surplus to traders.
 
 The game autosaves every 5 minutes (adjustable) and when you close the window. **F5** saves at any time.
 
@@ -100,6 +110,7 @@ Press **F1** in game for the Guide: search any topic, building or key (its Contr
 | `X` / `U` | Demolish / upgrade tool |
 | `Delete` | Demolish the selected building |
 | `P` | Village register |
+| `T` | Research |
 | `M` | World map |
 | `G` | Goals |
 | `F` | Faith and god powers |
