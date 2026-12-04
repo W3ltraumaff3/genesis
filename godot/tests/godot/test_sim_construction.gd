@@ -59,7 +59,7 @@ func test_cottage_consumes_exact_cost_and_finishes() -> void:
 func test_shortage_stops_progress_at_material_share() -> void:
 	town.stock["stone"] = 3
 	town.policies["auto_trade"] = false   # no traveling trader buying the stone
-	var s := _place("cottage")
+	var s := _place("shrine")   # (cottages cost no stone since the stage 7-10 balance pass)
 	# Build until the materials run out: at least a day, longer when the
 	# builders need the next morning (that depends on the generated valley).
 	# No fieldstones gathered by hand meanwhile (a stuck site's way out after
