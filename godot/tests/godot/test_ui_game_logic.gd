@@ -706,3 +706,9 @@ func test_empty_pantry_is_no_shortage_while_the_stock_feeds_everyone() -> void:
 	assert_true(GameUiData.pantry_short(w, hh), "empty pantry and 1 day in stock: short")
 	hh.pantry["food"] = 200
 	assert_false(GameUiData.pantry_short(w, hh), "a full pantry is never short")
+
+
+## Playtest 0.3.0: the "Choose a bonus" card lingered although the bonus
+## window opens by itself; a finished landmark is a chronicle line only.
+func test_finished_landmark_makes_no_event_card() -> void:
+	assert_true("landmark_done" in EventFeed.QUIET, "landmark_done is quiet (no card)")
