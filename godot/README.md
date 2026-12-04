@@ -246,6 +246,7 @@ GENESIS is complete without AI. With a **local** language model, villagers answe
 
 (Paste `%APPDATA%\Godot\app_userdata\GENESIS` into the Explorer address bar on Windows.)
 
+- **Worlds from an older version** load in the new one: a 0.2.x world keeps all its people and buildings, its tiers become stages (a village becomes a **market town**, so nothing it had unlocked is lost) and resource deposits are added. Once it is saved in the new version, the old version can't read it properly any more, so copy the `.genesis` file first if you may want to go back.
 - **Back up** a world by copying its `.genesis` file; to move a hosted world to a dedicated server, copy it into the server machine's `worlds` folder and start the server with `--world=<name>` (without `.genesis`).
 - **Your player identity** is what lets hosts recognise you (your god, faith and permissions) when you come back. Keep `net_identity.cfg` when you reinstall or move to a new PC.
 - Delete `settings.cfg` to reset all settings.
