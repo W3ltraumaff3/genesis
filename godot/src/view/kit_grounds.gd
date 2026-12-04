@@ -66,10 +66,10 @@ static func _palace(c: BuildingKit.Ctx, w: float, d: float, area: Rect2) -> void
 	var n := maxi(2, int((d - front - 1.0) / 1.6))
 	for i in n:
 		var z := front + 1.0 + (d - front - 2.0) * (float(i) + 0.5) / float(n)
-		for sx in [-1.0, 1.0]:
+		for sx: float in [-1.0, 1.0]:
 			cypress(c, Vector3(cx + sx * 3.3, 0.1, z), 1.0 + 0.08 * float(i % 2))
 	# Lawn quarters either side: flower borders and a round fountain each.
-	for sx in [-1.0, 1.0]:
+	for sx: float in [-1.0, 1.0]:
 		var x0: float = cx + sx * 4.1
 		var x1: float = (w - 0.9) if sx > 0.0 else 0.9
 		var lo := minf(x0, x1)
@@ -81,7 +81,7 @@ static func _palace(c: BuildingKit.Ctx, w: float, d: float, area: Rect2) -> void
 		flower_bed(c, Rect2(lo + 0.3, d - 1.3, hi - lo - 0.6, 0.6))
 		flower_bed(c, Rect2(lo + 0.3, front + 1.0, hi - lo - 0.6, 0.6))
 	# Lanterns at the pool corners, benches facing the water.
-	for sx in [-1.0, 1.0]:
+	for sx: float in [-1.0, 1.0]:
 		for z in [z_pool0 - 0.3, z_pool1 + 0.2]:
 			KitParts.street_lamp(c, Vector3(cx + sx * 2.1, 0.08, z), false)
 		BuildingKit._bench(c, Vector3(cx + sx * 4.0, 0.1, (z_pool0 + z_pool1) * 0.5), -sx * PI * 0.5, 1.4)
@@ -90,55 +90,64 @@ static func _palace(c: BuildingKit.Ctx, w: float, d: float, area: Rect2) -> void
 	_edge_trees(c, w, d, area)
 
 
-## A round plaza in paving: a ring channel of water with jets (open on the
-## four axes), light strips in the paving, lawn and trees in the corners.
+## The plaza round a tower whose octagonal base fills the building area:
+## paving with a light strip round the base, planted corner gardens with a
+## marble curb, trees and lamps where the octagon leaves the lot corners
+## free (the Sky Spire's wings land in them).
 static func _plaza(c: BuildingKit.Ctx, w: float, d: float, area: Rect2) -> void:
 	var b := c.b
-	var cx := w * 0.5
-	var cz := d * 0.5
-	lawn(c, w, d)
-	var R := minf(w, d) * 0.5 - 0.3
-	b.cylinder("paving", Vector3(cx, -0.3, cz), R, R, 0.48, 40, KitParts.LIGHT_STONE.lightened(0.04), true, false)
-	b.cylinder("ashlar", Vector3(cx, -0.3, cz), R + 0.12, R + 0.12, 0.42, 40, KitParts.LIGHT_STONE.darkened(0.12), false, false)
-	var inner := maxf(area.size.x, area.size.y) * 0.5 * 1.05 + 0.6
-	var r0 := minf(inner + 0.2, R - 2.2)
-	var r1 := r0 + 1.0
-	var gap := 0.16   # radians kept dry on each axis (the walks)
-	var segs := 48
-	for i in segs:
-		var a0 := TAU * float(i) / float(segs)
-		var a1 := TAU * float(i + 1) / float(segs)
-		var am := (a0 + a1) * 0.5
-		if absf(angle_difference(am, snappedf(am, PI * 0.5))) < gap:
-			continue
-		# Channel: coping on both edges, water between.
-		_ring_piece(c, "ashlar", cx, cz, r0 - 0.22, r0, a0, a1, 0.18, 0.42, MARBLE)
-		_ring_piece(c, "ashlar", cx, cz, r1, r1 + 0.22, a0, a1, 0.18, 0.42, MARBLE)
-		_ring_piece(c, "water", cx, cz, r0, r1, a0, a1, 0.18, 0.32, WATER)
-		_ring_piece(c, "lamp", cx, cz, r1 + 0.3, r1 + 0.42, a0, a1, 0.18, 0.2, STRIP)
-		if i % 3 == 1:
-			var p := Vector3(cx + cos(am) * (r0 + r1) * 0.5, 0.32, cz + sin(am) * (r0 + r1) * 0.5)
-			_jet(c, p, 1.4)
-	# Light strips: a ring at the foot of the tower and rays to the rim.
-	for i in segs:
-		var a0 := TAU * float(i) / float(segs)
-		var a1 := TAU * float(i + 1) / float(segs)
-		_ring_piece(c, "lamp", cx, cz, r0 - 0.5, r0 - 0.38, a0, a1, 0.18, 0.2, STRIP)
-	for k in 16:
-		var a := TAU * (float(k) + 0.5) / 16.0
-		var dir := Vector3(cos(a), 0, sin(a))
-		b.beam("lamp", Vector3(cx, 0.19, cz) + dir * (r1 + 0.7), Vector3(cx, 0.19, cz) + dir * (R - 0.4), 0.1, STRIP)
-	# Corners: lawn with a tree, low hedge arcs and a modern lamp each.
+	var cx := area.get_center().x
+	var cz := area.get_center().y
+	b.box("paving", Vector3(0.0, -0.3, 0.0), Vector3(w, 0.18, d), KitParts.LIGHT_STONE.lightened(0.04), 0.9)
+	var a := minf(area.size.x, area.size.y) * 0.5 - 0.3
+	KitMarvels.ring_cap(c, "lamp", KitMarvels.ring(cx, cz, a + 1.0), KitMarvels.ring(cx, cz, a + 0.85), 0.2, STRIP)
+	var e := a * 0.414
+	var reach := cx + cz + a + e + 1.3
 	for k in 4:
 		var sx := -1.0 if k % 2 == 0 else 1.0
 		var sz := -1.0 if k < 2 else 1.0
-		var corner := Vector3(cx + sx * (w * 0.5 - 1.7), 0.1, cz + sz * (d * 0.5 - 1.7))
-		round_tree(c, corner, 1.05)
-		var lamp := Vector3(cx, 0.18, cz) + Vector3(sx, 0, sz).normalized() * (R - 0.8)
-		KitParts.street_lamp(c, lamp, true)
-		var bench_at := Vector3(cx, 0.18, cz) + Vector3(sx, 0, sz).normalized() * (R - 1.8)
-		BuildingKit._bench(c, bench_at, atan2(sx, sz) + PI, 1.6)
-	c.light(Vector3(cx, 0.4, cz + r1 + 0.8))
+		# The triangle between the lot corner and a line parallel to the chamfer.
+		var corner := Vector2(cx + sx * (w * 0.5 - 0.3), cz + sz * (d * 0.5 - 0.3))
+		var off := reach - cx - cz
+		var on_z := Vector2(cx + sx * (off - (d * 0.5 - 0.3)), corner.y)
+		var on_x := Vector2(corner.x, cz + sz * (off - (w * 0.5 - 0.3)))
+		if absf(on_z.x - cx) >= w * 0.5 - 0.6:
+			continue
+		_planter(c, [corner, on_z, on_x])
+		var mid := (corner + on_z + on_x) / 3.0
+		var diag := Vector2(sx, sz).normalized()
+		var across := Vector2(-diag.y, diag.x)
+		for s: float in [-1.0, 1.0]:
+			var t := mid + across * s * 1.7 - diag * 0.4
+			round_tree(c, Vector3(t.x, 0.55, t.y), 0.75)
+		var lp := mid + diag * 1.4
+		KitParts.street_lamp(c, Vector3(lp.x, 0.55, lp.y), true)
+		flower_bed(c, Rect2(mid.x - 0.5 - diag.x * 2.0, mid.y - 0.3 - diag.y * 2.0, 1.0, 0.6))
+	c.light(Vector3(cx, 0.4, cz + a + 1.5))
+
+
+## A raised planter on the polygon `pts`: marble curb, lawn top, a light
+## strip on the curb.
+static func _planter(c: BuildingKit.Ctx, pts: Array) -> void:
+	var b := c.b
+	var mid := Vector2.ZERO
+	for p: Vector2 in pts:
+		mid += p
+	mid /= float(pts.size())
+	var top := 0.55
+	for i in pts.size():
+		var p: Vector2 = pts[i]
+		var q: Vector2 = pts[(i + 1) % pts.size()]
+		var out := Vector3((p + q).x * 0.5 - mid.x, 0, (p + q).y * 0.5 - mid.y)
+		var L := p.distance_to(q)
+		b.quad_uv("ashlar", Vector3(p.x, top, p.y), Vector3(q.x, top, q.y), Vector3(q.x, 0.0, q.y), Vector3(p.x, 0.0, p.y),
+			Vector2(0, 0), Vector2(L, 0), Vector2(L, top), Vector2(0, top), MARBLE, out)
+		b.beam("lamp", Vector3(p.x, top + 0.03, p.y).lerp(Vector3(mid.x, top + 0.03, mid.y), 0.04),
+			Vector3(q.x, top + 0.03, q.y).lerp(Vector3(mid.x, top + 0.03, mid.y), 0.04), 0.08, STRIP)
+	for i in pts.size():
+		var p: Vector2 = pts[i]
+		var q: Vector2 = pts[(i + 1) % pts.size()]
+		b.tri_n("plain", Vector3(mid.x, top, mid.y), Vector3(p.x, top, p.y), Vector3(q.x, top, q.y), LAWN, Vector3.UP)
 
 
 ## A hedged lawn border with flower beds (smaller landmarks).
@@ -154,8 +163,8 @@ static func _formal(c: BuildingKit.Ctx, w: float, d: float, area: Rect2) -> void
 
 ## The reflecting pool of the "palace" grounds (x/z metres in the footprint).
 static func pool_rect(w: float, d: float, area: Rect2) -> Rect2:
-	var z0 := area.end.y + 1.7
-	return Rect2(w * 0.5 - 1.25, z0, 2.5, maxf(d - 1.4 - z0, 1.0))
+	var z0 := area.end.y + 3.0
+	return Rect2(w * 0.5 - 1.4, z0, 2.8, maxf(d - 1.2 - z0, 1.0))
 
 
 static func lawn(c: BuildingKit.Ctx, w: float, d: float) -> void:
@@ -174,7 +183,7 @@ static func hedge_border(c: BuildingKit.Ctx, w: float, d: float, gate: float) ->
 	_hedge(c, Vector3(w - m - t, 0, m), Vector3(w - m, h, d - m))
 	_hedge(c, Vector3(m, 0, d - m - t), Vector3(cx - gate * 0.5, h, d - m))
 	_hedge(c, Vector3(cx + gate * 0.5, 0, d - m - t), Vector3(w - m, h, d - m))
-	for sx in [-1.0, 1.0]:
+	for sx: float in [-1.0, 1.0]:
 		# Clipped balls on the gate posts.
 		var p := Vector3(cx + sx * (gate * 0.5 + 0.3), 0.0, d - m - t * 0.5)
 		c.b.blob("plain", p + Vector3(0, h + 0.3, 0), Vector3(0.4, 0.38, 0.4), HEDGE.lightened(0.08), c.rng, 0.05)

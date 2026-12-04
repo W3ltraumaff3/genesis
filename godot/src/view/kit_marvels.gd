@@ -21,117 +21,177 @@ const GREEN := Color(0.26, 0.5, 0.18)
 # Crystal Palace
 # =============================================================================
 
-## Marble terrace with front steps, an octagonal crystal hall with white
-## pishtaq portals, four corner chhatris, a crystal onion dome on a drum with
-## white ribs and a gold finial reaching `h`, four crystal minarets.
+## The jewel of the industrial city: a raised marble terrace with an arcade
+## and grand stairs; an octagonal crystal hall with pishtaq portals traced in
+## gold; roof chhatris; a faceted crystal onion dome with gold ribs on a drum
+## and a gold finial reaching `h`; two domed side pavilions; four faceted
+## crystal minarets with gold-rimmed balconies; light shafts at night.
 static func crystal_palace(c: BuildingKit.Ctx, w: float, d: float, h: float) -> void:
 	var b := c.b
 	var cx := w * 0.5
 	var cz := d * 0.5
-	var ty := 1.0
-	# Terrace with a cornice and steps down to the garden axis.
-	b.box("ashlar", Vector3(0.1, -0.5, 0.1), Vector3(w - 0.1, ty, d - 0.1), MARBLE_SHADE)
-	b.box("ashlar", Vector3(0.0, ty - 0.18, 0.0), Vector3(w, ty, d), MARBLE)
-	for s in 3:
-		var z := d + 0.35 * float(3 - s)
-		b.box("ashlar", Vector3(cx - 3.2, -0.3, d - 0.1), Vector3(cx + 3.2, ty * float(s + 1) / 4.0, z), MARBLE.darkened(0.03 * float(s)))
+	var ty := 2.4
+	_palace_terrace(c, w, d, ty)
 	# The hall.
-	var a := minf(d * 0.5 - 0.6, 4.0)
-	var ch := a * 0.3
-	var wall_top := ty + 7.4
-	var hall := octo(cx, cz, a, ch)
+	var a := minf(d * 0.5 - 1.3, 7.0)
+	var wall_top := ty + 12.0
+	var hall := octo(cx, cz, a, a * 0.3)
 	walls(c, "crystal", hall, ty, wall_top, CRYSTAL)
-	var cornice := octo(cx, cz, a + 0.18, ch)
-	walls(c, "ashlar", cornice, wall_top, wall_top + 0.5, MARBLE)
-	cap(c, "ashlar", cornice, wall_top + 0.5, MARBLE)
-	# Pishtaq portals on the four main faces (the front one lit).
+	var cornice := octo(cx, cz, a + 0.22, a * 0.3)
+	walls(c, "metal", cornice, wall_top, wall_top + 0.45, GOLD)
+	var parapet := octo(cx, cz, a + 0.12, a * 0.3)
+	walls(c, "ashlar", parapet, wall_top + 0.45, wall_top + 1.1, MARBLE)
+	cap(c, "ashlar", parapet, wall_top + 1.1, MARBLE)
 	for k in 4:
 		c.push(Vector3(cx, 0, cz), PI * 0.5 * float(k))
-		_pishtaq(c, a, ty, wall_top + 1.1, k == 0)
+		_pishtaq(c, a, ty, wall_top + 2.6, k == 0)
 		c.pop()
-	# Chhatris on the roof corners.
-	var r := a - ch * 0.5 - 0.7
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			_chhatri(c, Vector3(cx + sx * r * 0.82, wall_top + 0.5, cz + sz * r * 0.82), 0.62)
-	# Drum, onion dome with ribs, finial.
-	var dy := wall_top + 0.5
-	b.cylinder("crystal", Vector3(cx, dy, cz), 2.9, 2.9, 2.0, 20, CRYSTAL, false, true)
-	b.cylinder("ashlar", Vector3(cx, dy + 2.0, cz), 3.1, 3.1, 0.3, 20, MARBLE, true, true)
-	var base := dy + 2.3
-	var prof: Array[Vector2] = [Vector2(2.95, 0.0), Vector2(3.45, 0.8), Vector2(3.8, 1.9), Vector2(3.75, 3.0), Vector2(3.3, 4.1),
-		Vector2(2.45, 5.0), Vector2(1.4, 5.8), Vector2(0.55, 6.5), Vector2(0.14, 6.9), Vector2(0.0, 7.0)]
-	lathe(c, "crystal", Vector3(cx, base, cz), prof, 24, CRYSTAL)
+	var r := a - a * 0.15 - 1.2
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_chhatri(c, Vector3(cx + sx * r * 0.8, wall_top + 1.1, cz + sz * r * 0.8), 1.05)
+	# Drum, faceted onion dome with gold ribs, finial.
+	var dy := wall_top + 1.1
+	var dr := a * 0.66
+	lathe(c, "crystal", Vector3(cx, dy, cz), [Vector2(dr, 0.0), Vector2(dr, 2.5)], 16, CRYSTAL, true)
+	b.cylinder("metal", Vector3(cx, dy + 2.5, cz), dr + 0.2, dr + 0.2, 0.4, 16, GOLD, true, false)
+	var base := dy + 2.9
+	var dh := h - base - 2.6
+	var prof: Array[Vector2] = []
+	for q in [[0.98, 0.0], [1.16, 0.11], [1.24, 0.26], [1.2, 0.42], [1.05, 0.57], [0.8, 0.71], [0.5, 0.83], [0.2, 0.93], [0.05, 0.99], [0.0, 1.0]]:
+		prof.append(Vector2(dr * float(q[0]), dh * float(q[1])))
+	lathe(c, "crystal", Vector3(cx, base, cz), prof, 16, CRYSTAL, true)
 	for k in 8:
 		var ang := TAU * float(k) / 8.0
 		var dir := Vector3(cos(ang), 0, sin(ang))
 		for j in prof.size() - 2:
-			var p0 := Vector3(cx, base + prof[j].y, cz) + dir * (prof[j].x + 0.04)
-			var p1 := Vector3(cx, base + prof[j + 1].y, cz) + dir * (prof[j + 1].x + 0.04)
-			b.beam("ashlar", p0, p1, 0.12, MARBLE)
-	var top := base + 7.0
-	b.cylinder("metal", Vector3(cx, top - 0.1, cz), 0.2, 0.1, 1.3, 8, GOLD, false)
-	b.blob("metal", Vector3(cx, top + 1.5, cz), Vector3(0.32, 0.32, 0.32), GOLD)
-	b.cylinder("metal", Vector3(cx, top + 1.75, cz), 0.09, 0.0, maxf(h - top - 1.75, 0.5), 6, GOLD, false)
-	c.top(maxf(h, top + 2.25))
+			b.beam("metal", Vector3(cx, base + prof[j].y, cz) + dir * (prof[j].x + 0.05),
+				Vector3(cx, base + prof[j + 1].y, cz) + dir * (prof[j + 1].x + 0.05), 0.14, GOLD)
+	var top := base + dh
+	b.cylinder("metal", Vector3(cx, top - 0.1, cz), 0.3, 0.12, 1.3, 8, GOLD, false)
+	b.blob("metal", Vector3(cx, top + 1.45, cz), Vector3(0.4, 0.4, 0.4), GOLD)
+	b.cylinder("metal", Vector3(cx, top + 1.8, cz), 0.1, 0.0, maxf(h - top - 1.8, 0.3), 6, GOLD, false)
+	c.top(h)
+	# Side pavilions.
+	for sx: float in [-1.0, 1.0]:
+		_pavilion(c, Vector3(cx + sx * (a + 3.9), ty, cz), 2.5)
 	# Minarets on the terrace corners.
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			_minaret(c, Vector3(cx + sx * (cx - 0.95), ty, cz + sz * (cz - 0.95)), h * 0.8 - ty)
-	c.glow(Vector3(cx, dy + 1.0, cz + 3.0))
+	var mh := h * 0.86 - ty
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_minaret(c, Vector3(cx + sx * (cx - 1.5), ty, cz + sz * (cz - 1.5)), mh)
+	# Light shafts at night: uplights before the hall and at the minarets.
+	for sx: float in [-1.0, 1.0]:
+		var p := Vector3(cx + sx * (a * 0.55), ty, cz + a + 1.2)
+		b.cylinder("beam", p, 0.35, 1.9, h - ty - 2.0, 10, Color(1.0, 0.86, 0.62, 0.22), false)
+		for sz: float in [-1.0, 1.0]:
+			var m := Vector3(cx + sx * (cx - 1.5), ty, cz + sz * (cz - 1.5)) + Vector3(-sx, 0, -sz).normalized() * 1.4
+			b.cylinder("beam", m, 0.25, 1.0, mh - 1.0, 8, Color(0.7, 0.92, 1.0, 0.2), false)
+	c.glow(Vector3(cx, dy + 1.5, cz + dr + 0.6))
+	c.glow(Vector3(cx - a * 0.55, ty + 0.5, cz + a + 1.2))
+	c.glow(Vector3(cx + a * 0.55, ty + 0.5, cz + a + 1.2))
 
 
-## A pishtaq on the face at z = a (local frame of the face): white pilasters
-## and lintel rising above the roof, a pointed arch, a lit doorway (front).
+## The raised terrace: marble with a gold edge, an arcade of pointed niches on
+## the front and grand stairs down to the garden axis.
+static func _palace_terrace(c: BuildingKit.Ctx, w: float, d: float, ty: float) -> void:
+	var b := c.b
+	var cx := w * 0.5
+	b.box("ashlar", Vector3(0.1, -0.5, 0.1), Vector3(w - 0.1, ty, d - 0.1), MARBLE_SHADE)
+	b.box("ashlar", Vector3(0.0, ty - 0.3, 0.0), Vector3(w, ty, d), MARBLE)
+	b.box("metal", Vector3(-0.02, ty - 0.42, d - 0.06), Vector3(w + 0.02, ty - 0.3, d + 0.02), GOLD)
+	var sw := 9.0
+	# Arcade niches either side of the stairs.
+	var n := int((cx - sw * 0.5 - 0.6) / 1.8)
+	for sx: float in [-1.0, 1.0]:
+		for i in n:
+			var x := cx + sx * (sw * 0.5 + 0.9 + 1.8 * float(i) + 0.45)
+			b.box("ashlar", Vector3(x - 0.55, 0.1, d - 0.12), Vector3(x + 0.55, ty - 0.75, d - 0.04), MARBLE_SHADE.darkened(0.25))
+			b.beam("metal", Vector3(x - 0.55, ty - 1.05, d + 0.0), Vector3(x, ty - 0.6, d + 0.0), 0.07, GOLD)
+			b.beam("metal", Vector3(x + 0.55, ty - 1.05, d + 0.0), Vector3(x, ty - 0.6, d + 0.0), 0.07, GOLD)
+	# Grand stairs with marble cheeks.
+	var steps := 6
+	var run := 0.38
+	for s in steps:
+		var y1 := ty * float(s + 1) / float(steps)
+		b.box("ashlar", Vector3(cx - sw * 0.5, -0.3, d - 0.1), Vector3(cx + sw * 0.5, y1, d + run * float(steps - s)), MARBLE.darkened(0.02 * float(s % 2)))
+	for sx: float in [-1.0, 1.0]:
+		var x := cx + sx * (sw * 0.5 + 0.3)
+		b.box("ashlar", Vector3(x - 0.3, -0.3, d - 0.1), Vector3(x + 0.3, ty + 0.5, d + run * float(steps)), MARBLE)
+		b.blob("metal", Vector3(x, ty + 0.75, d + run * float(steps) - 0.3), Vector3(0.22, 0.25, 0.22), GOLD)
+
+
+## A pishtaq on the face at z = a (local frame of the face): marble
+## pilasters and lintel rising above the roof, a pointed arch traced in gold,
+## a lit doorway on the front.
 static func _pishtaq(c: BuildingKit.Ctx, a: float, y0: float, y1: float, door: bool) -> void:
 	var b := c.b
 	var z0 := a - 0.05
-	var z1 := a + 0.32
-	var hw := minf(1.9, a * 0.5)
-	b.box("ashlar", Vector3(-hw - 0.4, y0, z0), Vector3(-hw, y1, z1), MARBLE)
-	b.box("ashlar", Vector3(hw, y0, z0), Vector3(hw + 0.4, y1, z1), MARBLE)
-	b.box("ashlar", Vector3(-hw - 0.4, y1 - 1.0, z0), Vector3(hw + 0.4, y1, z1), MARBLE)
+	var z1 := a + 0.4
+	var hw := minf(3.0, a * 0.45)
+	b.box("ashlar", Vector3(-hw - 0.55, y0, z0), Vector3(-hw, y1, z1), MARBLE)
+	b.box("ashlar", Vector3(hw, y0, z0), Vector3(hw + 0.55, y1, z1), MARBLE)
+	b.box("ashlar", Vector3(-hw - 0.55, y1 - 1.4, z0), Vector3(hw + 0.55, y1, z1), MARBLE)
+	b.box("metal", Vector3(-hw - 0.6, y1 - 0.12, z0), Vector3(hw + 0.6, y1 + 0.06, z1 + 0.05), GOLD)
 	var spring := y0 + (y1 - y0) * 0.5
-	var apex := y1 - 1.3
-	b.beam("ashlar", Vector3(-hw, spring, z1 - 0.12), Vector3(0, apex, z1 - 0.12), 0.24, MARBLE)
-	b.beam("ashlar", Vector3(hw, spring, z1 - 0.12), Vector3(0, apex, z1 - 0.12), 0.24, MARBLE)
-	b.box("ashlar", Vector3(-hw, y0, z0), Vector3(hw, y0 + 0.25, z1), MARBLE_SHADE)
+	var apex := y1 - 1.8
+	for sx: float in [-1.0, 1.0]:
+		b.beam("ashlar", Vector3(sx * hw, spring, z1 - 0.15), Vector3(0, apex, z1 - 0.15), 0.32, MARBLE)
+		b.beam("metal", Vector3(sx * (hw - 0.22), spring, z1 + 0.02), Vector3(0, apex - 0.25, z1 + 0.02), 0.09, GOLD)
+		b.box("metal", Vector3(sx * (hw - 0.05) - 0.05, y0, z1 - 0.02), Vector3(sx * (hw - 0.05) + 0.05, spring, z1 + 0.04), GOLD)
+	b.box("ashlar", Vector3(-hw, y0, z0), Vector3(hw, y0 + 0.3, z1), MARBLE_SHADE)
 	if door:
-		b.box("lamp", Vector3(-0.75, y0 + 0.25, a + 0.02), Vector3(0.75, y0 + 3.0, a + 0.1), Color(1.0, 0.86, 0.6))
-		c.light(Vector3(0, y0 + 1.6, a + 0.8))
+		b.box("lamp", Vector3(-1.1, y0 + 0.3, a + 0.02), Vector3(1.1, y0 + 4.2, a + 0.1), Color(1.0, 0.86, 0.6))
+		c.light(Vector3(0, y0 + 2.2, a + 1.0))
 
 
-## A small domed kiosk on four slim columns.
+## A domed kiosk on four slim columns (faceted crystal dome, gold tip).
 static func _chhatri(c: BuildingKit.Ctx, p: Vector3, r: float) -> void:
 	var b := c.b
-	b.cylinder("ashlar", p, r, r, 0.2, 10, MARBLE, true, false)
+	b.cylinder("ashlar", p, r, r, 0.25, 8, MARBLE, true, false)
 	for k in 4:
 		var ang := TAU * float(k) / 4.0 + PI * 0.25
-		b.cylinder("ashlar", p + Vector3(cos(ang) * r * 0.7, 0.2, sin(ang) * r * 0.7), 0.07, 0.07, 1.1, 5, MARBLE, false)
-	b.cylinder("ashlar", p + Vector3(0, 1.3, 0), r * 1.05, r * 1.05, 0.15, 10, MARBLE, true, true)
-	lathe(c, "crystal", p + Vector3(0, 1.45, 0), [Vector2(r * 0.9, 0.0), Vector2(r * 1.05, 0.45), Vector2(r * 0.7, 0.95),
-		Vector2(r * 0.15, 1.3), Vector2(0.0, 1.4)], 10, CRYSTAL)
-	b.cylinder("metal", p + Vector3(0, 2.8, 0), 0.05, 0.0, 0.5, 4, GOLD, false)
-	c.top(p.y + 3.3)
+		b.cylinder("ashlar", p + Vector3(cos(ang) * r * 0.72, 0.25, sin(ang) * r * 0.72), 0.09, 0.09, 1.5, 5, MARBLE, false)
+	b.cylinder("metal", p + Vector3(0, 1.75, 0), r * 1.06, r * 1.06, 0.18, 8, GOLD, true, true)
+	lathe(c, "crystal", p + Vector3(0, 1.93, 0), [Vector2(r * 0.9, 0.0), Vector2(r * 1.05, 0.5), Vector2(r * 0.72, 1.1),
+		Vector2(r * 0.16, 1.55), Vector2(0.0, 1.65)], 8, CRYSTAL, true)
+	b.cylinder("metal", p + Vector3(0, 3.55, 0), 0.07, 0.0, 0.7, 4, GOLD, false)
+	c.top(p.y + 4.3)
 
 
-## A crystal minaret of height `h` from `p`: tapering shaft, three marble
-## balconies, a lantern with a small dome and a gold tip (a glow on top).
+## A side pavilion: a crystal octagon with a gold band and a faceted dome.
+static func _pavilion(c: BuildingKit.Ctx, p: Vector3, a: float) -> void:
+	var b := c.b
+	var pts := octo(p.x, p.z, a, a * 0.3)
+	walls(c, "crystal", pts, p.y, p.y + 6.5, CRYSTAL)
+	var band := octo(p.x, p.z, a + 0.15, a * 0.3)
+	walls(c, "metal", band, p.y + 6.5, p.y + 6.85, GOLD)
+	cap(c, "ashlar", band, p.y + 6.85, MARBLE)
+	lathe(c, "crystal", Vector3(p.x, p.y + 6.85, p.z), [Vector2(a * 0.8, 0.0), Vector2(a * 0.95, 0.9), Vector2(a * 0.65, 2.3),
+		Vector2(a * 0.15, 3.3), Vector2(0.0, 3.5)], 12, CRYSTAL, true)
+	b.cylinder("metal", Vector3(p.x, p.y + 10.3, p.z), 0.1, 0.0, 1.4, 5, GOLD, false)
+	c.top(p.y + 11.7)
+
+
+## A faceted crystal minaret of height `h` from `p`: marble base, tapering
+## shaft, three gold-rimmed balconies, a lantern with a faceted dome and a
+## gold tip (a glow on top).
 static func _minaret(c: BuildingKit.Ctx, p: Vector3, h: float) -> void:
 	var b := c.b
-	var shaft := h - 3.4
-	b.cylinder("ashlar", p, 0.78, 0.74, 0.6, 10, MARBLE, true, false)
-	b.cylinder("crystal", p + Vector3(0, 0.6, 0), 0.6, 0.44, shaft - 0.6, 10, CRYSTAL, false)
-	for f in [0.38, 0.7, 1.0]:
+	var shaft := h - 4.2
+	b.cylinder("ashlar", p, 1.25, 1.15, 1.0, 8, MARBLE, true, false)
+	lathe(c, "crystal", p + Vector3(0, 1.0, 0), [Vector2(0.95, 0.0), Vector2(0.68, shaft - 1.0)], 8, CRYSTAL, true)
+	for f in [0.36, 0.68, 1.0]:
 		var y: float = p.y + shaft * f
-		b.cylinder("ashlar", Vector3(p.x, y - 0.25, p.z), 0.6, 0.85, 0.25, 10, MARBLE, false, true)
-		b.cylinder("ashlar", Vector3(p.x, y, p.z), 0.85, 0.85, 0.18, 10, MARBLE, true, true)
-	var ly := p.y + shaft + 0.18
-	b.cylinder("crystal", Vector3(p.x, ly, p.z), 0.42, 0.42, 1.2, 8, CRYSTAL, false)
-	lathe(c, "crystal", Vector3(p.x, ly + 1.2, p.z), [Vector2(0.5, 0.0), Vector2(0.58, 0.35), Vector2(0.38, 0.8), Vector2(0.1, 1.1),
-		Vector2(0.0, 1.2)], 8, CRYSTAL)
-	b.cylinder("metal", Vector3(p.x, ly + 2.3, p.z), 0.05, 0.0, maxf(p.y + h - ly - 2.3, 0.3), 4, GOLD, false)
-	c.glow(Vector3(p.x, ly + 0.6, p.z))
+		b.cylinder("ashlar", Vector3(p.x, y - 0.35, p.z), 0.75, 1.2, 0.35, 8, MARBLE, false, true)
+		b.cylinder("ashlar", Vector3(p.x, y, p.z), 1.2, 1.2, 0.22, 8, MARBLE, true, true)
+		b.cylinder("metal", Vector3(p.x, y + 0.22, p.z), 1.22, 1.22, 0.1, 8, GOLD, false, false)
+	var ly := p.y + shaft + 0.22
+	lathe(c, "crystal", Vector3(p.x, ly, p.z), [Vector2(0.62, 0.0), Vector2(0.62, 1.5)], 8, CRYSTAL, true)
+	lathe(c, "crystal", Vector3(p.x, ly + 1.5, p.z), [Vector2(0.75, 0.0), Vector2(0.82, 0.45), Vector2(0.5, 1.0), Vector2(0.12, 1.4),
+		Vector2(0.0, 1.5)], 8, CRYSTAL, true)
+	b.cylinder("metal", Vector3(p.x, ly + 2.9, p.z), 0.07, 0.0, maxf(p.y + h - ly - 2.9, 0.3), 4, GOLD, false)
+	c.glow(Vector3(p.x, ly + 0.75, p.z))
 	c.top(p.y + h)
 
 
@@ -139,47 +199,45 @@ static func _minaret(c: BuildingKit.Ctx, p: Vector3, h: float) -> void:
 # Sky Spire
 # =============================================================================
 
-## Three wide terraces (glass, white stone, planted edges), a shaft of
-## glass segments stepping in towards the top with white fins and light
-## lines on its four corners and sky gardens every third setback, a
-## glowing crystal crown, a needle and a beacon at `h`.
+## The finale: a stepped mountain of six planted glass terraces filling the
+## lot to 42 m, with waterfalls down the steps and a crystal atrium over the
+## entrance; four white wings flaring from the lot corners up to the shaft;
+## a shaft of glass segments on a strong concave taper with white fins and
+## light lines; a glowing crystal crown in three halo rings, a needle, a
+## beacon at `h` and a beam of light into the night sky.
 static func sky_spire(c: BuildingKit.Ctx, w: float, d: float, h: float) -> void:
 	var b := c.b
 	var cx := w * 0.5
 	var cz := d * 0.5
-	var half := minf(w, d) * 0.5 - 0.9
-	# Four terraces: [top, half-size] (regular octagons).
-	var tiers := [[8.0, half], [17.0, half * 0.85], [27.0, half * 0.72], [38.0, half * 0.61]]
+	var half := minf(w, d) * 0.5 - 0.3
+	var steps := [[7.5, 1.0], [15.0, 0.91], [22.5, 0.83], [30.0, 0.76], [37.5, 0.69], [45.0, 0.63]]
+	var shaft0 := half * 0.56
 	var y := 0.0
-	var shaft0 := half * 0.52
-	for t in tiers.size():
-		var top: float = tiers[t][0]
-		var a: float = tiers[t][1]
+	for t in steps.size():
+		var top: float = steps[t][0]
+		var a: float = half * float(steps[t][1])
 		var pts := ring(cx, cz, a)
-		walls(c, "f_glass", pts, y + 0.6, top - 0.8, SPIRE_GLASS, 1.8)
-		walls(c, "ashlar", pts, y, y + 0.6, MARBLE_SHADE)
-		var rim := ring(cx, cz, a + 0.18)
-		walls(c, "ashlar", rim, top - 0.8, top, MARBLE)
-		var next_a: float = tiers[t + 1][1] if t + 1 < tiers.size() else shaft0
-		_terrace(c, cx, cz, a + 0.18, next_a, top, t < 2)
-		_fins(c, cx, cz, a, y, top - 0.8, 0.5)
+		walls(c, "f_glass", pts, y + 0.7, top - 0.9, SPIRE_GLASS, 1.8)
+		walls(c, "ashlar", pts, y, y + 0.7, MARBLE_SHADE)
+		walls(c, "ashlar", ring(cx, cz, a + 0.2), top - 0.9, top, MARBLE)
+		var next_a: float = half * float(steps[t + 1][1]) if t + 1 < steps.size() else shaft0
+		_terrace(c, cx, cz, a + 0.2, next_a, top, t % 2 == 0)
+		for k in 4:
+			if k == 0 and t < 3:
+				continue   # the atrium covers the front of the lower steps
+			_cascade(c, cx, cz, a + 0.2, y, top, PI * 0.5 * float(k), t == 0)
 		y = top
-	# Four white wings climb the terraces on the diagonals, a light line on
-	# their sloping edge, and lead the eye into the shaft.
-	for k in [1, 3, 5, 7]:
-		var pts := ring(cx, cz, half)
-		var dir := (Vector3(pts[k].x, 0, pts[k].y) - Vector3(cx, 0, cz)).normalized()
-		_wing(c, Vector3(cx, 0, cz), dir, shaft0 * 1.082, half * 1.082 + 0.3, 7.4, 62.0)
-	# Entrance canopy and lobby lights on the street front.
-	b.box("ashlar", Vector3(cx - 3.0, 4.6, cz + half - 0.1), Vector3(cx + 3.0, 4.9, cz + half + 2.2), WHITE_FIN)
-	b.box("lamp", Vector3(cx - 2.8, 4.55, cz + half + 0.2), Vector3(cx + 2.8, 4.6, cz + half + 2.0), Color(1.0, 0.9, 0.75))
-	for k in 3:
-		c.light(Vector3(cx - 2.0 + 2.0 * float(k), 2.6, cz + half + 1.0))
-	# The shaft: short segments stepping in along a concave curve.
+	_atrium(c, cx, cz, half, half * float(steps[2][1]) + 0.2, float(steps[2][0]))
+	# Four wings flare from the lot corners into the shaft.
+	var wing_top := 104.0
+	for k in 4:
+		var ang := PI * 0.25 + PI * 0.5 * float(k)
+		_flare(c, Vector3(cx, 0, cz), Vector3(cos(ang), 0, sin(ang)), shaft0 * 0.95, half * 1.38, wing_top, y, h - 32.0)
+	# The shaft.
 	var crown_y := h - 32.0
 	var n := 14
 	var seg_h := (crown_y - y) / float(n)
-	var a_end := half * 0.19
+	var a_end := half * 0.12
 	for i in n:
 		var a := _shaft_a(shaft0, a_end, float(i) / float(n))
 		var next := _shaft_a(shaft0, a_end, float(i + 1) / float(n))
@@ -189,46 +247,121 @@ static func sky_spire(c: BuildingKit.Ctx, w: float, d: float, h: float) -> void:
 		var band := ring(cx, cz, a + 0.12)
 		walls(c, "ashlar", band, y1 - 0.45, y1, MARBLE)
 		ring_cap(c, "ashlar", band, ring(cx, cz, next), y1, MARBLE)
-		_fins(c, cx, cz, a, y0, y1, 0.36)
+		_fins(c, cx, cz, a, y0, y1, 0.4)
 		if i % 4 == 3:
 			_sky_garden(c, cx, cz, a + 0.12, next, y1)
-	# Crystal crown, needle and beacon.
-	var a_top := a_end
+	# Crown of light: crystal lantern, glowing spike, three halo rings.
 	var cy := crown_y
-	walls(c, "crystal", ring(cx, cz, a_top), cy, cy + 4.0, CRYSTAL)
-	_fins(c, cx, cz, a_top, cy, cy + 4.0, 0.3)
-	lathe(c, "lamp", Vector3(cx, cy + 4.0, cz), [Vector2(a_top * 1.1, 0.0), Vector2(a_top * 1.45, 2.6), Vector2(a_top * 0.75, 9.0),
-		Vector2(0.35, 13.0), Vector2(0.0, 13.4)], 8, Color(0.7, 0.9, 1.0))
-	var ny := cy + 16.5
-	b.cylinder("steel", Vector3(cx, ny, cz), 0.36, 0.05, h - ny - 0.5, 8, WHITE_FIN, false)
-	b.blob("lamp", Vector3(cx, h - 0.35, cz), Vector3(0.35, 0.42, 0.35), Color(1.0, 0.96, 0.9))
+	walls(c, "crystal", ring(cx, cz, a_end), cy, cy + 4.0, CRYSTAL)
+	_fins(c, cx, cz, a_end, cy, cy + 4.0, 0.3)
+	lathe(c, "lamp", Vector3(cx, cy + 4.0, cz), [Vector2(a_end * 1.1, 0.0), Vector2(a_end * 1.5, 2.6), Vector2(a_end * 0.75, 9.0),
+		Vector2(0.35, 13.0), Vector2(0.0, 13.4)], 8, Color(0.7, 0.9, 1.0), true)
 	for k in 3:
-		b.cylinder("lamp", Vector3(cx, ny + 2.5 + float(k) * 3.5, cz), 0.32, 0.3, 0.25, 8, LIGHT_LINE)
-	c.glow(Vector3(cx, h - 0.3, cz))
+		var hy := cy + 3.0 + float(k) * 4.0
+		var hr := a_end * (2.3 - 0.4 * float(k))
+		for i in 24:
+			KitGrounds._ring_piece(c, "lamp", cx, cz, hr - 0.14, hr, TAU * float(i) / 24.0, TAU * float(i + 1) / 24.0, hy, hy + 0.18, LIGHT_LINE)
+		for s in 4:
+			var ang := PI * 0.25 + PI * 0.5 * float(s) + float(k) * 0.4
+			var dir := Vector3(cos(ang), 0, sin(ang))
+			b.beam("steel", Vector3(cx, hy + 0.09, cz) + dir * a_end * 0.8, Vector3(cx, hy + 0.09, cz) + dir * (hr - 0.1), 0.08, WHITE_FIN)
+	var ny := cy + 16.5
+	b.cylinder("steel", Vector3(cx, ny, cz), 0.4, 0.05, h - ny - 0.6, 8, WHITE_FIN, false)
+	for k in 3:
+		b.cylinder("lamp", Vector3(cx, ny + 2.5 + float(k) * 3.5, cz), 0.34, 0.32, 0.25, 8, LIGHT_LINE)
+	b.blob("lamp", Vector3(cx, h - 0.45, cz), Vector3(0.5, 0.6, 0.5), Color(1.0, 0.97, 0.92))
+	# A beam of light into the night sky.
+	b.cylinder("beam", Vector3(cx, h - 0.2, cz), 0.45, 4.0, 300.0, 10, Color(0.65, 0.88, 1.0, 1.0), false)
+	b.cylinder("beam", Vector3(cx, cy + 4.0, cz), a_end * 1.6, a_end * 2.6, 9.0, 12, Color(0.6, 0.85, 1.0, 0.09), false)
+	c.glow(Vector3(cx, h - 0.4, cz))
 	c.glow(Vector3(cx, cy + 7.0, cz))
 	c.top(h)
 
 
-## A white wing in the vertical plane along `dir` from `o`: from r_in to
-## r_out at y0, its outer edge sloping up to r_in at y1 (0.8 m thick),
-## with a light line on that edge.
-static func _wing(c: BuildingKit.Ctx, o: Vector3, dir: Vector3, r_in: float, r_out: float, y0: float, y1: float) -> void:
+## A waterfall down one main face of a step (yaw: the face's direction, 0 =
+## +Z): a basin on the roof edge, the falling sheet, a pool at the foot on
+## the ground step.
+static func _cascade(c: BuildingKit.Ctx, cx: float, cz: float, a: float, y0: float, y1: float, yaw: float, ground: bool) -> void:
 	var b := c.b
-	var side := Vector3(-dir.z, 0, dir.x) * 0.4
-	var a := o + dir * r_in + Vector3(0, y0, 0)
-	var e := o + dir * r_out + Vector3(0, y0, 0)
-	var t := o + dir * r_in + Vector3(0, y1, 0)
-	b.tri_n("ashlar", a + side, e + side, t + side, WHITE_FIN, side)
-	b.tri_n("ashlar", a - side, e - side, t - side, WHITE_FIN, -side)
-	var up := (Vector3(0, 1, 0) * (r_out - r_in) + dir * (y1 - y0)).normalized()
-	b.quad_uv("ashlar", e + side, t + side, t - side, e - side, Vector2(0, 0), Vector2(e.distance_to(t), 0), Vector2(e.distance_to(t), 0.8),
-		Vector2(0, 0.8), WHITE_FIN, up)
-	b.beam("lamp", e + up * 0.06, t + up * 0.06, 0.16, LIGHT_LINE)
+	c.push(Vector3(cx, 0, cz), yaw)
+	var hw := 1.3
+	var z := a + 0.12
+	b.box("ashlar", Vector3(-hw - 0.25, y1, a - 1.6), Vector3(hw + 0.25, y1 + 0.45, a + 0.05), MARBLE)
+	b.box("water", Vector3(-hw, y1 + 0.3, a - 1.45), Vector3(hw, y1 + 0.42, a - 0.05), KitGrounds.WATER)
+	b.quad_uv("falls", Vector3(-hw, y1 + 0.42, z), Vector3(hw, y1 + 0.42, z), Vector3(hw, y0, z), Vector3(-hw, y0, z),
+		Vector2(0, 0), Vector2(hw * 2.0, 0), Vector2(hw * 2.0, y1 + 0.42 - y0), Vector2(0, y1 + 0.42 - y0), Color(0.55, 0.78, 0.86), Vector3(0, 0, 1))
+	if ground:
+		b.box("ashlar", Vector3(-hw - 0.6, 0.0, a), Vector3(hw + 0.6, 0.45, a + 1.3), MARBLE)
+		b.box("water", Vector3(-hw - 0.4, 0.3, a + 0.05), Vector3(hw + 0.4, 0.42, a + 1.1), KitGrounds.WATER)
+	c.pop()
 
 
-## Half-size of the shaft at share `t` of its height: a concave taper.
+## A crystal atrium over the entrance: a glass slope from the ground in
+## front of the base up to the third step, a lit lobby and a canopy.
+static func _atrium(c: BuildingKit.Ctx, cx: float, cz: float, half: float, a_top: float, y_top: float) -> void:
+	var b := c.b
+	var hw0 := half * 0.42
+	var hw1 := half * 0.28
+	var z0 := cz + half + 0.6
+	var z1 := cz + a_top
+	var p0 := Vector3(cx - hw0, 0.2, z0)
+	var p1 := Vector3(cx + hw0, 0.2, z0)
+	var p2 := Vector3(cx + hw1, y_top, z1)
+	var p3 := Vector3(cx - hw1, y_top, z1)
+	var up := (p3 - p0).normalized()
+	var nrm := up.cross(Vector3.RIGHT).normalized() * -1.0
+	b.quad_uv("crystal", p3, p2, p1, p0, Vector2(0, 0), Vector2(hw1 * 2.0, 0), Vector2(hw0 * 2.0, p0.distance_to(p3)), Vector2(0, p0.distance_to(p3)),
+		CRYSTAL, nrm)
+	for sx: float in [-1.0, 1.0]:
+		var a := Vector3(cx + sx * hw0, 0.2, z0)
+		var t := Vector3(cx + sx * hw1, y_top, z1)
+		var back := Vector3(cx + sx * hw0, 0.2, z1)
+		b.tri_n("crystal", a, t, back, CRYSTAL, Vector3(sx, 0, 0))
+		b.beam("metal", a, t, 0.25, GOLD)
+	b.beam("metal", p3, p2, 0.25, GOLD)
+	b.box("metal", Vector3(cx - hw0, 0.0, z0 - 0.1), Vector3(cx + hw0, 0.35, z0 + 0.3), GOLD)
+	b.box("lamp", Vector3(cx - 2.0, 0.3, z0 - 0.4), Vector3(cx + 2.0, 3.6, z0 - 0.3), Color(1.0, 0.88, 0.7))
+	for k in 3:
+		c.light(Vector3(cx - 2.5 + 2.5 * float(k), 2.5, z0 + 0.8))
+
+
+## A white wing in the vertical plane along `dir`: its outer edge flares on
+## a concave curve from `r_out` at the ground in to the shaft at `y1`, a
+## light line along that edge.
+static func _flare(c: BuildingKit.Ctx, o: Vector3, dir: Vector3, r_in: float, r_out: float, y1: float, shaft_y: float, crown_y: float) -> void:
+	var b := c.b
+	var side := Vector3(-dir.z, 0, dir.x)
+	var n := 12
+	var prev_in := Vector3.ZERO
+	var prev_out := Vector3.ZERO
+	var prev_t := 0.0
+	for i in n + 1:
+		var t := float(i) / float(n)
+		var yy := y1 * t
+		var r_core := r_in
+		if yy > shaft_y:
+			r_core = _shaft_a(r_in, r_in * 0.22, (yy - shaft_y) / (crown_y - shaft_y)) * 1.08
+		var r := r_core + (r_out - r_in) * pow(1.0 - t, 2.4)
+		var thick := lerpf(0.8, 0.3, t)
+		var p_in := o + dir * (r_core * 0.7) + Vector3(0, yy, 0)
+		var p_out := o + dir * r + Vector3(0, yy, 0)
+		if i > 0:
+			var th0 := lerpf(0.8, 0.3, prev_t)
+			for s: float in [-1.0, 1.0]:
+				b.quad_uv("ashlar", prev_in + side * s * th0, prev_out + side * s * th0, p_out + side * s * thick, p_in + side * s * thick,
+					Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), WHITE_FIN, side * s)
+			var edge_n := (dir * (yy - prev_out.y) + Vector3(0, 1, 0) * (prev_out - p_out).dot(dir)).normalized()
+			b.quad_uv("ashlar", prev_out + side * th0, prev_out - side * th0, p_out - side * thick, p_out + side * thick,
+				Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), WHITE_FIN, edge_n)
+			b.beam("lamp", prev_out + edge_n * 0.06, p_out + edge_n * 0.06, 0.18, LIGHT_LINE)
+		prev_in = p_in
+		prev_out = p_out
+		prev_t = t
+
+
+## Half-size of the shaft at share `t` of its height: a strong concave taper.
 static func _shaft_a(a0: float, a1: float, t: float) -> float:
-	return a1 + (a0 - a1) * pow(1.0 - t, 1.35)
+	return a1 + (a0 - a1) * pow(1.0 - t, 1.5)
 
 
 ## A regular octagon of half-width a round (cx, cz) (see octo).
@@ -245,9 +378,10 @@ static func _terrace(c: BuildingKit.Ctx, cx: float, cz: float, a: float, inner: 
 	walls(c, "ashlar", curb, y, y + 0.55, MARBLE)
 	ring_cap(c, "plain", curb, bed, y + 0.55, GREEN)
 	if trees:
-		for k in 4:
-			var ang := PI * 0.5 * float(k) + PI * 0.25
-			KitGrounds.round_tree(c, Vector3(cx + cos(ang) * (a - 1.7), y + 0.1, cz + sin(ang) * (a - 1.7)), 0.62)
+		# Off the diagonals (wings) and the axes (cascades).
+		for k in 8:
+			var ang := PI * 0.25 * float(k) + PI * 0.125
+			KitGrounds.round_tree(c, Vector3(cx + cos(ang) * (a - 1.5), y + 0.1, cz + sin(ang) * (a - 1.5)), 0.55)
 
 
 ## A sky garden on a setback: green planting round the shaft.
@@ -329,8 +463,30 @@ static func ring_cap(c: BuildingKit.Ctx, key: String, outer: PackedVector2Array,
 
 ## Surface of revolution round `p`: profile points (radius, height above p)
 ## from bottom to top, smooth normals.
-static func lathe(c: BuildingKit.Ctx, key: String, p: Vector3, prof: Array[Vector2], segs: int, col: Color) -> void:
+static func lathe(c: BuildingKit.Ctx, key: String, p: Vector3, prof: Array[Vector2], segs: int, col: Color, flat := false) -> void:
 	var b := c.b
+	if flat:
+		# Faceted: every quad its own flat face (crystal).
+		for j in prof.size() - 1:
+			for i in segs:
+				var a0 := TAU * float(i) / float(segs)
+				var a1 := TAU * float(i + 1) / float(segs)
+				var d0 := Vector3(cos(a0), 0, sin(a0))
+				var d1 := Vector3(cos(a1), 0, sin(a1))
+				var lo := Vector3(0, prof[j].y, 0)
+				var hi := Vector3(0, prof[j + 1].y, 0)
+				var q00 := p + lo + d0 * prof[j].x
+				var q01 := p + lo + d1 * prof[j].x
+				var q10 := p + hi + d0 * prof[j + 1].x
+				var q11 := p + hi + d1 * prof[j + 1].x
+				var mid := (d0 + d1).normalized()
+				var u := q00.distance_to(q01)
+				var v := q00.distance_to(q10)
+				if prof[j + 1].x < 0.001:
+					b.tri_n(key, q00, q01, q10, col, mid + Vector3(0, 0.5, 0), Vector2(0, v), Vector2(u, v), Vector2(u * 0.5, 0))
+				else:
+					b.quad_uv(key, q11, q10, q00, q01, Vector2(u, 0), Vector2(0, 0), Vector2(0, v), Vector2(u, v), col, mid)
+		return
 	var rings: Array = []
 	for j in prof.size():
 		var lo := prof[maxi(j - 1, 0)]

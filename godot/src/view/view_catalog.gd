@@ -36,7 +36,7 @@ const FALLBACK := {
 	# Stage landmarks (plan §5).
 	"founders_totem": [3, 3, "landmarks"], "stone_circle": [5, 5, "landmarks"], "bell_tower": [3, 3, "landmarks"],
 	"clock_tower": [4, 4, "landmarks"], "cathedral": [6, 8, "landmarks"], "observatory": [5, 5, "landmarks"],
-	"crystal_palace": [12, 10, "landmarks"], "radio_tower": [4, 4, "landmarks"], "grand_opera": [7, 6, "landmarks"],
+	"crystal_palace": [16, 14, "landmarks"], "radio_tower": [4, 4, "landmarks"], "grand_opera": [7, 6, "landmarks"],
 	"sky_spire": [12, 12, "landmarks"],
 }
 
@@ -122,7 +122,8 @@ static func is_bridge(id: String) -> bool:
 ## "grounds": a garden ring inside the footprint around the building
 ## ({ring: metres at the sides and back, front: metres at the street front,
 ## style: "palace" | "plaza" | "formal"}); the building or model fills only
-## the rest (landmark_area).
+## the rest (landmark_area). "floods": the procedural design also gets the
+## night floodlights of the GLB models.
 const LANDMARK_SHAPE := {
 	"founders_totem": {"height": 10.0},
 	"stone_circle": {"height": 4.0},
@@ -130,12 +131,12 @@ const LANDMARK_SHAPE := {
 	"clock_tower": {"height": 28.0, "band": [0.36, 0.52]},
 	"cathedral": {"height": 48.0, "max_stretch": 3.0},
 	"observatory": {"height": 20.0, "band": [0.18, 0.40], "stretch": 1.5},
-	"crystal_palace": {"height": 22.0, "model": "procedural", "natural": true,
-		"grounds": {"ring": 2.0, "front": 9.0, "style": "palace"}},
+	"crystal_palace": {"height": 30.0, "model": "procedural", "natural": true, "floods": true,
+		"grounds": {"ring": 2.0, "front": 10.0, "style": "palace"}},
 	"radio_tower": {"height": 75.0, "band": [0.40, 0.85], "taper": true},
 	"grand_opera": {"height": 28.0, "podium": 16.0, "max_stretch": 2.5},
 	"sky_spire": {"height": 170.0, "band": [0.20, 0.80], "taper": true, "model": "procedural",
-		"grounds": {"ring": 3.0, "style": "plaza"}},
+		"grounds": {"ring": 1.5, "style": "plaza"}},
 }
 
 

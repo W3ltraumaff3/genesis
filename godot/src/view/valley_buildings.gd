@@ -544,6 +544,8 @@ func _build(st: Structure) -> Node3D:
 	var landmark := _add_landmark_model(st, node)
 	if st.state == Structure.State.DONE:
 		_add_pool_probe(st, node)
+		if not landmark and bool(ViewCatalog.landmark_shape(st.type).get("floods", false)):
+			_add_floodlights(st, node, float(kit["height"]))
 	if merge_enabled and st.state != Structure.State.BUILDING and not landmark:
 		_add_parts(st, node, mi, xf, road)
 	var wl := PackedVector3Array()

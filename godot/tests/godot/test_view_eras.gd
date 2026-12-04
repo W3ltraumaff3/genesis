@@ -387,8 +387,8 @@ func test_marvels_stand_in_their_gardens() -> void:
 		var w := float(sz.x) * World.TILE_SIZE
 		var d := float(sz.y) * World.TILE_SIZE
 		var area := ViewCatalog.landmark_area(id, w, d)
-		assert_true(area.position.x >= 1.9 and area.end.x <= w - 1.9, "%s keeps a garden ring at the sides" % id)
-		assert_true(area.end.y <= d - 2.9, "%s keeps a garden in front" % id)
+		assert_true(area.position.x >= 1.4 and area.end.x <= w - 1.4, "%s keeps a garden ring at the sides" % id)
+		assert_true(area.end.y <= d - 1.4, "%s keeps a garden in front" % id)
 		assert_false(ViewCatalog.landmark_uses_glb(id), "%s draws its procedural design" % id)
 		var done := BuildingKit.build(id, 3, 5)
 		var box := _aabb(done)
@@ -408,6 +408,12 @@ func test_marvels_stand_in_their_gardens() -> void:
 	for g in (spire["glows"] as PackedVector3Array):
 		top = maxf(top, g.y)
 	assert_true(top > ViewCatalog.landmark_height("sky_spire") - 2.0, "a beacon at the tip (%.0f m)" % top)
+	var sk := _keys(spire["mesh"])
+	assert_true(sk.has("falls") and sk.has("beam"), "waterfalls down the terraces and a beam of light (%s)" % str(sk))
+	assert_true(_keys(BuildingKit.build("crystal_palace", 3, 5)["mesh"]).has("beam"), "light shafts at the palace")
+	# The palace is grand: 30 m to the finial, filling its 16x14 plot.
+	var pal := _aabb(BuildingKit.build("crystal_palace", 3, 5))
+	assert_true(pal.size.x > 30.0, "the palace owns its plot (%.0f m)" % pal.size.x)
 	# In the valley the palace pool gets a reflection probe that follows the light.
 	var dw := DemoWorld.create(5)
 	var t := ValleyTerrain.new()
