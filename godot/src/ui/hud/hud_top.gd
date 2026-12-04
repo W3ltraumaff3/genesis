@@ -450,8 +450,12 @@ func refresh() -> void:
 			_research_btn.tooltip_text = tr("Research (T): %s, %d%%") % [tr(str(SimProgress.tech(cur).get("name", cur))), pct]
 	# Chips.
 	var people := int(s["people"])
-	_set_chip("people", str(people), tr("%d villagers in %d households\n%d children, %d elders\n%d work, %d without a job\nClick: village register (P)") %
-		[people, int(s["households"]), int(s["children"]), int(s["elders"]), int(s["workers"]), int(s["unemployed"])])
+	var tenants := SimTenants.total(w, t) if t != null else 0
+	var ptip := tr("%d villagers in %d households\n%d children, %d elders\n%d work, %d without a job\nClick: village register (P)") % \
+		[people, int(s["households"]), int(s["children"]), int(s["elders"]), int(s["workers"]), int(s["unemployed"])]
+	if tenants > 0:
+		ptip += "\n" + tr("+ %d tenants in dense homes (%d in all)") % [tenants, people + tenants]
+	_set_chip("people", str(people) if tenants <= 0 else "%d+%d" % [people, tenants], ptip)
 	var homeless := int(s["homeless"])
 	_set_chip("beds", "%d / %d" % [int(s["housed"]), int(s["beds"])],
 		tr("%d of %d beds taken, %d free\n%d villagers sleep outside") % [int(s["housed"]), int(s["beds"]), int(s["free_beds"]), homeless],

@@ -27,6 +27,8 @@
     "scenario_won": "milestone",
     "rivals_won": "milestone",
     "valley_complete": "complete",
+    "great_work_phase": "milestone",
+    "tenants_arrived": "settlers",
     "landmark_bonus": "bonus",
     "research_done": "research"
   },

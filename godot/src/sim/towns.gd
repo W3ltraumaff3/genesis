@@ -6,21 +6,24 @@ extends RefCounted
 
 ## Structure ids of a town grouped by role, cached per structures_revision:
 ## { "sites": [...], "homes": [...], "workplaces": [...], "storages": [...],
-##   "shrines": [...], "roads": [...], "all": [...] } (ascending ids).
+##   "shrines": [...], "roads": [...], "tracks": [...], "all": [...] } (ascending ids;
+##   "roads" are streets and bridges, "tracks" rail, power lines and monorail).
 static func index(w: World, town_id: int) -> Dictionary:
 	var key := "town_index_%d" % town_id
 	var cached: Dictionary = w.cache.get(key, {})
 	if not cached.is_empty() and int(cached["rev"]) == w.structures_revision:
 		return cached
 	var out := {"rev": w.structures_revision, "sites": [], "homes": [], "workplaces": [], "storages": [],
-		"shrines": [], "roads": [], "schools": [], "cemeteries": [], "social": [], "all": []}
+		"shrines": [], "roads": [], "tracks": [], "schools": [], "cemeteries": [], "social": [], "all": []}
 	for sid in World.sorted_ids(w.structures):
 		var s: Structure = w.structures[sid]
 		if s.town_id != town_id or s.state == Structure.State.RUIN:
 			continue
 		out["all"].append(sid)
 		var b := SimCatalog.building(s.type)
-		if SimCatalog.is_road(b):
+		if SimCatalog.is_track(b):
+			out["tracks"].append(sid)
+		elif SimCatalog.is_road(b):
 			out["roads"].append(sid)
 		if s.state != Structure.State.DONE:
 			out["sites"].append(sid)
@@ -407,7 +410,7 @@ static func daily_food_need(w: World, town: Town) -> float:
 	var per_person := (SimCatalog.balf("needs.hunger_per_hour", 4.0) * awake_h
 		+ SimCatalog.balf("needs.hunger_sleep_per_hour", 1.5) * (24.0 - awake_h)) / SimCatalog.balf("meal.hunger", 38.0)
 	var pop := residents(w, town.id).size()
-	return per_person * float(pop) * float(SimCatalog.bali("meal.food", 1))
+	return per_person * float(pop) * float(SimCatalog.bali("meal.food", 1)) + SimTenants.food_need_per_day(w, town)
 
 
 ## Territory radius at Camp tier: the site's radius, else the balance default.

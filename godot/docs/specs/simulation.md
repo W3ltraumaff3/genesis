@@ -221,7 +221,7 @@ Measured (greedy bot, wagon, Normal; days, and hours at 1x): first settlers day 
 
 Code: `SimProgress` (`src/sim/progress.gd`: stages, research, landmarks, effects), `SimHomes` (`homes.gd`: levels, upgrades, joining), `SimCoins` (`coins.gd`, economy.md §3a), `SimDeposits` (`deposits.gd`). Data: `balance.json` `stages`, `stages_open`, `research`, `homes`, `territory.per_stage`, `migration.max_population_per_stage`; `tech.json`; `landmarks.json`; `buildings.json` (`tier` = stage id, `tech`, `home_level`, `landmark`, `phases`, `recipe`, `knowledge`, `upkeep`, `effects`, `coming_later`).
 
-**Ten stages.** `Town.tier` (contract name kept) is the stage index into `SimCatalog.TIER_IDS` (camp, hamlet, village, market_town, town, city, industrial_city, electric_city, metropolis, megacity; `Town.Tier` enum, eras in `SimCatalog.ERAS`). `balance.json stages_open` (6) is the highest reachable stage in this version: stages 7-10 and their buildings, levels 5-8 and landmarks 7-10 are complete data flagged `coming_later` (the catalog loads them, the build bar hides them, placement fails `coming_later`); a later stream lifts the flag and `stages_open`. The daily check (`SimTowns.update_tier` -> `SimProgress.update_stage`, 06:50) raises the stage when every requirement of `balance.json stages.<next>` holds:
+**Ten stages.** `Town.tier` (contract name kept) is the stage index into `SimCatalog.TIER_IDS` (camp, hamlet, village, market_town, town, city, industrial_city, electric_city, metropolis, megacity; `Town.Tier` enum, eras in `SimCatalog.ERAS`). `balance.json stages_open` (10) is the highest reachable stage in this version: all ten stages are playable (stages 7-10, their buildings, home levels 5-8 and landmarks 7-10: §15). The `coming_later` flag stays in the code for content of a later update (the catalog loads it, the build bar hides it, placement fails `coming_later`); no building carries it now. The daily check (`SimTowns.update_tier` -> `SimProgress.update_stage`, 06:50) raises the stage when every requirement of `balance.json stages.<next>` holds:
 
 | Kind | Requirement | Hamlet | Village | Market town | Town | City |
 |---|---|---|---|---|---|---|
@@ -251,7 +251,7 @@ Code: `SimProgress` (`src/sim/progress.gd`: stages, research, landmarks, effects
 
 **Joining** (command `join_homes {structures: [ids]}`; `SimHomes.join_preview(w, ids)` returns `{ok, code, tile, footprint, level, lots, beds, households, name, cost}` for the UI): finished homes of one town and the same level whose footprints fill their bounding rectangle exactly (`join_shape` for gaps, overlaps and L shapes; `join_levels`; `join_too_big` above `join_max_lots` (4); `join_needs_two`); costs `join_cost_per_lot` (4 wood, 2 stone) from the stock. The lowest id stays and takes the combined footprint (`tile`, `footprint`), keeping its type, rotation and door; `Structure.lots` lists the original lots `[[x, y, w, h], ...]` so the view can draw a double house, row houses or a 2x2 block (`SimHomes.is_block`); the other structures are removed and their households move in. Names: `SimHomes.name_of` (Cottage, Double cottage, ..., Apartment block). Joined homes can't be lifted by the move miracle. Event `homes_joined`, `Town.stats.joined_homes`. Until the eras stream draws joined homes from `lots` and `level`, the view shows the surviving lot's model centred on the joined footprint.
 
-**Tenants hook (stream 5).** `Structure.tenants` (int, always 0 now) counts the tenants of level 5+ homes; `SimProgress.population` already adds them for stage targets.
+**Tenants.** `Structure.tenants` counts the tenants of level 5+ homes (§16b); `SimProgress.population` adds them for stage targets.
 
 **Saves.** `SimCodec.FORMAT` 2. A format-1 world is migrated by `SimCodec.migrate_v1`: tiers camp/hamlet/village/town become the stages camp/hamlet/market town/town (no unlocked building is lost), `tier_seen` and `stats.tier_up_tick_N` follow, the required techs of the passed stages count as known, the territory follows the stage, home levels are at least their type's `home_level` (old houses level 2, townhouses 3). Tested in `test_sim_progression.gd`.
 
@@ -285,3 +285,112 @@ The game's ending (plan PROGRESSION_PLAN §5): finishing the stage-10 Great Work
 - **Command `book_chapter {key, text}`** (system only): stores chapter prose written on the host (ai.md §13). `key` must be a chapter key of `SimBook.chapter_keys(w)`; the text is sanitized (control and bidi characters removed, `[`/`]` -> parentheses, at most two newlines in a row) and cut to `prose_max_chars`; empty text is refused (`bad_text`). Prose is replayed from the command log like any command.
 - **Book assembly** (`SimBook`, pure, deterministic, also on clients): `assemble(w) -> {title, subtitle, complete, stats, chapters: [...]}`. Chapter: `{key, kind, town, title, subtitle, facts: [String], fallback, prose, source ("chronicle" | "written"), art, portraits: [person ids], stale}`. Order: the valley (prologue), then per town by founding: one chapter per era (`era:<town>:<stage>`; the first is the founding), its families (`family:<town>:<surname>`, the founders' surnames first, then the largest lineages, at most `families_per_town`), then `lives` (notable lives: longest-lived, most children, most devoted, the feud-starter, the peacemaker; from `World.people`, whose dead stay in the world), `miracles` (when the gods worked any) and, once complete, `epilogue` (the Great Work). `fallback` is templated prose from the facts (stable phrase choice by an MD5 hash of the key, never the RNG); `prose` is the stored chronicle text when there is one, else the fallback. `valley_stats(w)`: `{days, years, towns, population, peak, peak_tick, people_ever, generations, births, deaths, weddings, feuds, peace, landmarks, stages: {town: stage}, miracles, prayers, players: [{id, name, towns, devotees, faith, miracles}]}`. `pending_prose(w)` lists chapters that need chronicle prose: closed eras without prose, families whose prose is older than their town's last stage-up, and after the finale the epilogue, lives, miracles and the valley. `to_markdown(book)` renders the book as Markdown (export).
 - Tests: `test_sim_history.gd` (recording by category, era quotas and closing, milestone and folk bounds, a long run stays bounded, determinism with the same seed, save/load and `SimCodec` round trip, the published copy on a client and how rarely it changes, `book_chapter` validation and sanitizing, trigger once only, solo and co-op assembly, fallback prose).
+
+## 16. Stages 7-10: tenants, industry, services, transit, the Great Work (stream 5, `godot/modern`)
+
+Code: `SimTenants` (`tenants.gd`), `SimServices` (`services.gd`: power network, safety pressures, closed buildings), `SimTransit` (`transit.gd`: track tiles and routes), `SimGreatWork` (`great_work.gd`). Data: `balance.json` `tenants`, `services`, `stages.industrial_city..megacity`, `homes.levels[4..7]`, `migration.max_population_per_stage`; `buildings.json` (`tenant_jobs`, `needs_power`, `track`, `power_reach`, `transport_reach`, `business_coins`, `recipe`, `fire_risk`); `tech.json` stages 7-10; `landmarks.json` 7-10; `goals.json` stage 7-10 milestones.
+
+### 16a. Stage requirements 7-10
+
+Entry rules (`balance.json stages`, plus the previous landmark and required techs as for every stage):
+
+| Kind | Industrial city | Electric city | Metropolis | Megacity |
+|---|---|---|---|---|
+| people (named + tenants) | 210 | 400 | 650 | 1000 |
+| happiness (residents and tenants, weighted) | 60 | 60 | 61 | 62 |
+| buildings | library, aqueduct, weaver, glassworks | factory, steel mill, hospital, rail station | power plant, fire station, police station, department store | university, office tower, cement works, stadium |
+| landmark | Observatory | Crystal Palace | Radio Tower | Grand Opera |
+| research | glassblowing, weaving | steam power, steelmaking | electricity | reinforced concrete |
+| coverage | water 90, faith 70, health 70, school 60, running water 50 % | water 90, health 75, school 70, transport 40 % | water 90, health 80, school 75, power 80, safety 60 % | water 95, health 85, school 80, power 90, safety 75, transport 60 % |
+| homes | 8 lots at level 4 | 8 at level 5 | 10 at level 6 | 10 at level 7 |
+
+Named residents stay capped (`migration.max_population_per_stage`: 150 up to the market town, 170 town, 240 city, 260, 280, 300, 320 megacity), so a megacity is mostly tenants and the tick cost stays flat (§16b). The happiness requirement uses `SimTenants.mean_happiness(w, town)`: the mean over named residents and tenants (each home's tenants weighted by their number).
+
+### 16b. Tenants (plan §4 hybrid population)
+
+Homes at level 5-8 (tenement, apartment block, highrise, skyscraper; joined homes too) hold **tenants** besides their named households: `Structure.tenants` (int) up to `SimTenants.capacity(s)` = sum over lots of `area x tenants_per_tile` (level 5: 2, 6: 4, 7: 8, 8: 20 per tile; a 2x3 lot holds 12 / 24 / 48 / 120). Tenants are numbers, never `Person` objects: no needs, paths or relations, so a megacity costs about what its 320 named residents cost.
+
+- **Mood** (`Structure.tenant_mood` 0..100, one per home): eases hourly (`tenants.mood_ease`) toward a target from `tenants.mood`: base 50; services at the home (water or running water, market, health, school, fun, transport, power, safety); goods in the town stock (else "no goods"); jobs (tenant workers against tenant job slots: 90 % employed +4, under half employed -5); beauty at the home (industry noise lowers it: pollution); taxes (high -3, low +2); the town's pride effect; closed services (unpaid upkeep); no food. Level 6+ homes without power lose 14, level 5+ homes at the electric city stage without safety lose 6. `SimTenants.mood_terms(w, s) -> [{label, value}]` explains it (inspector).
+- **Moving in and out** (hourly, at the town's hourly minute): mood >= `move_in_mood` (50): `growth_per_hour` (3 %) of the capacity moves in (at least 1); mood < `move_out_mood` (35), or the town is hungry (food for under half a day, tenants found no food this hour, or no named people left): `leave_per_hour` (2 %) moves out and nobody moves in. A home being upgraded keeps its tenants; above the capacity (a cancelled upgrade) the surplus leaves at once. Fires drive a share out (§16d).
+- **Work.** Tenant workers = sum of `tenants x work_share` (0.5), homes without transport coverage at `no_transport_work` (60 %) of that: transport widens the reach of jobs. They staff the job slots named people leave free in buildings with `tenant_jobs` (quarry, clay pit, brickworks, iron mine, sand pit, glassworks, weaver, factory, coal mine, steel mill, cement works, power plant, rail station, department store, office). Every hour from 08:00 to 17:00 a tenant-staffed slot adds `per_worker_hour x tenant_skill (0.9) x prod_factor` to the workplace's output, with the same recipe inputs as named workers; a closed (unpaid or unpowered) building makes nothing. `SimTenants.workforce(w, town) -> {workers, slots, staffed}`; `SimTenants.staffed(w, sid)` = tenant workers on one workplace.
+- **Money, food and goods** (payday 18:00, once the market economy runs): rent `tenants.rent[tax]` (0.3 / 0.5 / 0.8 coins per tenant and day) and goods (`goods_per_tenant_day` 0.02 from the stock at `market.goods_price`) come from outside the valley: minted as `tenant_rent` and `tenant_goods` (economy.md §3). Offices mint `business_coins` (3) per staffed slot (named or tenant) and day as `business`. Tenants eat `food_per_tenant_day` (0.1) from the town stock (hourly, fractional carry); `Town.food_days` counts them.
+- **Counts.** `SimTenants.total(w, town)` (also homes being upgraded); `SimProgress.population` = named + tenants. Event `tenants_arrived` (first tenants of a town); alert "Tenants are leaving: ..." with the worst mood terms.
+- **Walkers (view hook).** `SimTenants.walker_sample(w, town_id, max_n = tenants.walker_max) -> [{home, tile, seed}]`: one walker per `walker_per` (25) tenants of each home, deterministic (home id order, seed from home id and index), starting at the home's entrance. Rendering belongs to the VIEW streams (people view); until one draws them nothing walks for tenants (no `Person` is created).
+
+### 16c. Production chains 7-10 (the 8-material budget)
+
+Materials stay the eight of economy.md §3b; coal and iron ore are chain intermediates (`Town.chain`).
+
+| Chain | Raw | Workshop (recipe) | Output |
+|---|---|---|---|
+| Steel | `iron_mine` (ore, stage 5) + `coal_mine` (coal; deposit `coal`: rock within 10 tiles) | `steel_mill` (`steel`: 1 ore + 1 coal, 0.4 per worker-hour) | steel |
+| Concrete | `quarry` (stone) + `coal_mine` | `cement_works` (`concrete`: 1 stone + 1 coal, 0.6) | concrete |
+| Goods | `coal_mine` + woodcutters | `factory` (`factory_goods`: 1 coal + 1 wood, 0.6) | goods |
+
+No stage 7-8 building costs concrete (it comes with the cement works at stage 9); the coal mine costs no steel.
+
+### 16d. Services: power, transport, safety (economy.md §2)
+
+- **Power** (`power` coverage). A finished power plant (not closed) stamps `power` around its centre; a finished `power_line` tile (track `power`, laid like a road) stamps `power_reach` (5) **only when connected** to a plant: lines link to each other and to a plant's footprint through the 8 neighbouring tiles (`SimServices.power_network(w, town_id) -> {lines: {sid: true}, plants: [sids]}`, cached per structures revision). Buildings with `needs_power` (tram stop, department store, office tower, university, stadium, monorail) are **closed** without power at their centre (no coverage, no output, no business coins, no knowledge; inspector "Closed: no power"); `SimServices.closed(w, s)` covers unpaid upkeep and missing power (`SimCoins.structure_paused` asks it). Homes of level 6+ need power to be upgraded; their residents miss it ("No electricity" -6), their tenants too.
+- **Transport** (`transport` coverage): rail station (18), tram stop (14, needs power), monorail track tiles (`transport_reach` 6 where the tile has power). Residents +3 "Trains and trams nearby" from the industrial city on, tenants +4 and their full work share, attractiveness up to +4 by the covered share. Caravans between towns use finished rail tiles like roads (economy.md §6) and move `rail_speed` (3x) on them.
+- **Safety** (`safety` coverage: fire station, police station, 22 tiles each). From the industrial city on (`services.fire_from_stage`), every day at 12:49 each finished level 5+ home or building with `fire_risk` that has no safety coverage catches fire with `services.fire_chance` (1.2 %, deterministic from the world seed, structure id and day): event `fire` (slows the game), `Structure.condition` -35 (repaired 5 per day), a quarter of its tenants move out, residents "Our home burned" -10 for two days. No building is destroyed. From the electric city on, residents of level 5+ homes without safety get "Crime in the streets" -4, tenants -6, and the treasury loses `crime_coins_per_100` (3) per 100 uncovered tenants a day (booked `crime`). Both are pressures with a fix (build a station), never a disaster that wrecks a town.
+- **Others:** hospital (health 28), university (school 30, knowledge 20 per teacher), department store (market 24), stadium (fun 40), park plaza (beauty 16), avenue (`road_avenue`: paved ground, walking like a paved road).
+
+### 16e. Tracks and the transit query API (for the traffic stream)
+
+Rail (`rail`, stage 7, tech railways), power lines (`power_line`, stage 8) and the monorail (`monorail`, stage 10) are **track tiles**: catalog category `roads` (so the build tool drags them like roads) with `track` = `rail` / `power` / `monorail`. Unlike roads they don't change the ground, don't give road access, don't speed up walking and may not be laid on road ground (`on_road`); people may cross them. Helpers `SimCatalog.is_track(b)`, `SimCatalog.track_kind(b)`.
+
+Pure queries (`SimTransit`, cached per `structures_revision`, plain data, also valid on clients):
+
+```text
+tiles(w, kind, town_id = -1) -> Array[Vector2i]     finished track tiles of a kind (rail|monorail|power), sorted
+routes(w, kind, town_id = -1) -> Array[Dictionary]  [{id, kind, town, tiles: Array[Vector2i] (adjacent steps, in order),
+                                                      loop: bool, stations: [structure ids]}]: simple polylines between
+                                                      ends and junctions of the 8-connected track graph; stations =
+                                                      rail stations (rail) touching the route
+tram_routes(w, town_id) -> Array[Dictionary]        [{id, kind: "tram", town, tiles, loop: false, stations: [a, b]}]:
+                                                      road paths (BFS over road ground) from every open tram stop to
+                                                      the nearest other one of the town; trams run on the roads
+stations(w, kind, town_id = -1) -> Array[int]       open rail stations (rail) / tram stops (tram), ascending ids
+track_lines(w, mode, town_id = -1) -> Array          mode rail|tram|monorail: [{tiles, loop, stops: Array[Vector2i], stage}],
+                                                      exactly the shape of ValleyTraffic.set_track_lines(mode, lines);
+                                                      stops = route tiles beside a rail station (rail) or the two end
+                                                      tiles beside the tram stops (tram); stage = the town's stage (era)
+```
+
+Routes also carry `stops` and `stage`. Binding is one call per mode and town revision: `traffic.set_track_lines(mode, SimTransit.track_lines(world, mode))`.
+
+The traffic stream (`godot/traffic`) animates view-only trains and trams along `tiles` (back and forth, or round on a `loop`); nothing it draws is simulation state.
+
+### 16f. Landmarks 7-10 and the Great Work
+
+Crystal Palace, Radio Tower and Grand Opera are landmarks like those of stages 1-6 (phases from the new chains; bonuses faith_and_goals.md §5). `sky_spire` (stage 10, `great_work: true`) is the **Great Work** (`SimGreatWork`):
+
+- Four phases; each needs materials from the chains (food, bricks, tools, steel, concrete, goods) **and faith** (`phases[i].faith`: 200 / 300 / 400 / 600). Faith is offered by any god who may act in the town: command `offer_faith {structure, amount}` (NET permission `powers`) moves faith from the god's pool into the phase (`Structure.great_work.faith`), never more than the phase still needs; codes `not_great_work`, `not_enough_faith`, `faith_complete`, `bad_amount`. Work on a phase can't run ahead of `min(material share, faith share)`.
+- **Contributions from other towns** (co-op): `SimGreatWork.contribute(w, town_id, from_town_id, goods: {good: n}) -> {ok, code, accepted: {good: n}, rest: {good: n}}` puts goods that have already left `from_town` (a caravan's load) straight into the current phase's deliveries, capped by what the phase still misses; the rest is returned for the caller to give back. Contributions are booked per town in `Structure.great_work.by_town[from_town_id]`. `SimGreatWork.needs(w, town_id) -> {ok, structure, phase, phases, name, cost, delivered, missing: {good: n}, faith, faith_paid, towns_needed: [ids], towns_given: [ids]}` tells a caller what is still wanted. The co-op stream (`godot/coopplay`) sends caravans and calls `contribute` on arrival. **The finale needs a part from every active town:** in worlds with more than one town led by a god (`founder_player != 0`, people living there), the last phase can't finish until each of them has contributed (the host town's own hauling counts for it).
+- **Finale.** When the last phase is finished: event `valley_complete` (`data {structure, landmark, contributors}`; slows the game; "The Sky Spire of X is finished: the valley's Great Work is done"), `Town.stats.valley_complete_tick`, `World.econ.valley_complete` (`{town, tick}` of the first one), then `SimHooks.valley_complete(w, town)`. That hook calls `SimHistory.valley_complete(w, town)` of the epilogue stream (`godot/epilogue`: victory screen and *Book of the Valley*) when that class exists, looked up by name in the global class list so this branch compiles without it; until then the event is all. Play continues; the landmark bonus is chosen as usual.
+
+### 16h. The auto player in the later stages
+
+`SimAutoPlayer` (greedy) plays all ten stages: the next stage's needs come before more cottages once the town has the people the stage asks for (a town that only grows sprawls cottages before its services); no cottages for newcomers past the population cap; services for uncovered homes are placed within 60 % of their reach of a home that has room (a few homes tried a day), else a side street is laid off the nearest road or trail; radial streets get cross streets every 7 tiles. Chains are built raw material first (`CHAINS`: bricks, iron tools, cloth, glass, steel, factory goods, concrete) and doubled while their material runs short (`MORE_WHEN_SHORT`); coverage providers by stage (healer then hospital, market then department store, well/aqueduct, rail station then tram stops, power plant, fire then police station, so dense homes have what they need to grow and keep their tenants); new tenements / apartment blocks / highrises / skyscrapers when the next stage's people or home levels are short; research takes the prerequisites of a blocked required tech; it offers faith to the Great Work and buys bricks, steel or concrete from traders only for a site that waits for them.
+
+When a want finds no spot the bot, in order: clears room (one finished garden, or a farm field while food lasts 8+ days, by a road and within the service's reach of the uncovered home, or standing on the deposit a clay pit / mine needs; at most one a day, never for homes), lays an access road (the cheapest dirt road, at most 60 cost with garden/field tiles costing 2 and cleared on the way, at most 3 cleared, from any road or trail of the town to the nearest spot that only lacks a road), opens new land with radial or side streets, and else skips that want for the rest of the day (`_skipped`) so one unplaceable want never stalls the town. When no road can reach any spot (an old core walled in by homes) it lays a lane of up to three road tiles beside the nearest spot that only lacks a road (placement asks for a road nearby, not a connected one). A coverage service goes where it covers the most uncovered homes (a 2-tile scan of the town's land once a day, placeable spots before ones that need a road). In a grown town (40+ people, with the next stage's people) the next stage's needs come before cottages for the homeless; no gardens while a want finds no land. Chains are only built on a deposit the town's land holds (economy.md §6b.1); without one the next stage's workshop is still built and the material bought, as are the materials of the next stage's required home level. In a famine (under 2 days of food) it plants up to 4 + people / 3 fields even with three sites open and buys food from traders. While the stage's landmark waits for coins it spends coins only on necessities, the stage's buildings and small fees. One site per coverage service at a time; the next stage's required home level adds that level's coverage kinds to the bot's targets (rowhouses want running water, market, healer and school).
+
+### 16i. Pacing of all ten stages (measured)
+
+`tools/balance_pacing.gd days=420 seed=1..3 difficulty=normal|hard` (greedy bot, wagon start, size 192; the bot of commit 8240348, before the tax and provider guards). Targets: hamlet ~3, village ~12, market town ~30, town ~60, city ~100, industrial city ~150, electric city ~210, metropolis ~280, megacity ~360.
+
+| run | hamlet | village | market town | town | city | industrial | electric+ |
+|---|---|---|---|---|---|---|---|
+| normal 1 | 8 | 16 | 35 | 55 | 94 | 141 | not by 420 |
+| normal 2 | 8 | 12 | 31 | 54 | 92 | 145 | not by 420 |
+| normal 3 | 8 | 13 | 27 | 46 | 84 | 135 | not by 420 |
+| hard 1 | 13 | 25 | 52 | 69 | 132 | not by 420 | - |
+| hard 2 | 11 | 26 | 47 | 80 | 135 | 279 | not by 420 |
+| hard 3 | 10 | 17 | 32 | 65 | 112 | not by 420 | - |
+
+Stages 1-6 are on target on Normal (Hard 10-80 % slower). One earlier run (p8, normal seed 2) reached the electric city on day 302. What holds the bot back from stage 7 on: upkeep (the bot spammed healers and schools while their coverage stayed low: 27 healers and 17 schools, 95 coins a day, in one hard run; now one site at a time and none while existing ones are closed or unstaffed), labour (named workers move into the new industry and fields go unstaffed: famines at the industrial city emptied two runs; the bot now buys food and plants more fields, and tenants leave a hungry town), steel and the 600-coin crystal palace. Treasury: 20-150 coins from the market town on (upkeep 40-150 a day at the city / industrial city), one stuck run hoarded 60 000. Late stages 7-10 are exercised by tests (`test_sim_modern`) and reachable by hand; the bot does not yet play them through by day 420.
+
+### 16g. Saves and the wire
+
+New fields: `Structure.tenant_mood` (float), `Structure.great_work` (`{faith, by_town: {town id: {good: n}}, faith_by: {player: n}}`). Tenant carries live in `Town.econ` (host only). The codec format stays 2 (new fields default on load). Structures sync with their new fields, so `Net.PROTOCOL_VERSION` is 11 (8-10 were taken by the living-villagers, epilogue and co-op streams at the same time).

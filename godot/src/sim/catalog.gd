@@ -145,6 +145,23 @@ static func is_road(b: Dictionary) -> bool:
 	return str(b.get("category", "")) == "roads"
 
 
+## Track tiles (rail, power line, monorail; simulation.md §16e): laid like
+## roads (category roads, dragged by the build tool) but they keep the
+## ground, give no road access and don't speed up walking.
+static func is_track(b: Dictionary) -> bool:
+	return b.has("track")
+
+
+## "rail", "power", "monorail" or "" for anything else.
+static func track_kind(b: Dictionary) -> String:
+	return str(b.get("track", ""))
+
+
+## A walkable road that changes the ground (dirt, paved, avenue; not tracks).
+static func is_street(b: Dictionary) -> bool:
+	return is_road(b) and not is_track(b) and not bool(b.get("on_water", false))
+
+
 static func is_field(b: Dictionary) -> bool:
 	return str(b.get("id", "")) == "farm_field"
 

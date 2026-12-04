@@ -27,6 +27,8 @@ const ART := {
 	# queue (C1); `_art_for` falls back to an existing card until then.
 	"landmark_done": "landmark_done", "landmark_bonus": "landmark_choice", "research_done": "research_done",
 	"upkeep_unpaid": "petition", "homes_joined": "arrival",
+	# Stages 7-10 (stream modern).
+	"fire": "feud", "valley_complete": "landmark_done", "tenants_arrived": "arrival", "great_work_gift": "arrival",
 	# Co-op (ui.md §11c): own card art when the GPU queue (C1) delivered it, else a related card.
 	"cross_town_wedding": "cross_town_wedding", "towns_merged": "festival", "trade_offered": "trade_caravan",
 	"trade_accepted": "trade_caravan", "contract_proposed": "trade_caravan", "contract_started": "trade_caravan",
@@ -52,6 +54,7 @@ const GLYPH := {
 	"moved_town": "wagon",
 	"landmark_done": "star", "landmark_bonus": "star", "research_done": "book", "upkeep_unpaid": "coins",
 	"homes_joined": "house",
+	"fire": "flame", "valley_complete": "crown", "tenants_arrived": "people", "great_work_gift": "wagon",
 }
 ## Multiplayer news every player sees as a card, whichever town they look at.
 const NEWS: Array[String] = ["player_arrived", "player_joined_town", "cross_town_wedding", "towns_merged", "trade_offered",
@@ -90,6 +93,10 @@ const FLAVOR := {
 	"research_done": "Open Research (T) and choose what to learn next.",
 	"upkeep_unpaid": "Paid services stay closed until the treasury can pay. Sell surplus or raise taxes.",
 	"homes_joined": "Everyone still lives there, with a little more room.",
+	"fire": "Fire and police stations keep districts safe. Nothing is lost for good.",
+	"valley_complete": "The valley's Great Work stands. Its story is written; play on as long as you like.",
+	"tenants_arrived": "Tenants fill dense homes, pay rent and work in industry. Keep services, goods and jobs near them.",
+	"great_work_gift": "Every town that gives a part shares in the finale.",
 }
 const KIND_ALIASES := {
 	"born": "birth", "marriage": "wedding", "married": "wedding", "died": "death", "tier": "tierup", "tier_up": "tierup",

@@ -565,15 +565,35 @@ static func convert_town(w: World, player: int, town: Town) -> int:
 	var gain := pv("power_convert", "devotion", 10.0)
 	var loss := pv("power_convert", "rival_loss", 5.0)
 	var n := 0
+	# Radio sermons (landmark bonus `sermon_global`, faith_and_goals.md §5):
+	# everyone in the target town listens, and the rival's other towns at
+	# half strength.
+	var radio := false
+	for tid in World.sorted_ids(w.towns):
+		var own: Town = w.towns[tid]
+		if own.founder_player == player and SimProgress.effect(w, own, "sermon_global") > 0.0:
+			radio = true
 	for pid in SimTowns.residents(w, town.id):
 		var p: Person = w.people[pid]
-		if p.pos.distance_to(Vector2(town.center)) > r:
+		if not radio and p.pos.distance_to(Vector2(town.center)) > r:
 			continue
 		var was := SimFaith.congregation(w, p)
 		SimFaith.change(p, "devotion", player, gain)
 		if was != 0 and was != player:
 			SimFaith.change(p, "devotion", was, -loss)
 		n += 1
+	if radio:
+		for tid in World.sorted_ids(w.towns):
+			var other: Town = w.towns[tid]
+			if other.id == town.id or other.founder_player == player or other.founder_player != town.founder_player:
+				continue
+			for pid in SimTowns.residents(w, other.id):
+				var p: Person = w.people[pid]
+				var was := SimFaith.congregation(w, p)
+				SimFaith.change(p, "devotion", player, gain * 0.5)
+				if was != 0 and was != player:
+					SimFaith.change(p, "devotion", was, -loss * 0.5)
+				n += 1
 	town.stats["sermon_%d" % player] = w.tick
 	SimEcon.event(w, "miracle", town.id, "A rival god preached in %s (%d listened)" % [town.name, n], [], [],
 		{"power": "power_convert", "tile": town.center, "player": player})

@@ -46,6 +46,8 @@ const COMMAND_PERMS := {
 	"move_household": "build",
 	# Progression: research, a landmark's bonus, joining homes (builders decide).
 	"research": "build", "choose_landmark_bonus": "build", "join_homes": "build",
+	# The Great Work: offering a god's faith (simulation.md §16f).
+	"offer_faith": "powers",
 	"place": "build", "place_structure": "build", "build": "build", "plan": "build",
 	"build_road": "build", "road": "build", "upgrade": "build", "move_structure": "build",
 	"cancel": "build", "cancel_structure": "build", "set_priority": "build",

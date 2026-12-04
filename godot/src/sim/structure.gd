@@ -48,9 +48,14 @@ var phase: int = 0
 var lots: Array = []
 ## Coins paid at placement (refunded when the blueprint is cancelled).
 var fee_paid: int = 0
-## Dense homes (level 5+, stream 5): tenants counted by number, not as
-## Person objects. Always 0 until that stream lands.
+## Dense homes (level 5+, simulation.md §16b): tenants counted by number,
+## not as Person objects, and their aggregate mood 0..100 (0 = none yet).
 var tenants: int = 0
+var tenant_mood: float = 0.0
+## The Great Work (sky_spire, simulation.md §16f): faith offered for the
+## current phase and the contributions per town and god:
+## { faith: float, by_town: { town id: { good: n } }, faith_by: { player: n } }.
+var great_work: Dictionary = {}
 ## CO-OP (economy.md §6b): a service building serves linked neighbour towns
 ## too while true (set_sharing); materials other towns sent: { town id: { good: n } }.
 var shared: bool = true

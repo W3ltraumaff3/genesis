@@ -57,8 +57,8 @@
         2
       ],
       "cost": {
-        "wood": 16,
-        "stone": 4,
+        "wood": 18,
+        "stone": 0,
         "tools": 0
       },
       "work_hours": 12,
@@ -96,8 +96,8 @@
         2
       ],
       "cost": {
-        "wood": 12,
-        "stone": 4,
+        "wood": 14,
+        "stone": 0,
         "tools": 0
       },
       "work_hours": 8,
@@ -118,7 +118,7 @@
       ],
       "cost": {
         "wood": 4,
-        "stone": 10,
+        "stone": 6,
         "tools": 0
       },
       "work_hours": 6,
@@ -156,8 +156,8 @@
         2
       ],
       "cost": {
-        "wood": 8,
-        "stone": 16,
+        "wood": 10,
+        "stone": 10,
         "tools": 0
       },
       "work_hours": 10,
@@ -184,7 +184,8 @@
         "miner": 2
       },
       "produces": "stone",
-      "needs_nearby": "rock"
+      "needs_nearby": "rock",
+      "tenant_jobs": true
     },
     {
       "id": "workshop",
@@ -589,7 +590,8 @@
       "produces": "clay",
       "needs_nearby": "clay",
       "tech": "brick_kilns",
-      "upkeep": 1
+      "upkeep": 1,
+      "tenant_jobs": true
     },
     {
       "id": "brickworks",
@@ -611,7 +613,9 @@
       },
       "produces": "bricks",
       "tech": "brick_kilns",
-      "upkeep": 2
+      "upkeep": 2,
+      "tenant_jobs": true,
+      "fire_risk": true
     },
     {
       "id": "iron_mine",
@@ -634,7 +638,8 @@
       "produces": "ore",
       "needs_nearby": "ore",
       "tech": "smelting",
-      "upkeep": 1
+      "upkeep": 1,
+      "tenant_jobs": true
     },
     {
       "id": "smithy",
@@ -657,7 +662,9 @@
       "produces": "tools",
       "recipe": "smithy_tools",
       "tech": "smelting",
-      "upkeep": 2
+      "upkeep": 2,
+      "tenant_jobs": true,
+      "fire_risk": true
     },
     {
       "id": "sand_pit",
@@ -679,7 +686,8 @@
       "produces": "sand",
       "needs_nearby": "sand",
       "tech": "glassblowing",
-      "upkeep": 1
+      "upkeep": 1,
+      "tenant_jobs": true
     },
     {
       "id": "glassworks",
@@ -703,7 +711,9 @@
       "produces": "goods",
       "recipe": "glassware",
       "tech": "glassblowing",
-      "upkeep": 2
+      "upkeep": 2,
+      "tenant_jobs": true,
+      "fire_risk": true
     },
     {
       "id": "sheep_farm",
@@ -747,7 +757,8 @@
       "produces": "goods",
       "recipe": "cloth",
       "tech": "weaving",
-      "upkeep": 2
+      "upkeep": 2,
+      "tenant_jobs": true
     },
     {
       "id": "aqueduct",
@@ -866,7 +877,7 @@
       ],
       "cost": {
         "wood": 10,
-        "stone": 36
+        "stone": 26
       },
       "work_hours": 30,
       "landmark": true,
@@ -885,14 +896,14 @@
         {
           "name": "Raise the stones",
           "cost": {
-            "stone": 24
+            "stone": 16
           },
           "work_hours": 14
         },
         {
           "name": "Set the lintels",
           "cost": {
-            "stone": 12
+            "stone": 10
           },
           "work_hours": 10
         }
@@ -1104,38 +1115,40 @@
       ],
       "cost": {
         "bricks": 80,
-        "steel": 120,
-        "goods": 60
+        "steel": 100,
+        "goods": 70,
+        "tools": 20
       },
-      "work_hours": 180,
+      "work_hours": 140,
       "landmark": true,
       "beauty": 16,
       "phases": [
         {
           "name": "Cast-iron frame",
           "cost": {
-            "steel": 80,
+            "steel": 60,
             "bricks": 80
           },
-          "work_hours": 60
+          "work_hours": 50
         },
         {
           "name": "Glass halls",
           "cost": {
             "steel": 40,
-            "goods": 60
+            "goods": 40
           },
-          "work_hours": 60
+          "work_hours": 50
         },
         {
           "name": "Exhibition",
           "cost": {
-            "goods": 20
+            "goods": 30,
+            "tools": 20
           },
-          "work_hours": 60
+          "work_hours": 40
         }
       ],
-      "coming_later": true
+      "upkeep": 4
     },
     {
       "id": "radio_tower",
@@ -1147,37 +1160,42 @@
         4
       ],
       "cost": {
-        "steel": 160,
-        "concrete": 40,
-        "tools": 40
+        "stone": 60,
+        "bricks": 40,
+        "steel": 120,
+        "tools": 30,
+        "goods": 30
       },
-      "work_hours": 160,
+      "work_hours": 140,
       "landmark": true,
       "beauty": 6,
       "phases": [
         {
           "name": "Footings",
           "cost": {
-            "concrete": 40
+            "stone": 60,
+            "bricks": 40
           },
           "work_hours": 40
         },
         {
           "name": "Lattice mast",
           "cost": {
-            "steel": 160
+            "steel": 120
           },
-          "work_hours": 80
+          "work_hours": 60
         },
         {
           "name": "Transmitter",
           "cost": {
-            "tools": 40
+            "tools": 30,
+            "goods": 30
           },
           "work_hours": 40
         }
       ],
-      "coming_later": true
+      "upkeep": 5,
+      "needs_power": true
     },
     {
       "id": "grand_opera",
@@ -1189,39 +1207,42 @@
         6
       ],
       "cost": {
-        "concrete": 200,
+        "concrete": 120,
         "steel": 80,
-        "goods": 120,
-        "stone": 120
+        "stone": 100,
+        "goods": 100
       },
-      "work_hours": 240,
+      "work_hours": 190,
       "landmark": true,
       "beauty": 20,
       "phases": [
         {
           "name": "Foundation",
           "cost": {
-            "concrete": 200
+            "concrete": 120
           },
-          "work_hours": 80
+          "work_hours": 60
         },
         {
           "name": "Halls",
           "cost": {
             "steel": 80,
-            "stone": 120
+            "stone": 100
           },
-          "work_hours": 80
+          "work_hours": 70
         },
         {
           "name": "Stage and boxes",
           "cost": {
-            "goods": 120
+            "goods": 100
           },
-          "work_hours": 80
+          "work_hours": 60
         }
       ],
-      "coming_later": true
+      "upkeep": 6,
+      "coverage": {
+        "fun": 30
+      }
     },
     {
       "id": "sky_spire",
@@ -1233,14 +1254,16 @@
         8
       ],
       "cost": {
-        "concrete": 600,
-        "steel": 600,
-        "goods": 300,
-        "bricks": 200,
+        "concrete": 360,
+        "steel": 360,
+        "goods": 200,
+        "bricks": 160,
         "food": 400,
-        "tools": 200
+        "tools": 140,
+        "stone": 100,
+        "wood": 100
       },
-      "work_hours": 600,
+      "work_hours": 420,
       "landmark": true,
       "great_work": true,
       "beauty": 24,
@@ -1248,43 +1271,45 @@
         {
           "name": "Deep foundation",
           "cost": {
-            "concrete": 400,
-            "food": 200
+            "concrete": 240,
+            "food": 200,
+            "stone": 100
           },
           "faith": 200,
-          "work_hours": 150
+          "work_hours": 100
         },
         {
           "name": "Steel core",
           "cost": {
-            "steel": 400,
-            "bricks": 200,
-            "tools": 100
+            "steel": 240,
+            "bricks": 160,
+            "tools": 60
           },
           "faith": 300,
-          "work_hours": 150
+          "work_hours": 110
         },
         {
           "name": "Glass skin",
           "cost": {
-            "steel": 200,
-            "goods": 300,
-            "concrete": 200
+            "steel": 120,
+            "goods": 200,
+            "concrete": 120
           },
           "faith": 400,
-          "work_hours": 150
+          "work_hours": 110
         },
         {
           "name": "Crown of light",
           "cost": {
-            "tools": 100,
-            "food": 200
+            "tools": 80,
+            "food": 200,
+            "wood": 100
           },
           "faith": 600,
-          "work_hours": 150
+          "work_hours": 100
         }
       ],
-      "coming_later": true
+      "upkeep": 8
     },
     {
       "id": "tenement",
@@ -1300,12 +1325,12 @@
         "steel": 10,
         "tools": 6
       },
-      "work_hours": 40,
+      "work_hours": 30,
       "home_level": 5,
       "beds": 12,
       "households": 3,
       "tenants": 12,
-      "coming_later": true
+      "tech": "steelmaking"
     },
     {
       "id": "factory",
@@ -1318,16 +1343,19 @@
       ],
       "cost": {
         "bricks": 60,
-        "steel": 30,
+        "steel": 20,
         "tools": 10
       },
-      "work_hours": 40,
+      "work_hours": 30,
       "jobs": {
         "craftsman": 6
       },
       "produces": "goods",
       "upkeep": 4,
-      "coming_later": true
+      "recipe": "factory_goods",
+      "tech": "steam_power",
+      "tenant_jobs": true,
+      "fire_risk": true
     },
     {
       "id": "coal_mine",
@@ -1340,17 +1368,19 @@
       ],
       "cost": {
         "wood": 30,
-        "steel": 10,
+        "stone": 20,
+        "bricks": 10,
         "tools": 6
       },
-      "work_hours": 40,
+      "work_hours": 24,
       "jobs": {
         "miner": 4
       },
       "produces": "coal",
       "needs_nearby": "coal",
       "upkeep": 2,
-      "coming_later": true
+      "tech": "coal_mining",
+      "tenant_jobs": true
     },
     {
       "id": "steel_mill",
@@ -1366,13 +1396,16 @@
         "stone": 40,
         "tools": 10
       },
-      "work_hours": 40,
+      "work_hours": 36,
       "jobs": {
         "craftsman": 6
       },
       "produces": "steel",
       "upkeep": 5,
-      "coming_later": true
+      "recipe": "steel",
+      "tech": "steelmaking",
+      "tenant_jobs": true,
+      "fire_risk": true
     },
     {
       "id": "rail_station",
@@ -1385,14 +1418,19 @@
       ],
       "cost": {
         "bricks": 50,
-        "steel": 30
+        "steel": 20,
+        "wood": 20
       },
-      "work_hours": 40,
+      "work_hours": 30,
       "jobs": {
         "merchant": 3
       },
-      "upkeep": 5,
-      "coming_later": true
+      "upkeep": 4,
+      "coverage": {
+        "transport": 18
+      },
+      "tech": "railways",
+      "tenant_jobs": true
     },
     {
       "id": "rail",
@@ -1404,12 +1442,13 @@
         1
       ],
       "cost": {
-        "steel": 2,
+        "steel": 1,
         "wood": 1
       },
-      "work_hours": 40,
+      "work_hours": 0.5,
       "speed": 3.0,
-      "coming_later": true
+      "track": "rail",
+      "tech": "railways"
     },
     {
       "id": "hospital",
@@ -1432,8 +1471,7 @@
       "coverage": {
         "health": 28
       },
-      "upkeep": 6,
-      "coming_later": true
+      "upkeep": 6
     },
     {
       "id": "apartment",
@@ -1447,14 +1485,14 @@
       "cost": {
         "bricks": 40,
         "steel": 30,
-        "concrete": 10
+        "tools": 6
       },
-      "work_hours": 40,
+      "work_hours": 36,
       "home_level": 6,
       "beds": 16,
       "households": 4,
       "tenants": 24,
-      "coming_later": true
+      "tech": "electricity"
     },
     {
       "id": "power_plant",
@@ -1467,18 +1505,20 @@
       ],
       "cost": {
         "bricks": 60,
-        "steel": 60,
-        "concrete": 20
+        "steel": 40,
+        "tools": 10
       },
-      "work_hours": 40,
+      "work_hours": 36,
       "jobs": {
         "craftsman": 4
       },
       "coverage": {
-        "power": 40
+        "power": 18
       },
       "upkeep": 8,
-      "coming_later": true
+      "tech": "electricity",
+      "tenant_jobs": true,
+      "fire_risk": true
     },
     {
       "id": "power_line",
@@ -1492,8 +1532,10 @@
       "cost": {
         "steel": 1
       },
-      "work_hours": 40,
-      "coming_later": true
+      "work_hours": 0.3,
+      "track": "power",
+      "power_reach": 5,
+      "tech": "electricity"
     },
     {
       "id": "tram_stop",
@@ -1505,15 +1547,16 @@
         2
       ],
       "cost": {
-        "steel": 10,
-        "concrete": 4
+        "steel": 6,
+        "bricks": 4
       },
-      "work_hours": 40,
+      "work_hours": 6,
       "coverage": {
         "transport": 14
       },
       "upkeep": 2,
-      "coming_later": true
+      "needs_power": true,
+      "tech": "trams"
     },
     {
       "id": "department_store",
@@ -1527,9 +1570,9 @@
       "cost": {
         "bricks": 60,
         "steel": 30,
-        "goods": 40
+        "goods": 30
       },
-      "work_hours": 40,
+      "work_hours": 36,
       "jobs": {
         "merchant": 4
       },
@@ -1537,7 +1580,8 @@
         "market": 24
       },
       "upkeep": 3,
-      "coming_later": true
+      "needs_power": true,
+      "tenant_jobs": true
     },
     {
       "id": "fire_station",
@@ -1550,9 +1594,10 @@
       ],
       "cost": {
         "bricks": 40,
-        "steel": 20
+        "steel": 20,
+        "tools": 4
       },
-      "work_hours": 40,
+      "work_hours": 24,
       "jobs": {
         "guard": 3
       },
@@ -1560,7 +1605,7 @@
         "safety": 22
       },
       "upkeep": 4,
-      "coming_later": true
+      "tech": "fire_brigades"
     },
     {
       "id": "police_station",
@@ -1573,9 +1618,10 @@
       ],
       "cost": {
         "bricks": 40,
-        "steel": 20
+        "steel": 20,
+        "tools": 4
       },
-      "work_hours": 40,
+      "work_hours": 24,
       "jobs": {
         "guard": 3
       },
@@ -1583,7 +1629,7 @@
         "safety": 22
       },
       "upkeep": 4,
-      "coming_later": true
+      "tech": "fire_brigades"
     },
     {
       "id": "highrise",
@@ -1604,7 +1650,7 @@
       "beds": 24,
       "households": 6,
       "tenants": 48,
-      "coming_later": true
+      "tech": "reinforced_concrete"
     },
     {
       "id": "office",
@@ -1616,15 +1662,19 @@
         3
       ],
       "cost": {
-        "concrete": 80,
-        "steel": 40
+        "concrete": 60,
+        "steel": 30,
+        "goods": 10
       },
-      "work_hours": 40,
+      "work_hours": 36,
       "jobs": {
         "merchant": 8
       },
       "upkeep": 4,
-      "coming_later": true
+      "needs_power": true,
+      "tenant_jobs": true,
+      "business_coins": 3,
+      "tech": "steel_frames"
     },
     {
       "id": "cement_works",
@@ -1637,15 +1687,19 @@
       ],
       "cost": {
         "bricks": 60,
-        "steel": 40
+        "steel": 30,
+        "tools": 10
       },
-      "work_hours": 40,
+      "work_hours": 36,
       "jobs": {
         "craftsman": 4
       },
       "produces": "concrete",
       "upkeep": 5,
-      "coming_later": true
+      "recipe": "concrete",
+      "tech": "reinforced_concrete",
+      "tenant_jobs": true,
+      "fire_risk": true
     },
     {
       "id": "university",
@@ -1657,11 +1711,11 @@
         4
       ],
       "cost": {
-        "concrete": 80,
+        "concrete": 60,
         "bricks": 60,
         "goods": 40
       },
-      "work_hours": 40,
+      "work_hours": 48,
       "jobs": {
         "teacher": 6
       },
@@ -1670,7 +1724,8 @@
         "school": 30
       },
       "upkeep": 8,
-      "coming_later": true
+      "needs_power": true,
+      "tech": "higher_learning"
     },
     {
       "id": "stadium",
@@ -1682,15 +1737,15 @@
         5
       ],
       "cost": {
-        "concrete": 200,
-        "steel": 80
+        "concrete": 160,
+        "steel": 60
       },
-      "work_hours": 40,
+      "work_hours": 60,
       "coverage": {
         "fun": 40
       },
       "upkeep": 6,
-      "coming_later": true
+      "needs_power": true
     },
     {
       "id": "road_avenue",
@@ -1702,12 +1757,13 @@
         1
       ],
       "cost": {
-        "concrete": 2
+        "concrete": 1,
+        "stone": 1
       },
-      "work_hours": 40,
+      "work_hours": 0.4,
       "speed": 2.0,
       "beauty": 2,
-      "coming_later": true
+      "tech": "steel_frames"
     },
     {
       "id": "skyscraper",
@@ -1723,12 +1779,12 @@
         "steel": 120,
         "goods": 30
       },
-      "work_hours": 40,
+      "work_hours": 60,
       "home_level": 8,
       "beds": 40,
       "households": 10,
       "tenants": 120,
-      "coming_later": true
+      "tech": "skyscraper_design"
     },
     {
       "id": "monorail",
@@ -1740,12 +1796,15 @@
         1
       ],
       "cost": {
-        "steel": 4,
+        "steel": 3,
         "concrete": 2
       },
-      "work_hours": 40,
+      "work_hours": 0.6,
       "speed": 4.0,
-      "coming_later": true
+      "track": "monorail",
+      "transport_reach": 6,
+      "needs_power": true,
+      "tech": "monorails"
     },
     {
       "id": "park_plaza",
@@ -1760,9 +1819,9 @@
         "concrete": 20,
         "stone": 20
       },
-      "work_hours": 40,
+      "work_hours": 16,
       "beauty": 16,
-      "coming_later": true
+      "tech": "urban_planning"
     }
   ]
 }

@@ -85,7 +85,8 @@ func test_build_bar_groups_by_stage_and_explains_locks() -> void:
 		if c is Label:
 			labels.append((c as Label).text)
 	assert_has(labels, GameUiData.tier_name(Town.Tier.VILLAGE), "a stage header for the village group")
-	assert_false(ui.build_bar._item_btns.has("factory"), "later updates stay hidden")
+	assert_true(ui.build_bar._item_btns.has("factory"), "stage 7-10 buildings show (locked) too")
+	assert_has(labels, GameUiData.tier_name(Town.Tier.INDUSTRIAL_CITY), "a stage header for the industrial city group")
 	assert_true(BuildBar.is_locked("brickworks", t), "brickworks locked at camp")
 	t.tier = Town.Tier.TOWN
 	assert_true(BuildBar.lock_text("brickworks", t).contains("research"), "names the research: %s" % BuildBar.lock_text("brickworks", t))

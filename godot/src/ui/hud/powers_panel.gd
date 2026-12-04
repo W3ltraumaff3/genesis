@@ -422,7 +422,8 @@ static func describe(d: Dictionary) -> String:
 				int(SimPowers.pv(cmd, "days", 3.0)), int(round(SimPowers.pv("power_bless_field", "bonus", 0.5) * 100.0)),
 				int(SimPowers.pv(cmd, "mood", 8.0))]
 		"consecrate":
-			return _t("Prayers at a consecrated shrine or chapel count double and the residents' devotion grows. At the Town tier a garden or fountain becomes a holy site: faith reaches %d tiles, +%d beauty.") % [
+			return _t("Prayers at a consecrated shrine or chapel count double and the residents' devotion grows. From the %s stage a garden or fountain becomes a holy site: faith reaches %d tiles, +%d beauty.") % [
+				GameUiData.tier_name(int(SimPowers.pv(cmd, "holy_site_tier", 4.0))).to_lower(),
 				int(SimPowers.pv(cmd, "holy_site_radius", 12.0)), int(SimPowers.pv(cmd, "holy_site_beauty", 10.0))]
 		"convert":
 			return _t("A sermon: people within %d tiles of a rival town's centre gain +%d devotion to you and lose %d for their god. Once every %d days per town.") % [

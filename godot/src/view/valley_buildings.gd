@@ -486,7 +486,7 @@ func _build(st: Structure) -> Node3D:
 	if road:
 		var key := "%s|%d" % [st.type, st.variant_seed & 7]
 		if not _road_cache.has(key):
-			_road_cache[key] = BuildingKit.build(st.type, 3, st.variant_seed & 7)
+			_road_cache[key] = BuildingKit.build(ViewCatalog.model_id(st.type), 3, st.variant_seed & 7)
 		kit = _road_cache[key]
 	else:
 		var fenced := (st.type == "farm_field" or st.type == "garden") and ViewModels.has("fence")

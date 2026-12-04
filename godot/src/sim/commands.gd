@@ -19,6 +19,8 @@ extends RefCounted
 ##   research             town: int, tech: String (tech.json id)
 ##   choose_landmark_bonus town: int, landmark: String, bonus: String
 ##   join_homes           structures: [int] (neighbouring homes, same level)
+##   offer_faith          structure: int (the Great Work), amount: int (faith
+##                        from the acting god's pool for the current phase)
 ##   choose_life_goal     person: int, goal: String (player 0 only: the host's
 ##                        AI picks one of the offered ambitions, SimLifeGoals)
 ## The acting player id is passed separately (Game.submit_command).
@@ -29,7 +31,7 @@ extends RefCounted
 
 const TYPES: Array[String] = ["found_town", "place_blueprint", "cancel_blueprint", "demolish", "prioritize_blueprint", "assign_job",
 	"accept_settlers", "decline_settlers", "set_auto_accept", "hold_festival", "upgrade", "move_household", "join_player",
-	"research", "choose_landmark_bonus", "join_homes", "choose_life_goal"]
+	"research", "choose_landmark_bonus", "join_homes", "offer_faith", "choose_life_goal"]
 const MAX_SITES_PER_TOWN := 250
 const MAX_NAME := 32
 
@@ -112,6 +114,10 @@ const REASONS := {
 	"festival_too_soon": "The last festival was too recent",
 	"not_enough_food": "Not enough food in store",
 	"not_enough_coins": "Not enough coins in the treasury",
+	"not_great_work": "Only the Great Work takes offerings of faith",
+	"faith_complete": "This phase has all the faith it needs",
+	"bad_amount": "Choose an amount above zero",
+	"no_power": "Needs power: build a power plant or lines nearby",
 	"no_offer": "They are not choosing a dream right now",
 	"not_offered": "That dream was not among their choices",
 }
@@ -252,6 +258,8 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			return result(true, "", {"coins": SimProgress.coins_for_tech(w, town, tid)})
 		"choose_landmark_bonus":
 			return SimProgress.check_choice(w, player, c)
+		"offer_faith":
+			return SimGreatWork.check_offer(w, player, c)
 		"join_homes":
 			var pv := SimHomes.join_preview(w, c.get("structures", []))
 			if not bool(pv["ok"]):
@@ -360,6 +368,8 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 			SimProgress.start_research(w, w.towns[int(c["town"])], str(c["tech"]))
 		"choose_landmark_bonus":
 			out.merge(SimProgress.choose(w, player, c), true)
+		"offer_faith":
+			out.merge(SimGreatWork.offer_faith(w, player, c), true)
 		"join_homes":
 			var j := SimHomes.join(w, c["structures"])
 			out["id"] = j.id
@@ -556,7 +566,7 @@ static func check_placement(w: World, town: Town, building_id: String, tile: Vec
 				return fail("rock")
 			if w.occupancy.size() == w.size * w.size and w.occupancy[i] != 0 and w.occupancy[i] != ignore_id:
 				return fail("occupied")
-			if not is_road and (g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED):
+			if (not is_road or SimCatalog.is_track(b)) and (g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED):
 				return fail("on_road")
 			lo = minf(lo, w.height[i])
 			hi = maxf(hi, w.height[i])
@@ -644,7 +654,7 @@ static func has_road_access(w: World, tile: Vector2i, fp: Vector2i, reach: int) 
 			if g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED:
 				return true
 			var s := w.structure_at(x, y)
-			if s != null and SimCatalog.is_road(SimCatalog.building(s.type)):
+			if s != null and SimCatalog.is_road(SimCatalog.building(s.type)) and not SimCatalog.is_track(SimCatalog.building(s.type)):
 				return true
 	return false
 

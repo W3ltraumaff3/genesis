@@ -111,7 +111,9 @@ static func _deliver(w: World, s: Structure, from_town: int, good: String, n: in
 		if api != null:
 			var r: Variant = api.call("contribute", w, s.town_id, from_town, {good: n})
 			if r is Dictionary:
-				return clampi(int((r as Dictionary).get(good, 0)), 0, n)
+				# {ok, code, accepted: {good: n}, rest} (simulation.md §16f), or {good: n}.
+				var took: Dictionary = (r as Dictionary).get("accepted", r)
+				return clampi(int(took.get(good, 0)), 0, n)
 			if typeof(r) == TYPE_INT or typeof(r) == TYPE_FLOAT:
 				return clampi(int(r), 0, n)
 	return SimConstruction.deliver(w, s, good, n, 0)

@@ -72,6 +72,8 @@ static func happiness_modifiers(world: World, person: Person) -> Array[Dictionar
 		out.append({"label": "Pride in the town", "value": pride})
 	if SimCoins.paused(world, town):
 		out.append({"label": "Services closed (no upkeep)", "value": -4.0})
+	if home_id != 0:
+		out.append_array(SimServices.happiness_terms(world, town, world.structures.get(home_id), cov))
 	return out
 
 
@@ -106,6 +108,9 @@ static func attractiveness_terms(world: World, town: Town) -> Array[Dictionary]:
 		if tid != town.id and SimTrade.connected(world, town, world.towns[tid]):
 			out.append({"label": "On a trade road", "value": 3.0})
 			break
+	var transit := SimCoverage.homes_share(world, town.id, "transport")
+	if transit.y > 0 and transit.x > 0:
+		out.append({"label": "Trains and trams", "value": roundf(4.0 * float(transit.x) / float(transit.y))})
 	var fame := SimProgress.effect(world, town, "attract")
 	if fame != 0.0:
 		out.append({"label": "Famous landmark", "value": fame})

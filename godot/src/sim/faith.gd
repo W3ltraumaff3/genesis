@@ -331,6 +331,9 @@ static func daily(w: World, slice: int = 0, slices: int = 1) -> void:
 				covered = bool(SimCoverage.home(w, hh.home_id).get("faith", false))
 			else:
 				covered = SimCoverage.covered(w, p.town_id, "faith", p.camp_tile)
+			if not covered and hh != null and hh.home_id != 0:
+				# Radio sermons reach every home (landmark bonus sermon_global).
+				covered = SimProgress.effect(w, w.towns.get(p.town_id), "sermon_global") > 0.0
 			if covered and float(p.needs.get("faith", 0.0)) > fv("drift_need", 25.0):
 				change(p, "devotion", g, served * (1.0 - devotion(p, g) / 100.0))
 			elif not covered:

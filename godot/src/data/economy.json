@@ -21,16 +21,16 @@
     "sell_premium": 1.6,
     "buy_discount": 0.6,
     "budget_share": 0.5,
-    "stock": { "food": 60, "wood": 60, "stone": 50, "tools": 12, "goods": 16, "bricks": 20 },
-    "demand": { "food": 80, "wood": 60, "stone": 60, "tools": 20, "goods": 30, "bricks": 40 },
-    "surplus": { "wood": 140, "stone": 140, "tools": 30, "goods": 40, "bricks": 120 },
+    "stock": { "food": 60, "wood": 60, "stone": 50, "tools": 12, "goods": 16, "bricks": 20, "steel": 10, "concrete": 16 },
+    "demand": { "food": 80, "wood": 60, "stone": 60, "tools": 20, "goods": 30, "bricks": 40, "steel": 30, "concrete": 40 },
+    "surplus": { "wood": 140, "stone": 140, "tools": 30, "goods": 40, "bricks": 120, "steel": 120, "concrete": 160 },
     "food_surplus_days": 8.0,
     "food_buy_days": 2.0
   },
   "tools": { "wear_per_hour": 1.0, "bonus": 0.25 },
   "bonus": { "blessing": 0.5, "bakery": 0.5 },
   "unpaid_mood": -6.0,
-  "scavenge": { "wood": 0.5, "stone": 0.25, "start_hour": 7, "end_hour": 18 },
+  "scavenge": { "wood": 0.5, "stone": 0.5, "start_hour": 7, "end_hour": 18, "wait_hours": 8 },
   "alerts": { "food_warn_days": 3.0, "food_danger_days": 1.5, "max": 6 },
   "trade": {
     "target": { "wood": 80, "stone": 80, "tools": 15 },
@@ -38,6 +38,7 @@
     "min_gap": 0.6,
     "caravan_size": 30,
     "tiles_per_hour": 60.0,
+    "rail_speed": 3.0,
     "migration_margin": 10.0
   },
   "coins": {

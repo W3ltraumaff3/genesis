@@ -479,7 +479,7 @@ static func _work_tick(w: World, p: Person, st: Dictionary, ticks: int) -> bool:
 	if good.is_empty() or town == null:
 		return true
 	if SimCoins.structure_paused(w, s):
-		p.activity = "Closed: the town can't pay the upkeep"
+		p.activity = SimServices.closed_reason(w, s)
 		return true
 	var recipe := production_key(b)
 	var rate := SimCatalog.balf("production.%s.per_worker_hour" % recipe, 0.5) * SimProgress.prod_factor(w, town, good)
