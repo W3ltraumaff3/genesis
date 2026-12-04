@@ -283,7 +283,11 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 	if (cutters == 0 and in_reach(w, town, "forest")) and not _skipped(w, town, "woodcutter"):
 		return "woodcutter"
 	if (town.homeless > homes_planned * 3) and not _skipped(w, town, "cottage"):
-		return "cottage"
+		# (a grown town meets the next stage's needs first once it has the
+		# people for it: new homes would only fill the land the services need)
+		var need := int(SimProgress.stage_req(mini(town.tier + 1, SimProgress.open_top())).get("people", 0))
+		if pop < 40 or SimProgress.population(w, town) < need or _skipped(w, town, "_stage") or _stage_wants(w, town).is_empty():
+			return "cottage"
 	# (more fields in a famine: fields far out yield less, and people leave)
 	var farm_cap := 2 + pop / 5 if town.food_days >= 2.0 else 4 + pop / 3
 	if town.food_days < 6.0 and farms < farm_cap and not _skipped(w, town, "farm_field"):
@@ -324,7 +328,8 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 	for b in ["healer", "market", "school", "tavern", "mill_bakery", "chapel", "town_hall"]:
 		if _count(w, town, b) == 0 and _can_build(town, b) and not _skipped(w, town, b):
 			return b
-	if (SimTowns.stock(town, "wood") > 60 and _count(w, town, "garden") < pop / 8) and not _skipped(w, town, "garden"):
+	var crowded := (w.cache.get("ap_skip_%d" % town.id, {}) as Dictionary).size() > 1   # (land for the services first)
+	if (SimTowns.stock(town, "wood") > 60 and _count(w, town, "garden") < pop / 8) and not crowded and not _skipped(w, town, "garden"):
 		return "garden"
 	return ""
 
@@ -357,8 +362,9 @@ static func _make_room(w: World, town: Town, want: String, near: Vector2i, reach
 				continue
 		elif d > float(reach):
 			continue
+		# Off the roads it costs a little more: an access road follows.
 		if not _road_near(w, s.tile, s.footprint, 2):
-			continue   # a cleared lot off the roads helps no one
+			d += 6.0
 		if d < best_d:
 			best_d = d
 			best_id = sid
@@ -395,6 +401,67 @@ static func access_road(w: World, town: Town, id: String, near: Vector2i, reach:
 		return out
 	var fp := Vector2i(int(b["size"][0]), int(b["size"][1]))
 	var need := str(b.get("needs_nearby", ""))
+	var costs := _road_costs(w, town)
+	var came: Dictionary = costs["came"]
+	var dist: Dictionary = costs["dist"]
+	# The spot (only lacking a road) with the shortest road to it.
+	var best := Vector2i(-1, -1)
+	var best_score := INF
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var t := near + Vector2i(dx, dy)
+			var r := maxi(absi(dx), absi(dy))
+			if float(r) * 0.5 >= best_score:
+				continue
+			var end := Vector2i(-1, -1)
+			var plen := 1 << 20
+			for y in range(t.y - 1, t.y + fp.y + 1):
+				for x in range(t.x - 1, t.x + fp.x + 1):
+					var e := Vector2i(x, y)
+					if dist.has(e) and int(dist[e]) > 0 and int(dist[e]) < plen 							and not Rect2i(t, fp).has_point(e):
+						plen = int(dist[e])
+						end = e
+			if end.x < 0 or float(plen) + float(r) * 0.5 >= best_score:
+				continue
+			var res := SimCommands.check_placement(w, town, id, t, 0)
+			if str(res.get("code", "")) != "no_road":
+				continue
+			if SimDeposits.KINDS.has(need) and not SimDeposits.site_ok(w, need, t, fp):
+				continue
+			if need == "rock" and SimCommands.count_rock_nearby(w, t, fp, SimCatalog.bali("nearby.rock_radius", 8)) < SimCatalog.bali("nearby.rock_min_tiles", 3):
+				continue
+			if need == "forest" and SimCommands.count_nearby(w, w.tree_mask(), t, fp, SimCatalog.bali("nearby.forest_radius", 8)) < SimCatalog.bali("nearby.forest_min_trees", 6):
+				continue
+			best_score = float(plen) + float(r) * 0.5
+			best = end
+	if best.x < 0:
+		return _road_stub(w, town, id, near, reach)
+	var c := best
+	var cleared := {}
+	var roads: Array[Dictionary] = []
+	while int(dist[c]) > 0:
+		var on := w.structure_at(c.x, c.y)
+		if on != null and not cleared.has(on.id):
+			cleared[on.id] = true
+			out.append({"type": "demolish", "structure": on.id})
+		roads.append({"type": "place_blueprint", "building": "road_dirt", "tile": c, "rotation": 0, "town": town.id})
+		c = came[c]
+	if cleared.size() > 3:
+		out.clear()
+		return out
+	out.append_array(roads)
+	w.cache.erase(key)
+	return out
+
+
+## Cheapest new roads from every road of the town (cached per change):
+## {came: {tile: previous tile}, dist: {tile: cost}}; see access_road.
+static func _road_costs(w: World, town: Town) -> Dictionary:
+	var key := "ap_roadcost_%d" % town.id
+	var sig := "%d_%d_%d" % [w.structures_revision, w.terrain_revision, town.radius]
+	var hit: Array = w.cache.get(key, [])
+	if hit.size() == 2 and str(hit[0]) == sig:
+		return hit[1]
 	# Cheapest roads from every road of the town over land a road may take;
 	# a garden or field in the way costs more (it is cleared for the road).
 	var came := {}
@@ -432,54 +499,52 @@ static func access_road(w: World, town: Town, id: String, near: Vector2i, reach:
 				came[n] = t
 				dist[n] = nd
 				buckets[nd].append(n)
-	# The spot (only lacking a road) with the shortest road to it.
-	var best := Vector2i(-1, -1)
-	var best_score := INF
-	for dy in range(-reach, reach + 1):
-		for dx in range(-reach, reach + 1):
-			var t := near + Vector2i(dx, dy)
-			var r := maxi(absi(dx), absi(dy))
-			if float(r) * 0.5 >= best_score:
-				continue
-			var end := Vector2i(-1, -1)
-			var plen := 1 << 20
-			for y in range(t.y - 1, t.y + fp.y + 1):
-				for x in range(t.x - 1, t.x + fp.x + 1):
-					var e := Vector2i(x, y)
-					if dist.has(e) and int(dist[e]) > 0 and int(dist[e]) < plen 							and not Rect2i(t, fp).has_point(e):
-						plen = int(dist[e])
-						end = e
-			if end.x < 0 or float(plen) + float(r) * 0.5 >= best_score:
-				continue
-			var res := SimCommands.check_placement(w, town, id, t, 0)
-			if str(res.get("code", "")) != "no_road":
-				continue
-			if SimDeposits.KINDS.has(need) and not SimDeposits.site_ok(w, need, t, fp):
-				continue
-			if need == "rock" and SimCommands.count_rock_nearby(w, t, fp, SimCatalog.bali("nearby.rock_radius", 8)) < SimCatalog.bali("nearby.rock_min_tiles", 3):
-				continue
-			if need == "forest" and SimCommands.count_nearby(w, w.tree_mask(), t, fp, SimCatalog.bali("nearby.forest_radius", 8)) < SimCatalog.bali("nearby.forest_min_trees", 6):
-				continue
-			best_score = float(plen) + float(r) * 0.5
-			best = end
-	if best.x < 0:
-		return out
-	var c := best
-	var cleared := {}
-	var roads: Array[Dictionary] = []
-	while int(dist[c]) > 0:
-		var on := w.structure_at(c.x, c.y)
-		if on != null and not cleared.has(on.id):
-			cleared[on.id] = true
-			out.append({"type": "demolish", "structure": on.id})
-		roads.append({"type": "place_blueprint", "building": "road_dirt", "tile": c, "rotation": 0, "town": town.id})
-		c = came[c]
-	if cleared.size() > 3:
-		out.clear()
-		return out
-	out.append_array(roads)
-	w.cache.erase(key)
+	var out := {"came": came, "dist": dist}
+	w.cache[key] = [sig, out]
 	return out
+
+
+## No road can reach any spot (the old village core walled in by homes): a
+## lane of up to three road tiles along the nearest spot that only lacks a
+## road (placement asks for a road nearby, not a connected one).
+static func _road_stub(w: World, town: Town, id: String, near: Vector2i, reach: int) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var b := SimCatalog.building(id)
+	var fp := Vector2i(int(b["size"][0]), int(b["size"][1]))
+	var need := str(b.get("needs_nearby", ""))
+	for r in range(0, reach + 1):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var t := near + Vector2i(dx, dy)
+				if str(SimCommands.check_placement(w, town, id, t, 0).get("code", "")) != "no_road":
+					continue
+				if SimDeposits.KINDS.has(need) and not SimDeposits.site_ok(w, need, t, fp):
+					continue
+				# Along the side in front of the door (rotation 0), else any side.
+				for side: Array in [[Vector2i(0, fp.y), Vector2i(1, 0)], [Vector2i(0, -1), Vector2i(1, 0)],
+						[Vector2i(-1, 0), Vector2i(0, 1)], [Vector2i(fp.x, 0), Vector2i(0, 1)]]:
+					var lane: Array[Dictionary] = []
+					for k in 3:
+						var rt: Vector2i = t + (side[0] as Vector2i) + (side[1] as Vector2i) * k
+						if bool(SimCommands.check_placement(w, town, "road_dirt", rt, 0)["ok"]):
+							lane.append({"type": "place_blueprint", "building": "road_dirt", "tile": rt, "rotation": 0, "town": town.id})
+						else:
+							break
+					if not lane.is_empty():
+						return lane
+	return out
+
+
+## Whether a road could reach the edge of a footprint at `t` (see _road_costs).
+static func _road_reachable(w: World, town: Town, t: Vector2i, fp: Vector2i) -> bool:
+	var dist: Dictionary = _road_costs(w, town)["dist"]
+	for y in range(t.y - 1, t.y + fp.y + 1):
+		for x in range(t.x - 1, t.x + fp.x + 1):
+			if dist.has(Vector2i(x, y)) and not Rect2i(t, fp).has_point(Vector2i(x, y)):
+				return true
+	return false
 
 
 static func _road_near(w: World, tile: Vector2i, fp: Vector2i, dist: int) -> bool:
@@ -523,7 +588,7 @@ static func _stage_wants(w: World, town: Town) -> String:
 	# Chains of stages 5-10: raw material first, then the workshop.
 	for pair: Array in CHAINS:
 		for id in pair:
-			if _count(w, town, str(id)) == 0 and _can_build(town, str(id)) and _chain_ready(w, town, str(id)) and _affordable(w, town, str(id)):
+			if _count(w, town, str(id)) == 0 and _can_build(town, str(id)) and _chain_ready(w, town, str(id)) 					and _deposit_in_reach(w, town, str(id)) and _affordable(w, town, str(id)):
 				return str(id)
 	# More of a chain while its material runs short (late stages eat bricks,
 	# steel and concrete by the cartload).
@@ -572,6 +637,12 @@ static func _stage_wants(w: World, town: Town) -> String:
 		for kk in SimCatalog.building(id).get("coverage", {}):
 			reach = maxi(reach, int(float(SimCatalog.building(id)["coverage"][kk]) * 0.6))
 		var start := absi(SimRng.hash_ints(town.id, w.tick / World.TICKS_PER_DAY, k.hash()))
+		# The free spot (or one that only lacks a road) covering the most
+		# uncovered homes, once a day.
+		var best := _service_spot(w, town, id, k, open)
+		if best.x >= 0:
+			w.cache["ap_near_%d" % town.id] = best
+			return id
 		for n in mini(6, open.size()):
 			var pick: int = open[(start + n * 7) % open.size()]
 			var at := (w.structures[pick] as Structure).entrance
@@ -594,6 +665,51 @@ static func _stage_wants(w: World, town: Town) -> String:
 			if _count(w, town, id) < int(row[1]) and _can_build(town, id) and _chain_ready(w, town, id) 					and _affordable(w, town, id) and not _site_of(w, town, id):
 				return id
 	return _dense_home(w, town, req)
+
+
+## The spot for service `id` that covers the most of the `open` (uncovered
+## for `kind`) homes: placeable now, or only lacking a road (an access road
+## follows). Scans the town's land on a 2-tile grid once a day per service.
+static func _service_spot(w: World, town: Town, id: String, kind: String, open: Array) -> Vector2i:
+	var key := "ap_svc_%d_%s" % [town.id, id]
+	var hit: Array = w.cache.get(key, [])
+	if hit.size() == 2 and int(hit[0]) == w.day():
+		return hit[1]
+	var b := SimCatalog.building(id)
+	var r := float((b.get("coverage", {}) as Dictionary).get(kind, 8)) * 0.85
+	var homes: Array[Vector2i] = []
+	for sid in open:
+		homes.append((w.structures[sid] as Structure).entrance)
+	var fp := Vector2(int(b["size"][0]), int(b["size"][1])) * 0.5
+	var best := Vector2i(-1, -1)
+	var best_score := 0
+	var c := town.center
+	for y in range(c.y - town.radius, c.y + town.radius + 1, 2):
+		for x in range(c.x - town.radius, c.x + town.radius + 1, 2):
+			var t := Vector2i(x, y)
+			if Vector2(t - c).length() > float(town.radius):
+				continue
+			var n := 0
+			var mid := Vector2(t) + fp
+			for h in homes:
+				if mid.distance_to(Vector2(h)) <= r:
+					n += 1
+			if n * 2 <= best_score:
+				continue
+			var res := SimCommands.check_placement(w, town, id, t, 0)
+			var ok := bool(res["ok"])
+			if not ok and str(res.get("code", "")) != "no_road":
+				continue
+			var score := n * 2
+			if not ok:
+				score -= 1   # an access road (or a lane) first
+			if score <= best_score:
+				continue
+			if score > best_score:
+				best_score = score
+				best = t
+	w.cache[key] = [w.day(), best]
+	return best
 
 
 ## Chains the bot builds once unlocked, raw material first.
@@ -658,9 +774,22 @@ static func _chain_ready(w: World, town: Town, id: String) -> bool:
 	var raw := {"brickworks": ["clay_pit"], "smithy": ["iron_mine"], "weaver": ["sheep_farm"], "glassworks": ["sand_pit"],
 		"steel_mill": ["iron_mine", "coal_mine"], "factory": ["coal_mine"], "cement_works": ["coal_mine", "quarry"]}
 	for r in raw.get(id, []):
-		if _count(w, town, str(r)) == 0:
+		# (a site without that deposit buys the material from traders)
+		if _count(w, town, str(r)) == 0 and _deposit_in_reach(w, town, str(r)):
 			return false
 	return true
+
+
+## Whether a raw-material building's deposit (economy.md §6b.1) lies on the
+## town's land; true for buildings that need none.
+static func _deposit_in_reach(w: World, town: Town, id: String) -> bool:
+	var kind := str(SimCatalog.building(id).get("needs_nearby", ""))
+	if not SimDeposits.KINDS.has(kind):
+		return true
+	for d in w.deposits:
+		if str(d["kind"]) == kind and Vector2((d["tile"] as Vector2i) - town.center).length() <= float(town.radius + int(d["radius"])):
+			return true
+	return false
 
 
 ## Buys stone, wood or tools from a visiting trader when the town runs low
@@ -674,6 +803,13 @@ static func buy_materials(w: World, town: Town) -> Array[Dictionary]:
 		"concrete": "cement_works"}
 	var short := SimEconomy.site_shortfall(w, town)
 	makers["food"] = ""
+	# Materials of the home level the next stage asks for (upgrades wait for stock).
+	var upgrade_goods := {}
+	var hl: Dictionary = SimProgress.stage_req(mini(town.tier + 1, SimProgress.open_top())).get("home_levels", {})
+	for lv in hl:
+		if SimHomes.lots_at_level(w, town, int(lv)) < int(hl[lv]):
+			for g in SimHomes.level_def(int(lv)).get("upgrade_per_tile", {}):
+				upgrade_goods[str(g)] = true
 	for g in ["food", "stone", "wood", "tools", "bricks", "steel", "concrete"]:
 		# Food whenever it runs out (a famine empties a city in weeks).
 		if g == "food":
@@ -682,7 +818,10 @@ static func buy_materials(w: World, town: Town) -> Array[Dictionary]:
 		# The later materials only for a site that waits for them (even with
 		# a workshop of their own: a slow chain must not stall a landmark).
 		elif g in ["bricks", "steel", "concrete"]:
-			if int(short.get(g, 0)) <= 0 or SimTowns.stock(town, g) >= int(short.get(g, 0)):
+			var need := int(short.get(g, 0))
+			if upgrade_goods.has(g):
+				need = maxi(need, 30)   # home upgrades the next stage needs
+			if need <= 0 or SimTowns.stock(town, g) >= need:
 				continue
 		elif SimTowns.stock(town, g) >= (5 if g == "tools" else 20) or _count(w, town, str(makers[g])) > 0:
 			continue

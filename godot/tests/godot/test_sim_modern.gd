@@ -135,6 +135,12 @@ func test_tenants_move_in_count_and_pay() -> void:
 	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "money books balance")
 	# Tenants eat and their food counts in food days.
 	assert_true(SimTowns.daily_food_need(w, town) > 0.0, "food need includes tenants")
+	# A hungry town loses its tenants, however happy they were.
+	home.tenant_mood = 90.0
+	town.food_days = 0.2
+	var fed := home.tenants
+	SimTenants.hourly(w, town, 20)
+	assert_true(home.tenants < fed, "no food: tenants move on")
 
 
 func test_tenants_work_in_industry_with_recipe_inputs() -> void:
@@ -595,11 +601,7 @@ func test_bot_lays_an_access_road_and_clears_a_garden() -> void:
 	assert_true(bool(SimSetup.find_spot(w, town, "healer", far, 2)["ok"]), "the healer fits beside the new road")
 	# A crowded corner: a garden by the road is cleared for the service.
 	var g := _done("garden")
-	var by_road := SimAutoPlayer._road_near(w, g.tile, g.footprint, 2)
 	var room := SimAutoPlayer._make_room(w, town, "healer", g.tile, 3)
-	if by_road:
-		assert_eq(int(room.get("structure", 0)), g.id, "the garden by the road is cleared")
-		assert_eq(SimAutoPlayer._make_room(w, town, "healer", g.tile, 3), {}, "one clearing a day")
-	else:
-		assert_eq(room, {}, "a garden off the roads stays")
+	assert_eq(int(room.get("structure", 0)), g.id, "the garden is cleared (an access road follows if need be)")
+	assert_eq(SimAutoPlayer._make_room(w, town, "healer", g.tile, 3), {}, "one clearing a day")
 	assert_eq(SimAutoPlayer._make_room(w, town, "cottage", g.tile, 3), {}, "never for homes")

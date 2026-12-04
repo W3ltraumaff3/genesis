@@ -266,6 +266,9 @@ static func hourly(w: World, town: Town, hour: int) -> void:
 	var st := compute_staffing(w, town)
 	var emp := employment(w, town, st)
 	var changed := false
+	# A town without food (or without its own people) loses its tenants: they
+	# buy their bread in the town and move on when there is none.
+	var hungry := town.food_days < 0.5 or bool(town.econ.get("tenant_hungry", false)) or town.population == 0
 	for sid in homes:
 		var s: Structure = w.structures[sid]
 		var cap := capacity(s)
@@ -277,10 +280,10 @@ static func hourly(w: World, town: Town, hour: int) -> void:
 		if s.tenant_mood <= 0.0:
 			s.tenant_mood = tv("start_mood", 55.0)
 		s.tenant_mood = clampf(s.tenant_mood + (mood_target(w, s, emp) - s.tenant_mood) * ease, 0.0, 100.0)
-		if s.tenant_mood >= move_in and s.tenants < cap:
+		if s.tenant_mood >= move_in and s.tenants < cap and not hungry:
 			s.tenants = mini(cap, s.tenants + maxi(1, roundi(float(cap) * grow)))
 			changed = true
-		elif s.tenant_mood < move_out and s.tenants > 0:
+		elif (s.tenant_mood < move_out or hungry) and s.tenants > 0:
 			s.tenants = maxi(0, s.tenants - maxi(1, roundi(float(cap) * leave)))
 			changed = true
 	var n := total(w, town)
