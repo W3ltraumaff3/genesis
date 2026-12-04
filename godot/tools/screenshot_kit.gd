@@ -224,7 +224,11 @@ func _gallery_world() -> World:
 			_placed.append({"id": id, "tile": Vector2i(ox, street_y + 3), "size": Vector2i(6, 5), "level": 0, "seed": 1})
 		lk += 1
 	if int(_args.get("district", "0")) > 0:
-		_district(w, town, int(_args["district"]), Vector2i(int(c.x), int(c.y)))
+		# Behind the gallery row when there is one.
+		var top := street_y
+		for st: Structure in w.structures.values():
+			top = mini(top, st.tile.y)
+		_district(w, town, int(_args["district"]), Vector2i(int(c.x), int(c.y)), top if not _placed.is_empty() else 1 << 20)
 	# Trees behind the gallery and along the sides.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
@@ -249,7 +253,7 @@ var _bench_last := 0
 
 ## A dense district: blocks of 4x3 lots (2x3 tiles each) between 2-tile
 ## streets, levels 6-8, every fifth block joined into one tall building.
-func _district(w: World, town: Town, n: int, center: Vector2i) -> void:
+func _district(w: World, town: Town, n: int, center: Vector2i, behind := 1 << 20) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
 	var per_block := 4
@@ -259,6 +263,8 @@ func _district(w: World, town: Town, n: int, center: Vector2i) -> void:
 	var bd := 2 * 3 + 2
 	var ox := center.x - side * bw / 2
 	var oy := center.y - side * bd / 2 - 10
+	if behind < (1 << 20):
+		oy = behind - 4 - side * bd
 	var placed := 0
 	for by in side:
 		for bx in side:
