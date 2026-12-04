@@ -114,11 +114,18 @@ static func storage_point(w: World, town: Town, from: Vector2i) -> Vector2i:
 	return best
 
 
+## Stock of a material, or of a chain intermediate (Town.chain: clay, ore,
+## sand, wool) which never mixes with the materials.
 static func stock(town: Town, good: String) -> int:
+	if SimCatalog.is_chain_good(good):
+		return int(town.chain.get(good, 0))
 	return int(town.stock.get(good, 0))
 
 
 static func add_stock(town: Town, good: String, amount: int) -> void:
+	if SimCatalog.is_chain_good(good):
+		town.chain[good] = maxi(0, stock(town, good) + amount)
+		return
 	town.stock[good] = maxi(0, stock(town, good) + amount)
 
 
@@ -126,7 +133,10 @@ static func add_stock(town: Town, good: String, amount: int) -> void:
 static func take_stock(town: Town, good: String, amount: int) -> int:
 	var have := stock(town, good)
 	var got := mini(have, maxi(0, amount))
-	town.stock[good] = have - got
+	if SimCatalog.is_chain_good(good):
+		town.chain[good] = have - got
+	else:
+		town.stock[good] = have - got
 	return got
 
 
@@ -168,9 +178,9 @@ static func free_home(w: World, town: Town, beds: int) -> int:
 		return 0
 	var loads := home_loads(w, town.id)
 	for sid in index(w, town.id)["homes"]:
-		var b := SimCatalog.building((w.structures[sid] as Structure).type)
+		var cap := SimHomes.capacity(w.structures[sid])
 		var load: Vector2i = loads.get(sid, Vector2i.ZERO)
-		if load.y < int(b.get("households", 0)) and load.x + beds <= int(b.get("beds", 0)):
+		if load.y < cap.y and load.x + beds <= cap.x:
 			return sid
 	return 0
 
@@ -180,10 +190,10 @@ static func free_beds(w: World, town: Town) -> int:
 	var loads := home_loads(w, town.id)
 	var n := 0
 	for sid in index(w, town.id)["homes"]:
-		var b := SimCatalog.building((w.structures[sid] as Structure).type)
+		var cap := SimHomes.capacity(w.structures[sid])
 		var load: Vector2i = loads.get(sid, Vector2i.ZERO)
-		if load.y < int(b.get("households", 0)):
-			n += maxi(0, int(b.get("beds", 0)) - load.x)
+		if load.y < cap.y:
+			n += maxi(0, cap.x - load.x)
 	return n
 
 
@@ -246,9 +256,9 @@ static func assign_homes(w: World, town: Town) -> int:
 		var best_d := INF
 		for sid in homes:
 			var s: Structure = w.structures[sid]
-			var b := SimCatalog.building(s.type)
+			var cap := SimHomes.capacity(s)
 			var load: Vector2i = loads.get(sid, Vector2i.ZERO)
-			if load.y >= int(b.get("households", 0)) or load.x + size > int(b.get("beds", 0)):
+			if load.y >= cap.y or load.x + size > cap.x:
 				continue
 			var d := Vector2(s.entrance - town.center).length_squared()
 			if d < best_d:
@@ -407,34 +417,7 @@ static func base_radius(w: World, town: Town) -> int:
 	return SimCatalog.bali("territory.base_radius", 22)
 
 
-## Daily tier check (plan §4.6). Returns true when the tier went up.
+## Daily stage check (plans/PROGRESSION_PLAN.md §2; rules in SimProgress).
+## Returns true when the stage went up.
 static func update_tier(w: World, town: Town) -> bool:
-	var next := town.tier + 1
-	if next > Town.Tier.TOWN:
-		return false
-	var req: Dictionary = SimCatalog.bal("tiers." + SimCatalog.TIER_IDS[next], {})
-	if req.is_empty():
-		return false
-	if town.population < int(req.get("people", 0)):
-		return false
-	if town.food_days < float(req.get("food_days", 0.0)):
-		return false
-	if float(town.stats.get("happiness", 0.0)) < float(req.get("happiness", 0.0)):
-		return false
-	if next == Town.Tier.HAMLET and town.homeless > 0:
-		return false
-	var have: Dictionary = {}
-	for sid in index(w, town.id)["all"]:
-		var s: Structure = w.structures[sid]
-		if s.state == Structure.State.DONE:
-			have[s.type] = true
-	for b in req.get("buildings", []):
-		if not have.has(str(b)):
-			return false
-	if not SimHooks.tier_extra_ok(w, town, next):
-		return false
-	town.tier = next
-	town.radius = base_radius(w, town) + SimCatalog.bali("territory.per_tier", 6) * town.tier + town.radius_bonus
-	w.navs.erase(town.id)
-	town.stats["tier_up_tick_%d" % next] = w.tick
-	return true
+	return SimProgress.update_stage(w, town)

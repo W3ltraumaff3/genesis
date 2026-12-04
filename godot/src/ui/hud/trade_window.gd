@@ -1,6 +1,6 @@
 class_name TradeWindow
 extends UiWindow
-## Trade window (T, ui.md §11): offers between towns, standing contracts,
+## Trade window (K, ui.md §11): offers between towns, standing contracts,
 ## caravans on the road, the towns of the valley (deposits, links, merging)
 ## and the valley's progress with the Great Work. Reads the replica through
 ## pure SIM helpers and sends commands through GameUi.submit, so it works the
@@ -35,7 +35,7 @@ var _sig := ""
 
 func _ready() -> void:
 	name = "Trade"
-	_setup_window(tr("Trade and the valley"), UiIcons.icon("trade_offer", 64), "T")
+	_setup_window(tr("Trade and the valley"), UiIcons.icon("trade_offer", 64), "K")
 	_tab_row = GameUiStyle.hbox(6)
 	for k in TABS.size():
 		var b := GameUiStyle.button(tr(TABS[k]), "CategoryTab", func() -> void: show_tab(k))

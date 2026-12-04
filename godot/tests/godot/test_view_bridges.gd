@@ -76,9 +76,13 @@ func _mesh_aabb(b: ValleyBuildings, id: int) -> AABB:
 
 func test_every_catalog_id_has_its_own_builder() -> void:
 	for id in ViewCatalog.ids():
-		assert_true(BuildingKit.BUILDERS.has(id), "%s has a builder in BuildingKit.BUILDERS" % id)
+		if ViewCatalog.awaits_model(id):
+			continue   # landmarks, later updates: the placeholder at their footprint
+		var model := ViewCatalog.model_id(id)
+		assert_true(BuildingKit.BUILDERS.has(model), "%s has a builder in BuildingKit.BUILDERS" % id)
+		assert_eq(ViewCatalog.size_of(model), ViewCatalog.size_of(id), "%s stand-in has its footprint" % id)
 		for stage in 4:
-			var r := BuildingKit.build(id, stage, 77 + stage)
+			var r := BuildingKit.build(model, stage, 77 + stage)
 			assert_false(bool(r.get("placeholder", true)), "%s stage %d is not the placeholder" % [id, stage])
 
 

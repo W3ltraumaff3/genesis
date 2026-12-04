@@ -228,7 +228,7 @@ func _build_quick() -> void:
 	for spec: Array in [
 		["people", tr("Register"), "P", func() -> void: ui.toggle_register()],
 		["map", tr("World map"), "M", func() -> void: ui.toggle_world_map()],
-		["trade_offer", tr("Trade"), "T", func() -> void: ui.toggle_trade()],
+		["trade_offer", tr("Trade"), "K", func() -> void: ui.toggle_trade()],
 		["faith", tr("Miracles"), "F", func() -> void: toggle()],
 	]:
 		var b := Button.new()

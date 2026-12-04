@@ -15,7 +15,9 @@
       "birth": true, "death": true, "wedding": true, "feud_started": true, "emigration_warning": true,
       "first_built": true, "tier_up": true, "goal": true, "trader": true, "market_open": true,
       "scenario_won": true, "scenario_lost": true, "rivals_won": true,
-      "fire": true, "disaster": true, "outbreak": true,
+      "fire": true, "disaster": true, "outbreak": true, "landmark_done": true, "upkeep_unpaid": true,
+      "research_done": false, "landmark_phase": false, "landmark_bonus": false, "homes_joined": false, "upkeep_paid": false,
+      "upgrade_started": false,
       "settlers_arrived": false, "wedding_delayed": false, "coming_of_age": false, "left_home": false,
       "insult": false, "crime": false, "festival": false, "upgraded": false, "miracle": false, "caravan": false,
       "petition_answered": false, "petition_expired": false, "moved_home": false, "moved_town": false, "left_town": false,
@@ -31,7 +33,8 @@
       "scenario_won": "the scenario is won", "scenario_lost": "the scenario is lost", "rivals_won": "a god has won",
       "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads",
       "trade_offered": "a trade offer", "contract_proposed": "a contract offer", "merge_proposed": "a town wants to grow together",
-      "cross_town_wedding": "a wedding between towns", "towns_merged": "two towns became one"
+      "cross_town_wedding": "a wedding between towns", "towns_merged": "two towns became one",
+      "landmark_done": "a landmark is finished", "upkeep_unpaid": "the treasury can't pay the upkeep"
     }
   },
   "walk": {
@@ -106,20 +109,37 @@
       "per_worker_hour": 1.0
     },
     "stone": {
-      "per_worker_hour": 0.6
+      "per_worker_hour": 0.8
     },
     "tools": {
       "per_worker_hour": 0.25,
       "inputs": {
         "wood": 2
       }
+    },
+    "clay": {"per_worker_hour": 0.9},
+    "bricks": {"per_worker_hour": 0.5, "inputs": {"clay": 2, "wood": 1}},
+    "ore": {"per_worker_hour": 0.5},
+    "sand": {"per_worker_hour": 0.9},
+    "wool": {"per_worker_hour": 0.6},
+    "goods": {"per_worker_hour": 0.3, "inputs": {"wool": 2}},
+    "recipes": {
+      "smithy_tools": {"per_worker_hour": 0.5, "inputs": {"ore": 2, "wood": 1}},
+      "glassware": {"per_worker_hour": 0.3, "inputs": {"sand": 2, "wood": 1}},
+      "cloth": {"per_worker_hour": 0.3, "inputs": {"wool": 2}}
     }
   },
   "nearby": {
     "forest_radius": 8,
     "forest_min_trees": 6,
     "rock_radius": 8,
-    "rock_min_tiles": 3
+    "rock_min_tiles": 3,
+    "clay_radius": 6,
+    "clay_min_water": 3,
+    "ore_radius": 10,
+    "ore_min_rock": 6,
+    "sand_radius": 4,
+    "sand_min_water": 4
   },
   "placement": {
     "max_slope_building_m": 1.5,
@@ -129,7 +149,8 @@
   },
   "territory": {
     "base_radius": 22,
-    "per_tier": 6
+    "per_tier": 6,
+    "per_stage": [0, 6, 12, 18, 23, 28, 33, 38, 43, 48]
   },
   "social": {
     "contact_base": 2.0,
@@ -169,7 +190,7 @@
   },
   "wagon": {
     "stock": {
-      "wood": 80,
+      "wood": 110,
       "stone": 30,
       "tools": 10,
       "food": 80
@@ -191,30 +212,54 @@
     "treasury": 150,
     "people_per_field": 6
   },
-  "tiers": {
-    "hamlet": {
-      "people": 12,
-      "food_days": 3.0
-    },
-    "village": {
-      "people": 30,
-      "happiness": 55.0,
-      "food_days": 5.0,
-      "buildings": [
-        "shrine",
-        "well",
-        "storehouse"
-      ]
-    },
-    "town": {
-      "people": 80,
-      "happiness": 60.0,
-      "buildings": [
-        "chapel",
-        "market",
-        "school"
-      ]
-    }
+  "stages_open": 6,
+  "stages": {
+    "hamlet": {"people": 12, "housed": true, "food_days": 3.0},
+    "village": {"people": 28, "happiness": 52.0, "food_days": 4.0, "buildings": ["well", "shrine"]},
+    "market_town": {"people": 50, "happiness": 55.0, "food_days": 4.0, "buildings": ["storehouse", "quarry", "workshop", "healer"],
+      "coverage": {"water": 0.8, "faith": 0.6, "health": 0.5}},
+    "town": {"people": 90, "happiness": 57.0, "food_days": 4.0, "buildings": ["market", "school", "tavern", "mill_bakery"],
+      "coverage": {"water": 0.85, "faith": 0.65, "health": 0.6, "school": 0.5}, "home_levels": {"2": 6}},
+    "city": {"people": 150, "happiness": 58.0, "food_days": 4.0, "buildings": ["town_hall", "chapel", "brickworks", "smithy"],
+      "coverage": {"water": 0.9, "faith": 0.7, "health": 0.6, "school": 0.5}, "home_levels": {"3": 8}},
+    "industrial_city": {"people": 300, "happiness": 60.0, "buildings": ["library", "aqueduct", "weaver", "glassworks"],
+      "coverage": {"water": 0.9, "faith": 0.7, "health": 0.75, "school": 0.7, "running_water": 0.5}, "home_levels": {"4": 10}},
+    "electric_city": {"people": 500, "happiness": 60.0, "buildings": ["factory", "hospital", "rail_station"],
+      "coverage": {"water": 0.9, "health": 0.8, "school": 0.75, "transport": 0.5}},
+    "metropolis": {"people": 800, "happiness": 62.0, "buildings": ["power_plant", "fire_station", "police_station"],
+      "coverage": {"water": 0.95, "health": 0.85, "school": 0.8, "power": 0.8, "safety": 0.7}},
+    "megacity": {"people": 1200, "happiness": 64.0, "buildings": ["university", "office", "cement_works"],
+      "coverage": {"water": 0.95, "health": 0.9, "school": 0.85, "power": 0.9, "safety": 0.8, "transport": 0.7}}
+  },
+  "research": {
+    "base_per_day": 2.0,
+    "per_pupil_day": 0.25,
+    "staffed_share_min": 0.5
+  },
+  "homes": {
+    "levels": [
+      {"level": 1, "id": "cottage", "name": "Cottage", "joined_name": "Double cottage", "block_name": "Cottage court", "stage": "hamlet",
+        "beds_per_tile": 1.0, "households_per_tile": 0.2},
+      {"level": 2, "id": "house", "name": "House", "joined_name": "Double house", "block_name": "House block", "stage": "market_town", "tech": "timber_framing",
+        "beds_per_tile": 1.25, "households_per_tile": 0.2, "coverage": ["water"],
+        "upgrade_per_tile": {"wood": 3, "stone": 2}, "upgrade_per_lot": {"tools": 1}, "work_hours_per_tile": 2.5},
+      {"level": 3, "id": "townhouse", "name": "Townhouse", "joined_name": "Townhouse pair", "block_name": "Townhouse row", "stage": "town", "tech": "brick_kilns",
+        "beds_per_tile": 1.5, "households_per_tile": 0.4, "coverage": ["water", "market", "faith"],
+        "upgrade_per_tile": {"bricks": 3, "wood": 1}, "upgrade_per_lot": {"tools": 1}, "work_hours_per_tile": 3.0},
+      {"level": 4, "id": "rowhouse", "name": "Rowhouse", "joined_name": "Row houses", "block_name": "Apartment block", "stage": "city", "tech": "glassblowing",
+        "beds_per_tile": 2.0, "households_per_tile": 0.5, "coverage": ["running_water", "market", "health", "school"],
+        "upgrade_per_tile": {"bricks": 3, "stone": 1}, "upgrade_per_lot": {"tools": 2}, "work_hours_per_tile": 3.5,
+        "goods_per_day": 0.25},
+      {"level": 5, "id": "tenement", "name": "Tenement", "stage": "industrial_city", "coming_later": true, "beds_per_tile": 2.5, "households_per_tile": 0.5, "tenants_per_tile": 2},
+      {"level": 6, "id": "apartment", "name": "Apartment block", "stage": "electric_city", "coming_later": true, "beds_per_tile": 3.0, "households_per_tile": 0.6, "tenants_per_tile": 4},
+      {"level": 7, "id": "highrise", "name": "Highrise", "stage": "metropolis", "coming_later": true, "beds_per_tile": 4.0, "households_per_tile": 0.8, "tenants_per_tile": 8},
+      {"level": 8, "id": "skyscraper", "name": "Skyscraper", "stage": "megacity", "coming_later": true, "beds_per_tile": 6.0, "households_per_tile": 1.0, "tenants_per_tile": 20}
+    ],
+    "join_max_lots": 4,
+    "join_bonus_beds_per_lot": 1,
+    "join_cost_per_lot": {"wood": 4, "stone": 2},
+    "auto_upgrades_at_once": 2,
+    "no_goods_mood": -4.0
   },
   "ages": {
     "child_years": 3,
@@ -279,13 +324,9 @@
     "traits_shown": [0, 1, 2, 3, 3]
   },
   "migration": {
-    "tier_caps": [
-      1.5,
-      1.0,
-      1.2,
-      1.5
-    ],
+    "tier_caps": [3.0, 3.0, 2.6, 2.4, 2.4, 2.4, 2.6, 2.8, 3.0, 3.2],
     "max_population": 150,
+    "max_population_per_stage": [150, 150, 150, 150, 170, 220, 320, 520, 820, 1250],
     "w_free_beds": 30.0,
     "w_open_jobs": 15.0,
     "w_food": 20.0,

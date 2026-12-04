@@ -9,7 +9,8 @@ extends RefCounted
 ## (SIM-LIFE: emigrants taking their purse, festivals) as "life" so the
 ## ledger always balances.
 
-const GOODS: Array[String] = ["food", "wood", "stone", "tools"]
+## The player's materials (SimCatalog.GOODS).
+const GOODS: Array[String] = SimCatalog.GOODS
 
 
 # --- Setup and the ledger ---------------------------------------------------
@@ -55,7 +56,7 @@ static func ensure_town(w: World, town: Town) -> void:
 
 static func _money(w: World) -> Dictionary:
 	if not w.econ.has("money"):
-		w.econ["money"] = {"start": 0, "trader_in": 0, "trader_out": 0, "life": 0, "expected": 0}
+		w.econ["money"] = {"start": 0, "trader_in": 0, "trader_out": 0, "life": 0, "expected": 0, "spent": 0, "bonus_in": 0}
 	return w.econ["money"]
 
 
@@ -84,7 +85,7 @@ static func reconcile(w: World) -> void:
 ## Sources minus sinks; equals money_total() when the books balance.
 static func money_expected(w: World) -> int:
 	var m := _money(w)
-	return int(m.get("start", 0)) + int(m.get("trader_in", 0)) - int(m.get("trader_out", 0)) + int(m.get("life", 0))
+	return int(m.get("start", 0)) + int(m.get("trader_in", 0)) - int(m.get("trader_out", 0)) + int(m.get("life", 0)) 		- int(m.get("spent", 0)) + int(m.get("bonus_in", 0))
 
 
 static func book(town: Town, key: String, amount: int) -> void:
@@ -97,6 +98,47 @@ static func _external(w: World, town: Town, key: String, amount: int) -> void:
 	var m := _money(w)
 	m[key] = int(m.get(key, 0)) + amount
 	m["expected"] = int(m.get("expected", 0)) + (amount if key == "trader_in" else -amount)
+	book(town, key, amount)
+
+
+## Coins leaving the valley from the treasury (builders' fees, upkeep,
+## research, landmarks; plan §2 "Coins"): booked as `key` in the town
+## ledger and as "spent" in the world's money books. Returns what was paid.
+static func spend(w: World, town: Town, key: String, amount: int) -> int:
+	var n := mini(maxi(0, amount), town.treasury)
+	if n <= 0:
+		return 0
+	reconcile(w)
+	town.treasury -= n
+	var m := _money(w)
+	m["spent"] = int(m.get("spent", 0)) + n
+	m["expected"] = int(m.get("expected", 0)) - n
+	book(town, key, -n)
+	return n
+
+
+## Coins entering the treasury from a bonus (landmark, tech; e.g. market
+## income): booked as `key` and as "bonus_in" in the money books.
+static func mint(w: World, town: Town, key: String, amount: int) -> void:
+	if amount <= 0:
+		return
+	reconcile(w)
+	town.treasury += amount
+	var m := _money(w)
+	m["bonus_in"] = int(m.get("bonus_in", 0)) + amount
+	m["expected"] = int(m.get("expected", 0)) + amount
+	book(town, key, amount)
+
+
+## A refund of coins spent earlier (a cancelled blueprint's fee).
+static func refund(w: World, town: Town, key: String, amount: int) -> void:
+	if amount <= 0:
+		return
+	reconcile(w)
+	town.treasury += amount
+	var m := _money(w)
+	m["spent"] = int(m.get("spent", 0)) - amount
+	m["expected"] = int(m.get("expected", 0)) + amount
 	book(town, key, amount)
 
 
@@ -148,6 +190,7 @@ static func payday(w: World, town: Town) -> void:
 	var wage := SimEconData.f("economy.wage_per_hour", 0.6)
 	var rate := tax_rate(town)
 	var unpaid := 0
+	var taxed := 0
 	for pid in SimTowns.residents(w, town.id):
 		var p: Person = w.people[pid]
 		var minutes := int(p.stats.get("work_minutes", 0)) + int(p.stats.get("build_minutes", 0))
@@ -173,6 +216,7 @@ static func payday(w: World, town: Town) -> void:
 			town.treasury += paid
 		book(town, "wages", paid)
 		book(town, "tax", tax)
+		taxed += tax
 		if p.wages_owed > 0:
 			unpaid += 1
 	town.econ["unpaid"] = unpaid
@@ -186,13 +230,22 @@ static func payday(w: World, town: Town) -> void:
 			hh.purse -= pay
 			town.treasury += pay
 			book(town, "rent", pay)
-		if hh.purse > SimEconData.i("economy.market.goods_threshold", 30):
+			taxed += pay
+		# Goods (one consumer good, plan §2): bought from the town's stock.
+		if hh.purse > SimEconData.i("economy.market.goods_threshold", 30) and SimTowns.stock(town, "goods") > 0:
+			SimTowns.take_stock(town, "goods", 1)
 			hh.purse -= gp
 			town.treasury += gp
 			book(town, "goods", gp)
+			town.stats["goods_sold"] = int(town.stats.get("goods_sold", 0)) + 1
 			for p in SimTowns.members(w, hh):
 				SimEcon.add_mood(w, p, "New things at home", SimEconData.f("economy.market.goods_mood", 4.0),
 					24 * SimEconData.i("economy.market.goods_days", 2))
+	# Landmark and tech bonus on rent and tax (comes from outside: booked).
+	var bonus := SimProgress.effect(w, town, "market_income")
+	if bonus > 0.0 and taxed > 0:
+		_money(w)["expected"] = money_total(w)
+		mint(w, town, "market_bonus", roundi(float(taxed) * bonus))
 	_money(w)["expected"] = money_total(w)
 
 
@@ -226,7 +279,7 @@ static func trader_present(w: World, town: Town) -> bool:
 
 static func _trader_arrives(w: World, town: Town) -> void:
 	var prem := SimEconData.f("economy.trader.sell_premium", 1.6) * SimDifficulty.mult(w, "trader_premium")
-	var disc := SimEconData.f("economy.trader.buy_discount", 0.6)
+	var disc := SimEconData.f("economy.trader.buy_discount", 0.6) * (1.0 + SimProgress.effect(w, town, "trade_prices"))
 	var sells := {}
 	var buys := {}
 	for g in GOODS:
@@ -326,6 +379,10 @@ static func auto_trade(w: World, town: Town) -> void:
 			trade(w, town, g, -n)
 	var budget := int(float(town.treasury) * SimEconData.f("economy.trader.budget_share", 0.5))
 	var wants := site_shortfall(w, town)
+	if market_on(w, town):
+		var keep := SimEconData.i("economy.market.goods_keep", 8) - SimTowns.stock(town, "goods")
+		if keep > 0:
+			wants["goods"] = int(wants.get("goods", 0)) + keep
 	for g in GOODS:
 		var n := mini(int(wants.get(g, 0)), int((town.trader["stock"] as Dictionary).get(g, 0)))
 		while n > 0 and trade_quote(town, g, n) > budget:
@@ -368,7 +425,7 @@ static func _wear(town: Town, amount: float) -> void:
 
 ## Base output per worker-hour of a workplace for this person (SIM's formula).
 static func base_rate(w: World, p: Person, s: Structure, good: String) -> float:
-	var rate := SimCatalog.balf("production.%s.per_worker_hour" % good, 0.5)
+	var rate := SimCatalog.balf("production.%s.per_worker_hour" % SimPeople.production_key(SimCatalog.building(s.type)), 0.5)
 	if good == "food":
 		var fw := SimCatalog.balf("production.food.fertility_weight", 0.6)
 		rate *= (1.0 - fw) + fw * SimPeople.field_fertility(w, s) * 2.0
@@ -384,7 +441,7 @@ static func site_bonus(w: World, town: Town, s: Structure, good: String) -> floa
 		if s.blessed_until > w.tick:
 			m += SimEconData.f("economy.bonus.blessing", 0.5)
 		if _bakery_staffed(w, town) and SimCoverage.covered(w, town.id, "bakery", s.tile + s.footprint / 2):
-			m += SimEconData.f("economy.bonus.bakery", 0.5)
+			m += SimEconData.f("economy.bonus.bakery", 0.5) + SimProgress.effect(w, town, "bakery")
 	# Resource sites: fertile soil, river power (economy.md §6b.1).
 	m += SimDeposits.bonus(w, s)
 	return m
@@ -410,9 +467,9 @@ static func _bakery_staffed(w: World, town: Town) -> bool:
 static func fine(w: World) -> void:
 	var hours := float(SimEcon.FINE) / float(World.TICKS_PER_HOUR)
 	var wear := SimEconData.f("economy.tools.wear_per_hour", 2.5) / 100.0 * hours
-	var tool_bonus := SimEconData.f("economy.tools.bonus", 0.25)
 	for tid in World.sorted_ids(w.towns):
 		var town: Town = w.towns[tid]
+		var tool_bonus := SimEconData.f("economy.tools.bonus", 0.25) + SimProgress.effect(w, town, "tool_bonus")
 		for pid in SimTowns.residents(w, tid):
 			var p: Person = w.people[pid]
 			if p.steps.is_empty():
@@ -426,7 +483,7 @@ static func fine(w: World) -> void:
 				if s == null or s.state != Structure.State.DONE:
 					continue
 				var good := str(SimCatalog.building(s.type).get("produces", ""))
-				if good.is_empty():
+				if good.is_empty() or SimCoins.structure_paused(w, s):
 					continue
 				var m := site_bonus(w, town, s, good)
 				if p.has_tool:
@@ -534,7 +591,7 @@ static func free_beds(w: World, town: Town) -> int:
 	var beds := 0
 	var homes: Array = SimTowns.index(w, town.id)["homes"]
 	for sid in homes:
-		beds += int(SimCatalog.building((w.structures[sid] as Structure).type).get("beds", 0))
+		beds += SimHomes.beds(w.structures[sid])
 	var housed := 0
 	for hh in households_of(w, town.id):
 		if hh.home_id != 0:
@@ -641,8 +698,8 @@ static func update_alerts(w: World, town: Town) -> void:
 		var need := int(short.get(g, 0)) - SimTowns.stock(town, g)
 		if need > 0:
 			lacking.append("%d %s" % [need, g])
-			var maker := str({"wood": "woodcutter", "stone": "quarry", "tools": "workshop", "food": "farm_field"}[g])
-			if not _has_done(w, town, maker):
+			var maker := maker_of(g)
+			if not maker.is_empty() and not _has_done(w, town, maker):
 				causes_m.append("no %s" % str(SimCatalog.building(maker).get("name", maker)).to_lower()
 					+ (" (after a day people gather some by hand)" if g == "wood" or g == "stone" else ""))
 	if not lacking.is_empty():
@@ -672,6 +729,15 @@ static func update_alerts(w: World, town: Town) -> void:
 	if unpaid > 0:
 		out.append({"id": "wages", "level": "warn", "text": "Treasury empty: %d worker%s unpaid; sell surplus to traders or raise taxes" % [unpaid,
 			"s" if unpaid > 1 else ""], "causes": ["empty treasury"], "fix": "Sell goods"})
+	# Upkeep (economy.md §3a).
+	if SimCoins.paused(w, town):
+		out.append({"id": "upkeep", "level": "danger", "text": "Treasury can't pay the upkeep (%d coins a day): schools, healers and workshops are closed" % int(town.econ.get("upkeep_due", 0)),
+			"causes": ["empty treasury"], "fix": "Sell goods or raise taxes"})
+	# A finished landmark waits for its bonus.
+	var pending := SimProgress.pending_choices(w, town)
+	if not pending.is_empty():
+		out.append({"id": "landmark", "level": "info", "text": "Choose the lasting bonus of the %s" % str(SimCatalog.building(pending[0]).get("name", pending[0])),
+			"causes": [], "fix": "Choose a bonus"})
 	# Mood.
 	var happy := float(town.stats.get("happiness", 60.0))
 	if happy < 40.0:
@@ -687,6 +753,15 @@ static func update_alerts(w: World, town: Town) -> void:
 	if out.size() > SimEconData.i("economy.alerts.max", 6):
 		out.resize(SimEconData.i("economy.alerts.max", 6))
 	town.alerts = out
+
+
+## The first catalog building that produces `good` ("" = none).
+static func maker_of(good: String) -> String:
+	for id in SimCatalog.building_ids():
+		var b := SimCatalog.building(id)
+		if str(b.get("produces", "")) == good and not SimCatalog.is_coming_later(b):
+			return id
+	return ""
 
 
 static func _has_done(w: World, town: Town, type: String) -> bool:

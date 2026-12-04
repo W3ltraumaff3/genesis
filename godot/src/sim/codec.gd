@@ -8,7 +8,11 @@ extends RefCounted
 ## transient and skipped. Output is canonical (ids ascending, declaration
 ## order), so var_to_bytes of it is stable for hashing.
 
-const FORMAT := 1
+## 1: four tiers (camp, hamlet, village, town). 2: ten stages (plans/PROGRESSION_PLAN.md §2).
+const FORMAT := 2
+## Old tier index -> stage index (village became a market town so nothing
+## unlocked is lost; town stays town).
+const TIER_TO_STAGE_V1: Array[int] = [0, 1, 3, 4]
 
 ## World fields that are serialized (everything else is transient or handled
 ## explicitly: entities, rng, caches).
@@ -109,12 +113,50 @@ static func from_dict(d: Dictionary) -> World:
 		w.structures[s.id] = s
 	if d.has("command_log"):
 		w.command_log.assign(d["command_log"])
+	if int(d.get("format", 1)) < 2:
+		migrate_v1(w)
 	w.mark_people_changed()
 	w.rebuild_occupancy()
 	# Saves from before resource sites: place them now (pure, from terrain and sites).
 	if not d.has("deposits") and d.has("ground"):
 		SimDeposits.generate(w)
 	return w
+
+
+## A world saved with four tiers (format 1) in the ten-stage progression:
+## tiers map to stages (camp, hamlet, market town, town), the required
+## research of the stages already passed counts as known, homes get the
+## level their type stands for, and goals keep their meaning.
+static func migrate_v1(w: World) -> void:
+	for tid in World.sorted_ids(w.towns):
+		var t: Town = w.towns[tid]
+		var old := clampi(t.tier, 0, TIER_TO_STAGE_V1.size() - 1)
+		t.tier = TIER_TO_STAGE_V1[old]
+		if t.econ.has("tier_seen"):
+			t.econ["tier_seen"] = TIER_TO_STAGE_V1[clampi(int(t.econ["tier_seen"]), 0, TIER_TO_STAGE_V1.size() - 1)]
+		var stats := {}
+		for k in t.stats:
+			var key := str(k)
+			if key.begins_with("tier_up_tick_"):
+				var n := key.trim_prefix("tier_up_tick_").to_int()
+				stats["tier_up_tick_%d" % TIER_TO_STAGE_V1[clampi(n, 0, TIER_TO_STAGE_V1.size() - 1)]] = t.stats[k]
+			else:
+				stats[key] = t.stats[k]
+		t.stats = stats
+		var r := SimProgress.research_rw(t)
+		for st in range(0, t.tier):
+			for tech in SimProgress.required_techs(st):
+				if not (r["done"] as Array).has(tech):
+					(r["done"] as Array).append(tech)
+		t.radius = SimProgress.territory_radius(w, t)
+		if not t.policies.has("auto_upgrade_homes"):
+			t.policies["auto_upgrade_homes"] = false
+	for sid in World.sorted_ids(w.structures):
+		var s: Structure = w.structures[sid]
+		var b := SimCatalog.building(s.type)
+		if SimCatalog.is_home(b):
+			# Old upgrades rebuilt cottages as houses (level 2) already.
+			s.level = maxi(s.level, SimHomes.start_level(b))
 
 
 ## 64-bit hash of the canonical simulation state (terrain included through a

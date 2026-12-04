@@ -364,16 +364,16 @@ func client(how: String, name: String) -> void:
 	await wait_mark("host_done", 120.0)
 
 
-## Co-op (ui.md §11): the Trade window opens with T on a client, its tabs
+## Co-op (ui.md §11): the Trade window opens with K on a client, its tabs
 ## render, and a gift of food to another god's town leaves as a caravan the
 ## host simulates (when a road links the towns).
 func _trade_checks() -> void:
 	d.set_stage("client trade")
 	var u := d.ui()
-	await d.key(KEY_T)
+	await d.key(KEY_K)
 	await d.seconds(1.0)
 	if not u.trade.visible:
-		d.issue("T did not open the Trade window on a client")
+		d.issue("K did not open the Trade window on a client")
 		return
 	await d.shot("client_trade_offers")
 	var w := d.world()
@@ -409,10 +409,10 @@ func _trade_checks() -> void:
 		u.trade.show_tab(t)
 		await d.seconds(0.6)
 		await d.shot("client_trade_tab_%d" % t)
-	await d.key(KEY_T)
+	await d.key(KEY_K)
 	await d.seconds(0.5)
 	if u.trade.visible:
-		d.issue("T did not close the Trade window")
+		d.issue("K did not close the Trade window")
 
 
 ## MP-START: own towns (rivals, co-op "own town per player") come with the

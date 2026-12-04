@@ -155,7 +155,7 @@ func test_great_work_needs_a_part_from_every_town() -> void:
 	SimConstruction.add_work(w, gw, 1000.0)
 	assert_true(gw.state != Structure.State.DONE, "can't be finished alone")
 	assert_true(SimConstruction.status_text(w, gw).begins_with("Waiting for a part from"), "says so")
-	var part := SimContrib.part_size(gw)
+	var part := SimContrib.part_size(w, gw)
 	gw.contributions[str(b.id)] = {"stone": part}
 	gw.contributions[str(c.id)] = {"wood": part}
 	assert_true(SimContrib.may_finish(w, gw), "every town gave its part")

@@ -89,7 +89,7 @@ static func arrive(w: World, c: Dictionary, dst: Town) -> void:
 	var s: Structure = w.structures.get(int(c.get("structure", 0)))
 	var took := 0
 	if s != null and s.town_id == dst.id and accepts(w, s):
-		took = SimConstruction.deliver(w, s, good, n, 0)
+		took = _deliver(w, s, int(c["from"]), good, n)
 		if took > 0:
 			var from := str(int(c["from"]))
 			var mine: Dictionary = s.contributions.get(from, {})
@@ -98,6 +98,34 @@ static func arrive(w: World, c: Dictionary, dst: Town) -> void:
 			w.structures_revision += 1
 	if n - took > 0:
 		SimTowns.add_stock(dst, good, n - took)
+
+
+## Hands materials to a site. The Great Work goes through the stage 7-10
+## stream's API when it exists (`SimGreatWork.contribute(w, town_id,
+## from_town_id, goods) -> int | {good: n}` taken), so that stream's phases
+## and bookkeeping apply; everything else (and the Great Work until then)
+## through SimConstruction.deliver. Returns the units the site took.
+static func _deliver(w: World, s: Structure, from_town: int, good: String, n: int) -> int:
+	if is_great_work(s):
+		var api := great_work_api()
+		if api != null:
+			var r: Variant = api.call("contribute", w, s.town_id, from_town, {good: n})
+			if r is Dictionary:
+				return clampi(int((r as Dictionary).get(good, 0)), 0, n)
+			if typeof(r) == TYPE_INT or typeof(r) == TYPE_FLOAT:
+				return clampi(int(r), 0, n)
+	return SimConstruction.deliver(w, s, good, n, 0)
+
+
+## The Great Work API of the stage 7-10 stream (class SimGreatWork with a
+## static `contribute`), or null while it does not exist (thin adapter).
+static func great_work_api() -> Script:
+	for c in ProjectSettings.get_global_class_list():
+		if str(c.get("class", "")) == "SimGreatWork":
+			var sc := load(str(c.get("path", ""))) as Script
+			if sc != null and sc.has_method("contribute"):
+				return sc
+	return null
 
 
 ## Material units a town contributed to a site.
@@ -126,10 +154,23 @@ static func active_towns(w: World) -> Array[Town]:
 	return out
 
 
-## Units each other active town must contribute (coop.great_work.share of the cost).
-static func part_size(s: Structure) -> int:
+## Material units of the whole build: every phase of a landmark, else the cost.
+static func total_units(w: World, s: Structure) -> int:
+	var ph := SimConstruction.phases(s)
+	if ph.is_empty():
+		return SimConstruction.total_cost(s)
+	var n := 0
+	for i in ph.size():
+		var c := SimConstruction.phase_cost(w, s, i)
+		for g in c:
+			n += int(c[g])
+	return n
+
+
+## Units each other active town must contribute (coop.great_work.share of all phases).
+static func part_size(w: World, s: Structure) -> int:
 	var share := SimEconData.f("economy.coop.great_work.share", 0.1)
-	return maxi(1, int(ceil(float(SimConstruction.total_cost(s)) * share)))
+	return maxi(1, int(ceil(float(total_units(w, s)) * share)))
 
 
 ## Active towns (other than the builder) still owing their part.
@@ -137,7 +178,7 @@ static func missing(w: World, s: Structure) -> Array[int]:
 	var out: Array[int] = []
 	if not is_great_work(s) or not needs_parts(w):
 		return out
-	var need := part_size(s)
+	var need := part_size(w, s)
 	for t in active_towns(w):
 		if t.id != s.town_id and given(s, t.id) < need:
 			out.append(t.id)
@@ -175,7 +216,7 @@ static func valley(w: World) -> Dictionary:
 				if t.id != s.town_id:
 					parts[t.id] = given(s, t.id)
 			gw = {"structure": s.id, "town": s.town_id, "done": s.state == Structure.State.DONE,
-				"progress": s.progress if s.state != Structure.State.DONE else 1.0, "parts": parts, "part_size": part_size(s),
+				"progress": s.progress if s.state != Structure.State.DONE else 1.0, "parts": parts, "part_size": part_size(w, s),
 				"missing": missing(w, s)}
 			break
 	return {"stage": maxi(0, stage), "towns": towns, "great_work": gw}

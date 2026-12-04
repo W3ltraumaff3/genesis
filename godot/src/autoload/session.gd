@@ -44,6 +44,8 @@ const COMMAND_PERMS := {
 	"hold_festival": "spend",
 	# Suggesting a new home to a family.
 	"move_household": "build",
+	# Progression: research, a landmark's bonus, joining homes (builders decide).
+	"research": "build", "choose_landmark_bonus": "build", "join_homes": "build",
 	"place": "build", "place_structure": "build", "build": "build", "plan": "build",
 	"build_road": "build", "road": "build", "upgrade": "build", "move_structure": "build",
 	"cancel": "build", "cancel_structure": "build", "set_priority": "build",

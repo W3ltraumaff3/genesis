@@ -64,7 +64,7 @@ Each effect can also be switched on its own (GI, indirect light, AO, fog, glow, 
 
 ## 3. Your first valley (wagon start)
 
-**New to GENESIS?** **Main menu -> Tutorial** teaches the game in ten short chapters (camera, building and roads, food and production, your people, newcomers, faith and miracles, coins and traders, goals and tiers, time and saving, playing together) in a calm practice valley. Play them in order or pick one; finished chapters are ticked off. In every game, short **tips** explain things the first time they happen (Settings -> Gameplay -> Show tips), and **F1** opens the searchable **Guide**.
+**New to GENESIS?** **Main menu -> Tutorial** teaches the game in ten short chapters (camera, building and roads, food and production, your people, newcomers, faith and miracles, coins and traders, goals and stages, time and saving, playing together) in a calm practice valley. Play them in order or pick one; finished chapters are ticked off. In every game, short **tips** explain things the first time they happen (Settings -> Gameplay -> Show tips), and **F1** opens the searchable **Guide**.
 
 1. **Main menu -> New world.** Pick **Solo**, the **Valley** size and the **Wagon start** (default). Difficulty **Gentle** is a relaxed first game; **Normal** is the intended balance; **Hard** is for veterans. Click **Found the valley**.
 2. A wagon arrives with **two families**, a cart of wood, stone, tools and food, and a small **shrine**. The **goal cards** tell you what the hamlet needs next.
@@ -73,7 +73,17 @@ Each effect can also be switched on its own (GI, indirect light, AO, fog, glow, 
 5. **Settlers:** new families ask to join and show their names, ages and skills. **Accept** or **decline** (Settings -> Gameplay can auto-accept when a home is free).
 6. **Prayers:** villagers pray at the shrine. Answering a prayer costs **faith** and makes someone grateful; grateful, devout people earn you more faith. Faith pays for miracles (**F** opens your powers).
    **Miracles on someone:** select a villager (click them, or a row in the village register) or use the **Miracles** button in their panel or the sparkle on their register row, and the powers act on them without a click on the map. **Nudge hearts** offers a list of people they could marry (best friends first, marked *also looking*), **Mediate** goes straight to their family's feud (or lets you pick one when there are several), and **Command** lists the workplaces. Powers that can't help them are greyed out and say why. **✕** on the name drops the target, so the powers pick on the map again. In the register, the **Single** and **Feuding** filters find candidates.
-7. Grow to **12 people** to reach the next tier and unlock new buildings. Open the **village register** (**P**) at any time to see every person, family, home and job, and *why* someone is unhappy.
+7. Build the **Founders' Totem** (Landmarks tab) and grow to **12 people** with everyone housed: the camp becomes a **hamlet** and new buildings unlock. Open the **village register** (**P**) at any time to see every person, family, home and job, and *why* someone is unhappy.
+
+### Growing from camp to city
+
+A settlement grows through **ten stages**: Camp, Hamlet, Village, Market town, Town, City, then Industrial city, Electric city, Metropolis and Megacity. The goals panel (**G**) lists what the next stage still needs, with "have / need" for each line: people, happiness, food, a few key buildings, from the market town on **services for most homes** (water, faith, a healer, a school), the **research** the stage requires, and the stage's **landmark**. Nothing in it is "just wait": every line is something to build, research or grow.
+
+- **Landmarks:** every stage has one (Founders' Totem, Stone Circle, Bell Tower, Clock Tower, Cathedral, Observatory, ...). It is built in phases, each with its own materials, and the next stage needs it. When it is finished you choose **one of three lasting bonuses** (economy, people or faith); you can change it later for a lot of faith.
+- **Research (T):** knowledge comes from the elders, schools (with a teacher), pupils and later libraries. Pick what to learn next in the Research window; techs marked "needed for the next stage" are your short-term goal. Some buildings and home levels need a tech first (the build bar tells you which).
+- **Homes grow in place:** select a home and press **Upgrade** (or **U**) once its stage, research and nearby services allow: a cottage becomes a house, a townhouse, a rowhouse, on the same lot, and the family stays. Neighbouring homes of the same level that together form a rectangle can be **joined** into one building with more beds. Tick **Auto-upgrade homes** to let the town do it by itself.
+- **Materials:** you only ever manage a few: food, wood, stone, tools, goods and (from the town stage) bricks. Clay, iron ore, sand and wool stay inside their production chains (clay pit -> brickworks, iron mine -> smithy for better tools, sheep farm -> weaver and sand pit -> glassworks for goods).
+- **Coins:** once the market opens, new workshops and services cost a builders' fee, service and chain buildings cost a little **upkeep** every morning, and research and landmarks cost coins. Homes, roads and decoration cost materials only. An empty treasury closes the paid services until it can pay again; raise taxes or sell surplus to traders.
 
 The game autosaves every 5 minutes (adjustable) and when you close the window. **F5** saves at any time.
 
@@ -99,10 +109,11 @@ Press **F1** in game for the Guide: search any topic, building or key (its Contr
 | `X` / `U` | Demolish / upgrade tool |
 | `Delete` | Demolish the selected building |
 | `P` | Village register |
+| `T` | Research |
 | `M` | World map |
 | `G` | Goals |
 | `F` | Faith and god powers |
-| `T` | Trade and the valley: offers, contracts, caravans, towns, the Great Work |
+| `K` | Trade and the valley: offers, contracts, caravans, towns, the Great Work |
 | `O` | Cycle map overlays (water, faith, market, beauty, happiness, jobs, ...) |
 
 | Time and game | |
@@ -160,7 +171,7 @@ The **host** simulates the world and runs the AI; joining players only need the 
 ### Why play together
 
 - **Resource sites.** Every town site is rich in some deposits (clay, iron ore, coal, sand, fertile soil, river power), poor in others and lacks two; all start sites are worth the same. Overlay **Deposits** (`O`) and the world map show them. Later production chains need deposits your site may not have.
-- **Trade (`T`).** Offer goods for goods or coins ("40 bricks for 10 steel"), send gifts, or agree standing contracts ("20 food every 5 days for 30 coins"). Goods and coins travel as caravans on the roads; only the eight materials and coins can be traded. Only a town's own god decides for it.
+- **Trade (`K`).** Offer goods for goods or coins ("40 bricks for 10 steel"), send gifts, or agree standing contracts ("20 food every 5 days for 30 coins"). Goods and coins travel as caravans on the roads; only the eight materials and coins can be traded. Only a town's own god decides for it.
 - **Families across towns.** Villagers of towns linked by a road visit each other, court and marry; the couple settles where there is room, and a wedding blesses both towns. Nudge hearts lists singles of linked towns too.
 - **Shared services.** A healer, school or chapel (later hospital, university, aqueduct ...) also serves a linked neighbour's homes nearby; the neighbour pays a share each day. Its god can switch sharing off in the building's panel.
 - **Help build.** Send materials to a friend's construction site ("Send materials..." in its panel). The Great Work of the last stage needs a part from every town in co-op.

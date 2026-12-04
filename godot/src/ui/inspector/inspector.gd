@@ -452,10 +452,10 @@ func _home_row(w: World, p: Person, hh: Household, parent: Container) -> void:
 			if sid == cur:
 				continue
 			var s: Structure = w.structures[sid]
-			var b := SimCatalog.building(s.type)
+			var cap := SimHomes.capacity(s)
 			var load := SimTowns.home_load(w, sid)
-			if load.y < int(b.get("households", 0)) and load.x + size <= int(b.get("beds", 0)):
-				opt.add_item(tr("Move to the %s (%d free beds)") % [GameUiData.building_name(s.type).to_lower(), int(b.get("beds", 0)) - load.x], sid)
+			if load.y < cap.y and load.x + size <= cap.x:
+				opt.add_item(tr("Move to the %s (%d free beds)") % [tr(SimHomes.name_of(s)).to_lower(), cap.x - load.x], sid)
 	opt.disabled = move_type == "" or opt.item_count < 2
 	opt.tooltip_text = tr("Move the household to another free home") if move_type != "" else tr("Moving house arrives with the families update")
 	if opt.item_count < 2 and move_type != "":
@@ -687,7 +687,7 @@ func _build_structure(w: World, s: Structure) -> void:
 		row.add_child(GameUiStyle.button(tr("Cancel"), "DangerButton", func() -> void: ui.build_tool.demolish(sid), tr("Remove the blueprint; delivered materials return")))
 		_hasten_button(row, s)
 		con.add_child(row)
-		_kv(con, tr("Work"), tr("%s hours for builders") % str(b.get("work_hours", 0)))
+		_kv(con, tr("Work"), tr("%s hours for builders") % str(snappedf(SimConstruction.work_hours_of(s), 0.1)))
 		_contribution_rows(w, s, con)
 		_send_section(w, s)
 	else:
@@ -700,7 +700,7 @@ func _hasten_button(row: HBoxContainer, s: Structure) -> void:
 	var type := PowersPanel.command_for(PowersPanel.def("hasten"))
 	if type == "":
 		return
-	var hours := float(SimCatalog.building(s.type).get("work_hours", 0)) * (1.0 - s.progress)
+	var hours := SimConstruction.work_hours_of(s) * (1.0 - s.progress)
 	var cost := maxi(1, int(ceil(hours * float(PowersPanel.def("hasten")["cost"]))))
 	var sid := s.id
 	var b := GameUiStyle.button(tr("Hasten (%d faith)") % cost, "PrimaryButton", func() -> void:
@@ -716,15 +716,20 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 		var st: Structure = ui.world().structures.get(sid)
 		if st != null:
 			cond.value = st.condition)
-	if s.level > 1:
+	if s.level > 1 and not SimCatalog.is_home(b):
 		_kv(info, tr("Level"), str(s.level))
 	_holy_rows(w, s, info)
 	_contribution_rows(w, s, info)
 	_sharing_rows(w, s, info)
+	if SimCatalog.is_landmark(b):
+		_landmark_rows(w, s)
+	_chain_rows(w, s, b)
 	if SimCatalog.is_home(b):
 		var sec := _section(tr("Residents"))
 		var load := SimTowns.home_load(w, sid)
-		_kv(sec, tr("Beds"), tr("%d of %d taken") % [load.x, int(b.get("beds", 0))])
+		var cap := SimHomes.capacity(s)
+		_kv(sec, tr("Home"), tr("%s, level %d") % [tr(SimHomes.name_of(s)), s.level])
+		_kv(sec, tr("Beds"), tr("%d of %d taken · room for %d households") % [load.x, cap.x, cap.y])
 		var any := false
 		for hid in World.sorted_ids(w.households):
 			var hh: Household = w.households[hid]
@@ -739,6 +744,7 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 			sec.add_child(f)
 		if not any:
 			sec.add_child(GameUiStyle.label(tr("Empty. A household without a home will move in within the hour."), "Caption", true))
+		_home_growth(w, s)
 	var slots := SimCatalog.job_slots(b)
 	if slots > 0:
 		var sec := _section(tr("Workers"))
@@ -1038,6 +1044,105 @@ func send_good(sid: int, good: String, amount: int) -> void:
 	ui.submit(cmd, func(r: Dictionary) -> void:
 		if bool(r.get("ok", false)):
 			ui.toast(tr("A caravan from %s brings %d %s") % [from_name, amount, tr(str(GameUiData.GOOD_NAMES.get(good, good))).to_lower()], "ok"))
+
+## Upgrade in place and joining neighbours (plans/PROGRESSION_PLAN.md §4):
+## the next level's checklist with an Upgrade button, and one Join button
+## per neighbour that forms a rectangle (with the preview).
+func _home_growth(w: World, s: Structure) -> void:
+	var t: Town = w.towns.get(s.town_id)
+	if t == null:
+		return
+	var sid := s.id
+	var sec := _section(tr("Grow this home"))
+	var next := SimHomes.level_def(s.level + 1)
+	if next.is_empty() or bool(next.get("coming_later", false)):
+		sec.add_child(GameUiStyle.label(tr("The highest level for now."), "Caption", true))
+	else:
+		var nname := SimHomes.level_name(s.level + 1, SimHomes.lots_of(s).size(), SimHomes.is_block(s))
+		sec.add_child(GameUiStyle.label(tr("Next: %s (level %d), same lot") % [tr(nname), s.level + 1], "Small", true))
+		for c in SimHomes.upgrade_checklist(w, t, s):
+			var l := GameUiStyle.label(("✓ " if bool(c["ok"]) else "· ") + tr(str(c["text"])), "Small" if bool(c["ok"]) else "SmallMuted", true)
+			sec.add_child(l)
+		var why := SimHomes.upgrade_fail(w, t, s)
+		var ub := GameUiStyle.button(tr("Upgrade"), "PrimaryButton", func() -> void: ui.build_tool.upgrade_home(sid),
+			tr("Rebuild in place; the family stays (U)"))
+		ub.icon = UiIcons.icon("upgrade_home", 32)
+		ub.add_theme_constant_override("icon_max_width", 18)
+		ub.disabled = not why.is_empty()
+		if not why.is_empty():
+			ub.tooltip_text = tr(str(SimCommands.REASONS.get(str(why["code"]), why["code"])))
+		sec.add_child(ub)
+	var auto := bool(t.policies.get("auto_upgrade_homes", false))
+	var ab := CheckBox.new()
+	ab.text = tr("Auto-upgrade homes in %s") % t.name
+	ab.button_pressed = auto
+	ab.tooltip_text = tr("Homes go up a level by themselves when everything is ready, and neighbours join when families need room")
+	ab.toggled.connect(func(on: bool) -> void:
+		ui.submit({"type": "set_policy", "town": t.id, "policy": "auto_upgrade_homes", "value": on}))
+	sec.add_child(ab)
+	for opt in SimHomes.join_options(w, s):
+		var pv: Dictionary = opt["preview"]
+		var ids: Array = opt["ids"]
+		var cost := ", ".join(PackedStringArray((pv["cost"] as Dictionary).keys().map(func(g: Variant) -> String: return "%d %s" % [int(pv["cost"][g]), tr(str(g))])))
+		var jb := GameUiStyle.button(tr("Join into a %s: %d beds, %d households") % [tr(str(pv["name"])).to_lower(), int(pv["beds"]), int(pv["households"])],
+			"SecondaryButton", func() -> void:
+				ui.submit({"type": "join_homes", "structures": ids}, func(r: Dictionary) -> void:
+					if bool(r.get("ok", false)):
+						ui.toast(tr("The homes were joined"), "ok")),
+			tr("Neighbours become one building on their lots; everyone stays. Costs %s") % cost)
+		jb.icon = UiIcons.icon("join_homes", 32)
+		jb.add_theme_constant_override("icon_max_width", 18)
+		sec.add_child(jb)
+
+
+## Landmark: chosen bonus (or the choice), and what it is for.
+func _landmark_rows(w: World, s: Structure) -> void:
+	var t: Town = w.towns.get(s.town_id)
+	if t == null:
+		return
+	var sec := _section(tr("Landmark"))
+	var lm := s.type
+	var cur := str(t.landmark_bonus.get(lm, ""))
+	if cur.is_empty():
+		sec.add_child(GameUiStyle.label(tr("Choose its lasting bonus: economy, people or faith."), "Small", true))
+	else:
+		var bd := SimProgress.bonus_def(lm, cur)
+		_kv(sec, tr("Bonus"), tr(str(bd.get("name", cur))))
+		sec.add_child(GameUiStyle.label(tr(str(bd.get("text", ""))), "Caption", true))
+	var tid := t.id
+	sec.add_child(GameUiStyle.button(tr("Choose a bonus") if cur.is_empty() else tr("Change the bonus"), "PrimaryButton",
+		func() -> void: ui.landmark_choice.show_for(tid, lm)))
+
+
+## Chain buildings show the intermediates of their chain (clay, ore, sand,
+## wool; plan §2 "Goods budget": never in the materials bar).
+func _chain_rows(w: World, s: Structure, b: Dictionary) -> void:
+	var t: Town = w.towns.get(s.town_id)
+	if t == null:
+		return
+	var goods: Array[String] = []
+	var out := str(b.get("produces", ""))
+	if SimCatalog.is_chain_good(out):
+		goods.append(out)
+	var inputs: Dictionary = SimCatalog.bal("production.%s.inputs" % SimPeople.production_key(b), {})
+	for g in inputs:
+		if SimCatalog.is_chain_good(str(g)) and not goods.has(str(g)):
+			goods.append(str(g))
+	if goods.is_empty():
+		return
+	var sec := _section(tr("Production chain"))
+	for g in goods:
+		_kv(sec, tr(str(GameUiData.GOOD_NAMES.get(g, g))), tr("%d in the chain") % SimTowns.stock(t, g))
+	if not inputs.is_empty():
+		var parts: Array[String] = []
+		for g in inputs:
+			parts.append("%d %s" % [int(inputs[g]), tr(str(GameUiData.GOOD_NAMES.get(str(g), g))).to_lower()])
+		sec.add_child(GameUiStyle.label(tr("Each unit takes %s") % ", ".join(parts), "Caption", true))
+	if SimCoins.structure_paused(w, s):
+		var l := GameUiStyle.label(tr("Closed: the treasury can't pay the upkeep"), "Small", true)
+		l.add_theme_color_override("font_color", GameUiStyle.BERRY)
+		sec.add_child(l)
+
 
 ## "Consecrated", or "Holy site" for a consecrated garden or fountain.
 static func holy_label(s: Structure) -> String:

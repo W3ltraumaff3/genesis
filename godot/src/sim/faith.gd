@@ -206,7 +206,7 @@ static func fine(w: World) -> void:
 	for tid in World.sorted_ids(w.towns):
 		var town: Town = w.towns[tid]
 		var res := SimTowns.residents(w, tid)
-		var mult := mult0 * crowd_factor(res.size())
+		var mult := mult0 * crowd_factor(res.size()) * maxf(0.0, 1.0 + SimProgress.effect(w, town, "faith_income"))
 		for pid in res:
 			ensure_person(w, w.people[pid], all_gods)
 		var raw := town.faith
@@ -451,7 +451,7 @@ static func candidates(w: World, town: Town) -> Array:
 			out.append(["home", speaker.id, hh.id, "We need a roof over our heads", {}])
 		else:
 			var home: Structure = w.structures.get(hh.home_id)
-			if home != null and ms.size() >= int(SimCatalog.building(home.type).get("beds", 0)):
+			if home != null and ms.size() >= SimHomes.beds(home):
 				out.append(["bigger_home", speaker.id, hh.id, "Our family needs a bigger home", {}])
 			if town.population >= 8 and not bool(SimCoverage.home(w, hh.home_id).get("water", false)):
 				out.append(["water", speaker.id, hh.id, "Bring water closer to our home", {}])
@@ -559,7 +559,7 @@ static func _fulfilled(w: World, _town: Town, pe: Dictionary) -> bool:
 			if hh == null or hh.home_id == 0:
 				return false
 			var home: Structure = w.structures.get(hh.home_id)
-			return home != null and SimTowns.members(w, hh).size() < int(SimCatalog.building(home.type).get("beds", 0))
+			return home != null and SimTowns.members(w, hh).size() < SimHomes.beds(home)
 		"water":
 			return hh != null and hh.home_id != 0 and bool(SimCoverage.home(w, hh.home_id).get("water", false))
 	return false

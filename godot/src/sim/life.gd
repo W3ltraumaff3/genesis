@@ -149,6 +149,7 @@ static func _death_roll(w: World, p: Person, r: RandomNumberGenerator) -> String
 		yearly *= SimCatalog.balf("life.sick_factor", 3.0)
 	if SimHooks.has_coverage(w, p.town_id, Vector2i(roundi(p.pos.x), roundi(p.pos.y)), "health"):
 		yearly *= SimCatalog.balf("life.healer_factor", 0.6)
+	yearly *= clampf(1.0 - SimProgress.effect(w, w.towns.get(p.town_id), "health"), 0.2, 1.0)
 	var daily_p := 1.0 - pow(1.0 - clampf(yearly, 0.0, 0.999), 1.0 / float(World.DAYS_PER_YEAR))
 	if roll < daily_p:
 		return "old age" if health >= SimCatalog.balf("life.sick_health", 30.0) else "illness"
@@ -299,7 +300,7 @@ static func birth_chance(w: World, mother: Person, father: Person, hh: Household
 	if hh.home_id == 0 or not w.structures.has(hh.home_id):
 		return {"p": 0.0, "note": "No home for a baby"}
 	var home: Structure = w.structures[hh.home_id]
-	var beds := int(SimCatalog.building(home.type).get("beds", 0))
+	var beds := SimHomes.beds(home)
 	if SimTowns.home_load(w, home.id).x >= beds:
 		return {"p": 0.0, "note": "No room in the home for a baby"}
 	var p := SimCatalog.balf("life.birth_per_day", 0.045)
@@ -321,6 +322,7 @@ static func birth_chance(w: World, mother: Person, father: Person, hh: Household
 	p *= pow(SimCatalog.balf("life.kid_factor", 0.65), float(kids))
 	if SimHooks.has_coverage(w, hh.town_id, home.entrance, "health"):
 		p *= SimCatalog.balf("life.healer_birth_factor", 1.25)
+	p *= maxf(0.0, 1.0 + SimProgress.effect(w, town, "birth"))
 	return {"p": p, "note": ""}
 
 
