@@ -123,7 +123,7 @@ static func from_dict(d: Dictionary) -> World:
 	# Saves from before resource sites: place them now (pure, from terrain and sites).
 	if not d.has("deposits") and d.has("ground"):
 		SimDeposits.generate(w)
-	if d.has("ground") and not d.has("deposits_all"):
+	if d.has("ground") and (not d.has("deposits_all") or not d.has("deposits")):
 		SimDeposits.complete_kinds(w)   # older solo/rival saves: the missing kinds, once
 	SimHistory.publish(w, true, true)   # clients read the published copy (simulation.md §15)
 	return w
