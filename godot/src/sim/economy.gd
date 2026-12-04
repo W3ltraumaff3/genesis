@@ -442,6 +442,8 @@ static func site_bonus(w: World, town: Town, s: Structure, good: String) -> floa
 			m += SimEconData.f("economy.bonus.blessing", 0.5)
 		if _bakery_staffed(w, town) and SimCoverage.covered(w, town.id, "bakery", s.tile + s.footprint / 2):
 			m += SimEconData.f("economy.bonus.bakery", 0.5) + SimProgress.effect(w, town, "bakery")
+	# Resource sites: fertile soil, river power (economy.md §6b.1).
+	m += SimDeposits.bonus(w, s)
 	return m
 
 

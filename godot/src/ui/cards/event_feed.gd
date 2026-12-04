@@ -27,10 +27,15 @@ const ART := {
 	# queue (C1); `_art_for` falls back to an existing card until then.
 	"landmark_done": "landmark_done", "landmark_bonus": "landmark_choice", "research_done": "research_done",
 	"upkeep_unpaid": "petition", "homes_joined": "arrival",
+	# Co-op (ui.md §11c): own card art when the GPU queue (C1) delivered it, else a related card.
+	"cross_town_wedding": "cross_town_wedding", "towns_merged": "festival", "trade_offered": "trade_caravan",
+	"trade_accepted": "trade_caravan", "contract_proposed": "trade_caravan", "contract_started": "trade_caravan",
+	"contract_missed": "petition", "contract_ended": "trade_caravan", "merge_proposed": "festival", "contribution": "trade_caravan",
+	"service_cut": "petition", "trade_declined": "trade_caravan", "trade_expired": "trade_caravan", "merge_declined": "festival",
 }
 ## Card art still being painted: the card shows this one until the file exists.
 const ART_FALLBACK := {"prayer_answered": "petition", "life_goal": "festival", "landmark_done": "tierup",
-	"landmark_choice": "festival", "research_done": "harvest"}
+	"landmark_choice": "festival", "research_done": "harvest", "cross_town_wedding": "wedding", "trade_caravan": "arrival"}
 const GLYPH := {
 	"birth": "baby", "wedding": "ring2", "death": "grave", "funeral": "grave", "feud": "swords", "festival": "sun",
 	"tierup": "crown", "arrival": "wagon", "settlers": "wagon", "harvest": "wheat", "petition": "pray",
@@ -39,13 +44,20 @@ const GLYPH := {
 	"settlers_declined": "wagon", "settlers_moved_on": "wagon", "emigration_warning": "exit", "emigration_cancelled": "smile",
 	"left_town": "exit", "feud_started": "swords", "feud_ended": "heart", "insult": "frown", "crime": "crate", "cemetery": "grave",
 	"player_arrived": "wagon", "player_joined_town": "people",
+	"cross_town_wedding": "ring2", "towns_merged": "people", "trade_offered": "coins", "trade_accepted": "wagon",
+	"contract_proposed": "scroll", "contract_started": "scroll", "contract_missed": "exclaim", "contract_ended": "scroll",
+	"merge_proposed": "people", "contribution": "wagon", "service_cut": "exclaim", "trade_declined": "coins",
+	"trade_expired": "hourglass", "merge_declined": "people",
 	"petition_answered": "pray", "petition_expired": "pray", "goal_fulfilled": "sparkle", "goal_given_up": "frown",
 	"moved_town": "wagon",
 	"landmark_done": "star", "landmark_bonus": "star", "research_done": "book", "upkeep_unpaid": "coins",
 	"homes_joined": "house",
 }
 ## Multiplayer news every player sees as a card, whichever town they look at.
-const NEWS: Array[String] = ["player_arrived", "player_joined_town"]
+const NEWS: Array[String] = ["player_arrived", "player_joined_town", "cross_town_wedding", "towns_merged", "trade_offered",
+	"contract_proposed", "merge_proposed", "contribution"]
+## Co-op kinds that offer "Open trade" on their card.
+const TRADE_KINDS: Array[String] = ["trade_offered", "contract_proposed", "merge_proposed"]
 ## SIM-LIFE kinds that go straight to the chronicle (no card).
 const QUIET: Array[String] = ["insult", "coming_of_age", "left_home", "settlers_declined", "settlers_moved_on",
 	"emigration_cancelled", "cemetery", "settlers_waiting", "landmark_phase", "upgrade_started", "upgraded", "upkeep_paid",
@@ -65,6 +77,13 @@ const FLAVOR := {
 	"festival": "Music, food and dancing: spirits rise and old grudges cool.",
 	"player_arrived": "A new god joins the valley with a town of their own.",
 	"player_joined_town": "Every town site is taken, so they help build an existing town.",
+	"cross_town_wedding": "Both towns celebrate: a little joy for everyone and faith for their gods.",
+	"towns_merged": "One register, one treasury, one store. Both gods keep their followers.",
+	"trade_offered": "Open the Trade window (K) to accept or decline.",
+	"contract_proposed": "Open the Trade window (K) to agree or decline.",
+	"merge_proposed": "Their land touches. Open the Trade window (K) to answer.",
+	"contract_missed": "Check the stores and the treasury of both towns.",
+	"service_cut": "Fill the treasury, or build the service yourself.",
 	"petition_answered": "An answered prayer deepens their faith in you.",
 	"goal_fulfilled": "A dream come true lifts their mood for days.",
 	"landmark_done": "Choose its lasting bonus: economy, people or faith.",

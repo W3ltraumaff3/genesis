@@ -51,3 +51,7 @@ var fee_paid: int = 0
 ## Dense homes (level 5+, stream 5): tenants counted by number, not as
 ## Person objects. Always 0 until that stream lands.
 var tenants: int = 0
+## CO-OP (economy.md §6b): a service building serves linked neighbour towns
+## too while true (set_sharing); materials other towns sent: { town id: { good: n } }.
+var shared: bool = true
+var contributions: Dictionary = {}

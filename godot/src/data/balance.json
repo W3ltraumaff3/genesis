@@ -20,7 +20,10 @@
       "upgrade_started": false,
       "settlers_arrived": false, "wedding_delayed": false, "coming_of_age": false, "left_home": false,
       "insult": false, "crime": false, "festival": false, "upgraded": false, "miracle": false, "caravan": false,
-      "petition_answered": false, "petition_expired": false, "moved_home": false, "moved_town": false, "left_town": false
+      "petition_answered": false, "petition_expired": false, "moved_home": false, "moved_town": false, "left_town": false,
+      "trade_offered": true, "contract_proposed": true, "merge_proposed": true, "cross_town_wedding": true, "towns_merged": true,
+      "trade_accepted": false, "trade_declined": false, "trade_expired": false, "contract_started": false, "contract_missed": false,
+      "contract_ended": false, "contribution": false, "service_cut": false, "merge_declined": false
     },
     "reasons": {
       "settlers_waiting": "settlers at the gate", "player_arrived": "a player arrived", "player_joined_town": "a player joined",
@@ -29,6 +32,8 @@
       "tier_up": "the settlement grew", "goal": "a goal reached", "trader": "a trader arrived", "market_open": "the market opened",
       "scenario_won": "the scenario is won", "scenario_lost": "the scenario is lost", "rivals_won": "a god has won",
       "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads", "valley_complete": "the valley is complete",
+      "trade_offered": "a trade offer", "contract_proposed": "a contract offer", "merge_proposed": "a town wants to grow together",
+      "cross_town_wedding": "a wedding between towns", "towns_merged": "two towns became one",
       "landmark_done": "a landmark is finished", "upkeep_unpaid": "the treasury can't pay the upkeep"
     }
   },

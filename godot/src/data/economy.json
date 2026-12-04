@@ -51,5 +51,33 @@
     "min_tier": 1,
     "min_cart": { "wood": 30, "food": 30 },
     "min_distance": 30
+  },
+  "coop": {
+    "goods": ["food", "goods", "wood", "stone", "tools", "bricks", "steel", "concrete"],
+    "link_max_route": 160,
+    "offer_days": 3,
+    "max_offers": 8,
+    "max_contracts": 6,
+    "max_amount": 999,
+    "max_coins": 9999,
+    "contract": { "hour": 9, "max_every": 30, "max_deliveries": 100, "max_missed": 3 },
+    "deposits": {
+      "kinds": ["clay", "ore", "coal", "sand", "fertile", "river"],
+      "grades": [2, 2, 1, 1, 0, 0],
+      "ring": [0.35, 0.85],
+      "samples": 32,
+      "rich_radius": 5,
+      "poor_radius": 3,
+      "reach": 2,
+      "wild_per_site": 0.5,
+      "yield": [0.0, 0.7, 1.0],
+      "bonus": { "farm_field": "fertile", "mill_bakery": "river", "workshop": "river" },
+      "bonus_value": [0.0, 0.1, 0.2]
+    },
+    "visits": { "per_day": 1, "market": 1, "festival": 3, "friends": 1, "hours": 3.0, "again": 0.6 },
+    "wedding": { "mood": 6.0, "days": 2, "faith": 20.0 },
+    "shared": { "buildings": ["healer", "hospital", "school", "library", "university", "chapel", "cathedral", "aqueduct", "power_plant", "rail_station"], "reach": 1.5, "max_route": 120, "fee_per_home": 1 },
+    "merge": { "days": 3, "slack": 2, "max_radius": 70 },
+    "great_work": { "id": "sky_spire", "share": 0.1 }
   }
 }

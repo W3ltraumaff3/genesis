@@ -636,6 +636,12 @@ func new_world(mode: String, size: int, preset: String, difficulty: String, shot
 			await click(d.towns_seg.button(opt("towns", "own")), "towns " + opt("towns", "own"))
 		if opt("port", "") != "":
 			d.port_edit.text = opt("port", "")
+		# Own towns need a world big enough for every player slot (simulation.md
+		# §11a): keep the slots within what the chosen size holds, so the dialog
+		# accepts the size the scenario asked for (the saved default is 8).
+		if d.max_players != null and d.max_players.value > SimSetup.player_capacity(size):
+			d.max_players.set_value(SimSetup.player_capacity(size))
+			d.max_players.changed.emit(d.max_players.value)
 	var o := d.options()
 	if o["mode"] != mode or int(o["size"]) != size or o["preset"] != preset or o["difficulty"] != difficulty:
 		issue("dialog options differ from the clicks: %s" % o)

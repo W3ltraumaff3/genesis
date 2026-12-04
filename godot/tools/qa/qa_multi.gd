@@ -109,6 +109,7 @@ func host() -> void:
 	d.set_stage("host starts")
 	if bool(g.get("waiting")):
 		var tick0 := d.world().tick
+		await _clear_tips()
 		await d.click_text("Start", u.session_banner)
 		await d.seconds(3.0)
 		if bool(g.get("waiting")) or d.world().tick == tick0:
@@ -123,6 +124,7 @@ func host() -> void:
 	mark("host_paused")
 	await d.shot("host_paused_banner")
 	await wait_mark("client_saw_pause", 60.0)
+	await _clear_tips()
 	await d.click_text("Continue", u.session_banner)
 	await d.seconds(1.0)
 	if int(g.get("speed")) == 0:
@@ -138,7 +140,8 @@ func host() -> void:
 	d.set_stage("host lobby")
 	await d.key(KEY_ESCAPE)
 	if await d.until(func() -> bool: return d.top_screen() is PauseMenu, 3.0, "pause menu"):
-		await d.click_text("Players and invites")
+		await _settle_dialog()
+		await d.click_text("Players")
 		if await d.until(func() -> bool: return d.top_screen() is LobbyPanel, 3.0, "lobby"):
 			await d.seconds(0.5)
 			await d.shot("host_lobby")
@@ -308,6 +311,7 @@ func client(how: String, name: String) -> void:
 			d.issue("client could not place a cottage")
 		await d.shot("client_blueprint")
 	mark("client_built")
+	await _trade_checks()
 	# Chat with a villager: the host answers (AI or fallback).
 	d.set_stage("client chat")
 	var pid := _adult(d.world(), d.my_town())
@@ -361,6 +365,57 @@ func client(how: String, name: String) -> void:
 	await _leave()
 	mark("client_done")
 	await wait_mark("host_done", 120.0)
+
+
+## Co-op (ui.md §11): the Trade window opens with K on a client, its tabs
+## render, and a gift of food to another god's town leaves as a caravan the
+## host simulates (when a road links the towns).
+func _trade_checks() -> void:
+	d.set_stage("client trade")
+	var u := d.ui()
+	await d.key(KEY_K)
+	await d.seconds(1.0)
+	if not u.trade.visible:
+		d.issue("K did not open the Trade window on a client")
+		return
+	await d.shot("client_trade_offers")
+	var w := d.world()
+	var mine := u.trade.my_towns(w)
+	var target := 0
+	for tid in World.sorted_ids(w.towns):
+		if not mine.has(int(tid)) and not mine.is_empty() and SimTrade.connected(w, w.towns[mine[0]], w.towns[tid]):
+			target = int(tid)
+			break
+	if mine.is_empty() or target == 0:
+		d.note("no road-linked town of another god yet: gift skipped (%d own towns)" % mine.size())
+	else:
+		u.trade.offer_from = mine[0]
+		u.trade.offer_to = target
+		u.trade.offer_give = "food"
+		u.trade.offer_give_n = 5
+		u.trade.offer_want = ""
+		u.trade.offer_want_n = 0
+		u.trade.show_tab(0)
+		await d.frames(3)
+		if not bool(u.trade.last_check.get("ok", false)):
+			d.issue("gift refused on the replica: %s" % u.trade.last_check.get("reason", ""))
+		else:
+			var before := w.caravans.size()
+			await d.click_text("Send gift", u.trade)
+			if await d.until(func() -> bool:
+				for c in d.world().caravans:
+					if str(c.get("kind", "")) == "deal":
+						return true
+				return false, 20.0, "gift caravan on the road"):
+				d.note("gift caravan replicated (%d -> %d caravans)" % [before, d.world().caravans.size()])
+	for t in [2, 3, 4]:
+		u.trade.show_tab(t)
+		await d.seconds(0.6)
+		await d.shot("client_trade_tab_%d" % t)
+	await d.key(KEY_K)
+	await d.seconds(0.5)
+	if u.trade.visible:
+		d.issue("K did not close the Trade window")
 
 
 ## MP-START: own towns (rivals, co-op "own town per player") come with the
@@ -542,7 +597,36 @@ func _leave() -> void:
 	await d.key(KEY_ESCAPE)
 	if not await d.until(func() -> bool: return d.top_screen() is PauseMenu, 3.0, "pause menu"):
 		return
-	await d.click_text("Leave to main menu")
-	await d.frames(5)
+	await _settle_dialog()
+	# The pause menu grew a "Support the game" entry: click the menu's own
+	# Leave button rather than searching by text.
+	var pm := d.top_screen() as PauseMenu
+	var leave: Control = pm.buttons.get("menu") if pm != null else null
+	if leave != null:
+		await d.click(leave, "Leave to main menu")
+	else:
+		await d.click_text("Leave to main menu")
+	if not await d.until(func() -> bool: return not (d.top_screen() is PauseMenu), 3.0, "leave confirmation"):
+		return
+	if d.top_screen() is MainMenu:
+		return
+	await _settle_dialog()
 	await d.click_text("Leave")
 	await d.until(func() -> bool: return d.top_screen() is MainMenu, 10.0, "main menu after leaving")
+
+
+## A contextual tip box can sit over the session banner: dismiss it ("Got it")
+## like a player would before clicking the banner.
+func _clear_tips() -> void:
+	var u := d.ui()
+	var tips: TutorialTips = u.tutorial.tips if u != null and u.tutorial != null else null
+	if tips == null or not tips.is_visible_in_tree() or tips.current == "":
+		return
+	await d.click(tips.ok_button, "Got it (tip)")
+	await d.frames(3)
+
+
+## Shell dialogs open with a short scale tween; wait until it has settled so the
+## click lands on the button's final position.
+func _settle_dialog() -> void:
+	await d.seconds(UiTokens.SLOW + 0.15)

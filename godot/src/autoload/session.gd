@@ -58,6 +58,11 @@ const COMMAND_PERMS := {
 	"set_speed_lock": "admin", "skip_to_morning": "admin", "cancel_skip": "admin",
 	# ECON (economy.md §7, faith_and_goals.md §3).
 	"configure_world": "admin", "send_founders": ["found", "spend"], "answer_petition": "powers",
+	# Co-op (economy.md §6b.7); SIM also checks that the player is a god of the town.
+	"offer_trade": "spend", "accept_trade": "spend", "decline_trade": "spend", "cancel_trade": "spend",
+	"propose_contract": "spend", "accept_contract": "spend", "cancel_contract": "spend", "contribute": "spend",
+	"set_sharing": "build", "propose_merge": ["build", "spend"], "accept_merge": ["build", "spend"],
+	"cancel_merge": ["build", "spend"],
 	# The host's AI choosing a villager's life goal (ai.md §12.2): never a client.
 	"choose_life_goal": "admin",
 }

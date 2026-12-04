@@ -143,6 +143,8 @@ static func status_text(w: World, s: Structure) -> String:
 		tag = " · phase %d of %d: %s" % [s.phase + 1, ph.size(), str((ph[clampi(s.phase, 0, ph.size() - 1)] as Dictionary).get("name", ""))]
 	if not short.is_empty() and s.progress >= material_fraction(s) - EPS:
 		return "Waiting for " + ", ".join(short) + tag
+	if s.progress >= 1.0 - EPS and not SimContrib.may_finish(w, s):
+		return SimContrib.waiting_text(w, s)   # the Great Work's parts (economy.md §6b.4)
 	return "Building (%d%%)" % int(s.progress * 100.0) + tag
 
 
@@ -274,6 +276,9 @@ static func add_work(w: World, s: Structure, hours: float) -> bool:
 	if cap >= 1.0 and s.progress >= 1.0:
 		if s.phase < phases(s).size() - 1:
 			_next_phase(w, s)
+			return false
+		# The Great Work waits for every town's part (economy.md §6b.4).
+		if not SimContrib.may_finish(w, s):
 			return false
 		_complete(w, s)
 		return true

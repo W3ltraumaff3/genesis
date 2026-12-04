@@ -44,6 +44,8 @@ const BUILDING_GLYPH := {
 	"sand": "stone", "wool": "crate", "coal": "stone", "knowledge": "book", "knowledge_book": "book", "research": "book",
 	"upgrade_home": "up", "join_homes": "house", "auto_upgrade": "up",
 	"landmark_bonus_economy": "coins", "landmark_bonus_people": "smile", "landmark_bonus_faith": "faith",
+	# Co-op (ui.md §11c): painted icons from the GPU queue (I2); glyphs until then.
+	"trade_offer": "coins", "contract": "scroll", "trade_caravan": "wagon", "deposit": "magnifier",
 }
 
 # Colour keys used by glyph shapes.

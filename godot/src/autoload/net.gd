@@ -18,7 +18,9 @@ extends Node
 ##    petition_text).
 ## 9: World.history (the valley's record for the book and the finale) in the
 ##    world meta.
-const PROTOCOL_VERSION := 9
+## 10: co-op state (deposits, deals, contracts, merges, shared services,
+##    contributions, caravan kinds, co-op commands; economy.md §6b).
+const PROTOCOL_VERSION := 10
 ## Commands Net hands to Game.control_command (after the Session admin check):
 ## the clock is host state, not simulation state.
 const CLOCK_COMMANDS: Array[String] = ["set_speed", "pause", "resume", "start_game", "set_speed_lock", "skip_to_morning",

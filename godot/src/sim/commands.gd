@@ -53,9 +53,12 @@ const REASONS := {
 	"coming_later": "Comes with a later update",
 	"needs_tech": "Needs research first",
 	"landmark_built": "The town already has this landmark",
-	"needs_clay": "Needs clay: build near water",
-	"needs_ore": "Needs iron ore: build near rock",
-	"needs_sand": "Needs sand: build close to a river or lake",
+	"needs_clay": "Needs a clay deposit nearby (overlay Deposits)",
+	"needs_ore": "Needs an iron ore deposit nearby (overlay Deposits)",
+	"needs_sand": "Needs a sand deposit nearby (overlay Deposits)",
+	"needs_coal": "Needs a coal deposit nearby (overlay Deposits)",
+	"needs_fertile": "Needs fertile soil nearby (overlay Deposits)",
+	"needs_river": "Needs river power nearby (overlay Deposits)",
 	"unknown_tech": "Unknown research",
 	"tech_known": "Already known",
 	"tech_locked": "This research comes with a later stage",
@@ -186,6 +189,8 @@ static func validate(w: World, player: int, cmd: Dictionary) -> Dictionary:
 		return fail("unknown_player")
 	if SimEconCommands.handles(str(c["type"])):
 		return _econ_validate(w, player, cmd)
+	if SimCoop.handles(str(c["type"])):
+		return SimCoop.validate(w, player, cmd)   # co-op (economy.md §6b)
 	if SimHistory.handles(str(c["type"])):
 		return SimHistory.validate_command(w, player, SimHistory.normalize(cmd))
 	match str(c["type"]):
@@ -296,6 +301,11 @@ static func execute(w: World, player: int, cmd: Dictionary) -> Dictionary:
 	var c := normalize(cmd)
 	if SimEconCommands.handles(str(c["type"])):
 		return _econ_execute(w, player, cmd)
+	if SimCoop.handles(str(c["type"])):
+		var co := SimCoop.execute(w, player, cmd)
+		if bool(co["ok"]):
+			w.command_log.append({"tick": w.tick, "player": player, "cmd": SimCoop.normalize(cmd)})
+		return co
 	if SimHistory.handles(str(c["type"])):
 		var hc := SimHistory.normalize(cmd)
 		var hr := SimHistory.execute_command(w, player, hc)
@@ -385,7 +395,7 @@ static func _may_act(w: World, player: int, town: Town) -> bool:
 		return false
 	if w.mode == "rivals":
 		# Their own town, or the town they joined as a builder (world full).
-		return town.founder_player == player or int(w.player_homes.get(player, 0)) == town.id
+		return town.founder_player == player or int(w.player_homes.get(player, 0)) == town.id or town.co_gods.has(player)
 	return true
 
 
@@ -395,6 +405,8 @@ static func _check_found(w: World, player: int, c: Dictionary) -> Dictionary:
 		return fail("no_site")
 	if SimSetup.is_reserved(w, site):
 		return fail("site_reserved")
+	if SimMerge.site_absorbed(w, site):
+		return fail("site_taken")
 	for tid in w.towns:
 		var t: Town = w.towns[tid]
 		if t.site_id == site:

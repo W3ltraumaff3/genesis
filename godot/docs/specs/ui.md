@@ -245,6 +245,24 @@ Tests: `tests/godot/test_ui_miracle_targets.gd` (target follows the selection an
 
 Tests: `tests/godot/test_ui_faith.gd` (palette entries and visibility per mode, prices from `SimPowers.cost` with the tier multiplier, every mapped reason, cap display text and bar levels, inspector marks, a bless-the-town and consecrate command sent through the panel).
 
+## 11c. Co-op: trade, deposits, valley (economy.md §6b)
+
+**Trade window** (`src/ui/hud/trade_window.gd`, `TradeWindow`, a `UiWindow` like the register; key `K` (`T` is Research), a "Trade" button in the bottom-right quick bar (hidden on narrow screens, where the build bar needs the room), also from the world map). Sections (tabs as `TabPill`s):
+- **Offers:** a composer ("Offer from <my town> to <town>: give [amount] [good] for [amount] [good|coins]", gift when the price is 0) validated live against the replica (`SimDeals.check_offer`, the simulation's reason under it); lists of offers to my towns (Accept / Decline, disabled with the reason when unfunded) and from my towns (Cancel). Every row: icon `trade_offer`, the towns and their gods' colours, "40 bricks for 10 steel", expiry ("2 days left").
+- **Contracts:** a composer ("Send 20 food every 5 days for 30 coins", supplier and buyer) and the list (proposed: Accept / Cancel; active: next delivery, done/missed, Cancel), icon `contract`.
+- **Caravans:** every caravan on the road with what it carries, from, to and the arrival time; clicking one focuses the camera on it.
+- **Towns:** every town with its god (colour, "you"), stage, population, deposits (rich/poor icons), linked or not ("12 tiles by road", "no road yet"), and for touching linked towns "Merge…" (a dialog for the name; incoming proposals Accept / Decline).
+- **Valley:** the valley stage, each active town's stage, and the Great Work's parts (who has contributed, who is still missing).
+Goods use `GameUiData.GOOD_NAMES` and `UiIcons` (fallback glyphs when `assets/icons/<id>.png` is missing); amounts are steppers (1..999). The window works the same on hosts and clients (commands through `GameUi.submit`; NET permission `spend`, else every button is disabled with "The host has not allowed you to spend").
+
+**Deposits on the map.** Overlay "Deposits" in the overlay bar (`overlay_grids.gd`): every deposit patch as a tinted disc (clay ochre, ore rust, coal charcoal, sand pale yellow, fertile green, river power blue; rich solid, poor hatched) with its icon. The world map draws small deposit markers per site and lists a site's deposits ("Rich: clay, ore · Poor: sand, coal · None: fertile, river power") in the founding dialogs and in a site's tooltip. The build ghost of a chain building shows `needs_clay` etc. as its reason.
+
+**Cross-town people.** The register's People and Households tabs show all towns' people when "All towns" is picked and add the town in a column; the family tree shows relatives in other towns with their town under the name; the inspector lists the partner's or parents' town when it differs. Nudge hearts lists singles of linked towns, the town shown in the row ("Ben Miller, 26 · of Oakford · ...").
+
+**Buildings.** The inspector of a service building that can be shared shows "Shared with neighbours" (a toggle, `set_sharing`) and the towns it serves; a site of another town shows "Send materials…" (`contribute`), and contributions ("Oakford sent 30 stone") in its Status.
+
+Tests: `tests/godot/test_ui_coop_people.gd` (nudge partners from a linked town, register, family tree and inspector naming other towns, the sharing toggle, Send materials, the deposits overlay and key, world map deposit texts, valley stage, Trade button) and `tests/godot/test_ui_coop.gd` (trade window builds for host and client, composer validation texts, accept/decline/cancel commands, contract rows, caravans list, towns tab with deposits and merge, valley tab; overlay legend; nudge partners from a linked town).
+
 ## 11b. Living villagers: life goals and bubbles (stream AILIFE)
 
 **Life goals in the register and the inspector.** The register's People tab has a **Dream** column (`PeopleTab.Col.GOAL`, sortable): the goal's short text ("To marry", "A home of their own", "Make peace with the Smiths"), "Deciding…" while an offer is pending, empty otherwise; its tooltip gives the long text, how long they have held it and the last fulfilled or abandoned dream. The person inspector shows a **Dream** section under Happiness: the goal text with a small progress hint (`GameUiData.goal_hint`: "Courting Ben", "Wants the free slot at the bakery", "The Smiths' feud: heat 40") and the last outcome ("Day 12: dream came true: married Ben"). Text comes from `SimLifeGoals.text(w, p)` and `SimLifeGoals.hint(w, p)` so the register, inspector, AI prompts and fallbacks agree.

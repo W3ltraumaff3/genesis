@@ -145,6 +145,8 @@ static func start_sites(w: World, count: int) -> Array[int]:
 	for tid in World.sorted_ids(w.towns):
 		var t: Town = w.towns[tid]
 		taken[t.site_id] = true
+		for m in t.merged_from:
+			taken[int(m.get("site", -1))] = true
 		centers.append([t.center, t.radius])
 	var order: Array = []
 	for s in w.town_sites:
