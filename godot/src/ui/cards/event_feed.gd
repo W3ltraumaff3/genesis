@@ -295,6 +295,21 @@ static func make(kind: String, tick: int, town: int, title: String, text: String
 		"actionable": false, "actions": []}
 
 
+## A prayer reaction's title from its data, so every line of a batched card
+## ("2 prayers were answered") names the villager and quotes them:
+## 'Ada Webb thanks the god: "..."' / 'Ada Webb sighs: "..."'. "" otherwise.
+static func _prayer_words(w: World, kind: String, e: Dictionary, people: Array) -> String:
+	if not (kind in ["petition_answered", "petition_expired"]) or people.is_empty() or w == null:
+		return ""
+	var d: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}
+	var words := str(d.get("thanks" if kind == "petition_answered" else "sigh", "")).strip_edges()
+	var p: Person = w.people.get(int(people[0]))
+	if words == "" or p == null:
+		return ""
+	var fmt := tr_("%s thanks the god: \"%s\"") if kind == "petition_answered" else tr_("%s sighs: \"%s\"")
+	return fmt % [SimEvents.full_name(p), words]
+
+
 ## Card from a SIM-LIFE event dictionary.
 static func from_event(w: World, e: Dictionary) -> Dictionary:
 	var kind := str(e.get("kind", e.get("type", ""))).to_lower()
@@ -314,6 +329,9 @@ static func from_event(w: World, e: Dictionary) -> Dictionary:
 		text = tr_(str(FLAVOR.get(kind, "")))
 	if title == "":
 		title = _default_title(w, kind, people)
+	var said := _prayer_words(w, kind, e, people)
+	if said != "":
+		title = said
 	if title == "" and text == "":
 		return {}
 	var card := make(kind, int(e.get("tick", w.tick)), int(e.get("town", 0)), title, text, people)
