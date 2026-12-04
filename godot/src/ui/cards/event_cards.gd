@@ -37,13 +37,13 @@ const BATCH_TITLES := {
 	"goal": "%d goals reached", "first_built": "%d new kinds of buildings stand", "left_town": "%d families left",
 	"feud_ended": "%d feuds ended", "upgraded": "%d buildings were upgraded", "upgrade_started": "%d upgrades began",
 	"caravan": "%d caravans set out", "miracle": "%d miracles", "crime": "%d thefts", "trader": "%d traders arrived",
-	"arrival": "%d families arrived", "moved_home": "%d families moved house", "moved_town": "%d families moved here",
+	"arrival": "%d families arrived", "goal_fulfilled": "%d dreams came true", "moved_home": "%d families moved house", "moved_town": "%d families moved here",
 }
 ## Card priority by kind (lower comes first); decisions are always 0.
 const PRIORITY := {
 	"death": 1, "emigration_warning": 1, "left_town": 1, "crime": 1, "feud_started": 1, "petition_expired": 1,
 	"scenario_lost": 1, "fire": 1, "disaster": 1, "outbreak": 1, "leaving": 1,
-	"petition": 2, "player_arrived": 2, "player_joined_town": 2,
+	"petition": 2, "petition_answered": 2, "player_arrived": 2, "player_joined_town": 2, "goal_fulfilled": 3,
 	"tierup": 3, "tier_up": 3, "scenario_won": 3, "rivals_won": 3, "wedding": 3, "birth": 3, "goal": 3,
 }
 const DEFAULT_PRIORITY := 4
@@ -572,6 +572,25 @@ func _add_actions(card: Dictionary, row: HBoxContainer) -> void:
 			b.tooltip_text = tr("Ends the feud if both sides trust you enough") if type != "" else tr("Mediation arrives with the faith update")
 			row.add_child(GameUiStyle.button(tr("Later"), "SecondaryButton", func() -> void: dismiss(key)))
 			row.add_child(b)
+		"petition":
+			# A prayer card answers like its row in Miracles -> Prayers: the
+			# matching miracle opens aimed, nothing is cast before the pick.
+			var pet := prayer_of(card)
+			if card.has("batch") or pet == 0:
+				row.add_child(GameUiStyle.button(tr("Later"), "SecondaryButton", func() -> void: dismiss(key)))
+				row.add_child(GameUiStyle.button(tr("See prayers"), "PrimaryButton", func() -> void:
+					ui.powers.open_prayers()
+					dismiss(key)))
+			else:
+				var plan := MiracleTargets.petition_plan(ui.world(), ui.player_id(), ui.town_id, SimFaith.find_petition(ui.world(), pet))
+				row.add_child(GameUiStyle.button(tr("Later"), "SecondaryButton", func() -> void: dismiss(key)))
+				var ab := GameUiStyle.button(tr("Answer"), "PrimaryButton", func() -> void:
+					ui.powers.answer_prayer(pet)
+					dismiss(key))
+				ab.name = "CardAnswer"
+				ab.disabled = bool(plan["deed"]) or not bool(plan["ok"])
+				ab.tooltip_text = str(plan["reason"]) if ab.disabled else tr("Opens the miracle that answers it, ready to cast")
+				row.add_child(ab)
 		_:
 			var people: Array = card.get("people", [])
 			if not people.is_empty():
@@ -580,6 +599,22 @@ func _add_actions(card: Dictionary, row: HBoxContainer) -> void:
 					ui.select_person(first)
 					dismiss(key)))
 			row.add_child(GameUiStyle.button(tr("OK"), "PrimaryButton", func() -> void: dismiss(key)))
+
+
+## The open prayer a petition card is about (its petitioner's newest), 0 if none.
+func prayer_of(card: Dictionary) -> int:
+	var people: Array = card.get("people", [])
+	var w := ui.world() if ui != null else null
+	if people.is_empty() or w == null:
+		return 0
+	var t: Town = w.towns.get(int(card.get("town", ui.town_id)))
+	if t == null:
+		return 0
+	var best := 0
+	for pe in SimFaith.open_petitions(t):
+		if int(pe["person"]) == int(people[0]) and int(pe["id"]) > best:
+			best = int(pe["id"])
+	return best
 
 
 func _answer(card: Dictionary, type: String, yes: bool) -> void:

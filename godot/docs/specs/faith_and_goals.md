@@ -70,22 +70,31 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 - **Rival gods** (`tools/balance_rivals.gd -- gods=3 years=20 days=120`): pools 150-1 100 at day 120, devotee shares 29-37 %, still contested.
 - **Early game unchanged:** `balance_econ` Normal greedy (60 days): 6 -> 59 people, Village, 2 000 faith earned and 1 900 spent (before: 6 -> 63, 1 770 / 1 710); pools stay under 60 % of the cap until the Village tier.
 
-## 4. Petitions
+## 4. Petitions (prayers to answer)
 
-`Town.petitions: Array[Dictionary]` `{id, kind, text, person, household, god, created, expires, state ("open"|"answered"|"fulfilled"|"expired"|"declined"), cost, power}`. At most `faith.max_petitions` open per town; new ones once a day at the town's petition hour (stream `faith`; `SimFaith.petition_hour`: 08:00-17:00, from the town id and the day, so prayers and their expiry two days later do not all land in one morning hour; 07:00 on the day an old save is loaded on and on a new world's first day) from real needs:
+`Town.petitions: Array[Dictionary]` `{id, kind, text, person, household, god, created, expires, state ("open"|"answered"|"fulfilled"|"expired"|"declined"), cost, power, urgency, data}`. `data` names the people and places the prayer is about (`target` person or field, `other` suggested partner, `feud`, `workplace`, `lost`). At most `faith.max_petitions` (3) are open per town, so the list stays readable. New ones come once a day at the town's petition hour (stream `faith`, chance `faith.petition_chance + population/60`; `SimFaith.petition_hour`: 08:00-17:00, from the town id and the day, so prayers and their expiry two days later do not all land in one morning hour; 07:00 on the day an old save is loaded on and on a new world's first day): of the candidates without an open prayer of the same kind for the same household (`partner`, `work`, `grief`: the same person), the **most urgent** wins (`ailife.json petitions.urgency`), a random one among equals. Candidates from real state (`SimFaith.candidates` plus `SimPetitions.candidates`):
 
-| kind | condition | text | answer |
-|---|---|---|---|
-| `heal` | a person with health < 50 | "Heal my mother, Ada" | `power_heal` effect |
-| `hunger` | a household with an empty pantry and food < 2 days | "Our children are hungry" | `power_provide` 6 food |
-| `home` | a homeless household | "We need a roof over our heads" | fulfilled by housing |
-| `bigger_home` | household fills every bed | "Our family needs a bigger home" | fulfilled by moving |
-| `water` | home without water coverage | "Bring water closer to our home" | fulfilled by coverage |
-| `harvest` | a farm field with fertility < 0.5 | "Let our fields grow" | `power_bless_field` |
-| `marriage` | a couple | "Bless the marriage of Ada and Tom" | inspire both (15) |
-| `inspire` | a person with happiness < 40 | "Give me strength" | `power_inspire` |
+| kind | condition | text (template) | urgency | answered by (`power`) |
+|---|---|---|---|---|
+| `heal` | a person with health < 50 | "Heal Ada, please" | 5 | `power_heal` on `data.target` |
+| `hunger` | a household with an empty pantry and food < 2 days | "Our family is hungry" | 5 | `power_provide` to the household |
+| `home` | a homeless household | "We need a roof over our heads" | 4 | fulfilled by housing |
+| `grief` | partner, parent or child died in the last `petitions.grief_days` (3) days | "Comfort me, I miss Tom" | 4 | `power_inspire` (or `power_heal`) on the mourner |
+| `feud` | the household is in a feud with heat >= `petitions.feud_heat` (25); its eldest adult prays | "End the quarrel between us and the Smiths" | 3 | `power_mediate` of `data.feud` |
+| `inspire` | a person with happiness < 40 | "Give me strength, I am losing heart" | 3 | `power_inspire` |
+| `work` | an adult who can work without a job (not a builder), or whose life goal is `trade` / `open_shop`, and a finished workplace in town (`data.workplace`: the goal's target, else free slots first, nearest) | "Give me honest work at the bakery" | 3 | `power_command` of the petitioner |
+| `harvest` | a farm field with fertility < 0.5 | "Let our field grow" | 2 | `power_bless_field` |
+| `partner` | an adult free to court (`SimSocial.can_court`) without a courtship under way, social need < 70 or older than 24, and someone in town they could marry (`data.other`: best mutual affection, then id) | "Send me someone to share my life with" | 2 | `power_nudge_hearts` with the petitioner |
+| `water` | home without water coverage | "Bring water closer to our home" | 2 | fulfilled by coverage |
+| `bigger_home` | household fills every bed (`SimHomes.beds`: level and joined lots count) | "Our family needs a bigger home" | 2 | fulfilled by more beds: upgrading the home (`Structure.level`), joining it with a neighbour, or moving; the Prayers row says "their home can be upgraded now" when `SimHomes.upgrade_fail` is empty |
+| `child` | a married couple in one household, the mother of fertile age, room for a baby (`SimLife.birth_chance` > 0), fewer than 3 children | "Bless us with a child" | 1 | `power_inspire` on either partner; both also get "Hoping for a child" (+8 mood, 2 days), which raises the birth chance |
+| `marriage` | a couple | "Bless the marriage of Ada and Tom" | 1 | `power_inspire` on either |
 
-`answer_petition {petition, decline?}`: grant pays the cost and applies the effect; decline closes it (devotion -3). Fulfilled-by-deed petitions close automatically when the condition is met before expiry. Answered or fulfilled: petitioner devotion +`faith.petition_devotion` (15), household +6, and a memory. Expired (after `faith.petition_days`): petitioner and household devotion -5, god_resentment +3.
+**Answering with a miracle.** Every successful power command that matches an open prayer (its `power` and the person, household, field or feud in `data`) answers it (`SimPetitions.on_power`, called at the end of `SimPowers.execute`; a command carrying the prayer's id as `petition` answers that prayer first). The normal power rules and prices apply: the player still casts it, and nudge hearts answers the prayer whether or not the pair takes the hint. `answer_petition {petition, decline?}` stays for the old grant kinds (heal, hunger, harvest, marriage, inspire: pays the cost and applies the effect; other miracle kinds answer `use_miracle`, building kinds `needs_deed`) and declines any kind (devotion -3). Fulfilled-by-deed prayers close automatically when the condition is met before expiry.
+
+**Pacing.** A miracle that answers a prayer closes it at once. A prayer fulfilled by life (a house built, a wedding) is closed in its own hour slot (`(hour + id) % SimPetitions.THANKS_EVERY == 0`, every 2 hours; it cannot expire while waiting), so one big moment does not pile its thanks and the town goals they complete into a single minute.
+
+**Reactions.** Answered or fulfilled: petitioner devotion +`faith.petition_devotion` (15), household +6, mood "Prayer answered" +10 for a day, the memory "The god answered my prayer for a partner" (the kind's words, `SimPetitions.WHAT`), and the event `petition_answered` "Ada thanks the god: <thanks>" with `data {petition, kind, state, thanks}` (a template per kind; the AI may re-word it for display, ai.md §12.1). Expired (after `faith.petition_days`): petitioner and household devotion -5, god_resentment +3, the petitioner's mood "Prayer unanswered" -4 for a day and the memory "The god did not answer my prayer for ...", event `petition_expired` with `data {petition, kind, state, sigh}`.
 
 ## 5. Stages, landmarks and milestone goals
 
@@ -121,3 +130,26 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 - **Builders:** `SimHooks.may_work_on(w, person, structure)` is false in rival gods when the structure belongs to a god (`owner_player != 0`) other than the person's congregation; roads, markets and the town's own starting buildings (owner 0) are shared. `SimConstruction.plan_task` skips such sites.
 - **Win conditions:** `World.rivals = {win: "tier"|"devotees"|"open", years, winner, reason}` (set with `configure_world {rivals_win, rivals_years}`): first god whose town reaches the town stage (stage 5), or the most devotees after `years` years. `winner` stays 0 in open play.
 - Powers on people work in any town (poaching believers); building commands stay limited to the god's own towns (SIM).
+
+## 8. Life goals (ambitions, stream AILIFE)
+
+`src/sim/life_goals.gd` (`SimLifeGoals`), values in `src/data/ailife.json goals`. Every adult or elder may hold one ambition: `Person.life_goal = {id, target, base, since, until, by ("sim"|"ai")}` (empty = none), `Person.goal_offer = {options: [{id, target, score}], until}` while a choice is pending, `Person.goal_history` (the last 6 `{id, state, tick}`). All three are saved and synced.
+
+**Offers.** At 08:00 of each town's hourly pass, up to `offers_per_day` (3) residents without a goal or offer get an offer (adults and elders, not leaving, `cooldown_days` (2) after their last goal ended; ascending id from a day-dependent offset so everyone gets a turn). The offer is the whitelist of ambitions that fit their state right now, each with a SIM utility `score`:
+
+| id | offered when | target | nudge while held | fulfilled when |
+|---|---|---|---|---|
+| `marry` | `SimSocial.can_court` | crush (`SimSocial.crush_of`) or 0 | +`court_bonus` (0.6) affection per hour of contact with another single | married |
+| `child` | married, partner alive in the same household, mother of fertile age, fewer than 3 children | partner | birth chance x `birth_factor` (1.3) | a child of theirs is born after `since` |
+| `trade` | can work, not a builder; unemployed, or another kind of workplace in town | a workplace (free slot first) | at 08:00 with `switch_chance` (0.35) they take the target's free slot | they work at a workplace of another type than `base` (any, when they had none) |
+| `own_home` | household camping, or an adult of 20+ living with their parents | 0 | - | their household has a home and no parent of theirs lives in it |
+| `make_peace` | household in a feud | feud id | that feud cools `peace_cooling` (3) extra per day | the feud ended |
+| `open_shop` | the market runs (`SimEconomy.market_on`: a finished market, market-town stage, with a merchant) and a market or tavern has a merchant job, not a merchant yet | that building | as `trade` | profession `merchant` |
+| `move_town` | eldest adult of the household, another town connected by road (`SimTrade.connected`; rival towns only if open to trade) with free beds for the household | town id | at 08:00 with `move_chance` (0.25) the household moves there (`SimTrade.relocate`, event `moved_town`) | living in another town than `base` |
+| `town_stage` | a next stage is open (`SimGoals.tier_progress(w, town).next >= 0`) | town id | - (the hint names the first unmet stage requirement, e.g. "needs founders' totem to become a hamlet") | the town's tier (`Town.tier`, stage index) is above `base` |
+
+Scores: a base per id (`ailife.json goals.scores`) plus temperament (sociable for marry, kind for child and make_peace, diligent for trade, curious for move_town and open_shop) and situation (a crush, being unemployed or camping weigh more). After `offer_hours` (4) without a valid `choose_life_goal`, the SIM takes the best score (ties: list order). `choose_life_goal {person, goal}` (player 0 only, `system_only` otherwise; codes `no_person`, `no_offer`, `not_offered`) takes an offered id: the host's AI picks this way (ai.md §12.2). Either way a memory "I dream of marrying" follows and the event `goal_set` (quiet: chronicle only).
+
+**Resolution (hourly).** Fulfilled (announced in the person's own hour slot, `SimLifeGoals.resolves_at`: `(hour + id) % 3 == 0`, so a wedding or birth that fulfils several dreams does not pile up its cards): event `goal_fulfilled` "Ada's dream came true: she is married" (a partner who dreamed the same marry/child dream shares the one event: "... Ben dreamed it too."), memory "My dream came true: ...", mood "A dream come true" +12 for 48 h, devotion +3 to their congregation. Given up after `days` (8) or when it became impossible (partner died, feud households gone, target town gone, too old to court): event `goal_given_up`, memory "I gave up on ...", mood "Gave up a dream" -5 for 24 h. Both are written to `goal_history`. The `trade` and `open_shop` goals also make a `work` prayer candidate, so a villager who wants another job may pray for it.
+
+Tests: `tests/godot/test_sim_life_goals.gd` (whitelist per state, utility fallback at the deadline, `choose_life_goal` validation, fulfilment and give-up, nudges, determinism and save/load) and `tests/godot/test_sim_petitions.gd` (every new prayer kind from real state, urgency pick and cap, answers by matching powers, reactions, expiry).

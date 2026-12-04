@@ -88,6 +88,12 @@ var choice_options: Array[Dictionary] = []
 var choice_menu: PopupMenu
 var _choice_power: Dictionary = {}
 var _choice_target: Dictionary = {}
+## The chooser offers "Pick on the map…" (second-target lists, not prayer answers of one-target powers).
+var _choice_map := true
+## The last prayer plan Answer built (MiracleTargets.petition_plan; tests).
+var last_plan: Dictionary = {}
+## Prayer texts asked from the host once (client), by "id:state".
+var _asked_texts: Dictionary = {}
 var _target_chip: PanelContainer
 var _target_pic: TextureRect
 var _target_name: Label
@@ -260,6 +266,14 @@ func _on_open() -> void:
 			ui.world_map.close()
 	_sig = ""
 	refresh()
+
+
+## Opens the panel on the Prayers tab (prayer cards that hold several prayers).
+func open_prayers() -> void:
+	visible = true
+	_tab_prayers.button_pressed = true
+	_tab_prayers.pressed.emit()
+	_on_open()
 
 
 ## Opens the panel with `pid` selected as the miracle target (the register's
@@ -772,6 +786,7 @@ func _offer(d: Dictionary, target: Dictionary, tc: Dictionary) -> void:
 		choice_options.append(o)
 	_choice_power = d
 	_choice_target = target
+	_choice_map = true
 	_show_choice(w)
 
 
@@ -794,9 +809,10 @@ func _show_choice(w: World) -> void:
 		var idx := m.get_item_index(i)
 		m.set_item_disabled(idx, not bool(o["ok"]))
 		m.set_item_tooltip(idx, str(o.get("tip", "")) if bool(o["ok"]) else str(o["reason"]))
-	m.add_separator()
-	m.add_icon_item(UiIcons.glyph("map", 32), tr("Pick on the map…"), CHOICE_MAP)
-	m.set_item_icon_max_width(m.get_item_index(CHOICE_MAP), 22)
+	if _choice_map:
+		m.add_separator()
+		m.add_icon_item(UiIcons.glyph("map", 32), tr("Pick on the map…"), CHOICE_MAP)
+		m.set_item_icon_max_width(m.get_item_index(CHOICE_MAP), 22)
 	if not is_inside_tree():
 		return
 	var scale := ui.scale.x if ui != null else 1.0
@@ -1012,8 +1028,16 @@ func petitions(w: World) -> Array[Dictionary]:
 				continue
 			var need := str(d.get("kind", d.get("need", "")))
 			out.append({"id": d.get("id", 0), "person": int(d.get("person", d.get("person_id", 0))), "need": need,
-				"text": str(d.get("text", "")), "power": _power_for(need), "derived": false, "cost": int(d.get("cost", -1)),
-				"expires": int(d.get("expires", d.get("expires_tick", 0)))})
+				"kind": need, "text": str(d.get("text", "")), "power": _power_for(need), "derived": false, "cost": int(d.get("cost", -1)),
+				"expires": int(d.get("expires", d.get("expires_tick", 0))), "urgency": int(d.get("urgency", SimPetitions.urgency(need))),
+				"data": d.get("data", {}), "state": state, "household": int(d.get("household", 0))})
+		# Most urgent first, then the one that runs out soonest.
+		out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if int(a["urgency"]) != int(b["urgency"]):
+				return int(a["urgency"]) > int(b["urgency"])
+			if int(a["expires"]) != int(b["expires"]):
+				return int(a["expires"]) < int(b["expires"])
+			return str(a["id"]) < str(b["id"]))
 		return out
 	if t == null:
 		return out
@@ -1050,18 +1074,87 @@ static func _power_for(need: String) -> String:
 	return ""
 
 
+## Prayers of the selected town settled in the last day (answered, fulfilled
+## or ignored), newest first: the villager's reaction shows under the list.
+func recent_prayers(w: World) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var t := ui.town()
+	if t == null or not ("petitions" in t):
+		return out
+	for pe in t.petitions:
+		var state := str(pe.get("state", ""))
+		if state in ["answered", "fulfilled", "expired"] and w.tick - int(pe.get("closed", pe.get("expires", 0))) < World.TICKS_PER_DAY:
+			out.append(pe)
+	out.reverse()
+	return out.slice(0, 3)
+
+
+## A prayer's text: the AI's wording when there is one (Ai.petition_cached;
+## a client asks the host once), else the SIM's own line.
+func prayer_text(w: World, pe: Dictionary, state: String) -> String:
+	var pet_id := int(pe.get("id", 0))
+	if ui != null and ui.ai != null and ui.ai.has_method("petition_cached"):
+		var cached := str(ui.ai.call("petition_cached", pet_id, state))
+		if cached != "":
+			return cached
+		var key := "%d:%s" % [pet_id, state]
+		if ui.is_client() and not _asked_texts.has(key) and ui.ai.has_method("petition_text"):
+			_asked_texts[key] = true
+			var tk: Variant = ui.ai.call("petition_text", w, pet_id, state)
+			if tk is AiTicket:
+				(tk as AiTicket).completed.connect(func(_o: bool, _t: String, _e: String) -> void: _sig = "", CONNECT_ONE_SHOT)
+	return AiLifePrompts.petition_fallback(pe, state)
+
+
 func _fill_prayers(w: World) -> void:
 	var list := petitions(w)
-	var sig := str(list)
+	var recent := recent_prayers(w)
+	var texts: Array[String] = []
+	for pt in list:
+		if not bool(pt["derived"]):
+			texts.append(prayer_text(w, pt, "open"))
+	for pe in recent:
+		texts.append(prayer_text(w, pe, str(pe["state"])))
+	var sig := str(list) + str(texts) + str(recent.size()) + str(int(SimFaith.pool(w, ui.player_id())) / 5)
 	if sig == _sig:
 		return
 	_sig = sig
 	GameUiStyle.clear(_prayers_box)
 	if list.is_empty():
 		_prayers_box.add_child(GameUiStyle.label(tr("No prayers right now. Content villagers pray in thanks at the shrine."), "Muted", true))
-		return
 	for pt in list:
 		_prayers_box.add_child(_prayer_row(w, pt))
+	if not recent.is_empty():
+		_prayers_box.add_child(GameUiStyle.label(tr("Lately").to_upper(), "SectionTitle"))
+		for pe in recent:
+			_prayers_box.add_child(_reaction_row(w, pe))
+
+
+## A settled prayer, greyed: who, and their thanks or sigh.
+func _reaction_row(w: World, pe: Dictionary) -> Control:
+	var p: Person = w.people.get(int(pe.get("person", 0)))
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "GameRow"
+	panel.modulate = Color(1, 1, 1, 0.72)
+	var h := GameUiStyle.hbox(8)
+	panel.add_child(h)
+	var pic := TextureRect.new()
+	pic.texture = UiIcons.portrait(p, 48)
+	pic.custom_minimum_size = Vector2(30, 30)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	h.add_child(pic)
+	var state := str(pe["state"])
+	var who := p.first_name if p != null else "?"
+	var head := tr("%s: answered") % who if state != "expired" else tr("%s: no answer came") % who
+	var v := GameUiStyle.vbox(2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(GameUiStyle.label(head, "Hint"))
+	var tl := GameUiStyle.label("“%s”" % prayer_text(w, pe, state), "Small", true)
+	tl.add_theme_font_override("font", GameUiStyle.font("serif"))
+	tl.add_theme_color_override("font_color", GameUiStyle.LEAF if state != "expired" else GameUiStyle.BERRY)
+	v.add_child(tl)
+	h.add_child(v)
+	return panel
 
 
 func _prayer_row(w: World, pt: Dictionary) -> Control:
@@ -1081,6 +1174,8 @@ func _prayer_row(w: World, pt: Dictionary) -> Control:
 	v.add_child(GameUiStyle.label(GameUiData.display_name(p) if p != null else "?", "Value"))
 	var text := str(pt["text"])
 	var key := str(pt["id"])
+	if not bool(pt["derived"]):
+		text = prayer_text(w, pt, "open")
 	if text == "":
 		text = str(_petition_texts.get(key, ""))
 	if text == "" and p != null:
@@ -1096,13 +1191,29 @@ func _prayer_row(w: World, pt: Dictionary) -> Control:
 	var answer := GameUi.command_type(["answer_petition", "grant_petition"])
 	if not bool(pt["derived"]) and answer != "":
 		var pet_id: Variant = pt["id"]
-		var cost := int(pt.get("cost", -1))
-		var label := tr("Answer (%d faith)") % cost if cost > 0 else tr("Answer")
-		row.add_child(GameUiStyle.button(label, "PrimaryButton", func() -> void:
-			ui.submit({"type": answer, "petition": pet_id, "town": ui.town_id}, func(r: Dictionary) -> void:
-				if bool(r.get("ok", false)):
-					ui.toast(tr("Your answer is felt. Devotion grows."), "ok")
-					_sig = ""), tr("Grant the prayer") if cost <= 0 else tr("Grant the prayer: costs %d faith") % cost))
+		var plan := MiracleTargets.petition_plan(w, ui.player_id(), ui.town_id, _sim_petition(w, pt))
+		if bool(plan["deed"]):
+			var dl := GameUiStyle.label(str(plan["reason"]), "Hint", true)
+			dl.add_theme_color_override("font_color", GameUiStyle.WOOD)
+			v.add_child(dl)
+		else:
+			var d := def(str(plan["power"]))
+			var cost_line := ""
+			for o in plan["options"]:
+				if bool((o as Dictionary)["ok"]):
+					cost_line = str((o as Dictionary).get("cost_text", ""))
+					break
+			var label := tr("Answer: %s") % tr(str(d.get("short", d.get("name", "")))) if not d.is_empty() else tr("Answer")
+			var tip := str(plan["reason"])
+			if bool(plan["ok"]):
+				tip = tr("Opens %s for them, ready to cast") % tr(str(d.get("name", ""))) + ((" · " + cost_line) if cost_line != "" else "")
+			var ab := GameUiStyle.button(label, "PrimaryButton", func() -> void: answer_prayer(int(pet_id)), tip)
+			ab.name = "Answer_%d" % int(pet_id)
+			ab.disabled = not bool(plan["ok"]) or not may_use_powers()
+			if not d.is_empty():
+				ab.icon = UiIcons.glyph(str(d["glyph"]), 32)
+				ab.add_theme_constant_override("icon_max_width", 18)
+			row.add_child(ab)
 		row.add_child(GameUiStyle.button(tr("Decline"), "SecondaryButton", func() -> void:
 			ui.submit({"type": answer, "petition": pet_id, "decline": true, "town": ui.town_id}, func(r: Dictionary) -> void:
 				if bool(r.get("ok", false)):
@@ -1119,6 +1230,52 @@ func _prayer_row(w: World, pt: Dictionary) -> Control:
 	v.add_child(row)
 	h.add_child(v)
 	return panel
+
+
+## The SIM petition behind a list row (with kind, data, id).
+func _sim_petition(w: World, pt: Dictionary) -> Dictionary:
+	var pe := SimFaith.find_petition(w, int(pt.get("id", 0))) if str(pt.get("id", "")).is_valid_int() else {}
+	if not pe.is_empty():
+		return pe
+	return {"id": pt.get("id", 0), "kind": pt.get("kind", pt.get("need", "")), "person": pt.get("person", 0),
+		"household": pt.get("household", 0), "data": pt.get("data", {}), "text": pt.get("text", "")}
+
+
+## Answer on a prayer: the matching miracle opens with its targets filled in
+## (the petitioner becomes the miracle target) and a confirmation list with
+## the prayer's own wish first. Nothing is cast until the player picks.
+func answer_prayer(petition_id: int) -> void:
+	var w := ui.world()
+	var pe := SimFaith.find_petition(w, petition_id) if w != null else {}
+	var plan := MiracleTargets.petition_plan(w, ui.player_id(), ui.town_id, pe)
+	last_plan = plan
+	if bool(plan["deed"]) or not bool(plan["ok"]):
+		ui.toast(str(plan["reason"]) if str(plan["reason"]) != "" else tr("That did not work"), "info" if bool(plan["deed"]) else "error")
+		return
+	if not may_use_powers():
+		ui.toast(tr("The host has not allowed you to use miracles"), "error")
+		return
+	var d := def(str(plan["power"]))
+	d["name"] = tr(str(d["name"]))
+	var pid := int(plan["person"])
+	var p := MiracleTargets.person(w, pid)
+	if p != null:
+		if not (ui.selection["kind"] == "person" and int(ui.selection["id"]) == pid):
+			ui.select_person(pid, false)
+		target_pid = pid
+	visible = true
+	_tab_powers.button_pressed = true
+	_tab_powers.pressed.emit()
+	_on_open()
+	var who := p.first_name if p != null else "?"
+	choice_title = tr("Answer %s's prayer: %s") % [who, str(d["name"])]
+	choice_options.clear()
+	for o in plan["options"]:
+		choice_options.append(o)
+	_choice_power = d
+	_choice_target = MiracleTargets.first_target(d, p) if p != null else {}
+	_choice_map = MiracleTargets.lists_second(d) and p != null
+	_show_choice(w)
 
 
 ## Uses a power straight on the praying person (or their household).

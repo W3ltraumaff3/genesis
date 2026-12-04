@@ -362,3 +362,122 @@ static func check(w: World, player: int, town_id: int, d: Dictionary, pid: int) 
 	out["cost"] = res["cost"]
 	out["cost_text"] = res["cost_text"]
 	return out
+
+
+# --- answering a prayer (ui.md §10 "Prayers tab") ----------------------------------------
+
+## Palette id of the power behind each petition `power` command type.
+const PRAYER_POWER := {"power_heal": "heal", "power_provide": "provide", "power_bless_field": "bless",
+	"power_inspire": "inspire", "power_nudge_hearts": "nudge", "power_mediate": "mediate", "power_command": "command"}
+const DEED_TEXT := {"home": "Answered by building: a home with free beds", "bigger_home": "Answered by building: a bigger home",
+	"water": "Answered by building: a well near their home"}
+
+
+## A full family is helped by more beds: their home's next level (Upgrade),
+## joining it with a neighbour of the same level, or another home.
+static func _bigger_home_hint(w: World, town_id: int, pe: Dictionary) -> String:
+	var hh: Household = w.households.get(int(pe.get("household", 0)))
+	var home: Structure = w.structures.get(hh.home_id) if hh != null else null
+	var town: Town = w.towns.get(town_id)
+	if home != null and town != null and SimHomes.upgrade_fail(w, town, home).is_empty():
+		return _t("Answered by more beds: their home can be upgraded now (select it, Upgrade)")
+	return _t("Answered by more beds: upgrade or join their home once it can, or build a bigger one")
+
+
+## Who a prayer's miracle acts on: the sick or sad person it names, else the petitioner.
+static func prayer_person(pe: Dictionary) -> int:
+	var d: Dictionary = pe.get("data", {})
+	if str(pe.get("kind", "")) in ["heal", "inspire"] and int(d.get("target", 0)) != 0:
+		return int(d["target"])
+	return int(pe.get("person", 0))
+
+
+## The option of a list power the prayer itself suggests (partner, feud, workplace).
+static func _suggested(pe: Dictionary, o: Dictionary) -> bool:
+	var d: Dictionary = pe.get("data", {})
+	var extra: Dictionary = o.get("extra", {})
+	match str(pe.get("kind", "")):
+		"partner":
+			return int(extra.get("other", -1)) == int(d.get("other", -2))
+		"feud":
+			return int(extra.get("feud", -1)) == int(d.get("feud", -2))
+		"work":
+			return int(extra.get("workplace", -1)) == int(d.get("workplace", -2))
+	return false
+
+
+## The miracle that answers prayer `pe`, with its targets filled in and every
+## choice validated as the full command (carrying `petition`):
+## {ok, deed, reason, power, person, options: [{cmd, ok, reason, cost, cost_text, text, short, suggested}]}.
+## The suggested choice comes first. Pure: the host validates again.
+static func petition_plan(w: World, player: int, town_id: int, pe: Dictionary) -> Dictionary:
+	var out := {"ok": false, "deed": false, "reason": "", "power": "", "person": prayer_person(pe), "options": []}
+	if w == null or pe.is_empty():
+		out["reason"] = _t("That prayer is gone")
+		return out
+	var kind := str(pe.get("kind", ""))
+	var type := SimPetitions.power_for(kind)
+	if type == "":
+		out["deed"] = true
+		out["reason"] = _t(str(DEED_TEXT.get(kind, "Answered by building")))
+		if kind == "bigger_home":
+			out["reason"] = _bigger_home_hint(w, town_id, pe)
+		return out
+	var id := str(PRAYER_POWER.get(type, ""))
+	var d := PowersPanel.def(id)
+	out["power"] = id
+	if d.is_empty() or PowersPanel.command_for(d) == "":
+		out["reason"] = _t("Miracles arrive with the faith update")
+		return out
+	var opts: Array[Dictionary] = []
+	if id == "bless":
+		var sid := int((pe.get("data", {}) as Dictionary).get("target", 0))
+		var cmd := {"type": PowersPanel.command_for(d), "power": "bless", "structure": sid, "town": town_id,
+			"target_kind": "structure", "target": sid, "petition": int(pe.get("id", 0))}
+		var s: Structure = w.structures.get(sid)
+		if s != null:
+			cmd["town"] = s.town_id
+		var r := PowersPanel.check_command(w, player, cmd)
+		opts.append({"cmd": cmd, "ok": r["ok"], "reason": r["reason"], "cost": r["cost"], "cost_text": r["cost_text"],
+			"short": _t("their field"), "text": "%s · %s" % [_t("Bless their field"), r["cost_text"]], "suggested": true,
+			"type": s.type if s != null else ""})
+	else:
+		var pid := int(out["person"])
+		var tc := check(w, player, town_id, d, pid)
+		var p := person(w, pid)
+		if lists_second(d):
+			for o in tc.get("options", []):
+				var od: Dictionary = o
+				if not od.has("cmd"):
+					continue
+				var cmd: Dictionary = (od["cmd"] as Dictionary).duplicate()
+				cmd["petition"] = int(pe.get("id", 0))
+				var row := od.duplicate()
+				row["cmd"] = cmd
+				row["suggested"] = _suggested(pe, od)
+				if bool(row["suggested"]):
+					row["text"] = "%s · %s" % [_t("Their wish"), str(od.get("text", ""))]
+				opts.append(row)
+			opts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				if bool(a["suggested"]) != bool(b["suggested"]):
+					return bool(a["suggested"])
+				return bool(a["ok"]) and not bool(b["ok"]))
+		elif p != null and not (tc["target"] as Dictionary).is_empty():
+			var cmd := build_command(w, town_id, PowersPanel.command_for(d), d, tc["target"])
+			cmd["petition"] = int(pe.get("id", 0))
+			var whom := p.first_name if str(d["target"]) != "household" else _t("the %s household") % GameUiData.household_name(w, p)
+			opts.append({"cmd": cmd, "ok": tc["ok"], "reason": tc["reason"], "cost": tc["cost"], "cost_text": tc["cost_text"],
+				"short": whom, "person": p.id, "suggested": true,
+				"text": "%s %s · %s" % [_t(str(d["name"])), whom, str(tc["cost_text"])]})
+		if opts.is_empty():
+			out["reason"] = str(tc.get("reason", "")) if str(tc.get("reason", "")) != "" else _t("Nobody to answer it with right now")
+			out["options"] = opts
+			return out
+	out["options"] = opts
+	for o in opts:
+		if bool(o["ok"]):
+			out["ok"] = true
+			break
+	if not bool(out["ok"]):
+		out["reason"] = str(opts[0].get("reason", ""))
+	return out

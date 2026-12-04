@@ -63,7 +63,7 @@ Net then calls `Game.host_world(opts)` if Game has it (SIM loads or creates the 
 
 ## 4. Handshake
 
-`Net.PROTOCOL_VERSION` is 7 (7: the clock carries `locked`, `skipping`, `why`, `slow_n`; clock commands `set_speed_lock`, `skip_to_morning`, `cancel_skip`; 20x became 10x; 1: first version; 2: `water_surface` as a terrain array, snapshot and delta format 2; 3: entity parts with cadences, `World.events` by id, snapshot and delta format 3, world name in LAN announcements, `_rpc_set_color`; 4: AI requests; 5: the world clock in the session state, clock commands; 6: `World.max_players` / `reserved_sites` meta fields, `_rpc_player_status` with ping and connection state). Bump it with every wire-format change.
+`Net.PROTOCOL_VERSION` is 8 (8: `Person.life_goal` / `goal_offer` / `goal_history` (slow cadence), the host-only command `choose_life_goal`, AI request kind `petition_text`; 7: the clock carries `locked`, `skipping`, `why`, `slow_n`; clock commands `set_speed_lock`, `skip_to_morning`, `cancel_skip`; 20x became 10x; 1: first version; 2: `water_surface` as a terrain array, snapshot and delta format 2; 3: entity parts with cadences, `World.events` by id, snapshot and delta format 3, world name in LAN announcements, `_rpc_set_color`; 4: AI requests; 5: the world clock in the session state, clock commands; 6: `World.max_players` / `reserved_sites` meta fields, `_rpc_player_status` with ping and connection state). Bump it with every wire-format change.
 
 RPCs whose names sort first (`_rpc_00_*`) keep stable RPC ids across versions (Godot numbers RPCs by sorted name), so an old client always gets a readable rejection. Never rename them or change their arguments.
 

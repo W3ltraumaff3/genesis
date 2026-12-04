@@ -70,6 +70,7 @@ var edge_pan_check: BaseButton
 var auto_accept_check: BaseButton
 var tutorial_check: BaseButton
 var tips_check: BaseButton
+var bubbles_check: BaseButton
 ## "Interface size limited to N % at this window size" (small windows).
 var ui_scale_note: Label
 ## Window size the note is worked out for (tests); zero = the game window.
@@ -472,6 +473,10 @@ func _gameplay_page() -> VBoxContainer:
 	tips_check = UiKit.check(tr("Show tips the first time something happens"), bool(ShellPrefs.get_value("gameplay", "tips")))
 	tips_check.toggled.connect(func(on: bool) -> void: _set_pref("gameplay", "tips", on))
 	v.add_child(tips_check)
+	bubbles_check = UiKit.check(tr("Show speech bubbles above villagers"), bool(ShellPrefs.get_value("gameplay", "bubbles")))
+	bubbles_check.tooltip_text = tr("Short lines when villagers chat, flirt, quarrel, pray or see a miracle.")
+	bubbles_check.toggled.connect(func(on: bool) -> void: _set_pref("gameplay", "bubbles", on))
+	v.add_child(bubbles_check)
 	v.add_child(UiKit.section(tr("Camera")))
 	edge_pan_check = UiKit.check(tr("Move the camera at the screen edge"), bool(ShellPrefs.get_value("gameplay", "edge_pan")))
 	edge_pan_check.toggled.connect(func(on: bool) -> void: _set_pref("gameplay", "edge_pan", on))
