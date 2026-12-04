@@ -72,7 +72,8 @@ def cand(src, sheet, prefix=""):
 
 def build(src, dst, picks):
     for name, d in files(src).items():
-        seed = picks.get(name, min(d))
+        base = 7 + int(name.rsplit('_', 1)[1]) if name.startswith('portrait_') else min(d)
+        seed = picks.get(name, base if base in d else min(d))
         im = Image.open(d[seed])
         if name.startswith("portrait_"):
             era, rest = re.match(r"portrait_(early_modern|industrial|modern)_(.*)", name).groups()
