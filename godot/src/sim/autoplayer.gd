@@ -632,8 +632,11 @@ static func _stage_wants(w: World, town: Town) -> String:
 		if share.y == 0 or float(share.x) / float(share.y) >= float(cov[k]):
 			continue
 		var id := _provider(w, town, k)
-		if not _can_build(town, id) or not _affordable(w, town, id) or _skipped(w, town, id) or _site_of(w, town, id):
-			continue   # (one site at a time: it covers the homes once done)
+		# (one site at a time: it covers the homes once done; two for the
+		# late networks, which cover a whole district each but build slowly)
+		var max_sites := 2 if k in ["power", "transport", "safety"] and town.treasury > 1000 else 1
+		if not _can_build(town, id) or not _affordable(w, town, id) or _skipped(w, town, id) or _sites_of(w, town, id) >= max_sites:
+			continue
 		if not _providers_working(w, town, id):
 			continue   # closed or unstaffed ones first (more would only add upkeep)
 		# Near an uncovered home, a different one each day: a crowded corner
@@ -753,6 +756,14 @@ const CHAINS: Array = [["clay_pit", "brickworks"], ["iron_mine", "smithy"], ["sh
 const MORE_WHEN_SHORT: Array = [["bricks", "clay_pit", 3, 60], ["bricks", "brickworks", 3, 60], ["stone", "quarry", 4, 40],
 	["steel", "iron_mine", 3, 40], ["steel", "coal_mine", 3, 40], ["steel", "steel_mill", 3, 40], ["concrete", "cement_works", 3, 60],
 	["goods", "factory", 2, 20], ["wood", "woodcutter", 6, 40]]
+
+
+static func _sites_of(w: World, town: Town, id: String) -> int:
+	var n := 0
+	for sid in SimTowns.index(w, town.id)["sites"]:
+		if (w.structures[sid] as Structure).type == id:
+			n += 1
+	return n
 
 
 static func _site_of(w: World, town: Town, id: String) -> bool:
