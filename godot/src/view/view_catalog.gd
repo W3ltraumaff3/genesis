@@ -89,6 +89,7 @@ const STAND_IN := {
 	"rowhouse": "townhouse", "clay_pit": "quarry", "iron_mine": "quarry", "sand_pit": "quarry",
 	"brickworks": "storehouse", "glassworks": "storehouse", "smithy": "workshop", "weaver": "workshop",
 	"sheep_farm": "farm_field", "aqueduct": "fountain", "guild_hall": "town_hall", "library": "school",
+	"road_avenue": "road_paved",
 }
 
 
@@ -101,4 +102,11 @@ static func model_id(id: String) -> String:
 ## neutral placeholder (BuildingKit) at their real footprint.
 static func awaits_model(id: String) -> bool:
 	var e: Dictionary = entries().get(id, {})
-	return bool(e.get("landmark", false)) or bool(e.get("coming_later", false))
+	if bool(e.get("landmark", false)) or bool(e.get("coming_later", false)):
+		return true
+	# Stages 7-10 (industrial city on, playable since stream modern): the
+	# neutral placeholder until the eras stream gives them a builder.
+	return MODERN_TIERS.has(str(e.get("tier", ""))) and not BuildingKit.BUILDERS.has(model_id(id))
+
+
+const MODERN_TIERS: Array[String] = ["industrial_city", "electric_city", "metropolis", "megacity"]
