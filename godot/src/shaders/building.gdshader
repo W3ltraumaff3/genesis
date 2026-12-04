@@ -71,6 +71,8 @@ const int COPPER = 22;
 const int PAVING = 23;
 const int BALLAST = 24;
 const int LAMP = 25;
+const int CRYSTAL = 26;
+const int MIRROR = 27;
 
 // Anti-aliased grid line: 1 on a line of half-width `hw` (cell units).
 float grid_line(float x, float hw) {
@@ -403,6 +405,30 @@ void fragment() {
 		// Lamps, signs and warning lights: glow after dusk.
 		emit = base * (0.2 + 3.5 * night);
 		rough = 0.4;
+	} else if (kind == CRYSTAL) {
+		// Crystal glass (landmarks): panes tinted by the vertex colour in a
+		// white frame grid (metres); lit from inside at night.
+		vec2 pg = fract(uv / vec2(1.2, 1.5));
+		float fw = detail_fade(uv / vec2(1.2, 1.5) * 6.0);
+		float bar = clamp((1.0 - smoothstep(0.0, 0.05, min(pg.x, 1.0 - pg.x)))
+			+ (1.0 - smoothstep(0.0, 0.04, min(pg.y, 1.0 - pg.y))), 0.0, 1.0) * fw;
+		float sky = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+		vec3 pane = base * (0.32 + 0.3 * sky) + vec3(0.015, 0.025, 0.035);
+		col = mix(pane, vec3(0.9, 0.91, 0.9), bar);
+		rough = mix(0.06, 0.45, bar);
+		spec = 0.75;
+		float pulse = 0.88 + 0.12 * sin(TIME * 0.5 + w_pos.y * 0.25);
+		emit = mix(base, vec3(1.0, 0.94, 0.82), 0.12) * (1.0 - bar * 0.85) * (0.02 + 0.55 * night) * pulse;
+	} else if (kind == MIRROR) {
+		// Still reflecting pool: dark water, sharp reflections, faint ripples.
+		vec2 q = w_pos.xz * 0.9;
+		float r1 = texture(noise_tex, q * 0.3 + TIME * 0.02).r;
+		float r2 = texture(noise_tex, q * 0.31 - TIME * 0.015).r;
+		nmap = normalize(vec3((r1 - r2) * 0.08, (r1 + r2 - 1.0) * 0.08, 1.0)) * 0.5 + 0.5;
+		nmap_depth = 1.0;
+		col = base * 0.22;
+		rough = 0.03;
+		spec = 0.65;
 	}
 	if (facade > 0 && UV2.y > 0.01) {
 		// Windows on a bay x floor grid.

@@ -170,7 +170,7 @@ const KINDS := {
 	"plaster": 0, "timber": 1, "roof": 2, "stone": 3, "planks": 4, "thatch": 5,
 	"cloth": 6, "glass": 7, "plain": 8, "cobble": 9, "metal": 10, "ember": 11, "rock": 13, "pool": 14,
 	"brick": 15, "ashlar": 16, "iron": 17, "concrete": 18, "steel": 19, "asphalt": 20,
-	"slate": 21, "copper": 22, "paving": 23, "ballast": 24, "lamp": 25,
+	"slate": 21, "copper": 22, "paving": 23, "ballast": 24, "lamp": 25, "crystal": 26, "mirror": 27,
 }
 const KIND_TEXTURE := {
 	"plaster": "plaster", "timber": "timber", "roof": "roof_tiles", "stone": "stone_wall",
