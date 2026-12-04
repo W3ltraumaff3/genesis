@@ -10,6 +10,7 @@ const FILES := {
 	"powers": "res://src/data/powers.json",
 	"goals": "res://src/data/goals.json",
 	"scenarios": "res://src/data/scenarios.json",
+	"ailife": "res://src/data/ailife.json",
 }
 
 static var _data: Dictionary = {}

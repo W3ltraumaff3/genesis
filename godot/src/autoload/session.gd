@@ -63,6 +63,8 @@ const COMMAND_PERMS := {
 	"propose_contract": "spend", "accept_contract": "spend", "cancel_contract": "spend", "contribute": "spend",
 	"set_sharing": "build", "propose_merge": ["build", "spend"], "accept_merge": ["build", "spend"],
 	"cancel_merge": ["build", "spend"],
+	# The host's AI choosing a villager's life goal (ai.md §12.2): never a client.
+	"choose_life_goal": "admin",
 }
 ## Prefix rules for types not listed above (checked in order).
 const PREFIX_PERMS: Array = [

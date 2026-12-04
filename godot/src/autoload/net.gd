@@ -14,7 +14,11 @@ extends Node
 ##    state; clock commands (set_speed, pause, resume, start_game).
 ## 7: speeds 1/2/5/10; the clock carries locked, skipping, why, slow_n; clock
 ##    commands set_speed_lock, skip_to_morning, cancel_skip.
-const PROTOCOL_VERSION := 8
+## 9: co-op state (deposits, deals, contracts, merges, shared services,
+##    contributions, caravan kinds, co-op commands) together with the living
+##    villagers (life goals, choose_life_goal, petition_text); both streams
+##    had claimed 8.
+const PROTOCOL_VERSION := 9
 ## Commands Net hands to Game.control_command (after the Session admin check):
 ## the clock is host state, not simulation state.
 const CLOCK_COMMANDS: Array[String] = ["set_speed", "pause", "resume", "start_game", "set_speed_lock", "skip_to_morning",
@@ -524,7 +528,7 @@ func submit_command(cmd: Dictionary) -> int:
 	return rid
 
 
-## Client: asks the host's Ai (kind "dialogue" or "group_backstory", see
+## Client: asks the host's Ai (kind "dialogue", "group_backstory" or "petition_text", see
 ## ai.md §2). The answer arrives as ai_result(request_id, {ok, text, source,
 ## error}). Returns -1 when not connected to a host.
 func request_ai(kind: String, args: Dictionary) -> int:

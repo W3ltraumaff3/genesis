@@ -165,6 +165,8 @@ static func _contact(w: World, town: Town, a: Person, b: Person, weight: float, 
 		var d_aff := weight * base * (c * 1.6 + kind_y - 1.0) + r.randf_range(-0.4, 0.4)
 		if courting and c >= spark_c:
 			d_aff += weight * spark   # two compatible singles: a spark
+		if courting:
+			d_aff += weight * SimLifeGoals.court_bonus(x)   # they dream of marrying
 		rx["affection"] = snappedf(clampf(float(rx["affection"]) + d_aff, -100.0, 100.0), 0.1)
 		rx["trust"] = snappedf(clampf(float(rx["trust"]) + weight * 0.3 * c, 0.0, 100.0), 0.1)
 		rx["respect"] = snappedf(clampf(float(rx["respect"]) + weight * 0.25 * float(y.temperament.get("diligent", 50)) / 100.0, 0.0, 100.0), 0.1)

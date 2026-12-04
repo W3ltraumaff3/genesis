@@ -109,6 +109,7 @@ func host() -> void:
 	d.set_stage("host starts")
 	if bool(g.get("waiting")):
 		var tick0 := d.world().tick
+		await _clear_tips()
 		await d.click_text("Start", u.session_banner)
 		await d.seconds(3.0)
 		if bool(g.get("waiting")) or d.world().tick == tick0:
@@ -123,6 +124,7 @@ func host() -> void:
 	mark("host_paused")
 	await d.shot("host_paused_banner")
 	await wait_mark("client_saw_pause", 60.0)
+	await _clear_tips()
 	await d.click_text("Continue", u.session_banner)
 	await d.seconds(1.0)
 	if int(g.get("speed")) == 0:
@@ -138,6 +140,7 @@ func host() -> void:
 	d.set_stage("host lobby")
 	await d.key(KEY_ESCAPE)
 	if await d.until(func() -> bool: return d.top_screen() is PauseMenu, 3.0, "pause menu"):
+		await _settle_dialog()
 		await d.click_text("Players")
 		if await d.until(func() -> bool: return d.top_screen() is LobbyPanel, 3.0, "lobby"):
 			await d.seconds(0.5)
@@ -594,7 +597,36 @@ func _leave() -> void:
 	await d.key(KEY_ESCAPE)
 	if not await d.until(func() -> bool: return d.top_screen() is PauseMenu, 3.0, "pause menu"):
 		return
-	await d.click_text("Leave to main menu")
-	await d.frames(5)
+	await _settle_dialog()
+	# The pause menu grew a "Support the game" entry: click the menu's own
+	# Leave button rather than searching by text.
+	var pm := d.top_screen() as PauseMenu
+	var leave: Control = pm.buttons.get("menu") if pm != null else null
+	if leave != null:
+		await d.click(leave, "Leave to main menu")
+	else:
+		await d.click_text("Leave to main menu")
+	if not await d.until(func() -> bool: return not (d.top_screen() is PauseMenu), 3.0, "leave confirmation"):
+		return
+	if d.top_screen() is MainMenu:
+		return
+	await _settle_dialog()
 	await d.click_text("Leave")
 	await d.until(func() -> bool: return d.top_screen() is MainMenu, 10.0, "main menu after leaving")
+
+
+## A contextual tip box can sit over the session banner: dismiss it ("Got it")
+## like a player would before clicking the banner.
+func _clear_tips() -> void:
+	var u := d.ui()
+	var tips: TutorialTips = u.tutorial.tips if u != null and u.tutorial != null else null
+	if tips == null or not tips.is_visible_in_tree() or tips.current == "":
+		return
+	await d.click(tips.ok_button, "Got it (tip)")
+	await d.frames(3)
+
+
+## Shell dialogs open with a short scale tween; wait until it has settled so the
+## click lands on the button's final position.
+func _settle_dialog() -> void:
+	await d.seconds(UiTokens.SLOW + 0.15)
