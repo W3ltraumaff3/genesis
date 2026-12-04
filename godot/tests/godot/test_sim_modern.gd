@@ -518,3 +518,36 @@ func test_megacity_of_tenants_within_budget() -> void:
 	assert_true(tps >= 100.0, "20x speed needs 100 ticks/s, got %.0f" % tps)
 	assert_true(dense_ms < named_ms * 1.5 + 0.05, "tenants keep the tick cost flat (%.3f vs %.3f ms)" % [dense_ms, named_ms])
 	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "books balance")
+
+
+# --- The bot plays the later stages -------------------------------------------------
+
+func test_bot_builds_industry_and_dense_homes() -> void:
+	town.tier = Town.Tier.ELECTRIC_CITY
+	for t in ["coal_mining", "steelmaking", "steam_power", "railways", "electricity", "smelting", "brick_kilns", "glassblowing",
+			"aqueducts", "timber_framing"]:
+		_know(t)
+	for g in ["wood", "stone", "tools", "bricks", "steel", "goods", "food"]:
+		town.stock[g] = 2000
+	town.treasury = 20000
+	var placed := {}
+	# The bot's stage wants, built at once (deposits and roads aside): the
+	# later stages' chains, services and dense homes come up.
+	for k in 14:
+		var id := SimAutoPlayer._stage_wants(w, town)
+		if id.is_empty():
+			break
+		placed[id] = true
+		var s := _done(id)
+		if s == null:
+			break
+	for h in 6:
+		for cmd in SimAutoPlayer.think(w, town, "greedy"):
+			var r := SimCommands.execute(w, 1, cmd)
+			assert_true(bool(r["ok"]), "the bot only issues valid commands: %s %s" % [cmd, r.get("code", "")])
+		Sim.run(w, World.TICKS_PER_HOUR)
+	var modern := 0
+	for id in placed:
+		if int(SimCatalog.building(id).get("tier_index", 0)) >= Town.Tier.INDUSTRIAL_CITY:
+			modern += 1
+	assert_true(modern >= 2, "the bot builds stage 7-8 buildings (%s)" % [placed.keys()])

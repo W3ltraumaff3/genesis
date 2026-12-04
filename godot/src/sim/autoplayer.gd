@@ -38,18 +38,23 @@ static func think(w: World, town: Town, style: String = "greedy") -> Array[Dicti
 		return out
 	var near := town.center
 	var near_key := "ap_near_%d" % town.id
+	var reach := town.radius
 	if w.cache.has(near_key):
 		near = w.cache[near_key]
 		w.cache.erase(near_key)
+		# A service for an uncovered home must land within its reach.
+		var cov: Dictionary = SimCatalog.building(want).get("coverage", {})
+		for k in cov:
+			reach = mini(reach, maxi(4, int(float(cov[k]) * 0.6)))
 	if want == "farm_field" or want == "woodcutter" or want == "sheep_farm":
 		near = town.center + Vector2i(SimRng.hash_ints(town.id, w.tick) % 13 - 6, SimRng.hash_ints(w.tick, town.id) % 13 - 6)
 	# A failed search is remembered until something changes (structures,
 	# terrain, territory): bots call this every hour.
-	var miss_key := "nospot_%d_%s" % [town.id, want]
+	var miss_key := "nospot_%d_%s_%d_%d" % [town.id, want, near.x, near.y]
 	var sig := "%d_%d_%d" % [w.structures_revision, w.terrain_revision, town.radius]
 	var spot: Dictionary = {"ok": false}
 	if str(w.cache.get(miss_key, "")) != sig:
-		spot = SimSetup.find_spot(w, town, want, near, town.radius)
+		spot = SimSetup.find_spot(w, town, want, near, reach)
 		if not bool(spot["ok"]) and want != "farm_field" and want != "woodcutter":
 			w.cache[miss_key] = sig
 	if bool(spot["ok"]):
@@ -254,7 +259,7 @@ static func _next_building(w: World, town: Town, style: String) -> String:
 		return "woodcutter"
 	if town.homeless > homes_planned * 3:
 		return "cottage"
-	if town.food_days < 6.0 and farms < 1 + pop / 6:
+	if town.food_days < 6.0 and farms < 2 + pop / 5:
 		return "farm_field"
 	if style == "passive":
 		return ""

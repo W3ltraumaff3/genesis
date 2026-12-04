@@ -6,6 +6,7 @@ extends SceneTree
 ## the first settlers, techs known, landmarks and the treasury over time.
 ## 1x = 5 ticks/s: 1 hour of play = 12.5 game days.
 ##   godot --headless --path godot -s res://tools/balance_pacing.gd -- [days=140] [seed=1] [preset=wagon] [difficulty=normal] [size=192] [every=10]
+##     [save=<day>:<file>] [load=<file>]   snapshot a run (SimCodec) and continue from it, to iterate on late stages
 
 
 func _initialize() -> void:
@@ -15,6 +16,9 @@ func _initialize() -> void:
 	var difficulty := "normal"
 	var size := 192
 	var every := 10
+	var save_day := -1
+	var save_path := ""
+	var load_path := ""
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() != 2:
@@ -32,12 +36,28 @@ func _initialize() -> void:
 				size = int(kv[1])
 			"every":
 				every = maxi(1, int(kv[1]))
+			"save":
+				var parts := kv[1].split(":", true, 1)
+				save_day = int(parts[0])
+				save_path = parts[1] if parts.size() > 1 else "user://pacing_day%d.bin" % save_day
+			"load":
+				load_path = kv[1]
 	var w := SimSetup.start_new_world(size, seed_value, "solo", [1], preset, difficulty)
+	var first_day := 0
+	if not load_path.is_empty():
+		w = SimCodec.decode(FileAccess.get_file_as_bytes(load_path))
+		first_day = w.tick / World.TICKS_PER_DAY
+		print("loaded %s at day %d" % [load_path, first_day])
 	var town: Town = w.towns[World.sorted_ids(w.towns)[0]]
 	var marks := {}
 	print("day | stage | pop+tenants | happy | food_d | treasury | upkeep/d | techs | research | wood stone tools bricks goods steel concrete | ms/tick | landmarks")
 	var t_day := Time.get_ticks_usec()
-	for d in days:
+	for d in range(first_day, days):
+		if d == save_day:
+			var f := FileAccess.open(save_path, FileAccess.WRITE)
+			f.store_buffer(SimCodec.encode(w))
+			f.close()
+			print("saved day %d to %s" % [d, save_path])
 		for h in 24:
 			for cmd in SimAutoPlayer.think(w, town, "greedy"):
 				SimCommands.execute(w, 1, cmd)

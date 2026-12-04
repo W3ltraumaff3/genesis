@@ -738,6 +738,19 @@ static func update_alerts(w: World, town: Town) -> void:
 	if not pending.is_empty():
 		out.append({"id": "landmark", "level": "info", "text": "Choose the lasting bonus of the %s" % str(SimCatalog.building(pending[0]).get("name", pending[0])),
 			"causes": [], "fix": "Choose a bonus"})
+	# Tenants moving out (simulation.md §15b).
+	var unhappy: Structure = null
+	for sid in SimTenants.dense_homes(w, town.id):
+		var s: Structure = w.structures[sid]
+		if s.tenants > 0 and s.tenant_mood < SimTenants.tv("move_out_mood", 35.0) and (unhappy == null or s.tenant_mood < unhappy.tenant_mood):
+			unhappy = s
+	if unhappy != null:
+		var worst: Array[String] = []
+		for e in SimTenants.mood_terms(w, unhappy):
+			if float(e["value"]) < 0.0 and worst.size() < 3:
+				worst.append(str(e["label"]).to_lower())
+		out.append({"id": "tenants", "level": "warn", "text": "Tenants are leaving: %s" % ", ".join(worst), "causes": worst,
+			"fix": "Bring services, goods and jobs to their homes"})
 	# Mood.
 	var happy := float(town.stats.get("happiness", 60.0))
 	if happy < 40.0:
