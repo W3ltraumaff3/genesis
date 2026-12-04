@@ -274,10 +274,11 @@ static func _crime(w: World, town: Town, r: RandomNumberGenerator) -> void:
 
 # --- Daily ------------------------------------------------------------------
 
-## All daily social rules at once (tests, tools); the tick loop slices them.
+## All daily social rules at once (tests, tools); the tick loop spreads them
+## (weddings in the afternoon, Sim.WEDDING_SLOTS; feuds cool at Sim.FEUD_MINUTE).
 static func daily(w: World) -> void:
-	for k in Sim.DAILY_SLICES:
-		weddings_slice(w, k, Sim.DAILY_SLICES)
+	for k in Sim.WEDDING_SLOTS:
+		weddings_slice(w, k, Sim.WEDDING_SLOTS)
 	feuds_daily(w)
 
 
@@ -342,9 +343,7 @@ static func r_chance(w: World, a: int, b: int) -> float:
 static func _weddings(w: World, _r: RandomNumberGenerator, slice: int = 0, slices: int = 1) -> void:
 	var hours := SimCatalog.bali("social.marry_courtship_hours", 16)
 	var need := SimCatalog.balf("social.marry_affection", 70.0)
-	for pid in w.person_ids():
-		if pid % slices != slice:
-			continue
+	for pid in Sim.slot_ids(w, w.people, slice, slices):
 		var p: Person = w.people.get(pid)
 		if p == null or not can_court(w, p):
 			continue
@@ -398,7 +397,7 @@ static func _room(w: World, home_id: int, extra: int) -> bool:
 	var s: Structure = w.structures.get(home_id)
 	if s == null:
 		return false
-	return SimTowns.home_load(w, home_id).x + extra <= int(SimCatalog.building(s.type).get("beds", 0))
+	return SimTowns.home_load(w, home_id).x + extra <= SimHomes.beds(s)
 
 
 ## Marries p and q if a home has room; otherwise a readable delay.
@@ -541,8 +540,9 @@ static func festival_spot(w: World, town: Town) -> Vector2i:
 
 ## Cost of a festival now: { food, coins }.
 static func festival_cost(w: World, town: Town) -> Dictionary:
-	return {"food": SimCatalog.bali("festival.food_per_person", 2) * SimTowns.residents(w, town.id).size(),
-		"coins": SimCatalog.bali("festival.coins", 10)}
+	var k := clampf(1.0 + SimProgress.effect(w, town, "festival_cost"), 0.0, 2.0)
+	return {"food": roundi(float(SimCatalog.bali("festival.food_per_person", 2) * SimTowns.residents(w, town.id).size()) * k),
+		"coins": roundi(float(SimCatalog.bali("festival.coins", 10)) * k)}
 
 
 static func hold_festival(w: World, town: Town) -> void:
@@ -558,7 +558,7 @@ static func hold_festival(w: World, town: Town) -> void:
 	var until := town.festival_until + 12 * World.TICKS_PER_HOUR
 	for pid in SimTowns.residents(w, town.id):
 		var p: Person = w.people[pid]
-		SimEvents.mood(p, "Festival!", SimCatalog.balf("festival.joy", 10.0), until)
+		SimEvents.mood(p, "Festival!", SimCatalog.balf("festival.joy", 10.0) * (1.0 + SimProgress.effect(w, town, "festival_joy")), until)
 		if p.stage >= Person.Stage.CHILD:
 			SimEvents.remember(w, p, "We held a festival in %s" % town.name)
 		# Drop small errands so people can join.

@@ -1,6 +1,6 @@
 class_name TrafficSim
 extends RefCounted
-## View-only street traffic (graphics.md §7). Pure and deterministic: vehicles
+## View-only street traffic (graphics.md §8). Pure and deterministic: vehicles
 ## come from the world seed, the road network and each town's era and
 ## population; they advance in fixed steps (`STEP`), so the same inputs and the
 ## same amount of time give the same streets on every machine. Nothing here is

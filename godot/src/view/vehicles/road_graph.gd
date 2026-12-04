@@ -1,6 +1,6 @@
 class_name RoadGraph
 extends RefCounted
-## The road network as the traffic sees it (graphics.md §7), derived from the
+## The road network as the traffic sees it (graphics.md §8), derived from the
 ## world's contract fields only: road ground (`World.Ground.ROAD_*`, any later
 ## road kind such as an avenue included), finished road and bridge
 ## structures (roads over water are bridges). Tiles link to their four

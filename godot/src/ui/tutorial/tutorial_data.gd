@@ -137,7 +137,7 @@ static func guide_topics() -> Array:
 		"text": "Every key of the game. Esc closes the topmost thing; with nothing open it opens the menu.", "keys": keys})
 	for id in SimCatalog.building_ids():
 		var b := SimCatalog.building(id)
-		if str(b.get("category", "")) == "" or id == "stockpile" or id == "cemetery":
+		if str(b.get("category", "")) == "" or id == "stockpile" or id == "cemetery" or SimCatalog.is_coming_later(b):
 			continue
 		var tier := GameUiData.tier_name(int(b.get("tier_index", 1)))
 		var cat := str(BuildBar.CATEGORY_NAMES.get(str(b.get("category", "")), str(b.get("category", ""))))

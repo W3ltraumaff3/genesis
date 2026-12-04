@@ -1,6 +1,6 @@
 class_name VehicleKit
 extends RefCounted
-## Procedural vehicles for the valley's traffic (graphics.md §7), in the spirit
+## Procedural vehicles for the valley's traffic (graphics.md §8), in the spirit
 ## of BuildingKit: code-built meshes, one shared material, variants by seed.
 ##
 ## Local frame: forward is -Z, the axle line across X, y = 0 the ground. Every

@@ -1,6 +1,6 @@
 class_name ValleyTraffic
 extends Node3D
-## Vehicles in the valley (graphics.md §7): ambient street traffic per town and
+## Vehicles in the valley (graphics.md §8): ambient street traffic per town and
 ## era (TrafficSim), caravans between towns drawn as the era's vehicle of their
 ## source town, and trains, trams and monorail cars on tracks. View only: it
 ## reads contract fields and never writes the world.

@@ -5,11 +5,12 @@ extends RefCounted
 ## structures of the town (or its radius) changes. They live in World.cache:
 ## transient, never saved or synced; clients compute their own.
 
-const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "bakery", "fun"]
+const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "bakery", "fun", "running_water"]
 const MARGIN := 4
 const BEAUTIFUL := 70
 ## Industry that makes its surroundings less pleasant (beauty penalty).
-const NOISE := {"woodcutter": 10, "quarry": 12, "workshop": 8, "mill_bakery": 6, "stockpile": 4}
+const NOISE := {"woodcutter": 10, "quarry": 12, "workshop": 8, "mill_bakery": 6, "stockpile": 4, "clay_pit": 10,
+	"brickworks": 10, "iron_mine": 14, "smithy": 10, "sand_pit": 8, "glassworks": 8, "sheep_farm": 3, "weaver": 4}
 
 
 ## The cached grids of a town (rebuilt on demand):
@@ -28,7 +29,7 @@ static func data(w: World, town_id: int) -> Dictionary:
 		var st: Structure = w.structures[sid]
 		if st.state == Structure.State.DONE:
 			done.append(sid if not st.consecrated else -sid)
-	var sig := "%d|%d|%d" % [town.radius, w.nature_revision, hash(done)]
+	var sig := "%d|%d|%d|%s|%s" % [town.radius, w.nature_revision, hash(done), SimCoins.paused(w, town), _reach_sig(w, town)]
 	if not cached.is_empty() and str(cached["sig"]) == sig:
 		cached["rev"] = w.structures_revision
 		return cached
@@ -38,6 +39,24 @@ static func data(w: World, town_id: int) -> Dictionary:
 	out["radius"] = town.radius
 	w.cache[key] = out
 	return out
+
+
+## Coverage radius multipliers from techs and landmark bonuses, per kind.
+static func _reach(w: World, town: Town) -> Dictionary:
+	var fx := SimProgress.effects(w, town)
+	var all := float(fx.get("coverage.all", 0.0))
+	var out := {}
+	for k in KINDS:
+		out[k] = maxf(0.2, 1.0 + all + float(fx.get("coverage." + k, 0.0)))
+	return out
+
+
+static func _reach_sig(w: World, town: Town) -> String:
+	var r := _reach(w, town)
+	var parts: Array[String] = []
+	for k in KINDS:
+		parts.append(str(snappedf(float(r[k]), 0.01)))
+	return ",".join(parts)
 
 
 static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
@@ -53,15 +72,19 @@ static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
 		grids[k] = g
 	var beauty := PackedFloat32Array()
 	beauty.resize(n)
+	var reach := _reach(w, town)
+	var closed := SimCoins.paused(w, town)
 	for sid in done:
 		# Consecrated structures carry a negative id in the signature list.
 		var s: Structure = w.structures[absi(sid)]
 		var b := SimCatalog.building(s.type)
 		var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5 - Vector2(0.5, 0.5)
 		var cov: Dictionary = b.get("coverage", {})
+		if closed and int(b.get("upkeep", 0)) > 0:
+			cov = {}   # unpaid upkeep: the service is closed
 		for k in cov:
 			if grids.has(k):
-				_stamp_max(grids[k], o, sz, c, float(cov[k]))
+				_stamp_max(grids[k], o, sz, c, float(cov[k]) * float(reach.get(k, 1.0)))
 		var bv := float(b.get("beauty", 0))
 		if s.consecrated and not cov.has("faith"):
 			# A holy site (consecrated garden or fountain).

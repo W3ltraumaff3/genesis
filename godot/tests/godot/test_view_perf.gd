@@ -613,7 +613,7 @@ func test_busy_modern_district_traffic_stays_in_budget() -> void:
 	print("    traffic: %d vehicles, %d trains, drawn %d, %d draw calls, %.2f ms per frame (headless CPU)" % [n, vt.sim.trains.size(), vt.drawn_count(), vt.draw_calls(), ms])
 	assert_true(vt.drawn_count() > 50, "most of them in view")
 	assert_true(vt.draw_calls() <= 40, "MultiMesh pools keep draw calls low (%d)" % vt.draw_calls())
-	assert_true(ms < 5.0, "traffic update and fill under 5 ms per frame on the test machine, everything in view (%.2f)" % ms)
+	assert_true(ms < 8.0, "traffic update and fill under 8 ms per frame, everything in view (~3 ms on an idle reference PC; %.2f)" % ms)
 	var low := ValleyTraffic.new()
 	low.setup(w, t, null, {"name": "low"})
 	assert_true(low.sim.agents.size() <= int(ValleyTraffic.QUALITY["low"][1]), "Low cap (%d)" % low.sim.agents.size())

@@ -21,6 +21,10 @@ instance uniform vec4 c_hat2 : source_color = vec4(0.6, 0.2, 0.15, 1.0);
 instance uniform vec4 opts = vec4(0.0);
 instance uniform float eyes_closed = 0.0;
 instance uniform float highlight = 0.0;
+// Era outfit (VillagerEra flags, KitCharacterLibrary): x flags, y knee height
+// (relative to the belt, in body heights). Needs the rest position in CUSTOM0
+// (VillagerCuts.dress_mesh); without it (medieval meshes, hats, props) nothing changes.
+instance uniform vec4 style = vec4(0.0);
 
 uniform sampler2D face_atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform float rim = 0.22;
@@ -29,6 +33,8 @@ uniform float ao_strength = 0.75;
 
 varying flat int zone;
 varying float ao;
+// Rest position: x / H, (y - belt) / H, z / H, piece (0 none, 1 body, 2 skirt).
+varying vec4 rest;
 
 const vec3 FIXED[16] = vec3[](
 	vec3(0.52, 0.53, 0.57),  // 12 metal
@@ -52,11 +58,64 @@ const vec3 FIXED[16] = vec3[](
 void vertex() {
 	zone = int(UV2.x + 0.5);
 	ao = UV2.y;
+	rest = CUSTOM0;
 	int bits = int(opts.z + 0.5);
 	if ((zone == 8 && (bits & 1) == 0) || (zone == 24 && (bits & 2) == 0) || (zone == 28 && (bits & 4) == 0)) {
 		// Unused apron: collapse to a point (no extra mesh or draw call).
 		VERTEX = vec3(0.0);
 	}
+}
+
+// Anti-aliased stripe mask (1 on the stripe), fading to its average where it would shimmer.
+float stripe(float v, float freq, float duty) {
+	float x = v * freq;
+	float w = max(fwidth(x), 1e-4);
+	float f = fract(x);
+	float s = smoothstep(duty - w, duty + w, f) - smoothstep(1.0 - w, 1.0, f);
+	return mix(s, 1.0 - duty, clamp(w * 2.0 - 0.5, 0.0, 1.0));
+}
+
+vec3 shirt(int flags) {
+	vec3 t = c_top.rgb;
+	if ((flags & 128) != 0) t = mix(t, c_hat2.rgb, stripe(rest.y, 42.0, 0.55));
+	if ((flags & 256) != 0) {
+		float a = stripe(rest.y, 26.0, 0.72);
+		float b = stripe(rest.x + rest.z * 0.7, 26.0, 0.72);
+		t = mix(t * 0.92, c_hat2.rgb, clamp((a + b) * 0.5, 0.0, 0.8));
+	}
+	return t;
+}
+
+// Era outfit colour of a body zone from the rest position (VillagerEra.F_* flags).
+vec3 outfit(int z, vec3 c, int flags) {
+	float x = rest.x;
+	float y = rest.y;
+	bool skirt = rest.w > 1.5;
+	bool front = rest.z > 0.0;
+	vec3 hem = (flags & 2) != 0 ? c_accent.rgb : ((flags & 4) != 0 ? c_bottom.rgb : shirt(flags));
+	if (z == 1 || z == 2 || z == 3) {
+		if (z == 1 && (skirt || (y < -0.006 && abs(x) < 0.15))) return hem;
+		vec3 col = z == 3 ? c_accent.rgb : shirt(flags);
+		if ((flags & 8) != 0) {
+			// Jacket: the shirt only shows in the lapels' V.
+			float t = clamp((y - 0.05) / 0.17, 0.0, 1.0);
+			bool v = front && z != 2 && y > 0.05 && abs(x) < 0.052 * t + 0.002;
+			col = v ? shirt(flags) : c_accent.rgb;
+			if (!v) return col;
+		}
+		if ((flags & 16) != 0 && front && z != 2 && y > 0.035 && y < 0.215) {
+			float tw = 0.0068 + 0.006 * (1.0 - smoothstep(0.03, 0.16, y)) + 0.004 * smoothstep(0.195, 0.205, y);
+			if (abs(x) < tw) return c_hat2.rgb;
+		}
+		return col;
+	}
+	if (z == 4) {
+		if (skirt) return (flags & 7) != 0 ? hem : c_bottom.rgb;
+		if ((flags & 64) != 0 || ((flags & 32) != 0 && y < style.y)) return c_shin.rgb;
+		return c_bottom.rgb;
+	}
+	if ((z == 7 || z == 12) && (flags & 8) != 0 && abs(y) < 0.04) return c_accent.rgb;
+	return c;
 }
 
 void fragment() {
@@ -74,6 +133,11 @@ void fragment() {
 	else if (zone == 10) c = c_hat.rgb;
 	else if (zone == 11) c = c_hat2.rgb;
 	else c = pow(FIXED[clamp(zone - 12, 0, 15)], vec3(2.2));
+	int flags = int(style.x + 0.5);
+	if (flags != 0 && rest.w > 0.5 && (zone <= 7 || zone == 12)) {
+		c = outfit(zone, c, flags);
+		if (zone == 2) c = mix(c, c_skin.rgb, opts.y);
+	}
 	if (zone >= 25) {
 		// Modelled eyeballs: lids "close" by taking the skin colour (blinks, sleep, prayer).
 		float blink_e = step(fract(TIME * 0.23 + opts.w), 0.03);

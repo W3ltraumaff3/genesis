@@ -119,7 +119,7 @@ func run() -> void:
 		await d.measure("hamlet 5x", 8.0)
 	await _tour("hamlet")
 
-	# Autoplay to Village and Town (the bot plays through Net like the UI).
+	# Autoplay to the village and the market town (the bot plays through Net like the UI).
 	d.set_stage("to village")
 	d.set_bot("greedy")
 	d._turbo_ms = float(d.opt("turbo_ms", "18"))
@@ -137,9 +137,10 @@ func run() -> void:
 	d.set_stage("to town")
 	d.set_bot("greedy")
 	d._turbo_ms = float(d.opt("turbo_ms", "18"))
-	var town := await d.until(func() -> bool: return d.my_town().tier >= Town.Tier.TOWN, float(d.opt("town_timeout", "1500")), "town tier")
+	# Ten stages (plans/PROGRESSION_PLAN.md): the journey plays on to the market town (stage 4).
+	var town := await d.until(func() -> bool: return d.my_town().tier >= Town.Tier.MARKET_TOWN, float(d.opt("town_timeout", "1500")), "market town stage")
 	if town:
-		d.note("town on day %.1f, pop %d" % [float(d.world().tick) / World.TICKS_PER_DAY, d.my_town().population])
+		d.note("market town on day %.1f, pop %d" % [float(d.world().tick) / World.TICKS_PER_DAY, d.my_town().population])
 	d._turbo_ms = 0.0
 	await d.frames(20)
 	await _perf_town()

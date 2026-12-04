@@ -1,9 +1,8 @@
 class_name VehicleEra
 extends RefCounted
-## Era of a town for the view's vehicles (graphics.md §7). The progression
-## stream turns the four tiers into ten stages (plans/PROGRESSION_PLAN.md §2);
-## this is the one place that maps a stage index (0-based) to an era, so the
-## rest of the traffic code only ever asks for an era.
+## Era of a town for the view's vehicles (graphics.md §8): the ten stages
+## (plans/PROGRESSION_PLAN.md §2, stage index in `Town.tier`) map to an era by
+## `SimCatalog.ERAS`; the traffic code only ever asks for an era index.
 ##
 ##   stage 0-4  medieval (camp .. town)
 ##   stage 5    early modern (city)
@@ -17,20 +16,14 @@ const NAMES := ["medieval", "early_modern", "industrial", "electric", "modern"]
 const MAX_STAGE := 9
 
 
+## The stage -> era mapping is the progression's (`SimCatalog.ERAS`, the same
+## table as `VillagerEra.era_for_stage`); this only turns its name into an index.
 static func of_stage(stage: int) -> int:
-	if stage <= 4:
-		return MEDIEVAL
-	if stage == 5:
-		return EARLY_MODERN
-	if stage == 6:
-		return INDUSTRIAL
-	if stage == 7:
-		return ELECTRIC
-	return MODERN
+	var eras: Array[String] = SimCatalog.ERAS
+	return maxi(0, NAMES.find(eras[clampi(stage, 0, eras.size() - 1)]))
 
 
-## The town's stage index: `Town.stage` once the progression stream adds it,
-## else `Town.tier` (today 0-3, all medieval).
+## The town's stage index (`Town.tier` holds it; a later `Town.stage` field wins).
 static func town_stage(town: Object) -> int:
 	if town == null:
 		return 0

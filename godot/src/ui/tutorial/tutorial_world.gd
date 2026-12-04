@@ -32,7 +32,7 @@ static func build(setup: String, player: int = 1, player_name: String = "Player"
 
 
 ## After SimSetup: gentle difficulty, stock for the lessons, the village at
-## the Village tier (territory as SimTowns.update_tier would set it), and the
+## the market town stage (territory as SimProgress.set_stage sets it), and the
 ## clock run on to the morning (worlds start at midnight; lessons need light
 ## and villagers who are up and about).
 static func apply_setup(w: World, setup: String, player: int) -> void:
@@ -44,12 +44,15 @@ static func apply_setup(w: World, setup: String, player: int) -> void:
 	var stock: Dictionary = cfg.get("village_stock" if setup == "village" else "wagon_stock", {})
 	for g in stock:
 		t.stock[g] = maxi(int(t.stock.get(g, 0)), int(stock[g]))
-	if setup == "village" and t.tier < Town.Tier.VILLAGE:
-		t.tier = Town.Tier.VILLAGE
-		t.radius = SimTowns.base_radius(w, t) + SimCatalog.bali("territory.per_tier", 6) * t.tier
-		w.navs.erase(t.id)
+	if setup == "village" and t.tier < Town.Tier.MARKET_TOWN:
+		# The village chapters teach markets, festivals and policies: they
+		# run at the market town (stage 4), with the research it took.
+		SimProgress.set_stage(w, t, Town.Tier.MARKET_TOWN)
+		for st in range(0, t.tier):
+			for tech in SimProgress.required_techs(st):
+				if not SimProgress.has_tech(t, tech):
+					(SimProgress.research_rw(t)["done"] as Array).append(tech)
 		w.structures_revision += 1
-		t.stats["tier_up_tick_%d" % t.tier] = w.tick
 	var until := int(float(cfg.get("start_hour", 7)) * World.TICKS_PER_HOUR)
 	while w.tick < until:
 		Sim.step(w)

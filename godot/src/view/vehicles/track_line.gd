@@ -1,6 +1,6 @@
 class_name TrackLine
 extends RefCounted
-## A drivable line through a sequence of tiles (graphics.md §7): road lanes of
+## A drivable line through a sequence of tiles (graphics.md §8): road lanes of
 ## the ambient traffic, caravan routes, and rail, tram and monorail tracks.
 ##
 ## Each tile is crossed on a quadratic curve from the middle of its entry edge

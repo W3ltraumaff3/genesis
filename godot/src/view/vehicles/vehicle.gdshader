@@ -1,4 +1,4 @@
-// Shared material for VehicleKit meshes (graphics.md §7). One surface per
+// Shared material for VehicleKit meshes (graphics.md §8). One surface per
 // mesh: UV2.x = surface kind, UV2.y = pivot height of swinging legs.
 // Per instance (MultiMesh custom data): rgb = paint (sRGB), a = tint * 8 +
 // light bits * 2 + leg phase (0..1); light bits: 1 lamps on, 2 braking.
