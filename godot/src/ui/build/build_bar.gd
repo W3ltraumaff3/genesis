@@ -428,6 +428,12 @@ func _fill_sites() -> void:
 		_sites_list.add_child(_site_row(w, s))
 	if roads > 0:
 		_sites_list.add_child(GameUiStyle.label(tr("+ %d road tiles") % roads, "Caption"))
+	if not ids.is_empty():
+		var crew := GameUiStyle.label(tr("Builders: %d / %d") % [SimTowns.builder_count(w, t.id), SimTowns.crew_target(w, t)], "Caption")
+		crew.tooltip_text = tr("The builder crew grows with the town while there is something to build: people without a job first, then a worker from the busiest workplace.")
+		crew.mouse_filter = Control.MOUSE_FILTER_STOP
+		crew.set_meta("crew", true)
+		_sites_list.add_child(crew)
 	if ids.is_empty():
 		_sites_list.add_child(GameUiStyle.label(tr("Nothing under construction. Pick a building below."), "Muted", true))
 	# As tall as the rows (at most 320 px), so short queues stay compact.

@@ -233,7 +233,7 @@ static func payday(w: World, town: Town) -> void:
 			book(town, "rent", pay)
 			taxed += pay
 		# Goods (one consumer good, plan §2): bought from the town's stock.
-		if hh.purse > SimEconData.i("economy.market.goods_threshold", 30) and SimTowns.stock(town, "goods") > 0:
+		if hh.purse > SimEconData.i("economy.market.goods_threshold", 30) and input_free(w, town, "goods") > 0:
 			SimTowns.take_stock(town, "goods", 1)
 			hh.purse -= gp
 			town.treasury += gp
@@ -397,6 +397,35 @@ static func auto_trade(w: World, town: Town) -> void:
 
 
 # --- Tools and production bonuses ---------------------------------------------
+
+## Stock of `good` a workshop may use as a recipe input: what open sites
+## still need and `production.input_reserve` stay (simulation.md §4).
+## Chain intermediates (clay, ore, ...) have no reserve. Cached per hour.
+static func input_free(w: World, town: Town, good: String) -> int:
+	var have := SimTowns.stock(town, good)
+	if SimCatalog.is_chain_good(good):
+		return have
+	var key := "input_hold_%d" % town.id
+	var cached: Array = w.cache.get(key, [])
+	var hour := w.tick / World.TICKS_PER_HOUR
+	var hold: Dictionary
+	if not cached.is_empty() and int(cached[0]) == hour:
+		hold = cached[1]
+	else:
+		hold = (SimCatalog.bal("production.input_reserve", {}) as Dictionary).duplicate()
+		for sid in SimTowns.index(w, town.id)["sites"]:
+			var s: Structure = w.structures[sid]
+			var cost := SimConstruction.cost_of(s)
+			for g in cost:
+				hold[g] = int(hold.get(g, 0)) + maxi(0, int(cost[g]) - int(s.delivered.get(g, 0)))
+			# A landmark holds its later phases too (saving up for it).
+			for i in range(s.phase + 1, SimConstruction.phases(s).size()):
+				var later := SimConstruction.phase_cost(w, s, i)
+				for g in later:
+					hold[g] = int(hold.get(g, 0)) + int(later[g])
+		w.cache[key] = [hour, hold]
+	return have - int(hold.get(good, 0))
+
 
 ## Tools in the stock that open sites don't still need.
 static func spare_tools(w: World, town: Town) -> int:

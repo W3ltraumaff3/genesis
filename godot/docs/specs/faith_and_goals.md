@@ -146,7 +146,7 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 |---|---|---|---|---|
 | `marry` | `SimSocial.can_court` | crush (`SimSocial.crush_of`) or 0 | +`court_bonus` (0.6) affection per hour of contact with another single | married |
 | `child` | married, partner alive in the same household, mother of fertile age, fewer than 3 children | partner | birth chance x `birth_factor` (1.3) | a child of theirs is born after `since` |
-| `trade` | can work, not a builder; unemployed, or another kind of workplace in town | a workplace (free slot first) | at 08:00 with `switch_chance` (0.35) they take the target's free slot | they work at a workplace of another type than `base` (any, when they had none) |
+| `trade` | can work, not a builder; unemployed, or another kind of workplace in town | a workplace (free slot first) | at 08:00 with `switch_chance` (0.35) they take the target's free slot, unless they are the last worker of their workplace (0.3.0 pacing: two elders left a camp's only woodcutter for the fields and the camp ran out of wood) | they work at a workplace of another type than `base` (any, when they had none) |
 | `own_home` | household camping, or an adult of 20+ living with their parents | 0 | - | their household has a home and no parent of theirs lives in it |
 | `make_peace` | household in a feud | feud id | that feud cools `peace_cooling` (3) extra per day | the feud ended |
 | `open_shop` | the market runs (`SimEconomy.market_on`: a finished market, market-town stage, with a merchant) and a market or tavern has a merchant job, not a merchant yet | that building | as `trade` | profession `merchant` |

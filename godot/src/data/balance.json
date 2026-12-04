@@ -100,7 +100,8 @@
     "tools_bonus": 0.0,
     "refund_cancel": 1.0,
     "refund_demolish": 0.5,
-    "stage_frame_at": 0.45
+    "stage_frame_at": 0.45,
+    "crew": {"base": 2, "per_people": 25, "max": 10, "idle_hours": 24}
   },
   "production": {
     "food": {
@@ -126,6 +127,8 @@
     "wool": {"per_worker_hour": 0.6},
     "coal": {"per_worker_hour": 0.8},
     "goods": {"per_worker_hour": 0.3, "inputs": {"wool": 2}},
+    "input_reserve": {"wood": 20},
+    "labour": {"food_rich_days": 30.0, "food_poor_days": 10.0},
     "recipes": {
       "smithy_tools": {"per_worker_hour": 0.5, "inputs": {"ore": 2, "wood": 1}},
       "glassware": {"per_worker_hour": 0.3, "inputs": {"sand": 2, "wood": 1}},
@@ -151,6 +154,7 @@
   },
   "placement": {
     "max_slope_building_m": 1.5,
+    "max_slope_hillside_m": 6.0,
     "max_slope_field_m": 2.5,
     "max_slope_road_m": 2.0,
     "road_access_tiles": 2

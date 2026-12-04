@@ -284,3 +284,70 @@ func test_difficulty_food_costs_and_start() -> void:
 	assert_eq(SimDifficulty.mult(gentle, "emigration_mood"), 15.0, "gentle emigration threshold")
 	assert_eq(SimHooks.emigration_mood(hard), 35.0, "hard emigration threshold via hook")
 	assert_eq(str(SimCommands.validate(hard, 0, {"type": "configure_world", "difficulty": "brutal"})["code"]), "bad_difficulty", "unknown preset")
+
+
+## Owner, 0.3.0 playtest: "where do my goods always go?" Households buy
+## goods at the market, but not the ones an open site (the Observatory's
+## 20) still needs.
+func test_market_shopping_leaves_the_goods_a_site_needs() -> void:
+	var w := _world()
+	var town := _town(w)
+	_open_market(w, town)
+	for hid in w.households:
+		(w.households[hid] as Household).purse = 500
+	town.stock["goods"] = 5
+	town.tier = Town.Tier.CITY
+	var site := SimConstruction.create(w, town, "observatory", town.center + Vector2i(12, 12), 0, 1)
+	assert_true(site != null, "observatory site")
+	var need := 0
+	for i in SimConstruction.phases(site).size():
+		need += int(SimConstruction.phase_cost(w, site, i).get("goods", 0))
+	assert_true(need > 0, "the observatory needs goods")
+	assert_eq(SimEconomy.input_free(w, town, "goods"), 5 - need, "the site holds the goods of all its phases")
+	SimEconomy.payday(w, town)
+	assert_eq(SimTowns.stock(town, "goods"), 5, "no goods sold while the site needs them")
+	w.cache.clear()
+	town.stock["goods"] = 30
+	SimEconomy.payday(w, town)
+	assert_true(SimTowns.stock(town, "goods") >= need and SimTowns.stock(town, "goods") < 30, "spare goods sold, the site's %d kept: %d" % [need, SimTowns.stock(town, "goods")])
+
+
+## Owner, 0.3.0 playtest: 87,000 food in stock and six empty sheep farms.
+## With plenty of food, farmers move to free slots elsewhere, one an hour;
+## when food runs short they go back to the fields.
+func test_labour_follows_food() -> void:
+	var w := _world("big_valley")
+	var town := _town(w)
+	town.tier = Town.Tier.CITY
+	var sheep := SimConstruction.create_done(w, town, "sheep_farm", town.center + Vector2i(14, -14), 0, 1)
+	assert_true(sheep != null, "sheep farm")
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		if p.stage == Person.Stage.ADULT and p.workplace_id == 0 and p.profession != "builder" and p.profession != "hauler":
+			p.profession = "builder"   # nobody unemployed
+	var farmers := func() -> int:
+		var n := 0
+		for pid in SimTowns.residents(w, town.id):
+			var p: Person = w.people[pid]
+			var s: Structure = w.structures.get(p.workplace_id)
+			if s != null and str(SimCatalog.building(s.type).get("produces", "")) == "food":
+				n += 1
+		return n
+	var before: int = farmers.call()
+	assert_true(before > 2, "farmers to start with")
+	town.food_days = 100.0
+	for h in 3:
+		SimTowns.balance_labour(w, town)
+	assert_eq(farmers.call(), before - 3, "one farmer an hour moves to a free slot")
+	for h in 12:
+		SimTowns.balance_labour(w, town)
+	assert_eq(SimTowns.workers_of(w, sheep.id), 2, "the sheep farm filled from the fields")
+	var rich: int = farmers.call()
+	town.food_days = 5.0
+	for h in 3:
+		SimTowns.balance_labour(w, town)
+	assert_eq(farmers.call(), rich + 3, "back to the fields when food runs short, one an hour")
+	town.food_days = 20.0
+	var now: int = farmers.call()
+	SimTowns.balance_labour(w, town)
+	assert_eq(farmers.call(), now, "nothing moves between 10 and 30 days")

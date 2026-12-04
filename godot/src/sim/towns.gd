@@ -370,7 +370,164 @@ static func _home_tile(w: World, p: Person, town: Town) -> Vector2i:
 static func hourly(w: World, town: Town) -> void:
 	assign_homes(w, town)
 	assign_jobs(w, town)
+	staff_crew(w, town)
+	balance_labour(w, town)
 	update_stats(w, town)
+
+
+## Labour follows food (simulation.md §4): one adult an hour moves from the
+## food workplaces into a free non-food slot while food is plentiful, or
+## back to a free field slot while it runs short. Only when nobody is
+## unemployed (the job market fills free slots first).
+static func balance_labour(w: World, town: Town) -> void:
+	var rich := town.food_days > SimCatalog.balf("production.labour.food_rich_days", 30.0)
+	var poor := town.food_days < SimCatalog.balf("production.labour.food_poor_days", 10.0)
+	var ids := residents(w, town.id).duplicate()
+	ids.sort()
+	var staff: Dictionary = {}   # workplace -> [adult worker ids]
+	for pid in ids:
+		var p: Person = w.people[pid]
+		if not p.alive or p.leaving or p.stage != Person.Stage.ADULT:
+			continue
+		if p.workplace_id == 0:
+			if p.profession != "builder" and p.profession != "hauler":
+				return   # someone is unemployed: the job market comes first
+			continue
+		if p.profession == "hauler":
+			continue
+		if not staff.has(p.workplace_id):
+			staff[p.workplace_id] = []
+		(staff[p.workplace_id] as Array).append(pid)
+	var places: Array = (index(w, town.id)["workplaces"] as Array).duplicate()
+	places.sort()
+	var keys := staff.keys()
+	keys.sort()
+	# An empty workplace (its last worker died or left) gets one worker from
+	# the fullest workplace that keeps at least one (no farmer while food
+	# runs short).
+	for sid in places:
+		var s: Structure = w.structures[sid]
+		if workers_of(w, sid) > 0 or SimCoins.structure_paused(w, s) or SimCatalog.job_slots(SimCatalog.building(s.type)) <= 0:
+			continue
+		var donor := 0
+		var size := 1
+		for k in keys:
+			var d: Structure = w.structures.get(k)
+			if d == null or (poor and str(SimCatalog.building(d.type).get("produces", "")) == "food"):
+				continue
+			if (staff[k] as Array).size() > size:
+				size = (staff[k] as Array).size()
+				donor = k
+		if donor != 0:
+			take_job(w, w.people[int((staff[donor] as Array).back())], sid)
+			return
+		break
+	if not rich and not poor:
+		return
+	var to := 0
+	for sid in places:
+		var s: Structure = w.structures[sid]
+		var food := str(SimCatalog.building(s.type).get("produces", "")) == "food"
+		if food != poor or SimCoins.structure_paused(w, s):
+			continue
+		if workers_of(w, sid) < SimCatalog.job_slots(SimCatalog.building(s.type)):
+			to = sid
+			break
+	if to == 0:
+		return
+	var from := 0
+	var most := 0 if rich else 1
+	for sid in keys:
+		var s: Structure = w.structures.get(sid)
+		if s == null:
+			continue
+		var food := str(SimCatalog.building(s.type).get("produces", "")) == "food"
+		if food != rich:
+			continue
+		if (staff[sid] as Array).size() > most:
+			most = (staff[sid] as Array).size()
+			from = sid
+	if from == 0:
+		return
+	take_job(w, w.people[int((staff[from] as Array).back())], to)
+
+
+## Builders the town wants: base + residents / per_people, at most max.
+static func crew_target(w: World, town: Town) -> int:
+	var n := residents(w, town.id).size()
+	return mini(SimCatalog.bali("construction.crew.max", 10),
+		SimCatalog.bali("construction.crew.base", 2) + n / maxi(1, SimCatalog.bali("construction.crew.per_people", 25)))
+
+
+## The builder crew grows with the town (simulation.md §3): while a site has
+## work left, one person an hour joins a short crew; after a day without
+## sites, one builder an hour above the base goes back to the job market.
+static func staff_crew(w: World, town: Town) -> void:
+	var busy := false
+	for sid in index(w, town.id)["sites"]:
+		if (w.structures[sid] as Structure).progress < 1.0:
+			busy = true
+			break
+	if busy:
+		town.econ["crew_idle_since"] = w.tick
+		if builder_count(w, town.id) >= crew_target(w, town):
+			return
+		# A camp's crew only takes people without a job (its woodcutter must
+		# keep cutting); from 25 residents on workers join it too.
+		var p := _crew_recruit(w, town, crew_target(w, town) > SimCatalog.bali("construction.crew.base", 2))
+		if p != null:
+			take_job(w, p, 0)
+			p.profession = "builder"
+			w.cache.erase("builders_%d" % town.id)
+		return
+	var since := int(town.econ.get("crew_idle_since", w.tick))
+	if w.tick - since < SimCatalog.bali("construction.crew.idle_hours", 24) * World.TICKS_PER_HOUR:
+		return
+	if builder_count(w, town.id) <= SimCatalog.bali("construction.crew.base", 2):
+		return
+	var ids := residents(w, town.id).duplicate()
+	ids.sort()
+	for i in range(ids.size() - 1, -1, -1):
+		var b: Person = w.people[ids[i]]
+		if b.profession == "builder" and b.workplace_id == 0:
+			b.profession = ""
+			w.cache.erase("builders_%d" % town.id)
+			return
+
+
+## An adult without a job, else the newest worker of the fullest workplace
+## that keeps at least one worker (no food workplaces while food runs short).
+static func _crew_recruit(w: World, town: Town, from_work: bool) -> Person:
+	var ids := residents(w, town.id).duplicate()
+	ids.sort()
+	for pid in ids:
+		var p: Person = w.people[pid]
+		if p.alive and not p.leaving and p.stage == Person.Stage.ADULT and p.workplace_id == 0 and p.profession != "builder" and p.profession != "hauler":
+			return p
+	if not from_work:
+		return null
+	var short := town.food_days < SimEconData.f("economy.alerts.food_warn_days", 3.0)
+	var staff: Dictionary = {}   # workplace -> [person ids]
+	for pid in ids:
+		var p: Person = w.people[pid]
+		if p.alive and not p.leaving and p.stage == Person.Stage.ADULT and p.workplace_id != 0 and p.profession != "hauler":
+			if not staff.has(p.workplace_id):
+				staff[p.workplace_id] = []
+			(staff[p.workplace_id] as Array).append(pid)
+	var best := 0
+	var most := 1
+	var keys := staff.keys()
+	keys.sort()
+	for sid in keys:
+		var s: Structure = w.structures.get(sid)
+		if s == null or (short and str(SimCatalog.building(s.type).get("produces", "")) == "food"):
+			continue
+		if (staff[sid] as Array).size() > most:
+			most = (staff[sid] as Array).size()
+			best = sid
+	if best == 0:
+		return null
+	return w.people[int((staff[best] as Array).back())]
 
 
 static func update_stats(w: World, town: Town) -> void:
