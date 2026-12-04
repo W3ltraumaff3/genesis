@@ -228,6 +228,10 @@ func test_commands_and_prepare_in_the_faith_chapter() -> void:
 	assert_true(SimFaith.pool(ui.world(), 1) >= float(TutorialData.world_cfg()["faith_min"]), "faith prepared")
 	g.press_continue()   # Faith -> Open Miracles
 	assert_eq(g.director.step_id(), "open")
+	for key in ["register", "world_map", "miracles"]:
+		var qb := TutorialTargets.resolve(ui, "quick:" + key) as Button
+		assert_true(qb != null and str(qb.get_meta("label", "")) == tr(str(TutorialTargets.QUICK[key])),
+			"quick:%s highlights its own button, not Trade" % key)
 	g.do_action({"do": "open", "arg": "powers"})
 	assert_true(ui.powers.visible, "Show me opens Miracles")
 	g._process(0.3)

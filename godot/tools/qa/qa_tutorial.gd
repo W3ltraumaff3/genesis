@@ -150,7 +150,7 @@ func _do_step(ch: String, sid: String, step: Dictionary) -> void:
 			await click_villager()
 		"building.homes", "goals.locked":
 			await d.click(u.build_bar._tabs["homes"], "Homes tab")
-		"building.cottage", "food.farm", "food.woodcutter", "food.storehouse", "food.workshop", "economy.market":
+		"building.cottage", "food.farm", "food.woodcutter", "economy.market":
 			var b := str((step.get("check", {}) as Dictionary).get("building", ""))
 			var near: Vector2i = g._spot.get("tile", t.center) if not g._spot.is_empty() else t.center
 			await d.place(b, near, 20)

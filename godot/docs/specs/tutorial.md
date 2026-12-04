@@ -41,7 +41,7 @@ Each chapter has 3-8 steps and takes 2-5 minutes. Final set:
 |---|---|---|---|---|
 | 1 | `camera` | The valley and your camera | wagon | move, turn, zoom, Home, select a villager |
 | 2 | `building` | Building, roads and construction | wagon | build bar, blueprints, placing a cottage, roads, building sites, construction |
-| 3 | `food` | Food and production chains | wagon | farm field, woodcutter, storehouse, workshop and tools, food days and alerts |
+| 3 | `food` | Food and production chains | wagon | farm field, woodcutter, storehouse and workshop (village stage: shown locked, info only), tools, food days and alerts |
 | 4 | `people` | Your people | village | register (people, households), inspector, needs and happiness, overlays |
 | 5 | `newcomers` | Newcomers and settler cards | village | appeal, settler cards (welcome / turn away), tents, auto-accept |
 | 6 | `faith` | Faith, prayers and miracles | village | Miracles panel, prayers, a small miracle, the faith limit, big works |

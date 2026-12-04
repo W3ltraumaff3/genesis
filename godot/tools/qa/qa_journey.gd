@@ -227,14 +227,19 @@ func _answer_settlers(accept: bool, timeout_s: float) -> bool:
 	return ok
 
 
-## Opens Miracles (F), the Prayers tab, and answers the first real petition.
+## Opens Miracles (F), the Prayers tab, and answers the first real petition
+## a miracle can answer (prayers for a home are answered by building).
 func _answer_prayer(timeout_s: float) -> bool:
 	var u := d.ui()
 	var got := await d.until(func() -> bool:
-		for pt in d.ui().powers.petitions(d.world()):
-			if not bool(pt["derived"]):
+		var w := d.world()
+		for pt in d.ui().powers.petitions(w):
+			if bool(pt["derived"]):
+				continue
+			var plan := MiracleTargets.petition_plan(w, d.local_player(), d.ui().town_id, d.ui().powers._sim_petition(w, pt))
+			if not bool(plan["deed"]):
 				return true
-		return false, timeout_s, "a petition")
+		return false, timeout_s, "a prayer a miracle can answer")
 	if not got:
 		return false
 	await d.key(KEY_SPACE)
@@ -507,6 +512,9 @@ func _miracles() -> void:
 				await d.shot("power_" + id)
 			await d.mouse_click(sp)
 			await d.frames(4)
+			# Second targets (partner, workplace) come from a list now (ui.md §10).
+			if u.powers.choice_menu.visible:
+				await QaTutorial.pick_first_choice(d, u.powers)
 		await d.key(KEY_SPACE)
 		await d.frames(20)
 		await d.key(KEY_SPACE)
