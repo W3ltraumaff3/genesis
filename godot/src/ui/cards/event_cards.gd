@@ -47,6 +47,8 @@ const PRIORITY := {
 	"tierup": 3, "tier_up": 3, "scenario_won": 3, "rivals_won": 3, "wedding": 3, "birth": 3, "goal": 3,
 }
 const DEFAULT_PRIORITY := 4
+## The finale's card (ui.md §12): ahead of everything, never held back.
+const VALLEY_COMPLETE := "valley_complete"
 
 var ui: GameUi
 var queue: Array[Dictionary] = []      ## waiting to be shown
@@ -139,6 +141,8 @@ func _now() -> int:
 
 ## Lower comes first: decisions, danger, prayers, big news, the rest.
 static func priority(card: Dictionary) -> int:
+	if str(card.get("kind", "")) == VALLEY_COMPLETE:
+		return -1
 	if bool(card.get("actionable", false)):
 		return 0
 	return int(PRIORITY.get(str(card.get("kind", "")), DEFAULT_PRIORITY))
@@ -187,6 +191,13 @@ func _merge(card: Dictionary) -> bool:
 ## Shows the next waiting card when pacing allows: MIN_GAP since the last one
 ## and room on screen (one news card at a time, decisions up to MAX_VISIBLE).
 func _pump() -> void:
+	if not queue.is_empty() and priority(queue[0]) < 0:
+		# The finale skips the pacing gates.
+		var top: Dictionary = queue.pop_front()
+		top["born"] = _now()
+		_last_shown_ms = _now()
+		_sound(top)
+		_show(top)
 	if queue.is_empty() or shown.size() >= MAX_VISIBLE or _now() - _last_shown_ms < int(MIN_GAP * 1000.0):
 		return
 	var news := 0
@@ -229,6 +240,8 @@ func _show(card: Dictionary) -> void:
 	tw.tween_property(w, "modulate:a", 1.0, 0.25)
 	if str(card.get("kind", "")) == "settlers":
 		_fetch_backstory(card)
+	if str(card.get("kind", "")) == VALLEY_COMPLETE and ui != null and ui.book != null:
+		ui.book.victory_card_shown(card)
 
 
 func dismiss(key: String) -> void:
@@ -531,6 +544,15 @@ func _add_actions(card: Dictionary, row: HBoxContainer) -> void:
 	var kind := str(card.get("kind", ""))
 	var key := str(card["key"])
 	match kind:
+		VALLEY_COMPLETE:
+			row.add_child(GameUiStyle.button(tr("Read the book"), "SecondaryButton", func() -> void:
+				if ui.book != null:
+					ui.book.open_book()
+				dismiss(key)))
+			row.add_child(GameUiStyle.button(tr("Celebrate"), "PrimaryButton", func() -> void:
+				if ui.book != null:
+					ui.book.open_victory()
+				dismiss(key)))
 		"landmark_done":
 			var lm := str(card.get("landmark", ""))
 			var tid := int(card.get("town", ui.town_id))

@@ -34,6 +34,7 @@ const STATICS := {
 	# SIM (plain data, emptied so the next run starts fresh)
 	"res://src/sim/catalog.gd": ["_buildings", "_building_order", "_balance", "_names", "_bal_cache"],
 	"res://src/sim/econ_data.gd": ["_data", "_cache"],
+	"res://src/sim/history.gd": ["_data"],
 }
 
 

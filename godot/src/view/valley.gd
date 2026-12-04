@@ -24,7 +24,7 @@ var water: ValleyWater
 var nature: ValleyNature
 var buildings: ValleyBuildings
 var people: ValleyPeople
-## Speech bubbles above villagers (ui.md §11).
+## Speech bubbles above villagers (ui.md §11b).
 var bubbles: ValleyBubbles
 var lights: NightLights
 var ambient: ValleyAmbient

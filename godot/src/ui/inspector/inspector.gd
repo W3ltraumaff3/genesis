@@ -398,7 +398,7 @@ func _build_person(w: World, p: Person) -> void:
 		_build_chat(w, p)
 
 
-## Dream: the life goal, how it is going and the last outcome (ui.md §11).
+## Dream: the life goal, how it is going and the last outcome (ui.md §11b).
 func _build_dream(w: World, p: Person) -> void:
 	if not p.alive or p.stage < Person.Stage.ADULT:
 		return

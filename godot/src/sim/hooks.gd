@@ -6,6 +6,13 @@ extends RefCounted
 ## hourly per person, attractiveness_terms daily per town.
 
 
+## The Great Work (`sky_spire`) is finished: the valley is complete, once
+## (simulation.md §15). Same as SimHistory.valley_complete; raising an event
+## of kind `valley_complete` (data {by}) completes it too.
+static func valley_complete(world: World, town_id: int, by_player: int = 0) -> Dictionary:
+	return SimHistory.valley_complete(world, town_id, by_player)
+
+
 ## Extra happiness terms for one person: [{ "label": String, "value": float }]
 ## (e.g. "+8 lovely garden nearby", "-8 no water within reach").
 static func happiness_modifiers(world: World, person: Person) -> Array[Dictionary]:

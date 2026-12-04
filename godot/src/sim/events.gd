@@ -16,6 +16,7 @@ static func add(w: World, kind: String, town_id: int, text: String, people: Arra
 	w.events.append(e)
 	if w.events.size() > MAX_EVENTS:
 		w.events = w.events.slice(w.events.size() - MAX_EVENTS)
+	SimHistory.observe(w, e)
 	return int(e["id"])
 
 
