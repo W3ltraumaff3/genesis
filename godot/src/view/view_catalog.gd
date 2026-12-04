@@ -36,8 +36,8 @@ const FALLBACK := {
 	# Stage landmarks (plan §5).
 	"founders_totem": [3, 3, "landmarks"], "stone_circle": [5, 5, "landmarks"], "bell_tower": [3, 3, "landmarks"],
 	"clock_tower": [4, 4, "landmarks"], "cathedral": [6, 8, "landmarks"], "observatory": [5, 5, "landmarks"],
-	"crystal_palace": [8, 5, "landmarks"], "radio_tower": [4, 4, "landmarks"], "grand_opera": [7, 6, "landmarks"],
-	"sky_spire": [8, 8, "landmarks"],
+	"crystal_palace": [16, 14, "landmarks"], "radio_tower": [4, 4, "landmarks"], "grand_opera": [7, 6, "landmarks"],
+	"sky_spire": [12, 12, "landmarks"],
 }
 
 ## Ids drawn as connected networks: each tile links to neighbours of the
@@ -116,7 +116,18 @@ static func is_bridge(id: String) -> bool:
 ## towards the band's top width (one clean silhouette). "podium": metres of
 ## procedural glass foyer the model stands on (KitLandmarks.podium). Each
 ## landmark tops the homes of its stage; the Sky Spire tops the 32-storey
-## joined skyscraper with its mast.
+## joined skyscraper with its mast. "model": "glb" (default: the Pixal3D
+## model when it exists), "procedural" (always the KitLandmarks design) or
+## "hybrid" (the GLB, cut where its needle gets thin - "cut": share of its
+## width - as the base of the procedural needle, KitMarvels.spire_needle).
+## "crystal": the GLB gets the crystal finish (landmark_crystal.gdshader).
+## "natural": the GLB keeps its own proportions (no stretch or stacking).
+## "grounds": a garden ring inside the footprint around the building
+## ({ring: metres at the sides and back, or side / back, front: metres at
+## the street front, style: "palace" | "plaza" | "moat" | "formal"}); the
+## building or model fills only
+## the rest (landmark_area). "floods": the procedural design also gets the
+## night floodlights of the GLB models.
 const LANDMARK_SHAPE := {
 	"founders_totem": {"height": 10.0},
 	"stone_circle": {"height": 4.0},
@@ -124,16 +135,37 @@ const LANDMARK_SHAPE := {
 	"clock_tower": {"height": 28.0, "band": [0.36, 0.52]},
 	"cathedral": {"height": 48.0, "max_stretch": 3.0},
 	"observatory": {"height": 20.0, "band": [0.18, 0.40], "stretch": 1.5},
-	"crystal_palace": {"height": 22.0, "band": [0.10, 0.58], "stretch": 1.5},
+	"crystal_palace": {"height": 30.0, "model": "glb", "natural": true, "crystal": true, "floods": true,
+		"grounds": {"side": 5.5, "back": 1.0, "front": 6.0, "style": "palace"}},
 	"radio_tower": {"height": 75.0, "band": [0.40, 0.85], "taper": true},
 	"grand_opera": {"height": 28.0, "podium": 16.0, "max_stretch": 2.5},
-	"sky_spire": {"height": 170.0, "band": [0.20, 0.80], "taper": true},
+	"sky_spire": {"height": 170.0, "band": [0.20, 0.80], "taper": true, "model": "hybrid", "cut": 0.2, "crystal": true,
+		"floods": true, "grounds": {"ring": 1.8, "style": "moat"}},
 }
 
 
 ## The landmark's shape entry ({} for ids without one: drawn as modelled).
 static func landmark_shape(id: String) -> Dictionary:
 	return LANDMARK_SHAPE.get(id, {})
+
+
+## True when the landmark draws its GLB model (if one exists) rather than
+## its procedural design.
+static func landmark_uses_glb(id: String) -> bool:
+	return str(landmark_shape(id).get("model", "glb")) in ["glb", "hybrid"]
+
+
+## The part of a w x d metre footprint the landmark building itself fills
+## (the rest is its garden ring, "grounds").
+static func landmark_area(id: String, w: float, d: float) -> Rect2:
+	var g: Dictionary = landmark_shape(id).get("grounds", {})
+	if g.is_empty():
+		return Rect2(0.0, 0.0, w, d)
+	var r := float(g.get("ring", 0.0))
+	var side := float(g.get("side", r))
+	var back := float(g.get("back", r))
+	var f := float(g.get("front", r))
+	return Rect2(side, back, maxf(w - 2.0 * side, 1.0), maxf(d - back - f, 1.0))
 
 
 ## Finished height of a landmark in metres (0 when it has no target).

@@ -477,6 +477,55 @@ the street front at night. `tools/screenshot_kit.gd -- raw=1` shows the
 models as fitted, and ids like `skyscraper@8:8x6` put era homes beside a
 landmark for review.
 
+*Grounds and the two marvels.* A landmark must not vanish between its
+neighbours, so the Crystal Palace (16x14 tiles) and the Sky Spire (12x12)
+keep grounds inside their footprint (`LANDMARK_SHAPE` "grounds": ring, or
+side / back / front metres, and a style). The building, or a GLB model,
+fills only `ViewCatalog.landmark_area()`; `KitGrounds` lays the grounds when
+the landmark is finished (a raw site with materials before). The "palace"
+style: lawn, gravel walks, clipped hedges with a gate on the axis, flower
+beds (near-only detail), trees at the edge, lanterns, two round fountains
+and a reflecting pool on the front axis between cypress rows (the `mirror`
+material: dark, nearly smooth water; a `ReflectionProbe` over the pool,
+captured once and again when the light changes, mirrors the palace and the
+sky). The "moat" style paves the ring round a model that fills its lot: a
+water channel (the `mirror` water between marble coping) along the lot
+edge, open on the four axes, with jets, a light strip and modern lamps on
+the corners. "plaza" (a round paved plaza with a ring channel) and
+"formal" (a hedged lawn) serve smaller landmarks. The other landmarks keep
+their footprints: a ring inside them would only shrink the building.
+
+`"model"` picks the design: `"glb"` (the Pixal3D model; `"natural"` keeps
+its own proportions), `"procedural"` (the `KitMarvels` design even when a
+GLB exists) or `"hybrid"`. The **Crystal Palace** is the GLB at natural
+proportions (about 20 m on its 21x21 m area: the lot cannot hold a 30 m
+model of these proportions and its pool), with `"crystal"`: the loader
+swaps its materials for `landmark_crystal.gdshader`, which keeps the
+texture and turns its glassy (aqua / jade) parts to crystal: smooth and
+reflective, an aqua/rose thin-film rim, sparkles in the sun near the camera,
+a soft inner glow that brightens at night; marble and gold keep their
+texture. Floodlights wash it at night. The **Sky Spire** is the hybrid: the
+GLB terrace mountain fills the lot (about 20 m wide, natural proportions),
+cut where its needle gets thin (`"cut"`: the lowest height above which
+every cross-section is at most that share of the model's width, found per
+model in `LandmarkModels._needle_cut`); `KitMarvels.spire_needle` continues
+from that summit to 170 m: a faceted jade-crystal flare sunk into the
+summit, a shaft of 14 octagonal crystal segments on a concave taper (white
+bands, fins with light lines on four corners, lit sky gardens every fourth
+setback), then the crown of light: a crystal lantern, a glowing spike,
+three halo rings of light on spokes, a needle with light rings, the beacon
+and at night a beam of light 300 m into the sky (`beam`: additive, night
+only, fading along its length). While it is built the needle rises with the
+site inside scaffolding and a crane; the mountain rises with the reveal
+shader. The procedural designs stay for comparison: the palace as a
+crystal Taj Mahal on a marble terrace with arcade and grand stairs, gold
+cornices, pishtaq portals, chhatris, a faceted crystal dome with gold ribs,
+side pavilions and faceted minarets; the spire on six octagonal terraces
+up to 45 m with waterfalls (`falls`), a crystal atrium and four flaring
+wings under the same shaft and crown. `crystal` glass in the building
+shader is prismatic: tilted facets, a thin-film tint, sun sparkles, a glow
+from inside at night.
+
 While a landmark is built, a reveal variant
 (`landmark_reveal.gdshader`, shared per source material) discards everything
 above the per-instance `reveal_y` (model height x

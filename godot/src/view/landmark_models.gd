@@ -23,6 +23,7 @@ static var _cache: Dictionary = {}
 static var _jobs: Dictionary = {}        ## key -> warm() job, its task still to be collected
 static var _reveal: Dictionary = {}       ## key -> ArrayMesh with reveal materials
 static var _reveal_mats: Dictionary = {}  ## source material -> ShaderMaterial
+static var _crystal_mats: Dictionary = {} ## source material -> crystal ShaderMaterial
 
 ## Share of the footprint the model may fill (a margin for the plinth edge).
 const FILL := 0.96
@@ -89,7 +90,21 @@ static func get_model(id: String, size: Vector2i) -> Dictionary:
 	if main != null:
 		var mesh := main.get_mesh()
 		var low: ImporterMesh = job.get("lod_im")
-		out = {"mesh": mesh, "lod": low.get_mesh() if low != null else null, "height": mesh.get_aabb().end.y}
+		var lod: ArrayMesh = low.get_mesh() if low != null else null
+		out = {"mesh": mesh, "lod": lod, "height": mesh.get_aabb().end.y}
+		if job.has("summit"):
+			# Hybrid: the procedural needle carries it to its full height.
+			# (The cut mesh keeps its unused vertices, so not its AABB.)
+			out["base_height"] = (job["summit"] as Vector3).y
+			out["height"] = maxf(float(job.get("hybrid_height", 0.0)), float(out["height"]))
+			out["summit"] = job["summit"]
+			out["summit_r"] = job["summit_r"]
+		if bool(job.get("crystal", false)):
+			for m: ArrayMesh in [mesh, lod]:
+				if m == null:
+					continue
+				for si in m.get_surface_count():
+					m.surface_set_material(si, crystal_material(m.surface_get_material(si)))
 	_cache[key] = out
 	return out
 
@@ -99,23 +114,108 @@ static func _prepare(id: String, size: Vector2i) -> Dictionary:
 	var job := {}
 	var w := float(size.x) * World.TILE_SIZE
 	var d := float(size.y) * World.TILE_SIZE
-	var shape := ViewCatalog.landmark_shape(id) if use_heights else {}
+	var full := ViewCatalog.landmark_shape(id)
+	var shape := full if use_heights else {}
+	var hybrid := str(full.get("model", "glb")) == "hybrid"
+	if bool(shape.get("natural", false)) or hybrid:
+		shape = {}
+	job["crystal"] = bool(full.get("crystal", false))
+	# The model fills the footprint inside its garden ring.
+	var area := ViewCatalog.landmark_area(id, w, d)
+	var at := Transform3D(Basis.IDENTITY, Vector3(area.position.x, 0.0, area.position.y))
 	for which in ["main", "lod"]:
 		var src := _load_merged(path_for(id, which == "lod"))
 		if src.is_empty():
 			continue
-		var xf := _fit(src["aabb"], w, d)
+		var xf := at * _fit(src["aabb"], area.size.x, area.size.y)
 		job[which] = _surfaces_of(src["parts"], xf)
-		job[which + "_plan"] = _plan(xf * (src["aabb"] as AABB), shape)
+		var plan := _plan(xf * (src["aabb"] as AABB), shape)
+		if hybrid:
+			# The GLB is the base: cut where its needle gets thin (KitMarvels
+			# continues it to the landmark's height).
+			plan["cut_frac"] = float(full.get("cut", 0.25))
+			job["hybrid_height"] = float(full.get("height", 0.0))
+		job[which + "_plan"] = plan
 	return job
 
 
 ## Worker half: the stacked ImporterMeshes ("main_im", "lod_im").
 static func _shape_job(job: Dictionary) -> void:
 	if job.has("main"):
-		job["main_im"] = _shape(job["main"], job["main_plan"], true)
+		var plan: Dictionary = job["main_plan"]
+		if plan.has("cut_frac"):
+			var cut := _needle_cut(job["main"], float(plan["cut_frac"]))
+			if not cut.is_empty():
+				plan["cut_y"] = cut["y"]
+				var centre: Vector2 = cut["centre"]
+				job["summit"] = Vector3(centre.x, float(cut["y"]), centre.y)
+				job["summit_r"] = cut["r"]
+		job["main_im"] = _shape(job["main"], plan, true)
 	if job.has("lod"):
+		if job.has("summit"):
+			(job["lod_plan"] as Dictionary)["cut_y"] = (job["summit"] as Vector3).y
 		job["lod_im"] = _shape(job["lod"], job["lod_plan"], false)
+
+
+## Where a model's needle gets thin: the lowest height above which every
+## cross-section is at most `frac` of the model's width. {y, centre (x/z of
+## that cross-section), r (its half-size)}, {} when nothing qualifies.
+static func _needle_cut(surfaces: Array, frac: float) -> Dictionary:
+	var box := AABB()
+	var first := true
+	for sf in surfaces:
+		for p in ((sf[0] as Array)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+			if first:
+				box = AABB(p, Vector3.ZERO)
+				first = false
+			else:
+				box = box.expand(p)
+	var bins := 96
+	var dy := box.size.y / float(bins)
+	if dy <= 0.0:
+		return {}
+	var mn: Array[Vector2] = []
+	var mx: Array[Vector2] = []
+	for i in bins + 1:
+		mn.append(Vector2(INF, INF))
+		mx.append(Vector2(-INF, -INF))
+	for sf in surfaces:
+		var arr: Array = sf[0]
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var idx := PackedInt32Array()
+		if arr[Mesh.ARRAY_INDEX] is PackedInt32Array:
+			idx = arr[Mesh.ARRAY_INDEX]
+		var count := idx.size() if not idx.is_empty() else v.size() - v.size() % 3
+		for t in range(0, count, 3):
+			for k in 3:
+				var ia := idx[t + k] if not idx.is_empty() else t + k
+				var ib := idx[t + (k + 1) % 3] if not idx.is_empty() else t + (k + 1) % 3
+				var a := v[ia]
+				var b := v[ib]
+				if a.y > b.y:
+					var tmp := a
+					a = b
+					b = tmp
+				var k0 := maxi(ceili((a.y - box.position.y) / dy), 0)
+				var k1 := mini(floori((b.y - box.position.y) / dy), bins)
+				for kk in range(k0, k1 + 1):
+					var y := box.position.y + float(kk) * dy
+					var q := a.lerp(b, (y - a.y) / maxf(b.y - a.y, 1e-6))
+					mn[kk] = mn[kk].min(Vector2(q.x, q.z))
+					mx[kk] = mx[kk].max(Vector2(q.x, q.z))
+	var limit := maxf(box.size.x, box.size.z) * frac
+	var cut := -1
+	for kk in range(bins, -1, -1):
+		if mx[kk].x < mn[kk].x:
+			continue
+		var size := mx[kk] - mn[kk]
+		if maxf(size.x, size.y) > limit:
+			break
+		cut = kk
+	if cut < 0 or cut >= bins - 1:
+		return {}
+	var sz := mx[cut] - mn[cut]
+	return {"y": box.position.y + float(cut) * dy, "centre": (mn[cut] + mx[cut]) * 0.5, "r": maxf(sz.x, sz.y) * 0.5}
 
 
 ## The model's geometry with reveal materials (shared per source material).
@@ -130,9 +230,43 @@ static func reveal_mesh(id: String, size: Vector2i) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	for si in src.get_surface_count():
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(si))
-		out.surface_set_material(si, reveal_material(src.surface_get_material(si)))
+		var mat := src.surface_get_material(si)
+		# Crystal materials rise bottom-up themselves.
+		out.surface_set_material(si, mat if _crystal_mats.values().has(mat) else reveal_material(mat))
 	_reveal[key] = out
 	return out
+
+
+## A `landmark_crystal` material with the look of `src` (albedo, normal,
+## roughness maps): the model's own texture with a crystal finish where it
+## is glassy (an aqua/rose fresnel rim, sun sparkles, a soft inner glow and
+## brighter glass at night); it also rises bottom-up like the reveal shader.
+static func crystal_material(src: Material) -> ShaderMaterial:
+	if _crystal_mats.has(src):
+		return _crystal_mats[src]
+	var m := ShaderMaterial.new()
+	m.shader = ViewMaterials.shader("landmark_crystal")
+	_copy_look(src, m)
+	ViewMaterials.register_night(m)
+	_crystal_mats[src] = m
+	return m
+
+
+static func _copy_look(src: Material, m: ShaderMaterial) -> void:
+	if src is BaseMaterial3D:
+		var s := src as BaseMaterial3D
+		m.set_shader_parameter("albedo", s.albedo_color)
+		if s.albedo_texture != null:
+			m.set_shader_parameter("albedo_tex", s.albedo_texture)
+			m.set_shader_parameter("use_albedo_tex", true)
+		if s.normal_enabled and s.normal_texture != null:
+			m.set_shader_parameter("normal_tex", s.normal_texture)
+			m.set_shader_parameter("use_normal_tex", true)
+		m.set_shader_parameter("roughness", s.roughness)
+		m.set_shader_parameter("metallic", s.metallic)
+		if s.roughness_texture != null:
+			m.set_shader_parameter("orm_tex", s.roughness_texture)
+			m.set_shader_parameter("use_orm_tex", true)
 
 
 ## A `landmark_reveal` shader material with the look of `src` (albedo,
@@ -304,6 +438,11 @@ static func _shape(surfaces: Array, plan: Dictionary, lods: bool) -> ImporterMes
 	var im := ImporterMesh.new()
 	for sf in surfaces:
 		var arr: Array = sf[0]
+		if pl.has("cut_y"):
+			# Hybrid: keep the model below the cut.
+			var g := _Geo.new(arr)
+			g.idx = g.split(g.idx, float(pl["cut_y"]))[0]
+			arr = g.arrays()
 		if pl.has("n"):
 			arr = _stack(arr, pl)
 		elif pl.has("k"):

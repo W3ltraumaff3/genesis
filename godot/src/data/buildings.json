@@ -1116,8 +1116,8 @@
       "category": "landmarks",
       "tier": "industrial_city",
       "size": [
-        8,
-        5
+        16,
+        14
       ],
       "cost": {
         "bricks": 80,
@@ -1256,8 +1256,8 @@
       "category": "landmarks",
       "tier": "megacity",
       "size": [
-        8,
-        8
+        12,
+        12
       ],
       "cost": {
         "concrete": 360,

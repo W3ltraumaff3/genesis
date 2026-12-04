@@ -370,7 +370,8 @@ func test_tram_routes_run_on_roads_between_open_stops() -> void:
 
 func _spire() -> Structure:
 	town.tier = Town.Tier.MEGACITY
-	var t := _spot(Vector2i(8, 8))
+	var b := SimCatalog.building("sky_spire")
+	var t := _spot(Vector2i(int(b["w"]), int(b["h"])))
 	assert_true(t.x >= 0, "room for the spire")
 	return SimConstruction.create(w, town, "sky_spire", t, 0, 1)
 

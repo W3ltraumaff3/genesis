@@ -170,7 +170,7 @@ const KINDS := {
 	"plaster": 0, "timber": 1, "roof": 2, "stone": 3, "planks": 4, "thatch": 5,
 	"cloth": 6, "glass": 7, "plain": 8, "cobble": 9, "metal": 10, "ember": 11, "rock": 13, "pool": 14,
 	"brick": 15, "ashlar": 16, "iron": 17, "concrete": 18, "steel": 19, "asphalt": 20,
-	"slate": 21, "copper": 22, "paving": 23, "ballast": 24, "lamp": 25,
+	"slate": 21, "copper": 22, "paving": 23, "ballast": 24, "lamp": 25, "crystal": 26, "mirror": 27, "falls": 28,
 }
 const KIND_TEXTURE := {
 	"plaster": "plaster", "timber": "timber", "roof": "roof_tiles", "stone": "stone_wall",
@@ -258,6 +258,11 @@ static func building_materials() -> Dictionary:
 	crop.set_shader_parameter("noise_tex", noise_texture())
 	crop.set_shader_parameter("wind_strength", 0.5)
 	_building["crop"] = crop
+	# Light beams and shafts (landmarks at night): additive, unshaded.
+	var beam := ShaderMaterial.new()
+	beam.shader = shader("light_beam")
+	register_night(beam)
+	_building["beam"] = beam
 	var water := ShaderMaterial.new()
 	water.shader = shader("water")
 	water.set_shader_parameter("normal_tex", noise_normal_texture())
