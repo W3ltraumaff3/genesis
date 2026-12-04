@@ -385,7 +385,7 @@
     "tenant_skill": 0.9,
     "work_from_hour": 8,
     "work_until_hour": 17,
-    "rent": {"low": 0.3, "normal": 0.5, "high": 0.8}, "rent_level": {"5": 1.0, "6": 1.4, "7": 1.9, "8": 2.5},
+    "rent": {"low": 0.3, "normal": 0.5, "high": 0.8}, "rent_level": {"5": 1.0, "6": 1.2, "7": 1.45, "8": 1.75},
     "goods_per_tenant_day": 0.02,
     "food_per_tenant_day": 0.1, "fields_first_below_food_days": 4.0,
     "walker_per": 25,
