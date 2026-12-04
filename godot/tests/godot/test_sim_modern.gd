@@ -675,3 +675,19 @@ func test_deposits_every_kind_outside_coop() -> void:
 	assert_true(back.deposits.size() > n0, "missing kinds added on load")
 	var again := SimCodec.decode(SimCodec.encode(back))
 	assert_eq(again.deposits.size(), back.deposits.size(), "only once")
+
+
+func test_tenants_work_the_fields_first_in_a_food_shortage() -> void:
+	town.tier = Town.Tier.INDUSTRIAL_CITY
+	var healer := _done("healer")
+	var field := _done("farm_field")
+	var home := _done("tenement")
+	home.tenants = 1
+	while SimTenants.workers(w, town) < 1:
+		home.tenants += 1   # one tenant worker
+	town.food_days = 10.0
+	assert_eq(int(SimTenants.compute_staffing(w, town).get(healer.id, 0)), 1, "fed: the service first")
+	town.food_days = 1.0
+	var st := SimTenants.compute_staffing(w, town)
+	assert_eq(int(st.get(field.id, 0)), 1, "short of food: the field first")
+	assert_eq(int(st.get(healer.id, 0)), 0, "then the rest")

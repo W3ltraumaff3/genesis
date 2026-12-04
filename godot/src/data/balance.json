@@ -387,7 +387,7 @@
     "work_until_hour": 17,
     "rent": {"low": 0.3, "normal": 0.5, "high": 0.8}, "rent_level": {"5": 1.0, "6": 1.4, "7": 1.9, "8": 2.5},
     "goods_per_tenant_day": 0.02,
-    "food_per_tenant_day": 0.1,
+    "food_per_tenant_day": 0.1, "fields_first_below_food_days": 4.0,
     "walker_per": 25,
     "walker_max": 40,
     "mood": {"base": 50.0, "water": 3.0, "no_water": -10.0, "market": 4.0, "health": 4.0, "school": 3.0, "fun": 3.0,

@@ -108,7 +108,8 @@ static func compute_staffing(w: World, town: Town) -> Dictionary:
 			if p.workplace_id != 0:
 				named[p.workplace_id] = int(named.get(p.workplace_id, 0)) + 1
 		# Services first (healers, schools, stations: coverage and safety),
-		# then industry and offices, fields last; by id within each.
+		# then industry and offices, fields last (first while food runs
+		# short); by id within each.
 		var order: Array = []
 		for sid in SimTowns.index(w, town.id)["workplaces"]:
 			var s: Structure = w.structures[sid]
@@ -116,6 +117,8 @@ static func compute_staffing(w: World, town: Town) -> Dictionary:
 			if not bool(b.get("tenant_jobs", false)) or SimServices.closed(w, s):
 				continue
 			var prio := 2 if SimCatalog.is_field(b) else (1 if not str(b.get("produces", "")).is_empty() or b.has("business_coins") else 0)
+			if prio == 2 and town.food_days < tv("fields_first_below_food_days", 4.0):
+				prio = -1   # food runs short: the fields first
 			order.append([prio, sid])
 		order.sort()
 		for row: Array in order:
