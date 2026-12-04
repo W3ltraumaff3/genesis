@@ -554,28 +554,43 @@ static func extend_roads(w: World, town: Town, length: int, near := Vector2i(-1,
 			t = nt
 			step += 1
 			placed += 1
+			# Cross streets every 7 tiles on straight streets, so the land
+			# between them stays reachable once homes line the roads.
+			if step % 7 == 0 and (d.x == 0 or d.y == 0):
+				for side: Vector2i in [Vector2i(d.y, d.x), Vector2i(-d.y, -d.x)]:
+					var c := nt
+					for i in 6:
+						c += side
+						if Vector2(c - town.center).length() > float(town.radius) 								or not bool(SimCommands.check_placement(w, town, "road_dirt", c, 0)["ok"]):
+							break
+						out.append({"type": "place_blueprint", "building": "road_dirt", "tile": c, "rotation": 0, "town": town.id})
 		if placed >= 3:
 			return out
 		out.clear()
 	# Every radial street reached the edge: side streets off the existing
 	# roads open the land between them (balance pass, stream modern).
-	var roads: Array = (SimTowns.index(w, town.id)["roads"] as Array).duplicate()
+	# Every road tile of the town's land (laid roads and the old trails).
+	var roads: Array[Vector2i] = []
+	for y in range(town.center.y - town.radius, town.center.y + town.radius + 1):
+		for x in range(town.center.x - town.radius, town.center.x + town.radius + 1):
+			if w.in_bounds(x, y) and _is_road(w, Vector2i(x, y)) and Vector2(Vector2i(x, y) - town.center).length() <= float(town.radius):
+				roads.append(Vector2i(x, y))
 	if roads.is_empty():
 		return out
 	if near.x >= 0:
 		# Side streets where a service is wanted: the nearest roads first.
-		roads.sort_custom(func(a: int, b: int) -> bool:
-			var da := Vector2((w.structures[a] as Structure).tile - near).length_squared()
-			var db := Vector2((w.structures[b] as Structure).tile - near).length_squared()
-			return da < db if da != db else a < b)
-	for k in 16:
+		roads.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			var da := Vector2(a - near).length_squared()
+			var db := Vector2(b - near).length_squared()
+			return da < db if da != db else (a.y < b.y or (a.y == b.y and a.x < b.x)))
+	for k in 24:
 		var pick := k if near.x >= 0 else absi(SimRng.hash_ints(town.id, w.tick / 60, k))
-		var s: Structure = w.structures[roads[pick % roads.size()]]
+		var rt: Vector2i = roads[pick % roads.size()]
 		for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
 			# Leave a lot's depth (3 tiles) along the road before turning off.
-			if _is_road(w, s.tile + d) or _is_road(w, s.tile - d):
+			if _is_road(w, rt + d) or _is_road(w, rt - d):
 				continue
-			var t := s.tile
+			var t := rt
 			var placed := 0
 			while placed < length:
 				var nt := t + d
