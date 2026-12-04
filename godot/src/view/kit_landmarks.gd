@@ -379,7 +379,11 @@ static func _cathedral(c: BuildingKit.Ctx, w: float, d: float) -> void:
 		for y in [7.0, 14.0, th]:
 			b.box("ashlar", Vector3(tx0 - 0.12, y - 0.3, zf - 0.62), Vector3(tx0 + tw + 0.12, y, d - 0.68), stone.lightened(0.08))
 		c.push(Vector3(tx0 + tw * 0.5, 0, d - 0.8))
-		b.quad("plain", Vector3(-0.5, th - 1.2, 0.02), Vector3(0.5, th - 1.2, 0.02), Vector3(0.5, th - 5.0, 0.02), Vector3(-0.5, th - 5.0, 0.02), Color(0.06, 0.05, 0.05))
+		# Pointed belfry opening with louvres.
+		b.quad("plain", Vector3(-0.38, th - 2.2, 0.02), Vector3(0.38, th - 2.2, 0.02), Vector3(0.38, th - 4.4, 0.02), Vector3(-0.38, th - 4.4, 0.02), Color(0.1, 0.08, 0.07))
+		b.tri("plain", Vector3(-0.38, th - 2.2, 0.02), Vector3(0.0, th - 1.6, 0.02), Vector3(0.38, th - 2.2, 0.02), Color(0.1, 0.08, 0.07))
+		for k in 4:
+			b.box("planks", Vector3(-0.36, th - 4.2 + float(k) * 0.5, 0.0), Vector3(0.36, th - 4.1 + float(k) * 0.5, 0.08), Color(0.35, 0.27, 0.2))
 		b.quad("glass", Vector3(-0.35, 11.5, 0.02), Vector3(0.35, 11.5, 0.02), Vector3(0.35, 8.0, 0.02), Vector3(-0.35, 8.0, 0.02), Color.WHITE)
 		c.light(Vector3(0, 9.5, 1.0))
 		c.pop()

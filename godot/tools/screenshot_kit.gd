@@ -9,7 +9,7 @@ extends SceneTree
 ##         [shots=day,night] [view=row|each] [out=<dir>] [prefix=] [size=1600x900]
 ##         [preset=high] [frames=90] [yaw=] [dist=] [tilt=] [hour=] [gap=1]
 ##         [seq=1] [seq_frames=24] [levels=] [focus=<index>] [joined=4x2,...] [lines=rail,...]
-##         [district=N bench=SECS]
+##         [district=N bench=SECS] [landmark_dir=<dir with <id>/<id>.glb>]
 ##
 ## `stages=0,1,2,3` adds a row per construction stage (front row finished).
 ## `view=each` takes the shots per building, `row` frames the whole gallery.
@@ -62,6 +62,9 @@ func _initialize() -> void:
 		root.add_child(settings)
 	settings.set("graphics_preset", str(_args.get("preset", "high")))
 	settings.set("graphics_overrides", {})
+	if _args.has("landmark_dir"):
+		# Review landmark GLBs before they are committed (<dir>/<id>/<id>.glb).
+		LandmarkModels.root_dir = str(_args["landmark_dir"])
 	_world = _gallery_world()
 	var scene := load("res://src/view/valley.tscn") as PackedScene
 	_valley = scene.instantiate() as Node3D
