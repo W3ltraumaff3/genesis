@@ -75,6 +75,8 @@
 - **Workshops leave wood for building:** the workshop (and other workshops with recipes) no longer uses up the wood that open building sites need, and always leaves 20 wood in stock, so a busy workshop can't stall a young town's cottages.
 - **Saving goods for a landmark:** households and tenants no longer buy the goods an open building site still needs, including the later phases of a landmark. Place the Observatory and its goods stay in store.
 - **Workers follow the work:** an empty workplace (its last worker died or left) gets a worker from the busiest one; with more than 30 days of food, farmers move to empty jobs elsewhere (sheep farms, weavers), and back to the fields when food falls under 10 days. Before, a town could pile up months of food while its sheep farms stood empty.
+- **Steel and concrete in the top bar:** both materials now have their chip (from the industrial city and the metropolis on, or as soon as there is any); before, steel was invisible.
+- **Ore for steel first:** while a steel mill has workers, smithies leave 6 ore in stock for it; before, two smithies could turn every bit of ore into tools.
 - **A dream job never empties a workplace:** villagers who want a new trade no longer leave as the last worker of their workplace.
 - **Mines and quarries on slopes:** quarries, mines, clay and sand pits can be built on hillsides (up to 6 m of rise) and on rocky ground; they sit into the slope instead of floating.
 - **A new look for the iron mine:** a rough rock outcrop around the timbered adit and a heap of ore chunks, instead of a flat grey block and a big red ball.

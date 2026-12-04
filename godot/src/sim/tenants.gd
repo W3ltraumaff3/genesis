@@ -186,7 +186,7 @@ static func produce(w: World, town: Town, s: Structure, n: int) -> void:
 	var inputs: Dictionary = SimCatalog.bal("production.%s.inputs" % recipe, {})
 	while s.work_accum >= 1.0:
 		for g in inputs:
-			if SimEconomy.input_free(w, town, str(g)) < int(inputs[g]):
+			if SimEconomy.input_free(w, town, str(g), recipe) < int(inputs[g]):
 				s.work_accum = minf(s.work_accum, 1.0)
 				return
 		for g in inputs:

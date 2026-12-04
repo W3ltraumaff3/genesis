@@ -401,10 +401,14 @@ static func auto_trade(w: World, town: Town) -> void:
 ## Stock of `good` a workshop may use as a recipe input: what open sites
 ## still need and `production.input_reserve` stay (simulation.md §4).
 ## Chain intermediates (clay, ore, ...) have no reserve. Cached per hour.
-static func input_free(w: World, town: Town, good: String) -> int:
+static func input_free(w: World, town: Town, good: String, recipe := "") -> int:
 	var have := SimTowns.stock(town, good)
 	if SimCatalog.is_chain_good(good):
-		return have
+		# A chain input saved for the recipe that needs it most (ore for steel).
+		var pr: Dictionary = (SimCatalog.bal("production.chain_priority", {}) as Dictionary).get(good, {})
+		if pr.is_empty() or recipe == str(pr.get("recipe", "")) or not _staffed_kind(w, town, str(pr.get("building", ""))):
+			return have
+		return have - int(pr.get("keep", 0))
 	var key := "input_hold_%d" % town.id
 	var cached: Array = w.cache.get(key, [])
 	var hour := w.tick / World.TICKS_PER_HOUR
@@ -425,6 +429,24 @@ static func input_free(w: World, town: Town, good: String) -> int:
 					hold[g] = int(hold.get(g, 0)) + int(later[g])
 		w.cache[key] = [hour, hold]
 	return have - int(hold.get(good, 0))
+
+
+## True when a building of `type` in the town has staff (cached per hour).
+static func _staffed_kind(w: World, town: Town, type: String) -> bool:
+	var key := "staffed_%s_%d" % [type, town.id]
+	var cached: Array = w.cache.get(key, [])
+	var hour := w.tick / World.TICKS_PER_HOUR
+	if not cached.is_empty() and int(cached[0]) == hour:
+		return bool(cached[1])
+	var on := false
+	var tenants := SimTenants.sim_staffing(w, town)
+	for sid in SimTowns.index(w, town.id)["workplaces"]:
+		var s: Structure = w.structures[sid]
+		if s.type == type and (SimTowns.workers_of(w, sid) > 0 or int(tenants.get(sid, 0)) > 0):
+			on = true
+			break
+	w.cache[key] = [hour, on]
+	return on
 
 
 ## Tools in the stock that open sites don't still need.

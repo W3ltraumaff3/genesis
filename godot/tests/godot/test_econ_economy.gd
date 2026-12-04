@@ -351,3 +351,23 @@ func test_labour_follows_food() -> void:
 	var now: int = farmers.call()
 	SimTowns.balance_labour(w, town)
 	assert_eq(farmers.call(), now, "nothing moves between 10 and 30 days")
+
+
+## 0.3.0 playtest: two smithies turned all ore into tools and the steel mill
+## got none. While a steel mill has staff, other recipes leave 6 ore.
+func test_smithies_leave_ore_for_a_staffed_steel_mill() -> void:
+	var w := _world("big_valley")
+	var town := _town(w)
+	town.chain["ore"] = 7
+	assert_eq(SimEconomy.input_free(w, town, "ore", "recipes.smithy_tools"), 7, "no steel mill: the smithy may use all ore")
+	var mill := SimConstruction.create_done(w, town, "steel_mill", town.center + Vector2i(14, 14), 0, 1)
+	w.cache.clear()
+	assert_eq(SimEconomy.input_free(w, town, "ore", "recipes.smithy_tools"), 7, "an empty steel mill reserves nothing")
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		if p.stage == Person.Stage.ADULT:
+			SimTowns.take_job(w, p, mill.id)
+			break
+	w.cache.clear()
+	assert_eq(SimEconomy.input_free(w, town, "ore", "recipes.smithy_tools"), 1, "a staffed mill keeps 6 ore from the smithy")
+	assert_eq(SimEconomy.input_free(w, town, "ore", "recipes.steel"), 7, "the steel mill uses it all")

@@ -128,6 +128,7 @@
     "coal": {"per_worker_hour": 0.8},
     "goods": {"per_worker_hour": 0.3, "inputs": {"wool": 2}},
     "input_reserve": {"wood": 20},
+    "chain_priority": {"ore": {"recipe": "recipes.steel", "building": "steel_mill", "keep": 6}},
     "labour": {"food_rich_days": 30.0, "food_poor_days": 10.0},
     "recipes": {
       "smithy_tools": {"per_worker_hour": 0.5, "inputs": {"ore": 2, "wood": 1}},
