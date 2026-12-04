@@ -677,7 +677,14 @@ static func _stage_wants(w: World, town: Town) -> String:
 static func _providers_working(w: World, town: Town, id: String) -> bool:
 	if SimCoins.paused(w, town):
 		return false
-	var jobs := int(SimCatalog.building(id).get("jobs", 0))
+	# `jobs` is a {job: slots} dictionary in buildings.json (e.g. {"healer": 1}).
+	var jobs := 0
+	var raw: Variant = SimCatalog.building(id).get("jobs", {})
+	if raw is Dictionary:
+		for k in raw:
+			jobs += int(raw[k])
+	elif raw is int or raw is float:
+		jobs = int(raw)
 	if jobs <= 0:
 		return true
 	for sid in SimTowns.index(w, town.id)["all"]:
