@@ -243,6 +243,11 @@ func test_vehicles_stay_on_the_road() -> void:
 			if i % 30 != 0:
 				continue
 			for a in s.agents:
+				if a.kerb > 0.0:
+					# Parked on the verge beside the street, by design.
+					if not s.graph.verge_right(a.prev(), a.cur()):
+						bad += 1
+					continue
 				for back in [0.0, a.length * 0.5, a.length]:
 					checks += 1
 					if not _on_road(s.graph, s.sample(a, back), 0.75):

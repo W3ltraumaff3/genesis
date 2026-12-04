@@ -24,7 +24,7 @@ const JUNCTION_PATIENCE := 4.0       ## s waiting before a blocked junction is e
 const CROSS_PATIENCE := 6.0          ## s before a vehicle blocked by crossing traffic edges on
 const PARK_CHANCE := 0.07            ## per kerb tile passed
 const PARK_TIME := Vector2(8.0, 30.0)
-const KERB := 0.42                   ## extra lateral offset of a parked vehicle
+const KERB := 1.15                   ## lateral shift of a parked vehicle: off the street onto the verge
 
 enum { DRIVE, PARKING, PARKED, LEAVING }
 
@@ -283,7 +283,7 @@ func _spawn(id: int, town_id: int, stage: int) -> Agent:
 		a.push_seg(TrackLine.curve(p, a.tiles[i], a.tiles[i + 1], a.lane))
 	a.u = a.rng.randf() * a.seg_len()
 	a.v = 0.0
-	if graph.parking[graph.idx(a.cur())] == 1 and a.rng.randf() < VehicleEra.PARKED_SHARE[a.era] * 3.0 and not _parked.has(graph.idx(a.cur())):
+	if graph.parking[graph.idx(a.cur())] == 1 and a.nxt() - a.cur() == a.cur() - a.prev() and graph.verge_right(a.prev(), a.cur()) and a.rng.randf() < VehicleEra.PARKED_SHARE[a.era] * 3.0 and not _parked.has(graph.idx(a.cur())):
 		a.state = PARKED
 		a.kerb = KERB
 		a.timer = a.rng.randf_range(PARK_TIME.x, PARK_TIME.y)
@@ -458,7 +458,7 @@ func _step_agents(parity: int) -> void:
 					a.state = LEAVING
 				continue
 			PARKING:
-				a.kerb = minf(KERB, a.kerb + ADT * 0.5)
+				a.kerb = minf(KERB, a.kerb + ADT * 0.8)
 				a.v = maxf(0.0, a.v - DECEL * ADT)
 				a.u = minf(a.u + a.v * ADT, a.seg_len() - 0.05)
 				a.braking = true
@@ -466,7 +466,7 @@ func _step_agents(parity: int) -> void:
 					a.state = PARKED
 				continue
 			LEAVING:
-				a.kerb = maxf(0.0, a.kerb - ADT * 0.4)
+				a.kerb = maxf(0.0, a.kerb - ADT * 0.7)
 				if a.kerb <= 0.0:
 					a.state = DRIVE
 					if int(_parked.get(a.parked_at, -1)) == a.id:
@@ -607,7 +607,7 @@ func _advance(a: Agent) -> void:
 			a.reserved = -1
 	# Now and then pull in at a kerb.
 	var ci := graph.idx(cur)
-	if graph.parking[ci] == 1 and not _parked.has(ci) and a.reserved < 0 and graph.deg[ci] <= 2 and a.rng.randf() < PARK_CHANCE:
+	if graph.parking[ci] == 1 and not _parked.has(ci) and a.reserved < 0 and nx - cur == cur - prev and graph.verge_right(prev, cur) and a.rng.randf() < PARK_CHANCE:
 		a.state = PARKING
 		a.timer = a.rng.randf_range(PARK_TIME.x, PARK_TIME.y)
 		a.parked_at = ci

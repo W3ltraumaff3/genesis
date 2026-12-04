@@ -382,7 +382,9 @@ deterministic from the world seed, never written back and never synced.
   only at dead ends, slow in turns, keep 0.7 m to the vehicle ahead in
   their lane, enter a junction tile one at a time (first come; after 4 s of
   waiting they go anyway), crawl where villagers walk on the road, and now
-  and then pull in at a kerb for 8-30 s. The same world seed and the same
+  and then pull off a straight street onto open land beside a building
+  (never onto a structure, water or another road) for 8-30 s. Cars give way
+  to trams on the street. The same world seed and the same
   time give the same streets at any frame rate (`test_view_traffic.gd`).
 - **Caravans** (`World.caravans`) are drawn as the source town's era
   vehicle: ox cart (camp), covered wagon (medieval, early modern), dray

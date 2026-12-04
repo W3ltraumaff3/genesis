@@ -20,7 +20,7 @@ const SHOTS := {
 	"wide": {"off": Vector2(-3.0, -4.0), "dist": 100.0, "yaw": 62.0, "tilt": -31.0, "hour": 15.0},
 	"night": {"follow": true, "dist": 17.0, "yaw": 40.0, "tilt": 16.0, "hour": 22.3},
 	"night_wide": {"off": Vector2(0.0, -3.0), "dist": 78.0, "yaw": 30.0, "tilt": -18.0, "hour": 22.5},
-	"lineup": {"lineup": true, "dist": 11.0, "yaw": 0.0, "tilt": -4.0, "hour": 10.5},
+	"lineup": {"lineup": true, "dist": 16.0, "yaw": 0.0, "tilt": -2.0, "hour": 10.5},
 	"train": {"train": true, "dist": 26.0, "yaw": 40.0, "tilt": 20.0, "hour": 16.0},
 }
 
@@ -187,18 +187,24 @@ func _build_lineup() -> void:
 	var terrain: ValleyTerrain = _valley.get("terrain")
 	var town := _town()
 	var kinds: Array = VehicleKit.LINEUP[_era()]
-	var x := float(town.center.x) * 2.0 - 2.2 * float(kinds.size() - 1) * 0.5
+	var total := 0.0
+	for k in kinds:
+		total += VehicleKit.length_of(str(k)) + 0.8
+	var x := float(town.center.x) * 2.0 - total * 0.5
 	var z := float(town.center.y) * 2.0 + 5.0
 	for i in kinds.size():
 		var kind: String = kinds[i]
+		var ln := VehicleKit.length_of(kind)
+		var px := x + ln * 0.5
+		x += ln + 0.8
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
 		mm.use_custom_data = true
 		mm.mesh = VehicleKit.mesh(kind, 0, 0)
 		mm.instance_count = 1
-		var px := x + float(i) * 2.2
-		var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(-90.0)), Vector3(px, terrain.height_at(px, z), z))
+		# Side on, facing west (-X), so the row reads left to right.
+		var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(90.0)), Vector3(px, terrain.height_at(px, z), z))
 		mm.set_instance_transform(0, xf)
 		mm.set_instance_color(0, Color.WHITE)
 		var pal := VehicleKit.palette(kind)

@@ -18,6 +18,9 @@ var deg := PackedByteArray()         ## number of links per tile
 var open := PackedByteArray()        ## 1 = plaza tile (road all around)
 var town := PackedInt32Array()       ## owning town id per tile (0 = open country)
 var parking := PackedByteArray()     ## 1 = a kerb next to a building (shops, homes)
+## Bit d (0-3) = the neighbour in DIRS[d] is open land a vehicle may pull onto
+## (not road, water or a structure).
+var verge := PackedByteArray()
 var tiles := PackedInt32Array()      ## every road tile index, ascending
 var town_tiles: Dictionary = {}      ## town id -> PackedInt32Array of tile indices
 var signature := 0                   ## changes when the network changes
@@ -79,6 +82,8 @@ static func from_tiles(map_size: int, road: Array) -> RoadGraph:
 	g.town.fill(0)
 	g.parking.resize(map_size * map_size)
 	g.parking.fill(0)
+	g.verge.resize(map_size * map_size)
+	g.verge.fill(0)
 	g.town_tiles = {0: g.tiles.duplicate()}
 	return g
 
@@ -161,6 +166,25 @@ func _assign_towns(w: World) -> void:
 func _find_parking(w: World, buildings: Array[Structure]) -> void:
 	parking.resize(size * size)
 	parking.fill(0)
+	var blocked := {}
+	for id in w.structures:
+		var st: Structure = w.structures[id]
+		for dy in st.footprint.y:
+			for dx in st.footprint.x:
+				blocked[st.tile + Vector2i(dx, dy)] = true
+	verge.resize(size * size)
+	verge.fill(0)
+	for i in tiles:
+		var t := tile(i)
+		var bits := 0
+		for d in 4:
+			var n := t + DIRS[d]
+			if n.x < 0 or n.y < 0 or n.x >= size or n.y >= size or is_road(n) or blocked.has(n):
+				continue
+			if w.ground.size() == size * size and w.ground[idx(n)] == World.Ground.WATER:
+				continue
+			bits |= 1 << d
+		verge[i] = bits
 	for st in buildings:
 		var r := Rect2i(st.tile - Vector2i.ONE, st.footprint + Vector2i(2, 2))
 		for y in range(r.position.y, r.end.y):
@@ -183,6 +207,14 @@ func neighbours(t: Vector2i) -> Array[Vector2i]:
 		if bits & (1 << d):
 			out.append(t + DIRS[d])
 	return out
+
+
+## Open land on the right of a vehicle crossing `cur` coming from `prev`?
+func verge_right(prev: Vector2i, cur: Vector2i) -> bool:
+	var d := cur - prev
+	var r := Vector2i(-d.y, d.x)
+	var k := DIRS.find(r)
+	return k >= 0 and k < 4 and is_road(cur) and (verge[idx(cur)] & (1 << k)) != 0
 
 
 func degree(t: Vector2i) -> int:
