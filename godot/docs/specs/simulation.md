@@ -376,6 +376,21 @@ Crystal Palace, Radio Tower and Grand Opera are landmarks like those of stages 1
 
 When a want finds no spot the bot, in order: clears room (one finished garden, or a farm field while food lasts 8+ days, by a road and within the service's reach of the uncovered home, or standing on the deposit a clay pit / mine needs; at most one a day, never for homes), lays an access road (the cheapest dirt road, at most 60 cost with garden/field tiles costing 2 and cleared on the way, at most 3 cleared, from any road or trail of the town to the nearest spot that only lacks a road), opens new land with radial or side streets, and else skips that want for the rest of the day (`_skipped`) so one unplaceable want never stalls the town. When no road can reach any spot (an old core walled in by homes) it lays a lane of up to three road tiles beside the nearest spot that only lacks a road (placement asks for a road nearby, not a connected one). A coverage service goes where it covers the most uncovered homes (a 2-tile scan of the town's land once a day, placeable spots before ones that need a road). In a grown town (40+ people, with the next stage's people) the next stage's needs come before cottages for the homeless; no gardens while a want finds no land. Chains are only built on a deposit the town's land holds (economy.md §6b.1); without one the next stage's workshop is still built and the material bought, as are the materials of the next stage's required home level. In a famine (under 2 days of food) it plants up to 4 + people / 3 fields even with three sites open and buys food from traders. While the stage's landmark waits for coins it spends coins only on necessities, the stage's buildings and small fees. One site per coverage service at a time; the next stage's required home level adds that level's coverage kinds to the bot's targets (rowhouses want running water, market, healer and school).
 
+### 16i. Pacing of all ten stages (measured)
+
+`tools/balance_pacing.gd days=420 seed=1..3 difficulty=normal|hard` (greedy bot, wagon start, size 192; the bot of commit 8240348, before the tax and provider guards). Targets: hamlet ~3, village ~12, market town ~30, town ~60, city ~100, industrial city ~150, electric city ~210, metropolis ~280, megacity ~360.
+
+| run | hamlet | village | market town | town | city | industrial | electric+ |
+|---|---|---|---|---|---|---|---|
+| normal 1 | 8 | 16 | 35 | 55 | 94 | 141 | not by 420 |
+| normal 2 | 8 | 12 | 31 | 54 | 92 | 145 | not by 420 |
+| normal 3 | 8 | 13 | 27 | 46 | 84 | 135 | not by 420 |
+| hard 1 | 13 | 25 | 52 | 69 | 132 | not by 420 | - |
+| hard 2 | 11 | 26 | 47 | 80 | 135 | 279 | not by 420 |
+| hard 3 | 10 | 17 | 32 | 65 | 112 | not by 420 | - |
+
+Stages 1-6 are on target on Normal (Hard 10-80 % slower). One earlier run (p8, normal seed 2) reached the electric city on day 302. What holds the bot back from stage 7 on: upkeep (the bot spammed healers and schools while their coverage stayed low: 27 healers and 17 schools, 95 coins a day, in one hard run; now one site at a time and none while existing ones are closed or unstaffed), labour (named workers move into the new industry and fields go unstaffed: famines at the industrial city emptied two runs; the bot now buys food and plants more fields, and tenants leave a hungry town), steel and the 600-coin crystal palace. Treasury: 20-150 coins from the market town on (upkeep 40-150 a day at the city / industrial city), one stuck run hoarded 60 000. Late stages 7-10 are exercised by tests (`test_sim_modern`) and reachable by hand; the bot does not yet play them through by day 420.
+
 ### 16g. Saves and the wire
 
 New fields: `Structure.tenant_mood` (float), `Structure.great_work` (`{faith, by_town: {town id: {good: n}}, faith_by: {player: n}}`). Tenant carries live in `Town.econ` (host only). The codec format stays 2 (new fields default on load). Structures sync with their new fields, so `Net.PROTOCOL_VERSION` is 11 (8-10 were taken by the living-villagers, epilogue and co-op streams at the same time).

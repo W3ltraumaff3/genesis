@@ -628,6 +628,8 @@ static func _stage_wants(w: World, town: Town) -> String:
 		var id := _provider(w, town, k)
 		if not _can_build(town, id) or not _affordable(w, town, id) or _skipped(w, town, id) or _site_of(w, town, id):
 			continue   # (one site at a time: it covers the homes once done)
+		if not _providers_working(w, town, id):
+			continue   # closed or unstaffed ones first (more would only add upkeep)
 		# Near an uncovered home, a different one each day: a crowded corner
 		# with no free spot must not block the others.
 		var open: Array = []
@@ -668,6 +670,21 @@ static func _stage_wants(w: World, town: Town) -> String:
 			if _count(w, town, id) < int(row[1]) and _can_build(town, id) and _chain_ready(w, town, id) 					and _affordable(w, town, id) and not _site_of(w, town, id):
 				return id
 	return _dense_home(w, town, req)
+
+
+## False while the town's services are closed (upkeep unpaid) or a finished
+## `id` stands without workers: building more would only add upkeep.
+static func _providers_working(w: World, town: Town, id: String) -> bool:
+	if SimCoins.paused(w, town):
+		return false
+	var jobs := int(SimCatalog.building(id).get("jobs", 0))
+	if jobs <= 0:
+		return true
+	for sid in SimTowns.index(w, town.id)["all"]:
+		var s: Structure = w.structures[sid]
+		if s.type == id and s.state == Structure.State.DONE and SimTowns.workers_of(w, sid) == 0 and SimTenants.staffed(w, sid) == 0:
+			return false
+	return true
 
 
 ## The spot for service `id` that covers the most of the `open` (uncovered
