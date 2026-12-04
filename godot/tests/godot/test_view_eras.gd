@@ -373,6 +373,67 @@ func test_landmark_models_stack_their_band_to_great_heights() -> void:
 	DirAccess.remove_absolute(dir)
 
 
+func _keys(m: ArrayMesh) -> Array:
+	var out := []
+	var mats := ViewMaterials.building_materials()
+	for si in m.get_surface_count():
+		out.append(mats.find_key(m.surface_get_material(si)))
+	return out
+
+
+func test_marvels_stand_in_their_gardens() -> void:
+	for id in ["crystal_palace", "sky_spire"]:
+		var sz := ViewCatalog.size_of(id)
+		var w := float(sz.x) * World.TILE_SIZE
+		var d := float(sz.y) * World.TILE_SIZE
+		var area := ViewCatalog.landmark_area(id, w, d)
+		assert_true(area.position.x >= 1.9 and area.end.x <= w - 1.9, "%s keeps a garden ring at the sides" % id)
+		assert_true(area.end.y <= d - 2.9, "%s keeps a garden in front" % id)
+		assert_false(ViewCatalog.landmark_uses_glb(id), "%s draws its procedural design" % id)
+		var done := BuildingKit.build(id, 3, 5)
+		var box := _aabb(done)
+		assert_true(box.position.x >= -0.35 and box.end.x <= w + 0.35 and box.position.z >= -0.35 and box.end.z <= d + 0.35,
+			"%s and its garden stay on the footprint (%s)" % [id, box])
+		assert_near(float(done["height"]), ViewCatalog.landmark_height(id), 0.05, "%s reaches its height" % id)
+		var keys := _keys(done["mesh"])
+		assert_true(keys.has("crystal") and keys.has("lamp") and keys.has("plain"), "%s: crystal, lights and garden (%s)" % [id, keys])
+		var site := BuildingKit.build(id, 2, 5)
+		assert_false(_keys(site["mesh"]).has("mirror"), "%s: no garden while building" % id)
+	assert_true(_keys(BuildingKit.build("crystal_palace", 3, 5)["mesh"]).has("mirror"), "the palace has its reflecting pool")
+	assert_true(ViewCatalog.landmark_uses_glb("bell_tower"), "landmarks draw their GLB by default")
+	assert_eq(ViewCatalog.landmark_area("bell_tower", 6.0, 6.0), Rect2(0, 0, 6, 6), "no grounds: the whole footprint")
+	# The Sky Spire: beacon on the needle tip, light lines on its corners.
+	var spire := BuildingKit.build("sky_spire", 3, 5)
+	var top := 0.0
+	for g in (spire["glows"] as PackedVector3Array):
+		top = maxf(top, g.y)
+	assert_true(top > ViewCatalog.landmark_height("sky_spire") - 2.0, "a beacon at the tip (%.0f m)" % top)
+	# In the valley the palace pool gets a reflection probe that follows the light.
+	var dw := DemoWorld.create(5)
+	var t := ValleyTerrain.new()
+	t.build(dw.world)
+	var st := Structure.new()
+	st.id = dw.world.new_id()
+	st.type = "crystal_palace"
+	st.tile = Vector2i(24, 24)
+	st.footprint = ViewCatalog.size_of("crystal_palace")
+	st.stage = 3
+	st.state = Structure.State.DONE
+	dw.world.structures[st.id] = st
+	var b := ValleyBuildings.new()
+	b.setup(dw.world, t)
+	var node := b.node_for(st.id)
+	assert_true(node.get_node_or_null("Model") == null, "procedural: no GLB model")
+	var probe := node.get_node_or_null("PoolProbe") as ReflectionProbe
+	assert_true(probe != null, "the reflecting pool mirrors the palace")
+	b.set_night(0.0)
+	var y0 := probe.position.y
+	b.set_night(1.0)
+	assert_true(not is_equal_approx(probe.position.y, y0), "the probe re-captures at night")
+	b.free()
+	t.free()
+
+
 func test_landmark_heights_rank_the_skyline() -> void:
 	# Each stage's landmark outgrows the last tall one, and the finale tops
 	# a 32-storey joined skyscraper with its mast.

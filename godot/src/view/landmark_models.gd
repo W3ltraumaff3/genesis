@@ -100,11 +100,16 @@ static func _prepare(id: String, size: Vector2i) -> Dictionary:
 	var w := float(size.x) * World.TILE_SIZE
 	var d := float(size.y) * World.TILE_SIZE
 	var shape := ViewCatalog.landmark_shape(id) if use_heights else {}
+	if bool(shape.get("natural", false)):
+		shape = {}
+	# The model fills the footprint inside its garden ring.
+	var area := ViewCatalog.landmark_area(id, w, d)
+	var at := Transform3D(Basis.IDENTITY, Vector3(area.position.x, 0.0, area.position.y))
 	for which in ["main", "lod"]:
 		var src := _load_merged(path_for(id, which == "lod"))
 		if src.is_empty():
 			continue
-		var xf := _fit(src["aabb"], w, d)
+		var xf := at * _fit(src["aabb"], area.size.x, area.size.y)
 		job[which] = _surfaces_of(src["parts"], xf)
 		job[which + "_plan"] = _plan(xf * (src["aabb"] as AABB), shape)
 	return job

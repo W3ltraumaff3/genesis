@@ -16,10 +16,29 @@ const COPPER := Color(0.4, 0.66, 0.56)
 ## opts "model_height" > 0: the GLB model is drawn by the view; the kit
 ## only adds the site around it (foundation, scaffolding up to the revealed
 ## height `progress` x model height, materials) or the base when finished.
+## A landmark with "grounds" (ViewCatalog.LANDMARK_SHAPE) builds inside
+## ViewCatalog.landmark_area() and lays its garden ring around it when
+## finished (a raw site before).
 static func build(c: BuildingKit.Ctx, type: String, w: float, d: float, stage: int, opts: Variant) -> void:
-	var o: Dictionary = opts if opts is Dictionary else {}
+	if stage == 0:
+		BuildingKit._stakes(c, 0.3, 0.3, w - 0.6, d - 0.6)
+		return
+	var area := ViewCatalog.landmark_area(type, w, d)
+	var ringed := area.size != Vector2(w, d)
+	c.push(Vector3(area.position.x, 0.0, area.position.y))
+	_build_area(c, type, area.size.x, area.size.y, stage, opts if opts is Dictionary else {})
+	c.pop()
+	if ringed:
+		var g: Dictionary = ViewCatalog.landmark_shape(type).get("grounds", {})
+		if stage >= 3:
+			KitGrounds.garden(c, str(g.get("style", "formal")), w, d, area)
+		else:
+			KitGrounds.site(c, w, d, area)
+
+
+static func _build_area(c: BuildingKit.Ctx, type: String, w: float, d: float, stage: int, o: Dictionary) -> void:
 	var mh := float(o.get("model_height", 0.0))
-	if mh > 0.0 and stage >= 1:
+	if mh > 0.0:
 		var key := "stone" if IDS.find(type) < 5 else "concrete"
 		c.b.box(key, Vector3(0.3, -1.0, 0.3), Vector3(w - 0.3, 0.06, d - 0.3), c.stone if key == "stone" else KitParts.CONCRETES[0])
 		var podium_h := float(ViewCatalog.landmark_shape(type).get("podium", 0.0))
@@ -32,15 +51,13 @@ static func build(c: BuildingKit.Ctx, type: String, w: float, d: float, stage: i
 			podium(c, w, d, podium_h, podium_h)
 		c.top(mh)
 		return
-	if stage == 0:
-		BuildingKit._stakes(c, 0.3, 0.3, w - 0.6, d - 0.6)
-		return
 	if stage == 1:
 		foundation(c, type, w, d)
 		BuildingKit._piles(c, w, d - 1.0, 1)
 		return
 	_finished(c, type, w, d)
-	_to_height(c, ViewCatalog.landmark_height(type))
+	if not bool(ViewCatalog.landmark_shape(type).get("natural", false)):
+		_to_height(c, ViewCatalog.landmark_height(type))
 	if stage == 2:
 		var h := c.height
 		var cut := maxf(h * 0.45, 2.0)
@@ -62,10 +79,10 @@ static func _finished(c: BuildingKit.Ctx, type: String, w: float, d: float) -> v
 		"clock_tower": _clock_tower(c, w, d)
 		"cathedral": _cathedral(c, w, d)
 		"observatory": _observatory(c, w, d)
-		"crystal_palace": _crystal_palace(c, w, d)
+		"crystal_palace": KitMarvels.crystal_palace(c, w, d, ViewCatalog.landmark_height(type))
 		"radio_tower": _radio_tower(c, w, d)
 		"grand_opera": _grand_opera(c, w, d)
-		_: _sky_spire(c, w, d)
+		_: KitMarvels.sky_spire(c, w, d, ViewCatalog.landmark_height(type))
 
 
 ## Stretches the finished stand-in to the landmark's height (the GLB model's
@@ -503,79 +520,6 @@ static func _observatory(c: BuildingKit.Ctx, w: float, d: float) -> void:
 	c.top(7.2 + r * 1.2)
 
 
-## Crystal Palace: a cast-iron and glass exhibition hall with a barrel-vaulted
-## nave and a taller transept, iron ribs over the glass, flags on top.
-static func _crystal_palace(c: BuildingKit.Ctx, w: float, d: float) -> void:
-	var b := c.b
-	var iron := Color(0.85, 0.86, 0.84)
-	b.box("ashlar", Vector3(0.3, -0.6, 0.6), Vector3(w - 0.3, 0.6, d - 0.6), Color(0.76, 0.72, 0.64))
-	var z0 := 1.0
-	var z1 := d - 1.0
-	var wall_h := 5.0
-	# Glass walls on an iron grid.
-	b.box("glass", Vector3(0.6, 0.6, z0), Vector3(w - 0.6, wall_h, z1), Color.WHITE)
-	var n := int((w - 1.2) / 1.2)
-	for i in n + 1:
-		var x := 0.6 + (w - 1.2) * float(i) / float(n)
-		for z in [z0, z1]:
-			b.box("iron", Vector3(x - 0.06, 0.6, z - 0.06), Vector3(x + 0.06, wall_h, z + 0.06), iron)
-	for y in [0.6, 2.8, wall_h]:
-		for z in [z0, z1]:
-			b.box("iron", Vector3(0.6, y - 0.06, z - 0.07), Vector3(w - 0.6, y + 0.08, z + 0.07), iron)
-	# Barrel vault over the nave (along X).
-	var r := (z1 - z0) * 0.5
-	var segs := 8
-	for i in segs:
-		var a0 := PI * float(i) / float(segs)
-		var a1 := PI * float(i + 1) / float(segs)
-		var p0 := Vector3(0, wall_h + sin(a0) * r * 0.7, z0 + r - cos(a0) * r)
-		var p1 := Vector3(0, wall_h + sin(a1) * r * 0.7, z0 + r - cos(a1) * r)
-		b.quad_uv("glass", p0 + Vector3(0.6, 0, 0), p0 + Vector3(w - 0.6, 0, 0), p1 + Vector3(w - 0.6, 0, 0), p1 + Vector3(0.6, 0, 0),
-				Vector2.ZERO, Vector2(w, 0), Vector2(w, 1), Vector2(0, 1), Color.WHITE, (p0 + p1) * 0.5 - Vector3(0, wall_h, z0 + r))
-		for k in range(0, n + 1, 2):
-			var x := 0.6 + (w - 1.2) * float(k) / float(n)
-			b.beam("iron", p0 + Vector3(x, 0.05, 0), p1 + Vector3(x, 0.05, 0), 0.1, iron)
-	# End walls of the vault (glass fans).
-	for x in [0.6, w - 0.6]:
-		for i in segs:
-			var a0 := PI * float(i) / float(segs)
-			var a1 := PI * float(i + 1) / float(segs)
-			b.tri_n("glass", Vector3(x, wall_h, z0 + r), Vector3(x, wall_h + sin(a0) * r * 0.7, z0 + r - cos(a0) * r), Vector3(x, wall_h + sin(a1) * r * 0.7, z0 + r - cos(a1) * r),
-					Color.WHITE, Vector3(1 if x > w * 0.5 else -1, 0, 0))
-	# Taller transept across the middle.
-	var tx := w * 0.5
-	var tw := 2.6
-	var tr := (d - 0.4) * 0.5
-	b.box("glass", Vector3(tx - tw, 0.6, 0.4), Vector3(tx + tw, wall_h + 2.0, d - 0.4), Color.WHITE)
-	for i in segs:
-		var a0 := PI * float(i) / float(segs)
-		var a1 := PI * float(i + 1) / float(segs)
-		var p0 := Vector3(tx + cos(a0) * tw, wall_h + 2.0 + sin(a0) * tw, 0.4)
-		var p1 := Vector3(tx + cos(a1) * tw, wall_h + 2.0 + sin(a1) * tw, 0.4)
-		b.quad_uv("glass", p0, p1, p1 + Vector3(0, 0, d - 0.8), p0 + Vector3(0, 0, d - 0.8), Vector2.ZERO, Vector2(1, 0), Vector2(1, d), Vector2(0, d), Color.WHITE,
-				(p0 + p1) * 0.5 - Vector3(tx, wall_h + 2.0, 0.4))
-		for z in [0.4, d * 0.5, d - 0.4]:
-			b.beam("iron", p0 + Vector3(0, 0.05, z - 0.4), p1 + Vector3(0, 0.05, z - 0.4), 0.12, iron)
-		b.tri_n("glass", Vector3(tx, wall_h + 2.0, d - 0.4), p0 + Vector3(0, 0, d - 0.8), p1 + Vector3(0, 0, d - 0.8), Color.WHITE, Vector3(0, 0, 1))
-	var _tr := tr
-	for x in [tx - tw, tx + tw]:
-		b.box("iron", Vector3(x - 0.08, 0.6, d - 0.48), Vector3(x + 0.08, wall_h + 2.0, d - 0.32), iron)
-	# Entrance, flags.
-	c.push(Vector3(tx, 0, d - 0.4))
-	b.box("iron", Vector3(-1.4, 0.6, 0.0), Vector3(1.4, 3.6, 0.12), iron)
-	b.box("planks", Vector3(-1.1, 0.6, 0.12), Vector3(1.1, 3.2, 0.16), Color(0.25, 0.3, 0.35))
-	c.light(Vector3(0, 2.8, 1.0))
-	c.pop()
-	for x in [tx - tw, tx + tw, 1.0, w - 1.0]:
-		var top := wall_h + 2.0 + tw if absf(x - tx) < tw + 0.1 else wall_h + r * 0.7
-		var fz := d * 0.5 if absf(x - tx) < tw + 0.1 else z0 + r
-		b.cylinder("iron", Vector3(x, top - 0.3, fz), 0.05, 0.04, 3.0, 5, iron, false)
-		b.box("cloth", Vector3(x + 0.05, top + 1.8, fz - 0.01), Vector3(x + 1.0, top + 2.6, fz + 0.01), BuildingKit.CLOTHS[c.rng.randi_range(0, 3)][0])
-	for i in 6:
-		c.light(Vector3(w * float(i + 1) / 7.0, 2.6, d - 0.2))
-	c.top(wall_h + 2.0 + tw + 2.7)
-
-
 ## Radio Tower: a red-and-white steel lattice mast with platforms, antennas
 ## and warning lights, a transmitter house at its foot.
 static func _radio_tower(c: BuildingKit.Ctx, w: float, d: float) -> void:
@@ -687,50 +631,3 @@ static func _grand_opera(c: BuildingKit.Ctx, w: float, d: float) -> void:
 	KitParts.street_lamp(c, Vector3(0.7, 0, d - 0.6))
 	KitParts.street_lamp(c, Vector3(w - 0.7, 0, d - 0.6))
 	c.top(dc.y + 1.9 + r)
-
-
-## Sky Spire, the Great Work: a tapering glass tower in four setbacks with
-## a spiral of lit fins, a sky garden, a needle and a beacon, on a podium
-## plaza with trees.
-static func _sky_spire(c: BuildingKit.Ctx, w: float, d: float) -> void:
-	var b := c.b
-	var cx := w * 0.5
-	var cz := d * 0.5
-	var fin := Color(0.85, 0.87, 0.9)
-	b.box("paving", Vector3(0.2, -0.6, 0.2), Vector3(w - 0.2, 0.5, d - 0.2), Color(0.8, 0.78, 0.74))
-	for p in [Vector2(1.2, 1.2), Vector2(w - 1.2, 1.2), Vector2(1.2, d - 1.2), Vector2(w - 1.2, d - 1.2)]:
-		KitParts.tree(c, Vector3(p.x, 0.5, p.y), 0.85)
-	var y := 0.5
-	var half := minf(w, d) * 0.5 - 2.0
-	var tiers := [[22.0, 1.0], [26.0, 0.82], [24.0, 0.64], [20.0, 0.46]]
-	var tint := Color(0.5, 0.72, 0.9)
-	for t in tiers.size():
-		var th: float = tiers[t][0]
-		var hs: float = half * float(tiers[t][1])
-		KitParts.facade_box(c, "f_glass", cx - hs, cz - hs, hs * 2.0, hs * 2.0, y, y + th, 1.6, tint)
-		b.box("steel", Vector3(cx - hs - 0.1, y + th, cz - hs - 0.1), Vector3(cx + hs + 0.1, y + th + 0.5, cz + hs + 0.1), fin)
-		b.box("lamp", Vector3(cx - hs - 0.12, y + th + 0.05, cz + hs + 0.08), Vector3(cx + hs + 0.12, y + th + 0.15, cz + hs + 0.14), Color(0.6, 0.8, 1.0))
-		# Spiral fins on the corners.
-		for k in 4:
-			var a := PI * 0.5 * float(k) + float(t) * 0.35
-			var p := Vector3(cx + cos(a) * hs * 1.3, 0, cz + sin(a) * hs * 1.3)
-			b.beam("steel", p + Vector3(0, y, 0), p.lerp(Vector3(cx, 0, cz), 0.12) + Vector3(0, y + th, 0), 0.3, fin)
-		if t == 2:
-			# Sky garden on the setback.
-			for k in 4:
-				var a := PI * 0.5 * float(k) + PI * 0.25
-				KitParts.tree(c, Vector3(cx + cos(a) * hs * 0.9, y + th + 0.5, cz + sin(a) * hs * 0.9), 0.6)
-		y += th + 0.5
-	# Entrance and lobby.
-	c.push(Vector3(cx, 0, cz + half))
-	b.box("steel", Vector3(-3.0, 5.0, 0.0), Vector3(3.0, 5.3, 2.5), fin)
-	c.light(Vector3(0, 3.0, 1.5))
-	c.light(Vector3(-2.0, 3.0, 1.5))
-	c.light(Vector3(2.0, 3.0, 1.5))
-	c.pop()
-	# Crown, needle and beacon.
-	b.cylinder("steel", Vector3(cx, y, cz), half * 0.3, 0.3, 10.0, 8, fin, false)
-	b.cylinder("steel", Vector3(cx, y + 10.0, cz), 0.3, 0.05, 16.0, 6, fin, false)
-	b.blob("lamp", Vector3(cx, y + 26.3, cz), Vector3(0.5, 0.5, 0.5), Color(0.7, 0.9, 1.0))
-	c.glow(Vector3(cx, y + 26.3, cz))
-	c.top(y + 26.8)

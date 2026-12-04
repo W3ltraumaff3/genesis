@@ -50,6 +50,7 @@ const LANDMARK_LOD_PER_M := 2.5
 ## Energy of a landmark floodlight at full night.
 const FLOOD_ENERGY := 6.0
 var _floods: Dictionary = {}    ## id -> floodlights of a finished landmark model
+var _probes: Dictionary = {}    ## id -> ReflectionProbe over a landmark's reflecting pool
 ## Landmark sites whose GLB model rises bottom-up: id -> [MeshInstance3D, model height].
 var _reveals: Dictionary = {}
 ## Services that keep their lights on in the evening when finished.
@@ -541,6 +542,8 @@ func _build(st: Structure) -> Node3D:
 	if show_banners and st.state == Structure.State.BUILDING and not road:
 		_add_banner(st, node, kit)
 	var landmark := _add_landmark_model(st, node)
+	if st.state == Structure.State.DONE:
+		_add_pool_probe(st, node)
 	if merge_enabled and st.state != Structure.State.BUILDING and not landmark:
 		_add_parts(st, node, mi, xf, road)
 	var wl := PackedVector3Array()
@@ -567,7 +570,7 @@ func _build(st: Structure) -> Node3D:
 func _landmark_model(st: Structure) -> Dictionary:
 	if not (ViewCatalog.category_of(st.type) == "landmarks") and not KitLandmarks.IDS.has(st.type):
 		return {}
-	if st.state == Structure.State.RUIN or not LandmarkModels.has_model(st.type):
+	if st.state == Structure.State.RUIN or not ViewCatalog.landmark_uses_glb(st.type) or not LandmarkModels.has_model(st.type):
 		return {}
 	if st.stage < 1:
 		# Staked out: build the model in the background until it rises.
@@ -637,8 +640,42 @@ func _add_floodlights(st: Structure, node: Node3D, h: float) -> void:
 	_floods[st.id] = lamps
 
 
-## Night (0..1) for the landmark floodlights.
+## A reflection probe over the reflecting pool of "palace" grounds, so the
+## water mirrors the palace and the sky (captured once, again when the light
+## changes: see set_night).
+func _add_pool_probe(st: Structure, node: Node3D) -> void:
+	var g: Dictionary = ViewCatalog.landmark_shape(st.type).get("grounds", {})
+	if str(g.get("style", "")) != "palace":
+		return
+	var sz := kit_size(st)
+	var w := float(sz.x) * World.TILE_SIZE
+	var d := float(sz.y) * World.TILE_SIZE
+	var pool := KitGrounds.pool_rect(w, d, ViewCatalog.landmark_area(st.type, w, d))
+	var probe := ReflectionProbe.new()
+	probe.name = "PoolProbe"
+	probe.position = Vector3(pool.get_center().x, 0.6, pool.get_center().y)
+	probe.size = Vector3(pool.size.x + 1.0, 2.0, pool.size.y + 1.0)
+	probe.box_projection = false
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.max_distance = 120.0
+	probe.mesh_lod_threshold = 4.0
+	probe.set_meta("night", -1.0)
+	node.add_child(probe)
+	_probes[st.id] = probe
+
+
+## Night (0..1) for the landmark floodlights and pool reflections.
 func set_night(night: float) -> void:
+	for id in _probes.keys():
+		var probe: Variant = _probes[id]
+		if not is_instance_valid(probe) or (probe as Node).is_queued_for_deletion():
+			_probes.erase(id)
+			continue
+		var p := probe as ReflectionProbe
+		if absf(float(p.get_meta("night")) - night) > 0.2 or (night <= 0.01) != (float(p.get_meta("night")) <= 0.01):
+			# A nudge re-captures an UPDATE_ONCE probe.
+			p.set_meta("night", night)
+			p.position.y = 0.6 if p.position.y > 0.6005 else 0.601
 	for id in _floods.keys():
 		for sp: Variant in _floods[id]:
 			if not is_instance_valid(sp) or (sp as Node).is_queued_for_deletion():
