@@ -301,10 +301,10 @@ Entry rules (`balance.json stages`, plus the previous landmark and required tech
 | buildings | library, aqueduct, weaver, glassworks | factory, steel mill, hospital, rail station | power plant, fire station, police station, department store | university, office tower, cement works, stadium |
 | landmark | Observatory | Crystal Palace | Radio Tower | Grand Opera |
 | research | glassblowing, weaving | steam power, steelmaking | electricity | reinforced concrete |
-| coverage | water 90, faith 70, health 70, school 60, running water 50 % | water 90, health 75, school 70, transport 40 % | water 90, health 80, school 75, power 80, safety 60 % | water 95, health 85, school 80, power 90, safety 75, transport 60 % |
+| coverage | water 90, faith 70, health 70, school 60, running water 50 % | water 90, health 70, school 65, transport 35 % | water 90, health 75, school 70, power 70, safety 50 % | water 90, health 80, school 75, power 80, safety 65, transport 50 % |
 | homes | 8 lots at level 4 | 8 at level 5 | 10 at level 6 | 10 at level 7 |
 
-Named residents stay capped (`migration.max_population_per_stage`: 150 up to the market town, 170 town, 240 city, 260, 280, 300, 320 megacity), so a megacity is mostly tenants and the tick cost stays flat (§16b). The happiness requirement uses `SimTenants.mean_happiness(w, town)`: the mean over named residents and tenants (each home's tenants weighted by their number).
+Coverage shares were lowered in the balance pass (pacing runs ended on near misses such as power 70/80 and health 74/75 for a hundred days: homes spread over a megacity's land). Named residents stay capped (`migration.max_population_per_stage`: 150 up to the market town, 170 town, 240 city, 260, 280, 300, 320 megacity), so a megacity is mostly tenants and the tick cost stays flat (§16b). The happiness requirement uses `SimTenants.mean_happiness(w, town)`: the mean over named residents and tenants (each home's tenants weighted by their number).
 
 ### 16b. Tenants (plan §4 hybrid population)
 
