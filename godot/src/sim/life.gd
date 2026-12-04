@@ -2,8 +2,8 @@ class_name SimLife
 extends RefCounted
 ## Life cycle (plan §4.2): temperament and skills, aging and stages, natural
 ## death with graves, grief and inheritance, births with inherited
-## temperament, and grown children leaving home. Runs daily at 06:00 with the
-## "life" random stream.
+## temperament, and grown children leaving home. Runs once a day per person,
+## spread over the waking day (Sim.life_minute), with the "life" random stream.
 
 const SKILLS: Array[String] = ["farming", "forestry", "mining", "building", "crafting", "trade", "healing", "teaching"]
 const TEMPERAMENT: Array[String] = ["diligent", "sociable", "pious", "curious", "kind", "temper"]
@@ -88,19 +88,17 @@ static func random_skills(r: RandomNumberGenerator, age: float) -> Dictionary:
 # --- Daily ------------------------------------------------------------------
 
 ## All daily life rules at once (tests, tools). The tick loop runs them in
-## slices instead (Sim.DAILY_SLICES), see daily_slice.
+## slices over the day instead (Sim.LIFE_SLOTS), see daily_slice.
 static func daily(w: World) -> void:
-	for k in Sim.DAILY_SLICES:
-		daily_slice(w, k, Sim.DAILY_SLICES)
+	for k in Sim.LIFE_SLOTS:
+		daily_slice(w, k, Sim.LIFE_SLOTS)
 
 
 ## The daily rules for the people and households whose id % `slices` ==
 ## `slice`: aging, death, births, leaving home. Deterministic per slice.
 static func daily_slice(w: World, slice: int, slices: int) -> void:
 	var r := w.rng.stream("life")
-	for pid in w.person_ids():
-		if pid % slices != slice:
-			continue
+	for pid in Sim.slot_ids(w, w.people, slice, slices):
 		var p: Person = w.people.get(pid)
 		if p == null or not p.alive:
 			continue
@@ -117,9 +115,7 @@ static func daily_slice(w: World, slice: int, slices: int) -> void:
 		var cause := _death_roll(w, p, r)
 		if not cause.is_empty():
 			die(w, p, cause)
-	for hid in World.sorted_ids(w.households):
-		if hid % slices != slice:
-			continue
+	for hid in Sim.slot_ids(w, w.households, slice, slices):
 		var hh: Household = w.households.get(hid)
 		if hh != null:
 			_births(w, hh, r)
@@ -153,6 +149,7 @@ static func _death_roll(w: World, p: Person, r: RandomNumberGenerator) -> String
 		yearly *= SimCatalog.balf("life.sick_factor", 3.0)
 	if SimHooks.has_coverage(w, p.town_id, Vector2i(roundi(p.pos.x), roundi(p.pos.y)), "health"):
 		yearly *= SimCatalog.balf("life.healer_factor", 0.6)
+	yearly *= clampf(1.0 - SimProgress.effect(w, w.towns.get(p.town_id), "health"), 0.2, 1.0)
 	var daily_p := 1.0 - pow(1.0 - clampf(yearly, 0.0, 0.999), 1.0 / float(World.DAYS_PER_YEAR))
 	if roll < daily_p:
 		return "old age" if health >= SimCatalog.balf("life.sick_health", 30.0) else "illness"
@@ -303,7 +300,7 @@ static func birth_chance(w: World, mother: Person, father: Person, hh: Household
 	if hh.home_id == 0 or not w.structures.has(hh.home_id):
 		return {"p": 0.0, "note": "No home for a baby"}
 	var home: Structure = w.structures[hh.home_id]
-	var beds := int(SimCatalog.building(home.type).get("beds", 0))
+	var beds := SimHomes.beds(home)
 	if SimTowns.home_load(w, home.id).x >= beds:
 		return {"p": 0.0, "note": "No room in the home for a baby"}
 	var p := SimCatalog.balf("life.birth_per_day", 0.045)
@@ -325,6 +322,8 @@ static func birth_chance(w: World, mother: Person, father: Person, hh: Household
 	p *= pow(SimCatalog.balf("life.kid_factor", 0.65), float(kids))
 	if SimHooks.has_coverage(w, hh.town_id, home.entrance, "health"):
 		p *= SimCatalog.balf("life.healer_birth_factor", 1.25)
+	p *= maxf(0.0, 1.0 + SimProgress.effect(w, town, "birth"))
+	p *= SimLifeGoals.birth_factor(mother, father)
 	return {"p": p, "note": ""}
 
 
@@ -382,9 +381,7 @@ static func birth(w: World, mother: Person, father: Person, hh: Household, r: Ra
 ## Unmarried adult children move out, more readily when a home is free.
 static func _leave_home(w: World, r: RandomNumberGenerator, slice: int, slices: int) -> void:
 	var min_age := SimCatalog.balf("life.leave_home_age", 18)
-	for pid in w.person_ids():
-		if pid % slices != slice:
-			continue
+	for pid in Sim.slot_ids(w, w.people, slice, slices):
 		var p: Person = w.people.get(pid)
 		if p == null or not p.alive or p.leaving or p.stage != Person.Stage.ADULT or p.partner_id != 0:
 			continue

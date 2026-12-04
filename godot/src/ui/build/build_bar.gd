@@ -4,14 +4,16 @@ extends PanelContainer
 ## badges, locked items greyed with their unlock hint, the demolish and
 ## upgrade tools and the construction queue (prioritize / cancel sites).
 
-const CATEGORIES: Array[String] = ["homes", "food", "industry", "services", "faith", "decoration", "roads"]
+const CATEGORIES: Array[String] = ["homes", "food", "industry", "services", "faith", "decoration", "roads", "landmarks"]
 const CATEGORY_NAMES := {
 	"homes": "Homes", "food": "Food", "industry": "Industry", "services": "Services", "faith": "Faith",
-	"decoration": "Decoration", "roads": "Roads",
+	"decoration": "Decoration", "roads": "Roads", "landmarks": "Landmarks",
 }
 
 var ui: GameUi
 var category := "homes"
+const CARD_W := 108
+const CARD_H := 120
 var collapsed := false
 
 var _tabs: Dictionary = {}      ## category -> Button
@@ -67,9 +69,9 @@ func _ready() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_scroll.custom_minimum_size = Vector2(0, 124)
+	_scroll.custom_minimum_size = Vector2(0, CARD_H + 40)
 	v.add_child(_scroll)
-	_items = GameUiStyle.hbox(8)
+	_items = GameUiStyle.hbox(10)
 	_scroll.add_child(_items)
 	_sites_pop = PanelContainer.new()
 	_sites_pop.theme_type_variation = "GamePanel"
@@ -133,15 +135,54 @@ func set_category(cat: String) -> void:
 	_rebuild_items()
 
 
+## Items of the category grouped by stage (plan §2): each stage's cards sit in
+## a framed group with the stage name above them (one line, no gaps between
+## groups to scroll past); buildings of later updates (coming_later) stay hidden.
 func _rebuild_items() -> void:
 	GameUiStyle.clear(_items)
 	_item_btns.clear()
+	var by_stage: Dictionary = {}
 	for id in SimCatalog.building_ids():
 		var b := SimCatalog.building(id)
-		if str(b.get("category", "")) != category:
+		if str(b.get("category", "")) != category or SimCatalog.is_coming_later(b):
 			continue
-		_items.add_child(_item(id, b))
+		var st := int(b.get("tier_index", 0))
+		if not by_stage.has(st):
+			by_stage[st] = []
+		(by_stage[st] as Array).append(id)
+	var stages: Array = by_stage.keys()
+	stages.sort()
+	for st in stages:
+		var cards := GameUiStyle.hbox(8)
+		for id in by_stage[st]:
+			cards.add_child(_item(str(id), SimCatalog.building(str(id))))
+		_items.add_child(_stage_group(int(st), cards))
 	refresh()
+
+
+## A frame around one stage's cards with the stage name on top.
+func _stage_group(st: int, cards: Control) -> Control:
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", GameUiStyle.flat(Color(GameUiStyle.GOLD, 0.07), Color(GameUiStyle.GOLD, 0.5), 1, 10,
+			Vector4(6, 2, 6, 6)))
+	frame.mouse_filter = Control.MOUSE_FILTER_PASS
+	var v := GameUiStyle.vbox(2)
+	frame.add_child(v)
+	v.add_child(_stage_header(st))
+	v.add_child(cards)
+	return frame
+
+
+func _stage_header(st: int) -> Label:
+	var l := GameUiStyle.label(GameUiData.tier_name(st), "Hint")
+	l.add_theme_font_size_override("font_size", GameUiStyle.FONT_MIN)
+	l.add_theme_color_override("font_color", GameUiStyle.GOLD)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.tooltip_text = tr("Stage %d: %s") % [st + 1, GameUiData.tier_name(st)]
+	l.mouse_filter = Control.MOUSE_FILTER_STOP
+	l.set_meta("stage_header", st)
+	return l
 
 
 func _item(id: String, b: Dictionary) -> Button:
@@ -150,13 +191,21 @@ func _item(id: String, b: Dictionary) -> Button:
 	btn.toggle_mode = true
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn.custom_minimum_size = Vector2(108, 120)
+	var cost: Dictionary = b.get("cost_int", {})
+	# Costs on at most two lines: two per line on a normal card; landmarks with
+	# more materials get a wider card (about 44 px per extra cost on a line).
+	var per_row := maxi(2, ceili(cost.size() / 2.0))
+	var card_w := CARD_W + (per_row - 2) * 44
+	btn.custom_minimum_size = Vector2(card_w, CARD_H)
+	btn.clip_contents = true
 	var v := GameUiStyle.vbox(2)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+	# Fixed to the card (not grown by its content), so icon, name and costs stay centred.
+	v.position = Vector2(6, 6)
+	v.size = Vector2(card_w - 12, CARD_H - 12)
 	var icon := TextureRect.new()
 	icon.texture = UiIcons.building(id, 96)
-	icon.custom_minimum_size = Vector2(0, 54)
+	icon.custom_minimum_size = Vector2(0, 54 if cost.size() <= 2 else 40)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -169,38 +218,45 @@ func _item(id: String, b: Dictionary) -> Button:
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(name)
-	var costs := GameUiStyle.hbox(4)
-	costs.alignment = BoxContainer.ALIGNMENT_CENTER
+	# Costs: per_row per line (icon + amount each).
+	var costs := GameUiStyle.vbox(0)
 	costs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row: HBoxContainer = null
 	var cost_labels: Dictionary = {}
-	var cost: Dictionary = b.get("cost_int", {})
 	for g in SimCatalog.GOODS:
 		if not cost.has(g):
 			continue
+		if row == null or row.get_child_count() >= per_row * 2:
+			row = GameUiStyle.hbox(3)
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			costs.add_child(row)
 		var gi := TextureRect.new()
 		gi.texture = UiIcons.icon(g, 32)
 		gi.custom_minimum_size = Vector2(14, 14)
 		gi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		gi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		gi.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		costs.add_child(gi)
+		row.add_child(gi)
 		var cl := GameUiStyle.label(str(int(cost[g])), "Hint")
 		cl.add_theme_font_size_override("font_size", GameUiStyle.FONT_MIN)
 		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		costs.add_child(cl)
+		row.add_child(cl)
 		cost_labels[g] = cl
 	if cost.is_empty():
 		var free := GameUiStyle.label(tr("Free"), "Hint")
 		free.add_theme_font_size_override("font_size", GameUiStyle.FONT_MIN)
 		free.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		free.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		costs.add_child(free)
 	v.add_child(costs)
 	btn.add_child(v)
 	var lock := TextureRect.new()
-	lock.texture = UiIcons.glyph("chain", 32)
-	lock.custom_minimum_size = Vector2(22, 22)
-	lock.size = Vector2(22, 22)
-	lock.position = Vector2(80, 6)
+	# A padlock in the corner (the chain glyph read as two stray circles).
+	lock.texture = UiIcons.glyph("lock", 32)
+	lock.custom_minimum_size = Vector2(18, 18)
+	lock.size = Vector2(18, 18)
+	lock.position = Vector2(card_w - 24, 6)
 	lock.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lock.visible = false
@@ -213,9 +269,7 @@ func _item(id: String, b: Dictionary) -> Button:
 func _pick(id: String) -> void:
 	var t := ui.town()
 	if t != null and is_locked(id, t):
-		var b := SimCatalog.building(id)
-		ui.toast(tr("%s unlocks when %s becomes a %s") % [GameUiData.building_name(id), t.name,
-			GameUiData.tier_name(int(b["tier_index"])).to_lower()], "info")
+		ui.toast(lock_text(id, t), "info")
 		(_item_btns[id]["button"] as Button).set_pressed_no_signal(false)
 		return
 	if (ui.tool == "place" or ui.tool == "road") and ui.build_tool.building == id:
@@ -225,8 +279,20 @@ func _pick(id: String) -> void:
 
 
 static func is_locked(id: String, t: Town) -> bool:
+	return not SimProgress.is_unlocked(t, SimCatalog.building(id))
+
+
+## What unlocks a locked building: its stage or its research.
+static func lock_text(id: String, t: Town) -> String:
 	var b := SimCatalog.building(id)
-	return int(b.get("tier_index", 0)) > maxi(t.tier, Town.Tier.HAMLET)
+	var why := SimProgress.unlock_fail(t, b)
+	match str(why.get("code", "")):
+		"needs_tech":
+			return GameUiData.t("%s needs research: %s (open Research, T)") % [GameUiData.building_name(id), str(why["detail"])]
+		"coming_later":
+			return GameUiData.t("%s comes with a later update") % GameUiData.building_name(id)
+	return GameUiData.t("%s unlocks when %s becomes a %s") % [GameUiData.building_name(id), t.name,
+		GameUiData.tier_name(int(b["tier_index"])).to_lower()]
 
 
 ## Tooltip text for a catalog entry.
@@ -236,7 +302,10 @@ static func describe(id: String) -> String:
 	lines.append("%s  (%d×%d)" % [GameUiData.building_name(id), int(b.get("w", 1)), int(b.get("h", 1))])
 	var what: Array[String] = []
 	if int(b.get("households", 0)) > 0:
-		what.append(GameUiData.t("Home for %d household(s), %d beds") % [int(b["households"]), int(b.get("beds", 0))])
+		var cap := SimHomes.catalog_capacity(id)
+		what.append(GameUiData.t("Home level %d for %d household(s), %d beds; grows in place when upgraded") % [SimHomes.start_level(b), cap.y, cap.x])
+	if SimCatalog.is_landmark(b):
+		what.append(GameUiData.t("Landmark built in %d phases; needed for the next stage; choose a lasting bonus when finished") % (b.get("phases", []) as Array).size())
 	var jobs: Dictionary = b.get("jobs_int", {})
 	for k in jobs:
 		what.append(GameUiData.t("%d %s jobs") % [int(jobs[k]), GameUiData.t(str(GameUiData.PROFESSION_NAMES.get(k, str(k).capitalize()))).to_lower()])
@@ -277,7 +346,7 @@ func refresh() -> void:
 		var b := SimCatalog.building(id)
 		var tip := describe(id)
 		if locked:
-			tip += "\n\n" + tr("Locked: unlocks at the %s tier") % GameUiData.tier_name(int(b["tier_index"])).to_lower()
+			tip += "\n\n" + tr("Locked: %s") % lock_text(id, t)
 			var checks := GameUiData.tier_checklist(ui.world(), t, ui.summary())
 			if int(b["tier_index"]) == t.tier + 1:
 				for c in checks:

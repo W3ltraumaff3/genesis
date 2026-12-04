@@ -19,6 +19,7 @@ This file is for players. Developers: see the [repository README](../README.md) 
 9. [Saves, settings and logs](#9-saves-settings-and-logs)
 10. [Troubleshooting](#10-troubleshooting)
 11. [Credits](#11-credits)
+12. [Support](#12-support)
 
 ---
 
@@ -63,17 +64,34 @@ Each effect can also be switched on its own (GI, indirect light, AO, fog, glow, 
 
 ## 3. Your first valley (wagon start)
 
-**New to GENESIS?** **Main menu -> Tutorial** teaches the game in ten short chapters (camera, building and roads, food and production, your people, newcomers, faith and miracles, coins and traders, goals and tiers, time and saving, playing together) in a calm practice valley. Play them in order or pick one; finished chapters are ticked off. In every game, short **tips** explain things the first time they happen (Settings -> Gameplay -> Show tips), and **F1** opens the searchable **Guide**.
+**New to GENESIS?** **Main menu -> Tutorial** teaches the game in ten short chapters (camera, building and roads, food and production, your people, newcomers, faith and miracles, coins and traders, goals and stages, time and saving, playing together) in a calm practice valley. Play them in order or pick one; finished chapters are ticked off. In every game, short **tips** explain things the first time they happen (Settings -> Gameplay -> Show tips), and **F1** opens the searchable **Guide**.
 
 1. **Main menu -> New world.** Pick **Solo**, the **Valley** size and the **Wagon start** (default). Difficulty **Gentle** is a relaxed first game; **Normal** is the intended balance; **Hard** is for veterans. Click **Found the valley**.
 2. A wagon arrives with **two families**, a cart of wood, stone, tools and food, and a small **shrine**. The **goal cards** tell you what the hamlet needs next.
 3. **Give everyone a roof:** open the build bar (**B**), pick a **Cottage** and place it near the stockpile. You only place a *blueprint*: villagers haul the materials and build it over about half a game day. Roads (dirt paths) make hauling faster.
 4. **Bring in the first harvest / Feed the hamlet:** place a **farm field** and a **woodcutter**. Watch the food bar at the top; it turns green when the hamlet has food for several days.
 5. **Settlers:** new families ask to join and show their names, ages and skills. **Accept** or **decline** (Settings -> Gameplay can auto-accept when a home is free).
-6. **Prayers:** villagers pray at the shrine. Answering a prayer costs **faith** and makes someone grateful; grateful, devout people earn you more faith. Faith pays for miracles (**F** opens your powers).
-7. Grow to **12 people** to reach the next tier and unlock new buildings. Open the **village register** (**P**) at any time to see every person, family, home and job, and *why* someone is unhappy.
+6. **Prayers:** villagers pray for what their lives need: healing, food, a home, but also a partner, an end to a family feud, work, comfort after a death or a child. **Miracles (F) -> Prayers** lists them, most urgent first. **Answer** opens the right miracle already aimed (Nudge hearts with the person they like, Mediate for that feud, Command to the workplace they hope for, Heal, Inspire, Provide, Bless field); pick the first entry to cast it at the usual price. The villager thanks you (devotion up, a good mood, a memory); a prayer left unanswered for two days disappoints them. Homes and wells answer the building prayers. Faith pays for miracles.
+   **Miracles on someone:** select a villager (click them, or a row in the village register) or use the **Miracles** button in their panel or the sparkle on their register row, and the powers act on them without a click on the map. **Nudge hearts** offers a list of people they could marry (best friends first, marked *also looking*), **Mediate** goes straight to their family's feud (or lets you pick one when there are several), and **Command** lists the workplaces. Powers that can't help them are greyed out and say why. **✕** on the name drops the target, so the powers pick on the map again. In the register, the **Single** and **Feuding** filters find candidates.
+   **Dreams:** grown-ups pick an ambition (marry, a child, a new trade, a home of their own, peace with a feuding family, a market stall, a new life in another town, seeing the town grow). The register's **Dream** column and the person panel show it; it nudges what they do, and they celebrate when it comes true or sigh when they give up. **Speech bubbles** show what villagers say when they chat, flirt, quarrel, pray or see a miracle (Settings -> Gameplay -> Show speech bubbles).
+7. Build the **Founders' Totem** (Landmarks tab) and grow to **12 people** with everyone housed: the camp becomes a **hamlet** and new buildings unlock. Open the **village register** (**P**) at any time to see every person, family, home and job, and *why* someone is unhappy.
+
+### Growing from camp to city
+
+A settlement grows through **ten stages**: Camp, Hamlet, Village, Market town, Town, City, then Industrial city, Electric city, Metropolis and Megacity. The goals panel (**G**) lists what the next stage still needs, with "have / need" for each line: people, happiness, food, a few key buildings, from the market town on **services for most homes** (water, faith, a healer, a school), the **research** the stage requires, and the stage's **landmark**. Nothing in it is "just wait": every line is something to build, research or grow.
+
+- **Landmarks:** every stage has one (Founders' Totem, Stone Circle, Bell Tower, Clock Tower, Cathedral, Observatory, ...). It is built in phases, each with its own materials, and the next stage needs it. When it is finished you choose **one of three lasting bonuses** (economy, people or faith); you can change it later for a lot of faith.
+- **Research (T):** knowledge comes from the elders, schools (with a teacher), pupils and later libraries. Pick what to learn next in the Research window; techs marked "needed for the next stage" are your short-term goal. Some buildings and home levels need a tech first (the build bar tells you which).
+- **Homes grow in place:** select a home and press **Upgrade** (or **U**) once its stage, research and nearby services allow: a cottage becomes a house, a townhouse, a rowhouse, on the same lot, and the family stays. Neighbouring homes of the same level that together form a rectangle can be **joined** into one building with more beds. Tick **Auto-upgrade homes** to let the town do it by itself.
+- **Materials:** you only ever manage a few: food, wood, stone, tools, goods and (from the town stage) bricks. Clay, iron ore, sand and wool stay inside their production chains (clay pit -> brickworks, iron mine -> smithy for better tools, sheep farm -> weaver and sand pit -> glassworks for goods).
+- **Coins:** once the market opens, new workshops and services cost a builders' fee, service and chain buildings cost a little **upkeep** every morning, and research and landmarks cost coins. Homes, roads and decoration cost materials only. An empty treasury closes the paid services until it can pay again; raise taxes or sell surplus to traders.
+- **Industrial city to megacity (stages 7-10):** homes grow on as tenements, apartment blocks, highrises and skyscrapers that also hold **tenants**: many more people, counted for the stage targets, paying rent and working in industry, happy when services, goods, jobs and clean air are near (hover the tenants line in the inspector to see why). Two more materials join: **steel** (iron mine + coal mine -> steel mill) and **concrete** (quarry + coal mine -> cement works); factories make goods. **Power plants** and **power lines** bring electricity (trams, department stores, offices, the university and apartment blocks need it), **rail stations**, tram stops and the monorail give transport (caravans use railways too), and **fire and police stations** keep fires and crime away. Lay rail, power lines and monorail like roads (Roads tab).
+- **Tips from playtests:** build several coal mines early (steel, concrete and factories all burn coal, and a deposit built over with homes is lost); highrises and skyscrapers need all seven services around them (running water, market, health, school, power, transport, safety); keep a 16 x 14 tile space free for the Crystal Palace; on Hard, watch food from about 200 people on and plant fields before the store falls.
+- **The Great Work:** the megacity's landmark, the **Sky Spire**, is built in four phases from every chain plus **faith** (select it and press **Offer faith**). In a shared world every town must give a part. Finishing it completes the valley; play continues.
 
 The game autosaves every 5 minutes (adjustable) and when you close the window. **F5** saves at any time.
+
+**The end goal and the Book of the Valley.** Your valley keeps a chronicle of everything that matters: who founded each town, every stage it reached and every landmark it raised, the first weddings, births, feuds and reconciliations of each era, the miracles your god worked. Finishing the last stage's **Great Work** completes the valley: a victory screen shows its years, peak population, generations, landmarks, miracles and faith (in multiplayer, one row per god, and everyone sees it), and opens the ***Book of the Valley***, an illustrated chronicle with a chapter for every era and the founding families, portraits, the notable lives (longest-lived, most children, most devoted, the feud-starter and the peacemaker) and the Great Work itself. Then play simply goes on. Read the story so far at any time with **The story so far** in the village register (**P**); **Export the book** saves it as a text file (Markdown) next to your saves. With a local AI the chronicler writes the chapters in prose as your valley grows; without one, the book is written from the same facts.
 
 ## 4. Controls
 
@@ -97,9 +115,11 @@ Press **F1** in game for the Guide: search any topic, building or key (its Contr
 | `X` / `U` | Demolish / upgrade tool |
 | `Delete` | Demolish the selected building |
 | `P` | Village register |
+| `T` | Research |
 | `M` | World map |
 | `G` | Goals |
 | `F` | Faith and god powers |
+| `K` | Trade and the valley: offers, contracts, caravans, towns, the Great Work |
 | `O` | Cycle map overlays (water, faith, market, beauty, happiness, jobs, ...) |
 
 | Time and game | |
@@ -119,6 +139,7 @@ One player **hosts** the valley; the world lives on the host's PC. Friends can j
 
 1. **Main menu -> New world**, choose **Co-op valley** (share one village; each god earns their own faith) or **Rival gods** (2-4 gods compete for believers in one valley).
 2. In the **Hosting** block: your name, an optional **password**, max players (up to 8; 4 is the comfortable number for a listen host), and leave **UPnP** and **LAN announce** on. With **Own town per player** every player slot gets a town site kept free for them, so everyone who joins later still gets their own start; the world must be big enough: a Valley holds 3 own towns, a Region 6, the Highlands 8 (the dialog picks a fitting size or tells you to choose a larger one).
+   **One town spot per player:** a multiplayer world has exactly as many town spots as its max players. Every town, every spot kept free for a player who hasn't joined yet and every town merged into another uses one; when all are used, nobody can found another town (the world map shows no more free sites, and sending founders says "Every town spot in this valley is taken"). So two players in a world for two have their two towns; in a world for four, two more friends can still join with their own towns; in a shared-town world for four, the shared town uses one spot and three daughter towns can follow. Solo worlds and worlds from older versions have no limit.
 3. Click **Found the valley**. The world waits until you press **Start** and then always runs at 1x (also after loading). In the game, **Esc -> Players** (for every player; the host's version adds the invites) lists everyone with their town, ping and whether they are online, reconnecting or away, with **Go to their town** to look at it. For the host it also shows:
    - **Your LAN address** (for friends in the same house or network) and, when UPnP worked, your **internet address** with a **Copy** button. Send that `address:port` to your friends.
    - The **UPnP status** in words, players with their colour, and permissions (build, demolish, spend shared materials, use powers) per player. You can remove or ban a player.
@@ -154,6 +175,17 @@ While connecting you see the progress of the world download. Short connection dr
 
 The **host** simulates the world and runs the AI; joining players only need the game itself.
 
+### Why play together
+
+- **Resource sites.** Every town site is rich in some deposits (clay, iron ore, coal, sand, fertile soil, river power), poor in others and lacks two; all start sites are worth the same. Overlay **Deposits** (`O`) and the world map show them. Later production chains need deposits your site may not have.
+- **Trade (`K`).** Offer goods for goods or coins ("40 bricks for 10 steel"), send gifts, or agree standing contracts ("20 food every 5 days for 30 coins"). Goods and coins travel as caravans on the roads; only the eight materials and coins can be traded. Only a town's own god decides for it.
+- **Families across towns.** Villagers of towns linked by a road visit each other, court and marry; the couple settles where there is room, and a wedding blesses both towns. Nudge hearts lists singles of linked towns too.
+- **Shared services.** A healer, school or chapel (later hospital, university, aqueduct ...) also serves a linked neighbour's homes nearby; the neighbour pays a share each day. Its god can switch sharing off in the building's panel.
+- **Help build.** Send materials to a friend's construction site ("Send materials..." in its panel). The Great Work of the last stage needs a part from every town in co-op.
+- **Growing together.** Towns grow with every stage. When their land touches and a road links them, their gods may merge them into one town (both must agree) from the Trade window's Towns tab.
+
+In **Rival gods** the same systems are competition: trade only while both borders are open, and merging only when both gods agree.
+
 ## 7. Dedicated server
 
 A dedicated server keeps a world online without anyone playing on that PC: an always-on home PC, a spare laptop or a small rented Linux server (2 cores and 2 GB RAM are plenty for a few players). It has no window, no graphics and no sound.
@@ -183,7 +215,7 @@ Running it permanently on Linux: a systemd unit with `ExecStart=/opt/genesis/sta
 
 ## 8. Talking villagers: local AI (optional)
 
-GENESIS is complete without AI. With a **local** language model, villagers answer when you talk to them, write backstories and petitions in their own words, and the town chronicle is told in prose. Everything runs on your own computer; nothing is sent to the internet, and the game falls back to its built-in texts whenever the model is busy or missing.
+GENESIS is complete without AI. With a **local** language model, villagers answer when you talk to them (and bring up their dreams and prayers), word their prayers and thanks, choose their life dreams from what their situation allows, speak the speech bubbles in their own voice, write backstories, and the town chronicle is told in prose. Everything runs on your own computer; nothing is sent to the internet, and the game falls back to its built-in texts whenever the model is busy or missing.
 
 **Only the host needs it.** Players who join use the host's model through the game.
 
@@ -209,12 +241,14 @@ GENESIS is complete without AI. With a **local** language model, villagers answe
 | | Windows | Linux |
 |---|---|---|
 | Worlds (`<name>.genesis`) | `%APPDATA%\Godot\app_userdata\GENESIS\worlds\` | `~/.local/share/godot/app_userdata/GENESIS/worlds/` |
+| Exported books (`<name>_book.md`) | `%APPDATA%\Godot\app_userdata\GENESIS\worlds\` | `~/.local/share/godot/app_userdata/GENESIS/worlds/` |
 | Settings | `...\GENESIS\settings.cfg` | `.../GENESIS/settings.cfg` |
 | Your player identity | `...\GENESIS\net_identity.cfg` | `.../GENESIS/net_identity.cfg` |
 | Logs | `...\GENESIS\logs\` | `.../GENESIS/logs/` |
 
 (Paste `%APPDATA%\Godot\app_userdata\GENESIS` into the Explorer address bar on Windows.)
 
+- **Worlds from an older version** load in the new one: a 0.2.x world keeps all its people and buildings, its tiers become stages (a village becomes a **market town**, so nothing it had unlocked is lost) and resource deposits are added. Once it is saved in the new version, the old version can't read it properly any more, so copy the `.genesis` file first if you may want to go back.
 - **Back up** a world by copying its `.genesis` file; to move a hosted world to a dedicated server, copy it into the server machine's `worlds` folder and start the server with `--world=<name>` (without `.genesis`).
 - **Your player identity** is what lets hosts recognise you (your god, faith and permissions) when you come back. Keep `net_identity.cfg` when you reinstall or move to a new PC.
 - Delete `settings.cfg` to reset all settings.
@@ -249,3 +283,7 @@ Full credits and license texts are in `CREDITS.md` and the `licenses/` folder ne
 - **Sound and music:** sound effects, ambience and the original score are synthesised from scratch for GENESIS by the project's own generators. Official release builds also contain the **"Medieval Music" pack by INeedMusic.co** and the **"Footsteps Sound FX – Essential Collection Bundle" by TomWinandySFX**, licensed for use in this game only (Settings -> Audio -> Music style switches between the pack and the original score). The pack is not part of the source repository: if you build the game yourself you get the original score, and synthesised footsteps, unless you own the packs and import them with `godot/tools/audio/import_licensed_music.py` / `import_licensed_sfx.py` (see `godot/assets/audio/licensed/README.md`).
 - **Characters:** official downloads may include purchased **Superhive** (formerly Blender Market) character packs, credited by creator in `CREDITS.md`; builds from the source use the game's own villagers.
 - **AI:** optional, runs on your own machine through Ollama; no model is bundled.
+
+## 12. Support
+
+GENESIS is made by one independent developer and is and stays free to play. If you'd like to support its development, **Support GENESIS** in the main menu (or **Support the game** in the Esc menu) opens the developer's Ko-fi page (or the GENESIS "Support GENESIS" pay-what-you-want item there) in your web browser. A tip is entirely voluntary, goes to the developer personally and pays for development time, music, sounds and models. There are no in-game rewards: nothing is unlocked and everyone plays the same game. The game never asks on its own and never handles money or personal data; Ko-fi does that on its own website.

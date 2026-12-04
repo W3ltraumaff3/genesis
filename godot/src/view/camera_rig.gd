@@ -142,12 +142,28 @@ func _process(delta: float) -> void:
 	_apply()
 
 
+## True while the player types into a text field (chat, names, addresses):
+## polled camera keys must not move the map then.
+func typing() -> bool:
+	var vp := get_viewport()
+	if vp == null:
+		return false
+	var f := vp.gui_get_focus_owner()
+	if f is LineEdit:
+		return (f as LineEdit).editable and f.is_visible_in_tree()
+	if f is TextEdit:
+		return (f as TextEdit).editable and f.is_visible_in_tree()
+	return false
+
+
 func _handle_keys(delta: float) -> void:
 	var move := Vector2.ZERO
-	move.y -= Input.get_action_strength("cam_forward")
-	move.y += Input.get_action_strength("cam_back")
-	move.x -= Input.get_action_strength("cam_left")
-	move.x += Input.get_action_strength("cam_right")
+	var keys := not typing()
+	if keys:
+		move.y -= Input.get_action_strength("cam_forward")
+		move.y += Input.get_action_strength("cam_back")
+		move.x -= Input.get_action_strength("cam_left")
+		move.x += Input.get_action_strength("cam_right")
 	if edge_pan and DisplayServer.window_is_focused():
 		var vp := get_viewport()
 		var mp := vp.get_mouse_position()
@@ -164,13 +180,13 @@ func _handle_keys(delta: float) -> void:
 		var right := Vector3(cos(yaw), 0, -sin(yaw))
 		var v := (right * move.x - fwd * move.y) * distance * pan_speed * delta
 		target += v
-	if Input.is_action_pressed("cam_rotate_left"):
+	if keys and Input.is_action_pressed("cam_rotate_left"):
 		yaw += 1.6 * delta
-	if Input.is_action_pressed("cam_rotate_right"):
+	if keys and Input.is_action_pressed("cam_rotate_right"):
 		yaw -= 1.6 * delta
-	if Input.is_action_pressed("cam_zoom_in"):
+	if keys and Input.is_action_pressed("cam_zoom_in"):
 		distance = maxf(min_distance, distance * (1.0 - 1.5 * delta))
-	if Input.is_action_pressed("cam_zoom_out"):
+	if keys and Input.is_action_pressed("cam_zoom_out"):
 		distance = minf(max_distance, distance * (1.0 + 1.5 * delta))
 	target.x = clampf(target.x, bounds.position.x, bounds.end.x)
 	target.z = clampf(target.z, bounds.position.y, bounds.end.y)

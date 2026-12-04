@@ -6,6 +6,12 @@ extends SceneTree
 ##   godot --path godot -s res://tools/screenshot.gd -- [shots=wide,golden,night,street]
 ##         [preset=high] [size=1920x1080] [frames=120] [out=res://docs/screenshots]
 ##         [bench=20] [prefix=] [format=png|jpg] [world=demo|sim|file:<SimCodec file>] [seed=1] [days=6] [town=wagon|big_valley]
+##         [at=x,y|bridge|bridge:N] [yaw=] [dist=] [tilt=] [hour=] [bridge_stage=0..3]
+##
+## `at` frames every shot on a tile instead of the town centre (`bridge`: the
+## first `bridge` structure, `bridge:N` the N-th by id); yaw/dist/tilt/hour
+## override the shot's camera and time of day; `bridge_stage` turns every
+## `bridge` of a sim/file world into a construction site of that stage.
 ##
 ## Shots are framed relative to the first town's centre (tile offsets, yaw in
 ## degrees, camera distance in metres, tilt in degrees, hour of day).
@@ -90,6 +96,15 @@ func _initialize() -> void:
 		_valley.set("preset_world", SimCodec.decode(FileAccess.get_file_as_bytes(world_arg.trim_prefix("file:"))))
 	elif world_arg == "sim":
 		_valley.set("preset_world", _sim_world(int(_args.get("seed", "1")), int(_args.get("days", "6")), str(_args.get("town", "wagon"))))
+	if _args.has("bridge_stage") and _valley.get("preset_world") != null:
+		# Visual review of the construction stages: every bridge as a site.
+		var pw: World = _valley.get("preset_world")
+		for id in pw.structures:
+			var st: Structure = pw.structures[id]
+			if st.type == "bridge":
+				st.stage = clampi(int(_args["bridge_stage"]), 0, 3)
+				st.state = Structure.State.BUILDING if st.stage < 3 else Structure.State.DONE
+				st.progress = float(st.stage) / 3.0
 	root.add_child(_valley)
 	_valley.set("clock_running", false)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
@@ -146,12 +161,16 @@ func _setup_shot(name: String) -> void:
 		var t: Town = world.towns[world.towns.keys()[0]]
 		c = Vector2(t.center)
 	var off: Vector2 = s["off"]
+	var at := _focus_tile(world)
+	if at.x >= 0:
+		c = Vector2(at)
+		off = Vector2.ZERO
 	var p := (c + off) * World.TILE_SIZE + Vector2.ONE
 	var target := Vector3(p.x, terrain.height_at(p.x, p.y), p.y)
 	rig.input_enabled = false
-	rig.set_view(target, deg_to_rad(float(s["yaw"])), float(s["dist"]), deg_to_rad(float(s["tilt"])))
+	rig.set_view(target, deg_to_rad(float(_args.get("yaw", s["yaw"]))), float(_args.get("dist", s["dist"])), deg_to_rad(float(_args.get("tilt", s["tilt"]))))
 	rig.snap()
-	_valley.set("time_override", float(s["hour"]))
+	_valley.set("time_override", float(_args.get("hour", s["hour"])))
 	(_valley.get("effects") as ValleyEffects).clear()
 	_valley.call("set_weather", str(s.get("weather", _args.get("weather", ""))), 1.0, true)
 	_valley.set("hand_enabled", bool(s.get("hand", false)))
@@ -161,6 +180,25 @@ func _setup_shot(name: String) -> void:
 	_fx_lead = int(s.get("fx_lead", 60))
 	_center = c
 	_frame = 0
+
+
+## The tile named by `at=` (-1, -1 when unset or not found).
+func _focus_tile(world: World) -> Vector2i:
+	var at := str(_args.get("at", ""))
+	if at == "":
+		return Vector2i(-1, -1)
+	if at.begins_with("bridge"):
+		var want := int(at.get_slice(":", 1)) if at.contains(":") else 0
+		var n := 0
+		for id in World.sorted_ids(world.structures):
+			var st: Structure = world.structures[id]
+			if st.type == "bridge":
+				if n == want:
+					return st.tile
+				n += 1
+		return Vector2i(-1, -1)
+	var xy := at.split(",")
+	return Vector2i(int(xy[0]), int(xy[1])) if xy.size() == 2 else Vector2i(-1, -1)
 
 
 func _process(delta: float) -> bool:

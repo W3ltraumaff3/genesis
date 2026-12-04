@@ -150,7 +150,7 @@ func _do_step(ch: String, sid: String, step: Dictionary) -> void:
 			await click_villager()
 		"building.homes", "goals.locked":
 			await d.click(u.build_bar._tabs["homes"], "Homes tab")
-		"building.cottage", "food.farm", "food.woodcutter", "food.storehouse", "food.workshop", "economy.market":
+		"building.cottage", "food.farm", "food.woodcutter", "economy.market":
 			var b := str((step.get("check", {}) as Dictionary).get("building", ""))
 			var near: Vector2i = g._spot.get("tile", t.center) if not g._spot.is_empty() else t.center
 			await d.place(b, near, 20)
@@ -183,6 +183,7 @@ func _do_step(ch: String, sid: String, step: Dictionary) -> void:
 			var ans := _button_starting(u.powers, tr("Answer"))
 			if ans != null:
 				await d.click(ans, "Answer")
+				await pick_first_choice(d, u.powers)
 		"faith.miracle":
 			await d.click(TutorialTargets.resolve(u, "powers_tab:powers"), "Powers tab")
 			await d.click(TutorialTargets.resolve(u, "power:inspire"), "Inspire")
@@ -225,6 +226,24 @@ func _do_step(ch: String, sid: String, step: Dictionary) -> void:
 			await d.key(KEY_F5)
 		_:
 			d.note("no input recipe for %s.%s" % [ch, sid])
+
+
+## Answer opens the prayer's miracle as a list (PowersPanel choice menu):
+## the first entry, the prayer's own wish, is picked with the keyboard.
+static func pick_first_choice(drv: QaDriver, powers: PowersPanel) -> void:
+	await drv.frames(6)
+	if not powers.choice_menu.visible:
+		drv.issue("Answer did not open the miracle's list")
+		return
+	await drv.key(KEY_DOWN)
+	await drv.key(KEY_ENTER)
+	await drv.frames(6)
+	if powers.choice_menu.visible:
+		drv.note("the miracle list did not take Down + Enter; picking its first entry directly")
+		for i in powers.choice_options.size():
+			if bool((powers.choice_options[i] as Dictionary)["ok"]):
+				powers.choose(i)
+				break
 
 
 func _button_starting(root: Node, prefix: String) -> Button:

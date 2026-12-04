@@ -5,11 +5,14 @@ extends RefCounted
 ## structures of the town (or its radius) changes. They live in World.cache:
 ## transient, never saved or synced; clients compute their own.
 
-const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "bakery", "fun"]
+const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "bakery", "fun", "running_water", "transport",
+	"power", "safety"]
 const MARGIN := 4
 const BEAUTIFUL := 70
 ## Industry that makes its surroundings less pleasant (beauty penalty).
-const NOISE := {"woodcutter": 10, "quarry": 12, "workshop": 8, "mill_bakery": 6, "stockpile": 4}
+const NOISE := {"woodcutter": 10, "quarry": 12, "workshop": 8, "mill_bakery": 6, "stockpile": 4, "clay_pit": 10,
+	"brickworks": 10, "iron_mine": 14, "smithy": 10, "sand_pit": 8, "glassworks": 8, "sheep_farm": 3, "weaver": 4,
+	"factory": 12, "coal_mine": 14, "steel_mill": 16, "cement_works": 14, "power_plant": 14, "rail_station": 4}
 
 
 ## The cached grids of a town (rebuilt on demand):
@@ -28,7 +31,7 @@ static func data(w: World, town_id: int) -> Dictionary:
 		var st: Structure = w.structures[sid]
 		if st.state == Structure.State.DONE:
 			done.append(sid if not st.consecrated else -sid)
-	var sig := "%d|%d|%d" % [town.radius, w.nature_revision, hash(done)]
+	var sig := "%d|%d|%d|%s|%s" % [town.radius, w.nature_revision, hash(done), SimCoins.paused(w, town), _reach_sig(w, town)]
 	if not cached.is_empty() and str(cached["sig"]) == sig:
 		cached["rev"] = w.structures_revision
 		return cached
@@ -38,6 +41,24 @@ static func data(w: World, town_id: int) -> Dictionary:
 	out["radius"] = town.radius
 	w.cache[key] = out
 	return out
+
+
+## Coverage radius multipliers from techs and landmark bonuses, per kind.
+static func _reach(w: World, town: Town) -> Dictionary:
+	var fx := SimProgress.effects(w, town)
+	var all := float(fx.get("coverage.all", 0.0))
+	var out := {}
+	for k in KINDS:
+		out[k] = maxf(0.2, 1.0 + all + float(fx.get("coverage." + k, 0.0)))
+	return out
+
+
+static func _reach_sig(w: World, town: Town) -> String:
+	var r := _reach(w, town)
+	var parts: Array[String] = []
+	for k in KINDS:
+		parts.append(str(snappedf(float(r[k]), 0.01)))
+	return ",".join(parts)
 
 
 static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
@@ -53,15 +74,33 @@ static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
 		grids[k] = g
 	var beauty := PackedFloat32Array()
 	beauty.resize(n)
+	var reach := _reach(w, town)
+	var closed := SimCoins.paused(w, town)
+	# Power first (simulation.md §16d): plants, and the lines connected to one.
+	var net: Dictionary = SimServices.power_network(w, town.id)
+	var power: PackedByteArray = grids["power"]
+	for sid in net["plants"]:
+		var s: Structure = w.structures[sid]
+		var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5 - Vector2(0.5, 0.5)
+		_stamp_max(power, o, sz, c, float((SimCatalog.building(s.type).get("coverage", {}) as Dictionary).get("power", 0)) 			* float(reach.get("power", 1.0)))
+	for sid in net["lines"]:
+		var s: Structure = w.structures[sid]
+		_stamp_max(power, o, sz, Vector2(s.tile), float(SimCatalog.building(s.type).get("power_reach", 5)) * float(reach.get("power", 1.0)))
 	for sid in done:
 		# Consecrated structures carry a negative id in the signature list.
 		var s: Structure = w.structures[absi(sid)]
 		var b := SimCatalog.building(s.type)
 		var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5 - Vector2(0.5, 0.5)
 		var cov: Dictionary = b.get("coverage", {})
+		if closed and int(b.get("upkeep", 0)) > 0:
+			cov = {}   # unpaid upkeep: the service is closed
+		elif SimServices.needs_power(b) and _local(power, o, sz, SimServices.centre(s)) == 0:
+			cov = {}   # no power: closed
+		elif b.has("transport_reach"):
+			_stamp_max(grids["transport"], o, sz, c, float(b["transport_reach"]) * float(reach.get("transport", 1.0)))
 		for k in cov:
-			if grids.has(k):
-				_stamp_max(grids[k], o, sz, c, float(cov[k]))
+			if grids.has(k) and k != "power":
+				_stamp_max(grids[k], o, sz, c, float(cov[k]) * float(reach.get(k, 1.0)))
 		var bv := float(b.get("beauty", 0))
 		if s.consecrated and not cov.has("faith"):
 			# A holy site (consecrated garden or fountain).
@@ -129,6 +168,14 @@ static func _nature(w: World, town_id: int, o: Vector2i, sz: Vector2i) -> Dictio
 	var out := {"sig": sig, "base": base, "kind": kind}
 	w.cache[key] = out
 	return out
+
+
+## A grid value at a world tile (0 outside the window).
+static func _local(g: PackedByteArray, o: Vector2i, sz: Vector2i, t: Vector2i) -> int:
+	var l := t - o
+	if l.x < 0 or l.y < 0 or l.x >= sz.x or l.y >= sz.y:
+		return 0
+	return g[l.y * sz.x + l.x]
 
 
 ## Strongest provider wins: 255 * (1 - d / r), at least 1 inside the radius.
@@ -223,14 +270,15 @@ static func home(w: World, home_id: int) -> Dictionary:
 		return {}
 	var homes: Dictionary = dd["homes"]
 	if homes.has(home_id):
-		return homes[home_id]
+		return SimShared.apply(w, home_id, homes[home_id])
 	var mid := s.tile + s.footprint / 2
 	var out := {}
 	for k in KINDS:
 		out[k] = at(w, s.town_id, k, s.entrance) > 0 or at(w, s.town_id, k, mid) > 0
 	out["beauty"] = maxi(at(w, s.town_id, "beauty", s.entrance), at(w, s.town_id, "beauty", mid))
 	homes[home_id] = out
-	return out
+	# Services shared by linked neighbour towns (economy.md §6b.5).
+	return SimShared.apply(w, home_id, out)
 
 
 ## Homes of a town served by `kind`: Vector2i(covered, total).

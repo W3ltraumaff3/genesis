@@ -108,7 +108,7 @@
       "cost_holy_site": 400,
       "devotion": 8.0,
       "min_tier": 2,
-      "holy_site_tier": 3,
+      "holy_site_tier": 4,
       "holy_site_radius": 12,
       "holy_site_beauty": 10.0
     },
@@ -141,10 +141,5 @@
     "crowd_full": 30.0,
     "crowd_exponent": 0.5
   },
-  "tier_cost": [
-    1.0,
-    1.0,
-    1.25,
-    1.5
-  ]
+  "tier_cost": [1.0, 1.0, 1.25, 1.4, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75]
 }

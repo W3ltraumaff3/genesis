@@ -14,11 +14,22 @@ static func _is_road(w: World, i: int) -> bool:
 	var g := w.ground[i]
 	if g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED:
 		return true
-	# Bridges carry roads over water.
-	if g == World.Ground.WATER and w.occupancy.size() == w.ground.size() and w.occupancy[i] != 0:
+	# Bridges carry roads over water; railways carry caravans too (§16d).
+	if w.occupancy.size() == w.ground.size() and w.occupancy[i] != 0:
 		var s: Structure = w.structures.get(w.occupancy[i])
-		return s != null and s.type == "bridge" and s.state == Structure.State.DONE
+		if s == null or s.state != Structure.State.DONE:
+			return false
+		if g == World.Ground.WATER:
+			return s.type == "bridge"
+		return SimCatalog.track_kind(SimCatalog.building(s.type)) == "rail"
 	return false
+
+
+static func _is_rail(w: World, i: int) -> bool:
+	if w.occupancy.size() != w.ground.size() or w.occupancy[i] == 0:
+		return false
+	var s: Structure = w.structures.get(w.occupancy[i])
+	return s != null and s.state == Structure.State.DONE and SimCatalog.track_kind(SimCatalog.building(s.type)) == "rail"
 
 
 ## Road route between two towns: { ok, length, path: PackedVector2Array }
@@ -80,11 +91,17 @@ static func _bfs(w: World, from: Vector2i, to: Vector2i) -> Dictionary:
 		tiles.append(cur)
 		cur = int(parent[cur])
 	tiles.reverse()
+	# Travel length: rail tiles count at 1 / rail_speed (economy.md §6).
+	var rail := 0
+	for t in tiles:
+		if _is_rail(w, t):
+			rail += 1
+	var travel := float(tiles.size() - rail) + float(rail) / maxf(1.0, SimEconData.f("economy.trade.rail_speed", 3.0))
 	var path := PackedVector2Array([Vector2(from)])
 	for k in range(0, tiles.size(), PATH_STEP):
 		path.append(Vector2(tiles[k] % w.size, tiles[k] / w.size))
 	path.append(Vector2(to))
-	return {"ok": true, "length": tiles.size(), "path": path}
+	return {"ok": true, "length": tiles.size(), "path": path, "rail": rail, "travel": roundi(travel)}
 
 
 static func connected(w: World, a: Town, b: Town) -> bool:
@@ -141,7 +158,7 @@ static func dispatch(w: World) -> void:
 						best = [src, dst, g, mini(size, mini(spare, want)), (ps + pd) * 0.5]
 			if best.is_empty():
 				continue
-			_send(w, best[0], best[1], str(best[2]), int(best[3]), float(best[4]), int(r["length"]))
+			_send(w, best[0], best[1], str(best[2]), int(best[3]), float(best[4]), int(r.get("travel", r["length"])))
 
 
 static func _send(w: World, src: Town, dst: Town, good: String, amount: int, unit: float, length: int) -> void:
@@ -173,15 +190,23 @@ static func fine(w: World) -> void:
 			continue
 		var src: Town = w.towns.get(int(c["from"]))
 		var dst: Town = w.towns.get(int(c["to"]))
-		if dst != null:
-			SimTowns.add_stock(dst, str(c["good"]), int(c["amount"]))
-			dst.stats["imported_" + str(c["good"])] = int(dst.stats.get("imported_" + str(c["good"]), 0)) + int(c["amount"])
-		var payee := src if src != null else dst
+		var kind := str(c.get("kind", "auto"))
+		var good := str(c["good"])
+		if dst != null and not good.is_empty() and int(c["amount"]) > 0:
+			if c.has("structure"):
+				SimContrib.arrive(w, c, dst)   # materials for a site (economy.md §6b.4)
+			else:
+				SimTowns.add_stock(dst, good, int(c["amount"]))
+			dst.stats["imported_" + good] = int(dst.stats.get("imported_" + good, 0)) + int(c["amount"])
+		# Coins go to `pay_to` (player deals), else to the seller (automatic trade).
+		var payee: Town = w.towns.get(int(c.get("pay_to", 0)))
+		if payee == null:
+			payee = src if src != null else dst
 		if payee != null:
 			payee.treasury += int(c["coins"])
-			SimEconomy.book(payee, "trade_in", int(c["coins"]))
-		if src != null:
-			src.stats["exported_" + str(c["good"])] = int(src.stats.get("exported_" + str(c["good"]), 0)) + int(c["amount"])
+			SimEconomy.book(payee, "trade_in" if kind == "auto" else "deal_earned", int(c["coins"]))
+		if src != null and kind == "auto":
+			src.stats["exported_" + good] = int(src.stats.get("exported_" + good, 0)) + int(c["amount"])
 	w.caravans = keep
 
 
@@ -255,6 +280,10 @@ static func check_founders(w: World, player: int, c: Dictionary) -> Dictionary:
 		return SimCommands.fail("no_site")
 	if SimSetup.is_reserved(w, site):
 		return SimCommands.fail("site_reserved")
+	if SimMerge.site_absorbed(w, site):
+		return SimCommands.fail("site_taken")
+	if SimSetup.town_spots_full(w):
+		return SimCommands.fail("valley_full")
 	var tile: Vector2i = w.town_sites[site]["tile"]
 	for tid in w.towns:
 		var t: Town = w.towns[tid]

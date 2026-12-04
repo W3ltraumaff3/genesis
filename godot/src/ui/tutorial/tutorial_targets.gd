@@ -7,7 +7,9 @@ extends RefCounted
 
 const IDS: Array[String] = ["build_tab", "build_item", "quick", "chip", "speed", "speed_find", "panel", "powers_tab",
 	"power", "register_tab", "town_button", "help_button"]
-const QUICK := {"register": 0, "world_map": 1, "miracles": 2}
+## Quick bar buttons by their label (PowersPanel._build_quick); the bar's
+## order changes (Trade sits before Miracles and hides on narrow screens).
+const QUICK := {"register": "Register", "world_map": "World map", "miracles": "Miracles", "trade": "Trade"}
 
 
 static func resolve(ui: GameUi, id: String) -> Control:
@@ -38,8 +40,13 @@ static func _resolve(ui: GameUi, id: String) -> Control:
 			return null
 		"quick":
 			var q := ui.powers.quick
-			var i := int(QUICK.get(arg, -1))
-			return q.get_child(i) as Control if q != null and i >= 0 and i < q.get_child_count() else null
+			if q == null or not QUICK.has(arg):
+				return null
+			var want := TranslationServer.translate(str(QUICK[arg]))
+			for c in q.get_children():
+				if c is Button and str((c as Button).get_meta("label", (c as Button).text)) == want:
+					return c as Control
+			return null
 		"chip":
 			var chips: Variant = ui.hud_top.get("_chips")
 			if chips is Dictionary and (chips as Dictionary).has(arg):

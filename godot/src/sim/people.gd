@@ -380,12 +380,14 @@ static func _effect_end(w: World, p: Person, st: Dictionary, fx: String) -> void
 		"work":
 			var skill := SimLife.skill_for(p.profession)
 			if not skill.is_empty():
-				var gain := SimCatalog.balf("life.skill_per_work_hour", 0.4) * float(int(st["t"])) / float(HOUR)
+				var gain := SimCatalog.balf("life.skill_per_work_hour", 0.4) * float(int(st["t"])) / float(HOUR) \
+					* (1.0 + SimProgress.effect(w, w.towns.get(p.town_id), "learn"))
 				p.skills[skill] = snappedf(minf(100.0, float(p.skills.get(skill, 10.0)) + gain), 0.1)
 		"learn":
 			var kinds: Array = SimLife.SKILLS
 			var k: String = kinds[SimRng.hash_ints(p.id, w.tick) % kinds.size()]
-			var gain := SimCatalog.balf("life.learn_per_hour", 1.5) * float(int(st["t"])) / float(HOUR)
+			var gain := SimCatalog.balf("life.learn_per_hour", 1.5) * float(int(st["t"])) / float(HOUR) \
+				* (1.0 + SimProgress.effect(w, w.towns.get(p.town_id), "learn"))
 			p.skills[k] = snappedf(minf(100.0, float(p.skills.get(k, 0.0)) + gain), 0.1)
 			p.needs["fun"] = minf(100.0, float(p.needs["fun"]) + 5.0)
 		"depart":
@@ -476,7 +478,11 @@ static func _work_tick(w: World, p: Person, st: Dictionary, ticks: int) -> bool:
 	var town: Town = w.towns.get(s.town_id)
 	if good.is_empty() or town == null:
 		return true
-	var rate := SimCatalog.balf("production.%s.per_worker_hour" % good, 0.5)
+	if SimCoins.structure_paused(w, s):
+		p.activity = SimServices.closed_reason(w, s)
+		return true
+	var recipe := production_key(b)
+	var rate := SimCatalog.balf("production.%s.per_worker_hour" % recipe, 0.5) * SimProgress.prod_factor(w, town, good)
 	if good == "food":
 		var fw := SimCatalog.balf("production.food.fertility_weight", 0.6)
 		rate *= (1.0 - fw) + fw * field_fertility(w, s) * 2.0
@@ -491,7 +497,7 @@ static func _work_tick(w: World, p: Person, st: Dictionary, ticks: int) -> bool:
 		rate *= SimWeather.field_factor(w)
 	s.work_accum += rate * float(ticks) / float(HOUR)
 	while s.work_accum >= 1.0:
-		var inputs: Dictionary = SimCatalog.bal("production.%s.inputs" % good, {})
+		var inputs: Dictionary = SimCatalog.bal("production.%s.inputs" % recipe, {})
 		var ok := true
 		for g in inputs:
 			if SimTowns.stock(town, str(g)) < int(inputs[g]):
@@ -506,6 +512,13 @@ static func _work_tick(w: World, p: Person, st: Dictionary, ticks: int) -> bool:
 		SimTowns.add_stock(town, good, 1)
 		town.stats["made_" + good] = int(town.stats.get("made_" + good, 0)) + 1
 	return true
+
+
+## The balance.json production entry of a workplace: "recipes.<id>" for
+## buildings with a `recipe` (the smithy makes tools from ore), else its good.
+static func production_key(b: Dictionary) -> String:
+	var r := str(b.get("recipe", ""))
+	return ("recipes." + r) if not r.is_empty() else str(b.get("produces", ""))
 
 
 ## Mean fertility of a field 0..1 (cached on the structure's footprint).
@@ -553,7 +566,10 @@ static func update_needs(w: World, p: Person, ticks: int) -> void:
 	var hunger := clampf(float(n["hunger"]) - (_n_hunger_sleep if sleeping else _n_hunger) * h, 0.0, 100.0)
 	var energy := float(n["energy"])
 	if not sleeping:
-		energy = clampf(energy - (_n_energy_work if working else _n_energy) * h, 0.0, 100.0)
+		var tire := _n_energy
+		if working:
+			tire = _n_energy_work * maxf(0.2, 1.0 - SimProgress.effect(w, w.towns.get(p.town_id), "work_energy"))
+		energy = clampf(energy - tire * h, 0.0, 100.0)
 	var social := clampf(float(n["social"]) - _n_social * h * idle_k, 0.0, 100.0)
 	var fun := clampf(float(n["fun"]) - _n_fun * h * idle_k, 0.0, 100.0)
 	var faith := clampf(float(n["faith"]) - _n_faith * h, 0.0, 100.0)

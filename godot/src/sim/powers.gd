@@ -28,15 +28,25 @@ static func _person(w: World, c: Dictionary, key: String = "person") -> Person:
 	return p if p != null and p.alive else null
 
 
-## Faith cost of a (valid) command; -1 when it can't be priced.
+## Faith cost of a (valid) command; -1 when it can't be priced. Landmark
+## bonuses may make miracles cheaper (effect power_cost).
 static func cost(w: World, c: Dictionary) -> int:
+	var price := _raw_cost(w, c)
+	if price <= 0:
+		return price
+	var town: Town = w.towns.get(target_town(w, c))
+	var k := SimProgress.effect(w, town, "power_cost") if town != null else 0.0
+	return maxi(1, roundi(float(price) * clampf(1.0 + k, 0.2, 2.0))) if k != 0.0 else price
+
+
+static func _raw_cost(w: World, c: Dictionary) -> int:
 	var t := str(c["type"])
 	match t:
 		"power_hasten":
 			var s: Structure = w.structures.get(int(c.get("structure", 0)))
 			if s == null:
 				return -1
-			var hours := (1.0 - s.progress) * float(SimCatalog.building(s.type).get("work_hours", 1.0))
+			var hours := (1.0 - s.progress) * SimConstruction.work_hours_of(s)
 			return maxi(int(pv(t, "min", 1.0)), int(ceil(hours * pv(t, "per_hour", 1.0) - 0.0001)))
 		"power_provide":
 			return int(c.get("amount", 0)) * int(pv(t, "per_food", 2.0))
@@ -153,7 +163,7 @@ static func _check(w: World, player: int, c: Dictionary) -> Dictionary:
 			if s == null:
 				return _fail("no_structure")
 			var b := SimCatalog.building(s.type)
-			if s.state != Structure.State.DONE or SimCatalog.is_road(b) or SimCatalog.is_field(b):
+			if s.state != Structure.State.DONE or SimCatalog.is_road(b) or SimCatalog.is_field(b) or s.lots.size() > 1:
 				return _fail("cannot_move")
 			var town: Town = w.towns.get(s.town_id)
 			if not SimCommands._may_act(w, player, town):
@@ -161,7 +171,7 @@ static func _check(w: World, player: int, c: Dictionary) -> Dictionary:
 			var tile: Vector2i = SimCommands.to_tile(c.get("tile", null))
 			var rot := int(c.get("rotation", s.rotation))
 			w.set_occupancy(s, 0)
-			var res := SimCommands.check_placement(w, town, s.type, tile, rot)
+			var res := SimCommands.check_placement(w, town, s.type, tile, rot, s.id)
 			w.set_occupancy(s, s.id)
 			if not bool(res["ok"]):
 				return res
@@ -198,7 +208,7 @@ static func _check(w: World, player: int, c: Dictionary) -> Dictionary:
 			if town == null or town.population == 0:
 				return _fail("no_town")
 			if town.tier < int(pv(t, "min_tier", 2.0)):
-				return _fail("tier_too_low_power", SimCatalog.TIER_IDS[int(pv(t, "min_tier", 2.0))].capitalize())
+				return _fail("tier_too_low_power", SimProgress.stage_name(int(pv(t, "min_tier", 2.0))))
 			if int(town.stats.get("blessed_until", 0)) > w.tick:
 				return _fail("already_blessed")
 		"power_consecrate":
@@ -215,7 +225,7 @@ static func _check(w: World, player: int, c: Dictionary) -> Dictionary:
 				return _fail("not_holy")
 			var need := int(pv(t, "min_tier", 2.0)) if holy else int(pv(t, "holy_site_tier", 3.0))
 			if town == null or town.tier < need:
-				return _fail("tier_too_low_power", SimCatalog.TIER_IDS[need].capitalize())
+				return _fail("tier_too_low_power", SimProgress.stage_name(need))
 			if w.mode == "rivals" and town.founder_player != player:
 				return _fail("not_your_town")
 		"power_convert":
@@ -236,7 +246,7 @@ static func _check(w: World, player: int, c: Dictionary) -> Dictionary:
 			if str(pe["state"]) != "open":
 				return _fail("petition_closed")
 			if not bool(c.get("decline", false)) and not SimFaith.GRANT_KINDS.has(str(pe["kind"])):
-				return _fail("needs_deed")
+				return _fail("use_miracle" if SimPetitions.power_for(str(pe["kind"])) != "" else "needs_deed")
 		_:
 			return _fail("unknown_type")
 	return _ok()
@@ -372,6 +382,9 @@ static func execute(w: World, player: int, c: Dictionary) -> Dictionary:
 				_grant(w, player, town, pe)
 				SimFaith.close(w, town, pe, "answered", player)
 			out["state"] = pe["state"]
+	if t != "answer_petition":
+		# A miracle that matches an open prayer answers it (faith_and_goals.md §4).
+		out["answered"] = SimPetitions.on_power(w, player, c)
 	var town: Town = w.towns.get(town_id)
 	if town != null:
 		town.stats["powers_used"] = int(town.stats.get("powers_used", 0)) + 1
@@ -552,15 +565,35 @@ static func convert_town(w: World, player: int, town: Town) -> int:
 	var gain := pv("power_convert", "devotion", 10.0)
 	var loss := pv("power_convert", "rival_loss", 5.0)
 	var n := 0
+	# Radio sermons (landmark bonus `sermon_global`, faith_and_goals.md §5):
+	# everyone in the target town listens, and the rival's other towns at
+	# half strength.
+	var radio := false
+	for tid in World.sorted_ids(w.towns):
+		var own: Town = w.towns[tid]
+		if own.founder_player == player and SimProgress.effect(w, own, "sermon_global") > 0.0:
+			radio = true
 	for pid in SimTowns.residents(w, town.id):
 		var p: Person = w.people[pid]
-		if p.pos.distance_to(Vector2(town.center)) > r:
+		if not radio and p.pos.distance_to(Vector2(town.center)) > r:
 			continue
 		var was := SimFaith.congregation(w, p)
 		SimFaith.change(p, "devotion", player, gain)
 		if was != 0 and was != player:
 			SimFaith.change(p, "devotion", was, -loss)
 		n += 1
+	if radio:
+		for tid in World.sorted_ids(w.towns):
+			var other: Town = w.towns[tid]
+			if other.id == town.id or other.founder_player == player or other.founder_player != town.founder_player:
+				continue
+			for pid in SimTowns.residents(w, other.id):
+				var p: Person = w.people[pid]
+				var was := SimFaith.congregation(w, p)
+				SimFaith.change(p, "devotion", player, gain * 0.5)
+				if was != 0 and was != player:
+					SimFaith.change(p, "devotion", was, -loss * 0.5)
+				n += 1
 	town.stats["sermon_%d" % player] = w.tick
 	SimEcon.event(w, "miracle", town.id, "A rival god preached in %s (%d listened)" % [town.name, n], [], [],
 		{"power": "power_convert", "tile": town.center, "player": player})

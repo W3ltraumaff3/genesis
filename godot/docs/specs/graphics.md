@@ -188,7 +188,7 @@ Work triggered by world changes is spread over frames instead of stalling one:
 - Merged building blocks (draw calls): finished structures are drawn as one
   mesh per 64 m block and material (roads: per 32 m block, faded out at
   100 m), repeated ASSETS parts (fence segments) as one MultiMesh per block
-  and model; construction sites and bridges keep their own nodes. That cut
+  and model; construction sites keep their own nodes (bridges: §6). That cut
   the town's building draws from ~1,260 to ~110 per view (shadow passes
   included; all draws per view ~2,575 -> ~1,260 on Low). Per-building shader
   state lives in a data texture (`state_tex`, two texels per slot: lit,
@@ -242,3 +242,393 @@ autoplayer time. `--share-runs ultra:1440,...` limits the sharing runs.
 Godot's output is drained on its own thread so the model hooks (which wait
 for the model's current answer) never block Godot on a full stdout pipe:
 that had shown up as 1-2 s "frames" at the start of share phases.
+
+## 6. Structure and water rendering rules
+
+- **Every catalog id has its own builder** in `BuildingKit` (`BuildingKit.BUILDERS`,
+  guarded by `test_view_kits.gd`, `test_view_bridges.gd` and `test_view_eras.gd`;
+  the later eras are in §8). An id without one renders as a neutral
+  placeholder (a grey stone plinth with a marker post, no windows, chimneys,
+  smoke or lights) and logs one warning per id; it never falls back to a
+  house.
+- **Bridges** (the `bridge` building, catalog `on_water`, and road tiles over
+  water) share one look, `BuildingKit.bridge()`: a stone arch bridge.
+  - Per tile the crossing axis is the one whose both ends reach land or
+    another bridge tile; ties keep the structure's `rotation` (0 east-west,
+    1 north-south). Arches open along the river, piers stand across it.
+  - Connected bridge tiles (4-neighbours) form one bridge with **one deck
+    height**: the highest water surface under it plus 1.0 m, at least the
+    bank height at its land ends. Neighbouring bridge tiles join without
+    gaps or repeated end pieces; parapets run along the sides of the
+    crossing (open water, or a bank beside the deck: retaining wall); an
+    end piece (abutment into the bank, a ramp of 1.6 m down to the bank
+    with wing walls and end posts) only where the crossing axis meets land.
+    An end over open water (a bridge still growing tile by tile) stays open.
+    Player-built shapes stay bridges: two rows side by side make one wider
+    deck (no parapet between them), an L joins at the corner.
+  - `ValleyBuildings.bridge_decks` (tile -> walking height) holds the deck
+    for finished tiles and for the deck stage; villagers walk on it
+    (`walk_height`, also over the ramps) and picking hits the deck.
+  - Construction stages: 0 stakes in the water, a plank walkway and stone and
+    timber piled on the bank; 1 piers and abutments rising with a timber work
+    platform; 2 arches on timber centring and the bare deck slab; 3 finished
+    (cobbled deck, parapets, end pieces).
+  - Finished bridges merge into the building blocks like other buildings
+    (they share the per-bridge shader state so the colour variation is even
+    along a bridge); a tile is rebuilt when its neighbours or deck height
+    change. No windows, chimney smoke or lights.
+- **Water** is drawn only where the world has water: `water_surface` (> 0)
+  or `ground == WATER`. The global `water_level` (the lowest surface, the
+  river mouth) floods tiles below it only for worlds without a ground layer;
+  land that lies below the river mouth stays land (it had rendered as a
+  white sheet of shoreline foam). Foam stays a band along shores and rapids.
+
+## 7. Villager era outfits
+
+Villagers dress for their town's era (plans/PROGRESSION_PLAN.md: medieval
+stages 1-5, early modern 6, industrial 7, electric 8, modern 9-10) on the
+existing bodies, kit and licensed alike: no new models, no per-person meshes
+or materials.
+
+- **Era** comes from one helper, `VillagerEra.era_for_stage(stage index)`
+  (0-4 medieval, 5 early modern, 6 industrial, 7 electric, 8-9 modern), fed by
+  `Town.tier`; people outside a town follow the most advanced town. Elders keep
+  the clothes of the era before with `VillagerEra.ELDER_LAG` (55 %),
+  deterministic by seed. `VillagerEra.force_era` overrides it for tools.
+- **Wardrobe** (`VillagerEra.dress`, called by `VillagerLook.make(..., era)`):
+  per era, sex, age and job class (workers, smart jobs such as merchants and
+  teachers, care, clergy, bakers, none), seeded by the appearance seed: palette
+  slots, hat, apron, rolled sleeves, a garment **cut** and **style flags**.
+  Faces, skin, hair and beards stay those of the register portrait. Medieval
+  looks are unchanged.
+- **Cuts** (`VillagerCuts`, cached per body mesh and cut by
+  `KitCharacterLibrary.body_meshes`): the body mesh's skirt pieces (tunic hem,
+  dress skirt, robe tail: connected pieces hanging around the hips below the
+  belt) and aprons get a new hem height (t-shirt `short`, `jacket`,
+  knee-length `coat`, `midi`/`knee` skirt, `pants` = a short top over the
+  legs) and narrow towards the waist; blend shapes move along. Each vertex
+  also carries its rest position in `CUSTOM0` (relative to the belt, in body
+  heights). The first use of a body mesh costs ~7-12 ms (analysis), each
+  further cut ~2-3 ms; medieval looks use the kit meshes as they are.
+- **Style flags** (shader instance uniform `style`, one of the shared villager
+  material's 15 instance uniforms) draw what the geometry doesn't have, per
+  pixel from the rest position: hem in the top/accent/bottom colour, jacket
+  (sleeves and torso in the accent colour, the shirt in a lapel V), tie,
+  breeches/shorts (legs below the knee in the shin colour), stockings under
+  short skirts, stripes and checks (anti-aliased, fading with distance).
+- **Accessories** (`VillagerAccessories`): era hats (tricorn, bonnet, top hat,
+  bowler, fedora, flat cap, cloche, hard hat, beanie) built in code on the
+  reference head and bound to `HeadAcc` like the kit's hats, two LODs; bags
+  (satchel, handbag, backpack) built per body variant from its measured torso,
+  bound to hips and chest, hidden at the far LOD. All in the kit's zone format
+  (colours from hat, hat2 and belt).
+- **Changing eras:** the look key includes the era, so a town that advances
+  rebuilds its people within `ValleyPeople.MAX_NEW_PER_FRAME` per frame (the
+  change ripples through town).
+- **Portraits:** `UiIcons.portrait` takes `assets/portraits/<era>/` when the
+  file exists (electric falls back to industrial, then modern; modern to
+  electric), else the medieval set.
+- **Cost** (RX 9070 XT, High, 1920x1080, `people_shots.gd bench=15
+  crowd=400`, licensed bodies): medieval 18.0 ms average / 26.0 ms p99,
+  modern 18.3 ms / 24.9 ms (within run-to-run noise), +13 MB VRAM. Deriving
+  all era meshes for a 150-person modern town: ~0.3 s on licensed bodies,
+  ~0.15 s on the kit, once; during an era change at most one first-time
+  derivation runs per frame (`CharacterLibrary.is_cheap`).
+- Review and benchmark: `people_shots.gd -- era=<era> [hour=21.5] [lib=kit]`
+  (see the script header; `docs/screenshots/view/people_era_*.jpg`); tests:
+  `test_view_outfits.gd`.
+
+## 8. Buildings of the later eras (stages 4-10)
+
+Every regular building is procedural (`BuildingKit` and its era kits); only
+the ten stage landmarks get Pixal3D models (plan §5). The valley must read as
+one town growing through time: the same warm palette, chunky readable shapes
+and slight stylisation as the half-timbered village, then brick, stucco,
+dressed stone, cast iron, concrete, steel and glass.
+
+**Files.** `building_kit.gd` (contract, medieval buildings, dispatch),
+`kit_homes.gd` (home levels 1-8 on any lot), `kit_works.gd` (camp,
+production chains, industry), `kit_civic.gd` (services, civic, modern),
+`kit_lines.gd` (network tiles), `kit_landmarks.gd` (landmark stand-ins),
+`kit_parts.gd` (shared parts: facade walls, flat roofs, cornices, shop
+fronts, doors, chimneys and stacks, balconies, street lamps and trees,
+construction sites with scaffolding, skeletons and tower cranes),
+`landmark_models.gd` (GLB landmarks). Review galleries:
+`tools/screenshot_kit.gd` (see its header), shots in
+`docs/screenshots/eras/`.
+
+**Contract** (as §6 for every builder): front +Z; stages 0 stakes, 1
+foundation and materials, 2 frame / scaffolding / skeleton (tall buildings
+with a tower crane and a red light), 3 finished; window and door light
+anchors (`lights`), lamps, furnaces and warning lights (`glows`), smoke
+anchors for chimneys and stacks (every factory, steel mill, power plant,
+brickworks, glassworks, smithy and cement works smokes visibly), spinners
+(winding wheels); variants by seed (palettes, roof and crown styles,
+shops, balconies) so streets are not copy-pasted.
+
+**Materials.** One shared `ShaderMaterial` per surface key
+(`ViewMaterials.building_materials()`), never per instance: the medieval
+keys plus `brick`, `ashlar` (dressed stone), `iron` (cast iron), `concrete`,
+`steel`, `asphalt`, `slate`, `copper`, `paving`, `ballast`, `rock` and `lamp`
+(signs and warning lights that glow after dusk). With an ASSETS texture
+(`brick`, `dressed_stone`, `slate_roof`, `copper_patina`, `cast_iron`,
+`concrete`, `steel_panel`, `asphalt`, `sidewalk_paving`, `rail_ballast`) the
+texture is used with its mean colour as tint reference (`KIND_REF`);
+without, the shader draws an anti-aliased procedural version.
+
+**Facade windows in the shader.** Facade materials (`ViewMaterials.FACADES`:
+`f_brick`, `f_plaster`, `f_ashlar`, `f_concrete`, `f_office`, `f_glass`,
+`f_factory`) draw windows on a grid of bays (UV2.y = bay width, set by
+`MeshBuilder.facade()`) and storeys (`floor_h`): punched sash windows,
+ribbon windows, curtain walls with spandrels and mullions, or many-paned
+factory sashes; curtains, reveals, reflections, and at night a share of the
+windows lit (warm in homes, cool in offices; gated by the building's `lit`
+state). Far away the grid fades into its average colour and glow instead of
+shimmering. So a high-rise is a few quads with hundreds of windows; the
+ground floor (doors, shop fronts, lobbies) is modelled.
+
+**Near-only detail (LOD).** Each kit result has a second mesh, `detail`
+(sills, lintels, balconies, railings, awnings, rooftop clutter, cornice
+brackets): drawn up to `ValleyBuildings.DETAIL_RANGE` (120 m) and merged
+into detail blocks of its own (per 64 m block, placed at the block centre so
+the visibility range is measured from there). Shells stay in the normal
+blocks at any distance.
+
+**Homes (plan §4).** One builder for every level on any lot
+(`KitHomes.home(size, stage, level, lots)`): levels 1-3 half-timbered
+(cottage, house, townhouse), 4 rowhouse (stucco or brick terrace, raised
+ground floor, sash windows, slate mansard with dormers, party-wall
+chimneys), 5 tenement (brick, shops or doors, iron balconies, cornice,
+chimneys), 6 apartment (modernist stucco or concrete, balcony bands, stair
+strip, flat roof, water tank), 7 high-rise (concrete with balcony bands or
+ribbon windows with fins, lobby on pilotis, machine room), 8 skyscraper
+(stone podium, double-height lobby, curtain-wall shaft with corner fins,
+setback, crown with spire, lit glass crown or mast, warning light). The lot
+never changes. **Height follows the lot area** (`KitHomes.upper_floors`,
+storeys above the ground floor; "lots" = footprint tiles / 6, a 2x3 lot):
+
+| Level | 1 lot | 2 lots | 4 lots | more |
+|---|---|---|---|---|
+| 4 rowhouse | 2 | 2 | 3 | 3 |
+| 5 tenement | 3 | 4 | 4 | 4 |
+| 6 apartment | 4 | 5 | 6 | up to 7 at 8 lots |
+| 7 high-rise | 6 | 10 | 13 | up to 16 at 8 lots |
+| 8 skyscraper | 8 | 15 | 24 | up to 32 at 8 lots |
+
+In between it interpolates linearly; a 2x2 lot gets ~10 % less. So a single
+lot tops out as a slim mid-rise (level 8: ~10 storeys with its crown, still
+glass and crowned), real towers need joined lots. Tenant capacity (stream
+5) can follow the same storey counts. The skyscraper crown (spire or mast)
+scales with the shaft. The level is
+`max(catalog home level of the id, Structure.level)`; the footprint is the
+structure's own (`ValleyBuildings.kit_size`). **Joined lots**: the SIM's
+`Structure.lots` (world tiles) become local rectangles
+(`ValleyBuildings.lots_of`); along the front each original lot keeps its
+own door, colour and party wall (levels 1-3: a row of narrow gabled houses;
+4-6: a terrace or block with per-lot entrances); deeper joins build one
+block over the whole footprint.
+
+**Network tiles.** `rail`, `power_line`, `road_avenue`, `monorail` link to
+neighbours of the same network (`ViewCatalog.LINKED`; rail also to the rail
+station, power lines to the power plant, avenues to roads): a straight, a
+quarter curve, ends and junctions (`KitLines.paths_for`). The link mask is
+part of the structure's signature, so a tile redraws when a neighbour is
+added. Avenues are also painted into the terrain like paved roads; network
+tiles merge into the building blocks (no road fade-out).
+
+**Landmarks.** A GLB at `assets/models/landmarks/<id>/<id>.glb` (optional
+`<id>_lod.glb`) is loaded (imported or raw), all meshes merged in the kit's
+frame: base at y = 0, centred, uniformly scaled to fill the footprint
+(`LandmarkModels.FILL`), turned a quarter when its long side does not match
+the footprint's, with automatic LODs; the `_lod` model takes over beyond
+`ValleyBuildings.landmark_lod_at(height)` (220 m, or 2.5 m per metre of
+height for tall ones; the far model has no end, so the Sky Spire stays on
+the skyline across the valley).
+
+*Landmark heights.* Each landmark must dominate the skyline of its stage,
+so the view (not the sim) gives it a finished height in
+`ViewCatalog.LANDMARK_SHAPE`: founders_totem 10 m, stone_circle 4, bell_tower
+24, clock_tower 28, cathedral 48, observatory 20, crystal_palace 22,
+radio_tower 75, grand_opera 28, sky_spire 170 (it tops the 32-storey joined
+level-8 skyscraper with its mast, ~125 m). The model keeps its footprint fit
+in x/z and reaches the height by a plain vertical stretch while that stays
+within `LandmarkModels.MAX_STRETCH` (1.6; the gothic cathedral takes 2.9,
+its lancets and spires read well tall). Beyond that a stretched model reads
+as wrong, so the shape names a `band`: a slice of the model's own height
+that reads well repeated (the clock tower's timber storey, the observatory's
+first floor and wing, the palace's glass tiers, a lattice section of the
+mast, the spire's terraces). The triangles are cut at both ends of the
+band, the band is stacked until the height fits with a mild stretch
+(`BAND_STRETCH` ~1.3, per shape `stretch`), and the part above sits on the
+last copy. With `taper` the copies narrow along one line from the band's
+bottom width to its top width, so the mast and the spire keep one clean
+silhouette; no copy grows past the fitted footprint. Bands were picked by
+eye from `screenshot_kit raw=1` shots: a band with open floors or a roof
+in it stacks into a ladder. The Grand Opera's low shell hall cannot be
+stacked, so it stands on a `podium`: `KitLandmarks.podium` draws a 16 m
+glass foyer block (rising storey by storey with the site) and the shells,
+stretched 2.4x, crown it. Stacking costs one to two seconds per model, so
+`LandmarkModels.warm()` runs it on a worker thread as soon as the site is
+staked out (loading and the final ArrayMesh stay on the main thread: they
+talk to the RenderingServer, and waiting on a task that does would
+deadlock). Finished models have no lit windows, so two warm floodlights
+(`SpotLight3D`, no shadows, `ValleyBuildings.set_night`) wash each one from
+the street front at night. `tools/screenshot_kit.gd -- raw=1` shows the
+models as fitted, and ids like `skyscraper@8:8x6` put era homes beside a
+landmark for review.
+
+*Grounds and the two marvels.* A landmark must not vanish between its
+neighbours, so the Crystal Palace (16x14 tiles) and the Sky Spire (12x12)
+keep grounds inside their footprint (`LANDMARK_SHAPE` "grounds": ring, or
+side / back / front metres, and a style). The building, or a GLB model,
+fills only `ViewCatalog.landmark_area()`; `KitGrounds` lays the grounds when
+the landmark is finished (a raw site with materials before). The "palace"
+style: lawn, gravel walks, clipped hedges with a gate on the axis, flower
+beds (near-only detail), trees at the edge, lanterns, two round fountains
+and a reflecting pool on the front axis between cypress rows (the `mirror`
+material: dark, nearly smooth water; a `ReflectionProbe` over the pool,
+captured once and again when the light changes, mirrors the palace and the
+sky). The "moat" style paves the ring round a model that fills its lot: a
+water channel (the `mirror` water between marble coping) along the lot
+edge, open on the four axes, with jets, a light strip and modern lamps on
+the corners. "plaza" (a round paved plaza with a ring channel) and
+"formal" (a hedged lawn) serve smaller landmarks. The other landmarks keep
+their footprints: a ring inside them would only shrink the building.
+
+`"model"` picks the design: `"glb"` (the Pixal3D model; `"natural"` keeps
+its own proportions), `"procedural"` (the `KitMarvels` design even when a
+GLB exists) or `"hybrid"`. The **Crystal Palace** is the GLB at natural
+proportions (about 20 m on its 21x21 m area: the lot cannot hold a 30 m
+model of these proportions and its pool), with `"crystal"`: the loader
+swaps its materials for `landmark_crystal.gdshader`, which keeps the
+texture and turns its glassy (aqua / jade) parts to crystal: smooth and
+reflective, an aqua/rose thin-film rim, sparkles in the sun near the camera,
+a soft inner glow that brightens at night; marble and gold keep their
+texture. Floodlights wash it at night. The **Sky Spire** is the hybrid: the
+GLB terrace mountain fills the lot (about 20 m wide, natural proportions),
+cut where its needle gets thin (`"cut"`: the lowest height above which
+every cross-section is at most that share of the model's width, found per
+model in `LandmarkModels._needle_cut`); `KitMarvels.spire_needle` continues
+from that summit to 170 m: a faceted jade-crystal flare sunk into the
+summit, a shaft of 14 octagonal crystal segments on a concave taper (white
+bands, fins with light lines on four corners, lit sky gardens every fourth
+setback), then the crown of light: a crystal lantern, a glowing spike,
+three halo rings of light on spokes, a needle with light rings, the beacon
+and at night a beam of light 300 m into the sky (`beam`: additive, night
+only, fading along its length). While it is built the needle rises with the
+site inside scaffolding and a crane; the mountain rises with the reveal
+shader. The procedural designs stay for comparison: the palace as a
+crystal Taj Mahal on a marble terrace with arcade and grand stairs, gold
+cornices, pishtaq portals, chhatris, a faceted crystal dome with gold ribs,
+side pavilions and faceted minarets; the spire on six octagonal terraces
+up to 45 m with waterfalls (`falls`), a crystal atrium and four flaring
+wings under the same shaft and crown. `crystal` glass in the building
+shader is prismatic: tilted facets, a thin-film tint, sun sparkles, a glow
+from inside at night.
+
+While a landmark is built, a reveal variant
+(`landmark_reveal.gdshader`, shared per source material) discards everything
+above the per-instance `reveal_y` (model height x
+`KitLandmarks.reveal_share(progress)`, updated every second) inside
+procedural scaffolding that steps up every 10 % of progress. Landmark nodes
+stay out of the merged blocks. Without a model, `KitLandmarks` draws a
+procedural stand-in per id, stretched to the same height
+(`MeshBuilder.stretch_y`), that rises bottom-up inside scaffolding
+(`MeshBuilder.clip_above`).
+
+**Budgets** (`test_view_eras.gd`, `test_view_perf.gd`): finished main meshes
+under 8k triangles (12k for the stadium, university and big landmarks);
+level 6-8 shells under 3k. Dense district (288 level 6-8 homes on 2x3 lots,
+headless): 12 draw instances, ~280 shell triangles per home, ~80k detail
+triangles within 120 m. GPU numbers: `godot -s
+res://tools/screenshot_kit.gd -- district=300 bench=20` (GPU lock).
+
+## 9. Vehicles and street traffic (view only)
+
+Streets show the era: carts in a medieval village, carriages in an early
+modern city, drays and steam trains in an industrial one, trams, bicycles
+and the first cars in an electric city, buses and car traffic in a modern
+one. All of it lives in `src/view/vehicles/` and is **view only**: derived
+from contract fields (road ground, structures, towns, people, caravans),
+deterministic from the world seed, never written back and never synced.
+
+- **Era of a town** (`VehicleEra.of_town`): the stage index in `Town.tier`
+  mapped by the progression's `SimCatalog.ERAS` (the same table as
+  `VillagerEra.era_for_stage`): stages 0-4 medieval, 5 early modern,
+  6 industrial, 7 electric, 8-9 modern.
+- **VehicleKit**: code-built meshes in the spirit of `BuildingKit`, one
+  surface per mesh and one shared material (`vehicle.gdshader`). The surface
+  kind sits in UV2.x (paint, trim, wood, metal, iron, glass, lit window,
+  front/rear lamp, lantern, cloth, tinted cloth, rubber, hide, skin, legs);
+  per instance (MultiMesh custom data) the paint colour, a clothes/canvas
+  tint, the light bits (lamps on, braking) and the leg phase, so one mesh
+  serves every colour of a kind. Horse, ox, walker and cyclist legs swing in
+  the vertex shader. Kinds: hand cart, ox cart, horse cart, covered wagon,
+  carriage, coach, dray, bicycle, early car, early lorry, car (sedan,
+  hatchback, SUV), van, bus, lorry, steam locomotive, tender, rail coach,
+  goods wagon (open, van), multiple-unit cab and car, tram, low-floor tram,
+  monorail cab and car. Two LODs: full detail with shadows up to 70 m, a
+  simplified mesh without shadows up to 280 m (200 m on Low), nothing
+  beyond. Scale: a little under real size so they fit 2 m road tiles.
+- **Road graph** (`RoadGraph`): road ground (every `World.Ground.ROAD_*`,
+  so a later avenue counts), finished road and bridge structures (roads
+  over water are bridges); four-neighbour links, a diagonal link only where
+  neither corner is road (old trails). Kerbs: road tiles next to a building
+  on a street (not in a plaza). Each road tile belongs to the nearest town
+  within 1.3x its radius.
+- **Ambient traffic** (`TrafficSim`): per town `round(population x
+  per-capita[era] x quality)`, at most one vehicle per 9/7/6/5/3.5 road
+  tiles (medieval .. modern) and a town cap of 8/14/24/48/110; the global
+  cap per preset is Low 60, Medium 110, High 180, Ultra 260 (towns scale
+  down alike). The kind comes from the era's mix by seed and slot. Fixed
+  steps of 1/30 s, half of the vehicles per step (each moves at 15 Hz);
+  drawing extrapolates between steps. Vehicles drive on the right (lane
+  offset from their width), cross each tile on a curve from edge to edge,
+  prefer going straight and staying in their town, avoid plazas, U-turn
+  only at dead ends, slow in turns, keep 0.7 m to the vehicle ahead in
+  their lane, enter a junction tile one at a time (first come; after 4 s of
+  waiting they go anyway), crawl where villagers walk on the road, and now
+  and then pull off a straight street onto open land beside a building
+  (never onto a structure, water or another road) for 8-30 s. Cars give way
+  to trams on the street. The same world seed and the same
+  time give the same streets at any frame rate (`test_view_traffic.gd`).
+- **Caravans** (`World.caravans`) are drawn as the source town's era
+  vehicle: ox cart (camp), covered wagon (medieval, early modern), dray
+  (industrial), early lorry (electric), lorry (modern), on the road path
+  between the towns (`RoadGraph.path_between`, the same rule as
+  `SimTrade.route`) at `(tick - depart) / (arrive - depart)` of its length;
+  without a road path the sim's `SimTrade.caravan_pos` is used.
+- **Tracks** (`TrackLine`): an ordered tile list becomes smooth curves
+  (`build`), long rail cars get a moving average over 2.5 m (`smooth`; tram
+  1 m, monorail 3 m); `TrackLine.chain(tiles)` splits an unordered set at
+  ends and junctions and finds loops. Feeding API for the rail/tram sim:
+  `ValleyTraffic.set_track_tiles(mode, tiles, stop_tiles, stage)` or
+  `set_track_lines(mode, [{tiles, loop, stops, stage}])`, mode `rail`,
+  `tram` or `monorail`. Without a feed the view looks for finished `rail`
+  and `monorail` structures (stops next to `rail_station`) and runs a tram
+  along the roads between a town's `tram_stop`s. One consist per open line
+  (push-pull: it halts at stations and reverses at the end), one per 160 m
+  on a loop (at most 4). Consists by era: steam locomotive, tender and
+  coaches or goods wagons (industrial, electric), a multiple unit (modern);
+  a tram (electric) or a low-floor tram (modern); monorail cars 5.5 m up.
+  Rails set into the street are drawn for trams; rails and sleepers or the
+  monorail beam only while `BuildingKit` has no builder for that structure.
+- **Night**: lanterns on carts and coaches, lamps and lit windows from the
+  electric era on (emission scaled by the valley's `night`), brake lights
+  while slowing, and an additive light pool on the road ahead of lit
+  vehicles (one MultiMesh, within 160 m).
+- **Drawing**: one MultiMesh per kind, variant and LOD, filled from one
+  buffer per frame (12 floats transform, 4 colour, 4 custom), frustum culled
+  per vehicle. A busy modern district (180 vehicles, 4 trains, everything in
+  view) costs about 3 ms CPU per frame headless and about 20 draw calls
+  (`test_view_perf.gd` bounds it at 8 ms, which leaves room for a busy test machine, and 40 draws).
+- **Sound hooks**: `ValleyTraffic.sound_cue(name, pos)` raises
+  `cart_rumble`, `hooves`, `bicycle_bell`, `engine_old`, `engine`,
+  `engine_bus` from a moving vehicle near the camera every few seconds and
+  `<mode>_halt` / `<mode>_depart` for trains; the valley plays a cue only
+  when `Audio.SFX` has that name (none yet: no licensed traffic audio).
+- **Screenshots and benchmark**: `godot --path godot -s
+  res://src/view/vehicles/traffic_shots.gd -- eras=0,5,6,7,9
+  shots=street,wide,night,lineup,train` (GPU lock) renders every era with
+  synthetic rail, tram and monorail lines; `bench=10` prints the traffic
+  CPU time and GPU frame time with and without traffic.

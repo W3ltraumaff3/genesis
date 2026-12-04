@@ -1,5 +1,113 @@
 # Release notes
 
+## GENESIS 2 (Godot) 0.3.0
+
+**Status:** beta, tag `v0.3.0-beta` (2026-12-04), built and uploaded as a draft pre-release by `release_local.py`.
+
+0.3.0 is the big progression update: a settlement now grows from a camp to a megacity in ten stages, villagers pray and dream for themselves, and co-op players have real reasons to work together. It also contains everything planned for 0.2.1-beta, which was never released on its own.
+
+**Upgrading:** worlds saved with 0.2.x load in 0.3.0 (see [Old saves](#old-saves)). Everyone who plays together needs 0.3.0; a 0.2.x game can't join a 0.3.0 host.
+
+### What's new
+
+**Ten stages, research, homes and coins**
+
+- **Ten stages instead of four:** Camp, Hamlet, Village, Market town, Town, City, then Industrial city, Electric city, Metropolis and Megacity, from medieval huts to skyscrapers. The goals panel (G) lists what the next stage needs with "have / need" for each line: people, happiness, food, key buildings, services for most homes from the market town on, research, home levels and the stage's landmark. No line is "just wait"; the old "family with three living generations" gate is now an optional milestone.
+- **Research (T):** knowledge from the elders, schools, pupils, libraries and the university buys three or four techs per stage, in the order you choose. Techs the next stage needs are marked, and the build bar names the tech or stage that unlocks a locked building.
+- **Homes grow in place:** select a home and press **Upgrade** (U): a cottage becomes a house, townhouse, rowhouse, tenement, apartment block, highrise and skyscraper on the same lot while the family stays. Neighbouring homes of the same level that form a rectangle can be **joined** into one building with more beds. **Auto-upgrade homes** lets the town do it.
+- **A short list of materials:** at most eight ever (food, goods, wood, stone, tools, bricks, steel, concrete). Clay, ore, coal, sand and wool stay inside their production chains, and goods is one consumer good whose look changes with the era.
+- **Coins matter:** once the market opens, new workshops and services cost a builders' fee, service and chain buildings cost daily upkeep, and research and landmarks cost coins. An empty treasury closes the paid services (with an alert) until it can pay again, so taxes and rent become a real trade-off.
+- **Stages 7-10:** tenements and taller homes also hold **tenants**: many more people, counted for the stage, paying rent and working in industry, with their own mood. Steel and concrete chains, factories, power plants and power lines, rail, trams and a monorail (caravans travel faster on rail), fire and police stations, hospital, department store, offices, university and stadium.
+
+**Landmarks, chosen bonuses and the finale**
+
+- **One landmark per stage** (Founders' Totem, Stone Circle, Bell Tower, Clock Tower, Cathedral, Observatory, Crystal Palace, Radio Tower, Grand Opera, Sky Spire), built in phases and needed for the next stage. When one is finished you **choose one of three lasting bonuses** (economy, people or faith); you can change it later for a large faith cost.
+- **The Great Work:** the megacity's Sky Spire is built in four phases from every production chain plus faith (**Offer faith** in its panel); in co-op every town must give a part.
+- **The finale and the Book of the Valley:** the valley keeps a chronicle of founders, stages, landmarks, weddings, births, feuds and miracles. Finishing the Great Work shows a victory screen with the valley's statistics (one row per god in multiplayer) and opens the **Book of the Valley**, an illustrated chronicle with a chapter per era and the notable lives. Play continues. Read it at any time with **The story so far** in the register (P) and export it as a Markdown file. With a local AI the chapters are written in prose; without one, from the same facts.
+
+**Living villagers**
+
+- **Prayers from real lives:** besides healing, food and homes, villagers pray for a partner, an end to a family feud, work, comfort after a death or a child; the most urgent come first and at most three wait per town. **Answer** in Miracles > Prayers opens the matching miracle already aimed at them and casts it when you pick it; they thank you, or are disappointed when a prayer runs out after two days.
+- **Dreams:** grown-ups hold a life goal (marry, a child, a new trade, a home of their own, make peace, a market stall, a new life in another town, see the town grow). It shows in the register's Dream column and the person panel, nudges what they do and ends fulfilled or given up.
+- **Speech bubbles** above villagers for chats, flirts, quarrels, prayers, thanks and reactions to miracles (Settings > Gameplay > Show speech bubbles above villagers).
+- With a local model, the host's AI words prayers, thanks and bubble lines and picks dreams from the allowed list, all as paced background work; the game uses its own texts whenever the model is busy or missing.
+
+**Miracles on a selected villager**
+
+- Select someone on the map, in the register or in the inspector and open Miracles (F): the powers that can act on them cast directly, the others say why not. **Nudge hearts** offers fitting partners (with hints like "Sweet on Alice" or "Also looking"), **Mediate** finds their feud, **Command** lists workplaces with free jobs; "Pick on the map..." is still there. New **Miracles** button in the inspector, a sparkle button on every register row, and **Single** and **Feuding** filters in the register.
+
+**Playing together**
+
+- **Resource deposits:** every town site is rich in some deposits (clay, iron ore, coal, sand, fertile soil, river power) and lacks others; all start sites are worth the same. The Deposits overlay (O) and the world map show them, and chain buildings must stand on the right deposit.
+- **Trade between gods (K):** offers ("40 bricks for 10 steel"), gifts and standing contracts ("20 food every 5 days for 30 coins"), carried by caravans. Only a town's own god decides for it.
+- **Families across towns:** villagers of towns linked by a road visit, court and marry; a cross-town wedding blesses both towns, and Nudge hearts lists singles of linked towns too.
+- **Shared services:** healers, schools, chapels and later hospitals, universities and aqueducts also serve a linked neighbour's homes nearby; the neighbour pays a share of the upkeep, and the owner can switch sharing off.
+- **Help build and merge towns:** send materials to a friend's construction site; when two towns' land touches and a road links them, both gods can agree to merge them into one town (Trade > Towns). In Rival gods the same systems are competition.
+- **One town spot per player:** a multiplayer world has exactly as many town spots as its max players (towns, spots kept for players who haven't joined yet, and merged towns each use one). When all are used, nobody can found another town and the world map shows no spare sites. Solo worlds and worlds from 0.2.x have no limit.
+
+**The look of the eras**
+
+- Every new building has its own procedural look per era: home levels that grow in height, joined homes, industry, civic buildings, rail, power lines, avenues and the monorail, era materials with shader-drawn windows, and lattice sails on the windmill.
+- The ten landmarks are 3D models (generated locally from concept art), shown under scaffolding while they are built and revealed bottom-up. The late landmarks stand on gardens, reflecting pools and plazas; the Crystal Palace is made of crystal, and the 170 m Sky Spire is the tallest silhouette in the valley.
+- Villagers dress for their town's era (early modern, industrial, electric, modern), with era portraits.
+- **Street traffic** from hand carts to lorries, trams and monorail trains, depending on the era, with lights at night; trade caravans are drawn as the era's vehicle.
+- New generated art (Flux 3 Klein, made locally): era facade textures, icons for the new buildings, goods, stages and home actions, event cards and loading art per era.
+- **Bridges:** world generation crosses rivers on straight bridges, and all bridges render as stone arch bridges.
+
+**Build bar**
+
+- Locked buildings show a padlock badge, costs wrap onto two lines (landmarks with many costs get a wider card), and each stage's buildings sit in a frame with the stage name above them.
+
+**Calmer days**
+
+- The simulation's daily rules are spread over the waking day instead of piling up at dawn: prayers, settlers, stage-ups and goals now arrive between 08:00 and 18:00, event cards are paced, and similar toasts are batched and kept clear of window headers.
+
+**Support GENESIS**
+
+- A small **Support GENESIS** item in the main menu and **Support the game** in the Esc menu open a short dialog with a voluntary Ko-fi link. The game stays free, never asks on its own and never handles money or personal data.
+
+**Fixes**
+
+- The camera keys no longer move the map while you type in the chat or other text fields.
+- Tutorial: answering a prayer with **Answer** completes the faith chapter's prayer step (before, it could only be skipped); "Open Miracles" highlights the Miracles button again (it pointed at the new Trade button); the camp's food chapter no longer asks for a storehouse and a workshop, which unlock at the village now. The F1 guide has new topics for home upgrades, research, landmarks, stages 7-10, the Great Work, dreams and bubbles, and co-op trade.
+
+### Old saves
+
+Worlds from 0.2.x load and keep everything: tiers map to the new stages (camp -> Camp, hamlet -> Hamlet, village -> **Market town**, town -> Town) so no unlocked building is lost, the research of the passed stages counts as known, houses become level 2 homes, and resource deposits are placed for the old world (every kind for solo and rival worlds, as in a new world). The file is converted the first time it is saved in 0.3.0, and 0.2.x can't read it properly after that: keep a copy of the `.genesis` file if you may want to go back.
+
+### Known limitations
+
+- **Pacing of the late stages.** Measured with the greedy test bot (wagon start, size 192, 480 days; `simulation.md` §16i): on **Normal** stages 1-6 arrive close to the targets (city on day 87-102 against ~100); the megacity came on day 408 in one of three seeds, and that town finished the Sky Spire (from an earlier day-300 save: megacity day 401, Sky Spire done day 459). The other two Normal seeds reached the industrial city (5 people short of the electric city by day 480) and the metropolis (day 435). No famine on Normal. On **Hard** the bot reached the metropolis at best (day 472). Deferred to 0.3.1:
+  - Hard famine: one Hard run starved after the electric city (308 villagers down to 19); the town planted fields too late.
+  - Hard poverty trap: a Hard town can sit at the industrial city for hundreds of days with 50-500 coins, unable to save for the Crystal Palace while upkeep eats the income.
+  - Coin hoarding late: from the electric city on, Normal treasuries pile up (tens of thousands of coins) with little to spend them on, because traders sell only a few late goods per visit.
+  - The test bot's coal and deposit planning (it builds homes over the only coal deposit). This is the bot, not a rule of the game, but it is the same trap a player can fall into.
+- **Playtest tips** until then: build several coal mines early (steel, concrete and factories all need coal, and a deposit built over with homes is lost); highrises and skyscrapers need all seven services around them (running water, market, health, school, power, transport, safety); keep a 16 x 14 tile space free for the Crystal Palace; on Hard, watch food from about 200 people on and plant fields before the store falls.
+- Tenants are counted, pay rent and work, but don't walk the streets yet.
+- Players who join a host see template speech bubbles; AI-written bubble lines appear only on the host.
+- Caravans move faster on railways, but are drawn as road vehicles on the road route; there are no freight trains yet.
+- Finished buildings in a 0.2.x save keep the materials they were built with at the old prices; this shows only in developer invariant checks, not in play.
+- Windows builds are not code-signed (SmartScreen warning on first start); no macOS build; no relay for players behind carrier-grade NAT.
+- Generated art uses the Flux 3 Klein model; its license must be checked before any commercial use.
+
+### Evidence for this release candidate
+
+Run on 2026-12-04 on the development PC (Windows 11, Godot 4.7.2 official), branch `godot/releaseprep` = `release/0.3.0` at 9aab179 plus the release-prep commits (merge b6ae09c). Builds are repository builds: no licensed packs on this machine's checkout, so the exports use the fallback music, footsteps and villagers.
+
+| Check | Result |
+|---|---|
+| Headless Godot tests (`run_tests.gd`), b6ae09c | **1198 passed, 0 failed** (8.4 min); no script errors or leaks at exit. Before the last merge (a08ab5b): 1189 passed, 0 failed |
+| `tools/net_smoke.py` (bad version, join, late join, reconnect, dedicated server) | **passed** (b6ae09c; also before the merge) |
+| `tools/net_smoke.py --real` (real game and simulation, plus a co-op world waiting for players) | **passed** (b6ae09c; also before the merge) |
+| Export "Windows Desktop" and "Windows Server" + `tools/release/smoke_export.py` | **passed**: `GENESIS.exe` 633.9 MB (repository build) booted headless, 300 frames, no errors; `GENESISServer.console.exe` (113.6 MB) took a client that joined, matched checksums, dropped and reconnected as the same player |
+| QA `run_qa.py tutorial` (all ten chapters, real input) | **PASS**. One step, "Watch them build", was skipped by the QA's timeout: the game slowed back to 1x for a trader and the cottage was finished only after the night |
+| QA `run_qa.py mp` (host, client, late joiner) | **PASS** for all three (b6ae09c and once before the merge). The first run flagged "client built without permission" (the check counted the host's own new structures; the client was refused correctly, check fixed) and the late joiner did not exit after its PASS until the runner killed it; not seen again in two runs |
+| QA `run_qa.py journey` (wagon start to market town) | **5 issues**, all where the QA script expects the 0.2 flow: the hamlet came on about day 9 (bot pacing, measured 8-9) after the script's 900 s wait; Esc closed the Founders' Totem bonus popup on top of the register instead of the register; Provide, Nudge hearts and Mediate cast through the new target lists were not counted. Answering a prayer, settlers, the first cottage, the village (day 15.5), founding a second town, save and load, and the market town (day 32.5) passed |
+| 0.2.x save migration | The owner's day-194 co-op save (a copy; the original untouched, checksum compared): loads in 0.1 s; stages camp -> Camp, village -> Market town, town -> Town; 17 deposits placed; all 565 buildings, 229 living villagers (307 with the dead) and 115 households kept; 10 more days ran without an engine error; save and reload give the same state hash before and after the run and continue identically. New test `test_sim_save_migration.gd` (synthetic 0.2.x file) passes |
+| Same-machine AI smoke (`tools/ai_live_smoke.gd`, qwen3.5:9b-q4_K_M via Ollama, GPU lock held) | **LIVE SMOKE OK** (1.9 min): 5 concurrent chats of 2 players answered 0.9-4.3 s after submit (about 0.8-0.9 s of model time each), backstory, prayer and chronicle, the living villagers' prayer (open, answered, expired), a dream picked from the offer and 4 speech-bubble lines, all from the model; 22 calls, no rejection. The bubble batch took 46.7 s (background priority). Model unloaded afterwards. The heavier `real` mode was not run |
+
+**Not run for this candidate:** `run_qa.py mp_rivals`, `mp_dedicated`, `settings` and `robust`; Linux exports and the Linux smoke (CI does them); `release_local.py` with the licensed packs (the public build); GitHub Actions on the final commit; a visual review on real hardware (screenshots of day, golden hour and night) of the merged build; the graphics benchmark matrix; any GPU other than this PC's.
+
 ## GENESIS 2 (Godot) 0.2.0-beta
 
 **Date:** 2026-12-03 · **Status:** public beta (pre-release), built locally with `release_local.py` and uploaded as a **draft** release; the maintainer publishes it after a final licence check.

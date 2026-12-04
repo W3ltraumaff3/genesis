@@ -200,7 +200,12 @@ func _exit_tree() -> void:
 
 func _on_command(cmd: Dictionary, res: Dictionary) -> void:
 	if bool(res.get("ok", false)):
-		_commands.append(str(cmd.get("type", "")))
+		var type := str(cmd.get("type", ""))
+		_commands.append(type)
+		# Answer on a prayer casts its miracle with the prayer attached
+		# (PowersPanel.answer_prayer): that answers it too.
+		if type != "answer_petition" and int(cmd.get("petition", 0)) != 0:
+			_commands.append("answer_petition")
 
 
 # --- steps -----------------------------------------------------------------------------
@@ -667,7 +672,7 @@ func do_action(a: Dictionary) -> void:
 			if tab2 is Button:
 				(tab2 as Button).button_pressed = true
 				(tab2 as Button).pressed.emit()
-			ui.powers.use(str(arg))
+			ui.powers.use(str(arg), false)   # show the map pick, even with someone selected
 		"speed":
 			if str(arg) == "fastest":
 				_set_speed(TutorialChecks.fastest(speeds()))

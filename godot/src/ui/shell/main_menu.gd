@@ -2,7 +2,7 @@ class_name MainMenu
 extends ShellScreen
 ## Title screen: painted valley art drifting behind a dark column with the
 ## GENESIS title and the menu (Continue, New world, Tutorial, Load world, Join game,
-## Settings, Quit). Emits `action(id)`; the app opens the matching screen.
+## Settings, Support GENESIS, Quit). Emits `action(id)`; the app opens the matching screen.
 
 signal action(id: String)
 
@@ -13,8 +13,12 @@ const ITEMS := [
 	["load", "Load world"],
 	["join", "Join game"],
 	["settings", "Settings"],
+	["support", "Support GENESIS"],
 	["quit", "Quit"],
 ]
+## The voluntary Support item is quieter than the others (ui.md §2.2, §2.10).
+const SUPPORT_FONT_SIZE := 23
+const SUPPORT_HEIGHT := 44
 
 var buttons: Dictionary = {}   ## id -> Button
 var backdrop: ArtBackdrop
@@ -72,6 +76,11 @@ func build() -> void:
 		b.pressed.connect(_on_item.bind(id))
 		b.mouse_entered.connect(b.grab_focus)
 		buttons[id] = b
+		if id == "support":
+			b.add_theme_font_size_override("font_size", SUPPORT_FONT_SIZE)
+			b.custom_minimum_size = Vector2(460, SUPPORT_HEIGHT)
+			b.icon = UiIcons.glyph("kofi", 26)
+			b.tooltip_text = tr("A voluntary tip on Ko-fi; nothing in the game changes")
 		if id == "continue":
 			var box := UiKit.vbox(0)
 			box.add_child(b)
@@ -128,6 +137,9 @@ func refresh() -> void:
 		if has_save:
 			var when := UiKit.relative_date(int(_last.get("modified", 0)))
 			_continue_caption.text = str(_last.get("title", _last.get("name", ""))) + ("   ·   " + when if when != "" else "")
+	var support: Button = buttons.get("support")
+	if support != null:
+		support.visible = ShellLinks.has_kofi()
 	var name := ShellApi.player_name()
 	_player_label.text = tr("Playing as %s") % name if name != "" else tr("Choose your name in Settings > Player")
 	UiKit.chain_focus(_focus_list())

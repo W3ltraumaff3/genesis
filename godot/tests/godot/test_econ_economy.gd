@@ -20,7 +20,7 @@ func _town(w: World) -> Town:
 
 ## A staffed market (the market economy switches on).
 func _open_market(w: World, town: Town) -> Structure:
-	town.tier = maxi(town.tier, Town.Tier.VILLAGE)
+	town.tier = maxi(town.tier, Town.Tier.MARKET_TOWN)   # markets come with the market town
 	town.econ["tier_seen"] = town.tier
 	var m := SimSetup.place_done(w, town, "market", town.center, 20)
 	assert_true(m != null, "market placed")
@@ -59,7 +59,9 @@ func test_start_money_and_ledger_balance() -> void:
 	assert_true(int(l.get("market", 0)) > 0, "households bought food")
 	assert_true(int(l.get("tax", 0)) > 0, "wage tax kept")
 	var inflow := int(l.get("rent", 0)) + int(l.get("market", 0)) + int(l.get("goods", 0))
-	assert_eq(town.treasury - t0, inflow - int(l.get("wages", 0)) + int(l.get("trader_in", 0)) - int(l.get("trader_out", 0)),
+	# Coins spent out of the valley (upkeep, fees, research) are booked negative.
+	var spent := int(l.get("upkeep", 0)) + int(l.get("construction", 0)) + int(l.get("research", 0)) + int(l.get("market_bonus", 0))
+	assert_eq(town.treasury - t0, inflow - int(l.get("wages", 0)) + int(l.get("trader_in", 0)) - int(l.get("trader_out", 0)) + spent,
 		"treasury change matches the ledger")
 	assert_eq(_purses(w, town) - p0, int(l.get("wages", 0)) - inflow, "purses change matches the ledger")
 	assert_eq(SimEconomy.money_total(w), SimEconomy.money_expected(w), "no free money")
@@ -181,8 +183,8 @@ func test_auto_trade_sells_surplus_and_buys_site_needs() -> void:
 	var town := _town(w)
 	town.stock["wood"] = 400
 	town.stock["stone"] = 0
-	var spot := SimSetup.find_spot(w, town, "cottage", town.center, 20)
-	SimCommands.execute(w, 1, {"type": "place_blueprint", "building": "cottage", "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})
+	var spot := SimSetup.find_spot(w, town, "shrine", town.center, 20)
+	SimCommands.execute(w, 1, {"type": "place_blueprint", "building": "shrine", "tile": spot["tile"], "rotation": spot["rotation"], "town": town.id})
 	var t0 := town.treasury
 	SimEconomy._trader_arrives(w, town)
 	assert_true(SimTowns.stock(town, "wood") < 400, "surplus wood sold")
@@ -263,9 +265,15 @@ func test_difficulty_food_costs_and_start() -> void:
 	var spot := SimSetup.find_spot(hard, ht, "cottage", ht.center, 20)
 	var res := SimCommands.execute(hard, 1, {"type": "place_blueprint", "building": "cottage", "tile": spot["tile"], "rotation": spot["rotation"], "town": ht.id})
 	var s: Structure = hard.structures[int(res["id"])]
-	assert_eq(SimConstruction.cost_of(s), {"wood": 25, "stone": 10}, "hard cottages cost 25 %")
+	var base: Dictionary = SimCatalog.building("cottage")["cost_int"]
+	var hard_cost := {}
+	var gentle_cost := {}
+	for g in base:
+		hard_cost[g] = roundi(float(base[g]) * 1.25)
+		gentle_cost[g] = roundi(float(base[g]) * 0.75)
+	assert_eq(SimConstruction.cost_of(s), hard_cost, "hard cottages cost 25 %")
 	var gs := SimConstruction.create(gentle, gt, "cottage", Vector2i(5, 5), 0, 1)
-	assert_eq(SimConstruction.cost_of(gs), {"wood": 15, "stone": 6}, "gentle cottages cost 25 % less")
+	assert_eq(SimConstruction.cost_of(gs), gentle_cost, "gentle cottages cost 25 % less")
 	Sim.run(hard, 2 * World.TICKS_PER_DAY)
 	Sim.run(gentle, 2 * World.TICKS_PER_DAY)
 	assert_true(int(ht.stats.get("food_spoiled", 0)) > 0, "hard: people eat more")

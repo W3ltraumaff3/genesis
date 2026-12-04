@@ -25,6 +25,9 @@ const LEAF := Color(0.2, 0.42, 0.12)
 
 class Ctx:
 	var b := MeshBuilder.new()
+	## Near-only detail (sills, balconies, rooftop clutter): its own mesh that
+	## the view hides beyond ValleyBuildings.DETAIL_RANGE (graphics.md §8).
+	var d := MeshBuilder.new()
 	var rng := RandomNumberGenerator.new()
 	var plaster := Color.WHITE
 	var timber := Color.BLACK
@@ -43,9 +46,11 @@ class Ctx:
 	func push(origin: Vector3, yaw := 0.0) -> void:
 		_stack.append(b.xform)
 		b.xform = b.xform * Transform3D(Basis(Vector3.UP, yaw), origin)
+		d.xform = b.xform
 
 	func pop() -> void:
 		b.xform = _stack.pop_back()
+		d.xform = b.xform
 
 	func light(p: Vector3) -> void:
 		lights.append(b.xform * p)
@@ -57,9 +62,39 @@ class Ctx:
 		height = maxf(height, y)
 
 
+## Catalog ids with a builder of their own (test_view_kits.gd checks that
+## every catalog id is here; anything else is a neutral placeholder).
+const BUILDERS := ["cottage", "house", "townhouse", "tavern", "healer", "workshop", "storehouse", "woodcutter",
+	"mill_bakery", "market", "well", "fountain", "shrine", "chapel", "town_hall", "school", "quarry", "farm_field",
+	"garden", "lantern", "bench", "flower_bed", "road_dirt", "road_paved", "stockpile", "cemetery", "bridge",
+	# Later homes (levels 4-8; graphics.md §8).
+	"rowhouse", "tenement", "apartment", "highrise", "skyscraper",
+	# Camp and the later eras (KitEras).
+	"tent", "campfire", "clay_pit", "brickworks", "iron_mine", "smithy", "guild_hall", "library", "aqueduct",
+	"sand_pit", "glassworks", "sheep_farm", "weaver", "factory", "coal_mine", "steel_mill", "rail_station", "rail",
+	"hospital", "power_plant", "power_line", "tram_stop", "department_store", "fire_station", "police_station",
+	"office", "cement_works", "university", "stadium", "road_avenue", "monorail", "park_plaza",
+	# Stage landmarks (procedural stand-ins until their GLB exists; KitLandmarks).
+	"founders_totem", "stone_circle", "bell_tower", "clock_tower", "cathedral", "observatory", "crystal_palace",
+	"radio_tower", "grand_opera", "sky_spire"]
+
+## Home level of each home id (upgrade in place, plan §4). A structure's own
+## `level` (opts "level") can raise it: the same lot grows level by level.
+const HOME_LEVELS := {"cottage": 1, "house": 2, "townhouse": 3, "rowhouse": 4, "tenement": 5, "apartment": 6, "highrise": 7, "skyscraper": 8}
+
+static var _warned: Dictionary = {}
+
+
 ## Result: {"mesh": ArrayMesh, "lights": PackedVector3Array (windows/doors),
 ## "glows": PackedVector3Array (lanterns, forge), "smoke": PackedVector3Array,
-## "spinners": Array of {mesh, pos, axis, speed}, "height": float}.
+## "spinners": Array of {mesh, pos, axis, speed}, "height": float,
+## "placeholder": bool (true: no builder for this id), "detail": ArrayMesh or
+## null (near-only parts)}.
+## opts: "near_water", "ruin", "no_fence"; "level" (home level 1-8), "size"
+## (Vector2i tiles, unrotated: joined home lots or a footprint that differs
+## from the catalog), "lots" (Array of Rect2i, the original lots of a joined
+## home in local tiles), "links" (int mask E1 W2 S4 N8 of linked neighbours
+## for rails, power lines, avenues and the monorail).
 static func build(type: String, stage: int, variant_seed: int, opts: Dictionary = {}) -> Dictionary:
 	var c := Ctx.new()
 	c.rng.seed = variant_seed
@@ -71,15 +106,19 @@ static func build(type: String, stage: int, variant_seed: int, opts: Dictionary 
 	c.door = DOORS[c.rng.randi_range(0, DOORS.size() - 1)]
 	c.no_fence = bool(opts.get("no_fence", false))
 	var size := ViewCatalog.size_of(type)
+	var osize: Variant = opts.get("size", null)
+	if osize is Vector2i and (osize as Vector2i).x > 0 and (osize as Vector2i).y > 0:
+		size = osize
 	var w := float(size.x) * T
 	var d := float(size.y) * T
 	stage = clampi(stage, 0, 3)
 	if bool(opts.get("ruin", false)):
 		stage = 1
+	var placeholder := false
 	match type:
-		"cottage": _cottage(c, w, d, stage)
-		"house": _house(c, w, d, stage, 2, false)
-		"townhouse": _house(c, w, d, stage, 3, true)
+		"cottage", "house", "townhouse", "rowhouse", "tenement", "apartment", "highrise", "skyscraper":
+			var lv := maxi(int(HOME_LEVELS[type]), int(opts.get("level", 0)))
+			KitHomes.home(c, size, stage, clampi(lv, 1, 8), opts.get("lots", []))
 		"tavern": _tavern(c, w, d, stage)
 		"healer": _healer(c, w, d, stage)
 		"workshop": _workshop(c, w, d, stage)
@@ -102,12 +141,28 @@ static func build(type: String, stage: int, variant_seed: int, opts: Dictionary 
 		"road_dirt", "road_paved": _road(c, w, d, type == "road_paved")
 		"stockpile": _stockpile(c, w, d, stage)
 		"cemetery": _cemetery(c, w, d, stage)
-		_: _generic(c, w, d, stage)
+		"bridge":
+			# On its own (previews, tests): a one-bay bridge from bank to bank.
+			# The valley passes the real neighbours and heights (ValleyBuildings).
+			return bridge(true, BRIDGE_CLEARANCE, -0.8, variant_seed, {"sides": [SIDE_LAND, SIDE_LAND, SIDE_WATER, SIDE_WATER],
+				"banks": [0.2, 0.2, 0.0, 0.0], "stage": stage, "ruin": bool(opts.get("ruin", false))})
+		_ when KitEras.IDS.has(type):
+			KitEras.build(c, type, w, d, stage, opts)
+		_ when KitLandmarks.IDS.has(type):
+			KitLandmarks.build(c, type, w, d, stage, opts)
+		_:
+			if not _warned.has(type):
+				_warned[type] = true
+				push_warning("BuildingKit: no builder for '%s', drawing a placeholder" % type)
+			_placeholder(c, w, d)
+			placeholder = true
 	if not c.b.has_geometry():
 		_stakes(c, 0.2, 0.2, w - 0.4, d - 0.4)
 	var mats := ViewMaterials.building_materials()
 	var mesh := c.b.commit(mats)
-	return {"mesh": mesh, "lights": c.lights, "glows": c.glows, "smoke": c.smoke, "spinners": c.spinners, "height": maxf(c.height, 0.5)}
+	var detail: ArrayMesh = c.d.commit(mats) if c.d.has_geometry() else null
+	return {"mesh": mesh, "lights": c.lights, "glows": c.glows, "smoke": c.smoke, "spinners": c.spinners, "height": maxf(c.height, 0.5),
+		"placeholder": placeholder, "detail": detail}
 
 
 # =============================================================================
@@ -943,23 +998,57 @@ static func _waterwheel_mesh(radius: float, width: float) -> ArrayMesh:
 	return b.commit(ViewMaterials.building_materials())
 
 
+## Classic common sails (Dutch/English windmill): each arm (the whip) runs
+## through the middle of a rectangular lattice that starts a quarter of the
+## radius out from the hub, widens a little towards the tip, with crossbars
+## over the full width on both sides of the whip, rails along both edges and
+## sailcloth spread over the lattice behind it (the inner bays left open).
+## The four sails are mirror-symmetric about their whips, so no angle shows a
+## hooked cross. Turns about local Z; the front faces +Z.
 static func _sails_mesh(radius: float) -> ArrayMesh:
 	var b := MeshBuilder.new()
-	var col := Color(0.45, 0.33, 0.2)
+	var wood := Color(0.45, 0.33, 0.2)
+	var frame := Color(0.6, 0.47, 0.32)
 	var cloth := Color(0.94, 0.9, 0.8)
+	var r0 := radius * 0.24
+	var hw0 := radius * 0.085
+	var hw1 := radius * 0.115
+	var bars := 9
 	for i in 4:
-		var a := TAU * float(i) / 4.0
+		var a := TAU * float(i) / 4.0 + PI * 0.25
 		var dir := Vector3(cos(a), sin(a), 0)
 		var perp := Vector3(-sin(a), cos(a), 0)
-		b.beam("timber", Vector3.ZERO, dir * radius, 0.12, col)
-		var p0 := dir * 0.7
-		var p1 := dir * radius
-		b.quad_uv("cloth", p0, p1, p1 + perp * 0.8, p0 + perp * 0.8, Vector2.ZERO, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), cloth, Vector3(0, 0, 1))
-		b.quad_uv("cloth", p0, p1, p1 + perp * 0.8, p0 + perp * 0.8, Vector2.ZERO, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1), cloth, Vector3(0, 0, -1))
-		for k in 4:
-			var t := 0.7 + (radius - 0.7) * float(k) / 3.0
-			b.beam("timber", dir * t, dir * t + perp * 0.8, 0.04, col)
-	b.blob("timber", Vector3.ZERO, Vector3(0.25, 0.25, 0.3), col)
+		# Whip: from the hub through the middle of the sail to the tip.
+		b.beam("timber", Vector3(0, 0, 0.05), dir * (radius + 0.15) + Vector3(0, 0, 0.05), 0.13, wood)
+		var hw := func(t: float) -> float: return lerpf(hw0, hw1, t)
+		var at := func(t: float) -> Vector3: return dir * lerpf(r0, radius, t)
+		# Rails along both edges.
+		for s in [-1.0, 1.0]:
+			b.beam("timber", at.call(0.0) + perp * s * hw0 + Vector3(0, 0, 0.06), at.call(1.0) + perp * s * hw1 + Vector3(0, 0, 0.06), 0.05, frame)
+		# Crossbars over the full width, both sides of the whip.
+		for k in bars + 1:
+			var t := float(k) / float(bars)
+			var p: Vector3 = at.call(t) + Vector3(0, 0, 0.07)
+			var h: float = hw.call(t)
+			b.beam("timber", p - perp * h, p + perp * h, 0.04, frame)
+		# Sailcloth behind the lattice on both halves; the two inner bays stay
+		# open (a sail partly reefed towards the hub).
+		var c0 := 2.0 / float(bars)
+		for s in [-1.0, 1.0]:
+			var q0: Vector3 = at.call(c0) + perp * s * 0.07
+			var q1: Vector3 = at.call(1.0) + perp * s * 0.07
+			var q2: Vector3 = at.call(1.0) + perp * s * hw1 * 0.97
+			var q3: Vector3 = at.call(c0) + perp * s * float(hw.call(c0)) * 0.97
+			var cz := Vector3(0, 0, 0.01)
+			for face in [1.0, -1.0]:
+				b.quad_uv("cloth", q0 + cz, q1 + cz, q2 + cz, q3 + cz, Vector2.ZERO, Vector2(1, 0), Vector2(1, 1), Vector2(0, 1),
+						cloth, Vector3(0, 0, face))
+	# Hub boss and the end of the windshaft.
+	var saved := b.xform
+	b.xform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0, 0.2))
+	b.cylinder("timber", Vector3.ZERO, 0.3, 0.24, 0.7, 10, wood.darkened(0.15))
+	b.xform = saved
+	b.blob("metal", Vector3(0, 0, 0.22), Vector3(0.18, 0.18, 0.1), Color(0.2, 0.19, 0.18))
 	return b.commit(ViewMaterials.building_materials())
 
 
@@ -1473,58 +1562,308 @@ static func _road(c: Ctx, w: float, d: float, paved: bool) -> void:
 		c.b.box("plain", Vector3(w * 0.5 - 0.01, -0.2, d * 0.5 - 0.01), Vector3(w * 0.5 + 0.01, -0.19, d * 0.5 + 0.01), Color(0.3, 0.3, 0.3))
 
 
-static func _generic(c: Ctx, w: float, d: float, stage: int) -> void:
-	_timber_building(c, w, d, stage, Vector2(0.4, 0.5), 1, w >= d, deg_to_rad(48.0), {})
+## Neutral stand-in for an id without a builder (graphics.md §6): a grey
+## plinth and a marker post, never a house (no windows, chimneys or lights).
+static func _placeholder(c: Ctx, w: float, d: float) -> void:
+	var b := c.b
+	b.box("stone", Vector3(0.15, -0.3, 0.15), Vector3(w - 0.15, 0.25, d - 0.15), Color(0.6, 0.6, 0.58))
+	b.box("planks", Vector3(w * 0.5 - 0.06, 0.25, d * 0.5 - 0.06), Vector3(w * 0.5 + 0.06, 1.6, d * 0.5 + 0.06), Color(0.5, 0.38, 0.25))
+	b.box("plain", Vector3(w * 0.5 - 0.35, 1.15, d * 0.5 + 0.06), Vector3(w * 0.5 + 0.35, 1.5, d * 0.5 + 0.1), Color(0.86, 0.82, 0.72))
+	c.top(1.6)
 
 
-## A road tile over water: one bay of a stone arch bridge. Local frame as for
-## a 1x1 tile; the deck top is at `deck_y`, the river bed at `bed_y` (both
-## relative to the tile base). `along_x`: travel direction.
-static func bridge(along_x: bool, deck_y: float, bed_y: float, variant_seed: int) -> Dictionary:
+# =============================================================================
+# Bridges (graphics.md §6)
+# =============================================================================
+
+## Neighbour codes of a bridge tile's sides.
+const SIDE_WATER := 0
+const SIDE_LAND := 1
+const SIDE_BRIDGE := 2
+## Deck height above the highest water surface under a bridge (m) and the
+## length of the ramp from a deck end down to the bank (m).
+const BRIDGE_CLEARANCE := 1.0
+const BRIDGE_RAMP := 1.6
+## Walking height above the water while the deck is not built yet: the plank
+## walkway (stage 0) and the work platform (stage 1).
+const BRIDGE_WALK := [0.18, 0.32]
+
+
+## Where villagers walk on a bridge tile in `stage`, relative to the water
+## surface (`deck_y`: the finished deck top, same reference).
+static func bridge_walk_y(stage: int, deck_y: float, ruin := false) -> float:
+	if ruin:
+		return 0.0
+	if stage <= 1:
+		return float(BRIDGE_WALK[maxi(stage, 0)])
+	return deck_y
+
+
+## Arch springing height for a deck at `deck_y` (relative to the water):
+## a semicircle where the deck is high enough, a flatter segmental arch that
+## keeps its opening above the water on low decks.
+static func bridge_spring(deck_y: float) -> float:
+	var crown := deck_y - 0.42
+	return minf(maxf(crown - (T * 0.5 - 0.25), 0.08), crown - 0.25)
+
+
+## One tile of a stone arch bridge, shared by the `bridge` building and road
+## tiles over water. Local frame: the tile spans x and z 0..T, y = 0 is the
+## water surface; `deck_y` is the deck top and `bed_y` the river bed (same
+## reference). `along_x`: travel direction (the arches open along the river,
+## across the travel axis). opts:
+## - "sides": [E, W, S, N] neighbour codes (SIDE_WATER, SIDE_LAND,
+##   SIDE_BRIDGE). Default: bridge tiles at both ends of the travel axis and
+##   open water at the sides, i.e. one bay in the middle of a bridge.
+## - "banks": [E, W, S, N] bank height at the foot of each ramp (relative).
+## - "pier_hi": draw the pier at the far end of the travel axis (false when
+##   the next tile there is a bridge tile with the same axis: it draws it).
+## - "stage": 0 stakes, 1 piers and abutments, 2 arches on centring and the
+##   bare deck, 3 finished. "ruin": broken piers only.
+## Parapets run along the sides of the crossing (open water or a bank beside
+## the deck); end pieces (abutment, ramp, wing walls and end posts) only where
+## the crossing meets land; bridge sides stay open so neighbouring tiles join
+## into one continuous deck. An end over open water (a bridge still growing)
+## stays open.
+static func bridge(along_x: bool, deck_y: float, bed_y: float, variant_seed: int, opts: Dictionary = {}) -> Dictionary:
 	var c := Ctx.new()
 	c.rng.seed = variant_seed
 	c.stone = STONES[c.rng.randi_range(0, STONES.size() - 1)]
+	var default_sides := [SIDE_BRIDGE, SIDE_BRIDGE, SIDE_WATER, SIDE_WATER] if along_x else [SIDE_WATER, SIDE_WATER, SIDE_BRIDGE, SIDE_BRIDGE]
+	var sides: Array = opts.get("sides", default_sides)
+	var banks: Array = opts.get("banks", [0.0, 0.0, 0.0, 0.0])
+	var ruin := bool(opts.get("ruin", false))
+	var stage := 1 if ruin else clampi(int(opts.get("stage", 3)), 0, 3)
+	# Axis frame: u along travel, v across. World [E, W, S, N] -> [u+, u-, v+, v-].
+	var map := [0, 1, 2, 3] if along_x else [3, 2, 0, 1]
+	var s: Array[int] = []
+	var bk: Array[float] = []
+	for k in 4:
+		s.append(int(sides[map[k]]))
+		bk.append(float(banks[map[k]]))
 	if along_x:
 		c.push(Vector3.ZERO, 0.0)
 	else:
-		# Rotate so local +X runs along +Z.
+		# Local +X (u) runs north (-Z), local +Z (v) east (+X).
 		c.push(Vector3(0, 0, T), PI * 0.5)
+	var D := deck_y
+	var bottom := minf(bed_y, -0.3) - 0.5
+	var ys := bridge_spring(D)
+	if stage == 0:
+		_bridge_stakes(c, s, bk, bed_y)
+	else:
+		var top := ys if stage == 1 else D - 0.35
+		for end in 2:
+			var code := s[1] if end == 0 else s[0]
+			var u := 0.0 if end == 0 else T
+			if code == SIDE_LAND:
+				_bridge_abutment(c, u, -1.0 if end == 0 else 1.0, bottom, top, s)
+			elif end == 0 or bool(opts.get("pier_hi", true)):
+				_bridge_pier(c, u, bottom, top, s, ys)
+		# A bank along the side: a retaining wall under the deck.
+		if s[3] == SIDE_LAND:
+			c.b.box("stone", Vector3(0.0, bottom, -0.5), Vector3(T, top, 0.25), c.stone.darkened(0.08))
+		if s[2] == SIDE_LAND:
+			c.b.box("stone", Vector3(0.0, bottom, T - 0.25), Vector3(T, top, T + 0.5), c.stone.darkened(0.08))
+		if stage == 1:
+			if not ruin:
+				_bridge_platform(c, bed_y)
+		else:
+			_bridge_arch(c, D, ys, s)
+			c.b.box("stone", Vector3(0.0, D - 0.35, 0.0), Vector3(T, D - 0.05, T), c.stone)
+			if stage == 2:
+				_bridge_centring(c, D, ys, bed_y, s)
+			else:
+				_bridge_parapets(c, D, s)
+			for k in 2:
+				if s[k] == SIDE_LAND:
+					_bridge_ramp(c, k, D, bk[k], s, stage >= 3)
+	c.pop()
+	c.top(D + 1.0)
+	return {"mesh": c.b.commit(ViewMaterials.building_materials()), "lights": c.lights, "glows": c.glows, "smoke": c.smoke,
+		"spinners": c.spinners, "height": c.height, "placeholder": false}
+
+
+## Convex block from four bottom and four top corners (same order).
+static func _hexa(c: Ctx, key: String, p: Array, col: Color) -> void:
+	var ctr := Vector3.ZERO
+	for q in p:
+		ctr += q
+	ctr /= 8.0
+	for f in [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]:
+		var a: Vector3 = p[f[0]]
+		var b: Vector3 = p[f[1]]
+		var cc: Vector3 = p[f[2]]
+		var d: Vector3 = p[f[3]]
+		var lu := a.distance_to(b)
+		var lv := a.distance_to(d)
+		var want := ((a + b + cc + d) * 0.25 - ctr).normalized()
+		c.b.quad_uv(key, a, b, cc, d, Vector2.ZERO, Vector2(lu, 0), Vector2(lu, lv), Vector2(0, lv), col, want)
+
+
+## A pier across the river at `u` with pointed cutwaters on open-water sides.
+static func _bridge_pier(c: Ctx, u: float, bottom: float, top: float, s: Array[int], ys: float) -> void:
+	var v0 := 0.05 if s[3] == SIDE_WATER else 0.0
+	var v1 := T - 0.05 if s[2] == SIDE_WATER else T
+	c.b.box("stone", Vector3(u - 0.25, bottom, v0), Vector3(u + 0.25, top, v1), c.stone.darkened(0.05))
+	var ct := minf(ys + 0.1, top)
+	var cut := c.stone.darkened(0.12)
+	if s[3] == SIDE_WATER:
+		_hexa(c, "stone", [Vector3(u - 0.22, bottom, v0), Vector3(u + 0.22, bottom, v0), Vector3(u + 0.03, bottom, -0.42), Vector3(u - 0.03, bottom, -0.42),
+			Vector3(u - 0.22, ct + 0.3, v0), Vector3(u + 0.22, ct + 0.3, v0), Vector3(u + 0.03, ct, -0.42), Vector3(u - 0.03, ct, -0.42)], cut)
+	if s[2] == SIDE_WATER:
+		_hexa(c, "stone", [Vector3(u + 0.22, bottom, v1), Vector3(u - 0.22, bottom, v1), Vector3(u - 0.03, bottom, T + 0.42), Vector3(u + 0.03, bottom, T + 0.42),
+			Vector3(u + 0.22, ct + 0.3, v1), Vector3(u - 0.22, ct + 0.3, v1), Vector3(u - 0.03, ct, T + 0.42), Vector3(u + 0.03, ct, T + 0.42)], cut)
+
+
+## The abutment where a deck end meets the bank: a heavy block built into
+## the bank, a little wider than the deck on open-water sides.
+static func _bridge_abutment(c: Ctx, u: float, out: float, bottom: float, top: float, s: Array[int]) -> void:
+	var a := u - out * 0.3
+	var e := u + out * 0.8
+	var v0 := -0.2 if s[3] == SIDE_WATER else 0.0
+	var v1 := T + 0.2 if s[2] == SIDE_WATER else T
+	c.b.box("stone", Vector3(minf(a, e), bottom, v0), Vector3(maxf(a, e), top, v1), c.stone.darkened(0.08))
+
+
+## Stage 1: a timber work platform between the rising piers.
+static func _bridge_platform(c: Ctx, bed_y: float) -> void:
+	var wood := Color(0.6, 0.45, 0.28)
+	var y := float(BRIDGE_WALK[1])
+	c.b.box("planks", Vector3(0.25, y - 0.07, 0.35), Vector3(T - 0.25, y, T - 0.35), wood)
+	for p in [Vector2(0.4, 0.45), Vector2(T - 0.4, 0.45), Vector2(0.4, T - 0.45), Vector2(T - 0.4, T - 0.45)]:
+		c.b.box("planks", Vector3(p.x - 0.05, bed_y - 0.2, p.y - 0.05), Vector3(p.x + 0.05, y - 0.07, p.y + 0.05), wood.darkened(0.2))
+	_stone_pile(c, Vector3(T * 0.5, y, T * 0.5), 3)
+
+
+## Stage 0: stakes marking the piers, string lines, a plank walkway across
+## and building material piled on the banks.
+static func _bridge_stakes(c: Ctx, s: Array[int], bk: Array[float], bed_y: float) -> void:
+	var b := c.b
+	var wood := Color(0.62, 0.48, 0.3)
+	for u in [0.25, T - 0.25]:
+		for v in [0.15, T - 0.15]:
+			b.box("planks", Vector3(u - 0.05, bed_y - 0.2, v - 0.05), Vector3(u + 0.05, 0.75, v + 0.05), wood)
+	for v in [0.15, T - 0.15]:
+		b.beam("plain", Vector3(0.25, 0.62, v), Vector3(T - 0.25, 0.62, v), 0.015, Color(0.95, 0.92, 0.85))
+	var y := float(BRIDGE_WALK[0])
+	b.box("planks", Vector3(0.0, y - 0.06, T * 0.5 - 0.3), Vector3(T, y, T * 0.5 + 0.3), Color(0.58, 0.43, 0.27))
+	for u in [0.3, T - 0.3]:
+		b.box("planks", Vector3(u - 0.08, y - 0.2, T * 0.5 - 0.45), Vector3(u + 0.08, y - 0.06, T * 0.5 + 0.45), wood.darkened(0.25))
+	if s[1] == SIDE_LAND:
+		_stone_pile(c, Vector3(-1.0, bk[1], T * 0.35), 4)
+		_logs(c, Vector3(-0.9, bk[1], T * 0.75), 3, 1.2)
+	if s[0] == SIDE_LAND:
+		_stone_pile(c, Vector3(T + 1.0, bk[0], T * 0.65), 4)
+
+
+## Arch ring (voussoirs) and spandrel walls on open faces, the vault soffit
+## across the tile.
+static func _bridge_arch(c: Ctx, D: float, ys: float, s: Array[int]) -> void:
 	var b := c.b
 	var sc := c.stone
-	var bottom := bed_y - 0.6
-	# Piers at both ends of the bay with cutwaters.
-	for x in [0.0, T]:
-		b.box("stone", Vector3(x - 0.25, bottom, 0.05), Vector3(x + 0.25, deck_y - 0.35, T - 0.05), sc.darkened(0.05))
-		b.box("stone", Vector3(x - 0.18, bottom, -0.2), Vector3(x + 0.18, deck_y - 1.2, T + 0.2), sc.darkened(0.12))
-	# Arch ring (voussoirs) and spandrel walls.
-	var r := T * 0.5 - 0.25
-	var spring := deck_y - 0.55 - r
-	var segs := 7
+	var a := T * 0.5 - 0.25
+	var crown := D - 0.42
+	var v0 := 0.05 if s[3] == SIDE_WATER else 0.0
+	var v1 := T - 0.05 if s[2] == SIDE_WATER else T
+	var segs := 8
 	for i in segs:
-		var a0 := PI * float(i) / float(segs)
-		var a1 := PI * float(i + 1) / float(segs)
-		var p0 := Vector3(T * 0.5 - cos(a0) * r, spring + sin(a0) * r, 0.0)
-		var p1 := Vector3(T * 0.5 - cos(a1) * r, spring + sin(a1) * r, 0.0)
-		for z in [0.18, T - 0.18]:
-			b.beam("stone", p0 + Vector3(0, 0, z), p1 + Vector3(0, 0, z), 0.32, sc.lightened(0.06))
-		# Soffit (underside) of the vault.
-		b.quad_uv("stone", p0 + Vector3(0, 0, 0.05), p1 + Vector3(0, 0, 0.05), p1 + Vector3(0, 0, T - 0.05), p0 + Vector3(0, 0, T - 0.05),
-				Vector2(0, 0), Vector2(0.4, 0), Vector2(0.4, T), Vector2(0, T), sc.darkened(0.2), Vector3(0, -1, 0))
-		# Spandrel fill above the ring on both faces.
-		for z in [0.05, T - 0.05]:
-			var want := Vector3(0, 0, -1) if z < 1.0 else Vector3(0, 0, 1)
-			b.quad_uv("stone", Vector3(p0.x, deck_y - 0.3, z), Vector3(p1.x, deck_y - 0.3, z), Vector3(p1.x, p1.y, z), Vector3(p0.x, p0.y, z),
-					Vector2(p0.x, deck_y), Vector2(p1.x, deck_y), Vector2(p1.x, p1.y), Vector2(p0.x, p0.y), sc, want)
-	# Deck, cobbles and parapets.
-	b.box("stone", Vector3(-0.02, deck_y - 0.35, 0.0), Vector3(T + 0.02, deck_y - 0.05, T), sc)
-	b.box("cobble", Vector3(-0.02, deck_y - 0.05, 0.3), Vector3(T + 0.02, deck_y, T - 0.3), Color(0.62, 0.58, 0.52))
-	for z in [0.0, T - 0.3]:
-		b.box("stone", Vector3(-0.02, deck_y - 0.35, z), Vector3(T + 0.02, deck_y + 0.65, z + 0.3), sc.lightened(0.04))
-		b.box("stone", Vector3(-0.04, deck_y + 0.65, z - 0.03), Vector3(T + 0.04, deck_y + 0.75, z + 0.33), sc.lightened(0.12))
-	c.pop()
-	c.top(deck_y + 0.75)
-	return {"mesh": b.commit(ViewMaterials.building_materials()), "lights": c.lights, "glows": c.glows, "smoke": c.smoke, "spinners": c.spinners, "height": c.height}
+		var t0 := PI * float(i) / float(segs)
+		var t1 := PI * float(i + 1) / float(segs)
+		var p0 := Vector3(T * 0.5 - cos(t0) * a, ys + sin(t0) * (crown - ys), 0.0)
+		var p1 := Vector3(T * 0.5 - cos(t1) * a, ys + sin(t1) * (crown - ys), 0.0)
+		var inward := Vector3(T * 0.5, ys, 0.0) - (p0 + p1) * 0.5
+		b.quad_uv("stone", p0 + Vector3(0, 0, v0), p1 + Vector3(0, 0, v0), p1 + Vector3(0, 0, v1), p0 + Vector3(0, 0, v1),
+				Vector2(t0 * a, 0), Vector2(t1 * a, 0), Vector2(t1 * a, T), Vector2(t0 * a, T), sc.darkened(0.22), inward)
+		if s[3] == SIDE_WATER:
+			b.beam("stone", p0 + Vector3(0, 0, 0.17), p1 + Vector3(0, 0, 0.17), 0.32, sc.lightened(0.06))
+			b.quad_uv("stone", Vector3(p0.x, D - 0.3, 0.05), Vector3(p1.x, D - 0.3, 0.05), Vector3(p1.x, p1.y, 0.05), Vector3(p0.x, p0.y, 0.05),
+					Vector2(p0.x, D), Vector2(p1.x, D), Vector2(p1.x, p1.y), Vector2(p0.x, p0.y), sc, Vector3(0, 0, -1))
+		if s[2] == SIDE_WATER:
+			b.beam("stone", p0 + Vector3(0, 0, T - 0.17), p1 + Vector3(0, 0, T - 0.17), 0.32, sc.lightened(0.06))
+			b.quad_uv("stone", Vector3(p0.x, D - 0.3, T - 0.05), Vector3(p1.x, D - 0.3, T - 0.05), Vector3(p1.x, p1.y, T - 0.05), Vector3(p0.x, p0.y, T - 0.05),
+					Vector2(p0.x, D), Vector2(p1.x, D), Vector2(p1.x, p1.y), Vector2(p0.x, p0.y), sc, Vector3(0, 0, 1))
 
+
+## Stage 2: timber centring under the arch, props down to the river bed,
+## scaffold poles on open faces and stone blocks waiting on the deck.
+static func _bridge_centring(c: Ctx, D: float, ys: float, bed_y: float, s: Array[int]) -> void:
+	var b := c.b
+	var wood := Color(0.62, 0.47, 0.3)
+	var a := T * 0.5 - 0.25
+	var crown := D - 0.42
+	for v in [0.45, T - 0.45]:
+		var prev := Vector3.ZERO
+		for i in 7:
+			var t := PI * float(i) / 6.0
+			var p := Vector3(T * 0.5 - cos(t) * (a - 0.06), ys + sin(t) * (crown - ys - 0.1) - 0.06, v)
+			if i > 0:
+				b.beam("planks", prev, p, 0.08, wood)
+			prev = p
+		for u in [T * 0.5 - 0.4, T * 0.5, T * 0.5 + 0.4]:
+			var t := acos(clampf((T * 0.5 - u) / (a - 0.06), -1.0, 1.0))
+			var y := ys + sin(t) * (crown - ys - 0.1) - 0.1
+			b.box("planks", Vector3(u - 0.04, bed_y - 0.2, v - 0.04), Vector3(u + 0.04, y, v + 0.04), wood.darkened(0.15))
+	for k in [3, 2]:
+		if s[k] != SIDE_WATER:
+			continue
+		var v := -0.35 if k == 3 else T + 0.35
+		for u in [0.3, T - 0.3]:
+			b.cylinder("planks", Vector3(u, bed_y - 0.2, v), 0.05, 0.045, D + 1.4 - bed_y, 5, wood, false)
+		b.beam("planks", Vector3(0.3, D + 0.6, v), Vector3(T - 0.3, D + 0.6, v), 0.07, wood)
+	b.obox("stone", Vector3(T * 0.3, D + 0.1, T * 0.4), Vector3(0.45, 0.3, 0.35), c.stone, 0.3)
+	b.obox("stone", Vector3(T * 0.62, D + 0.08, T * 0.62), Vector3(0.4, 0.26, 0.3), c.stone.darkened(0.05), -0.2)
+
+
+## Stage 3: cobbled deck, parapets with coping along the sides (not towards
+## another bridge tile), end posts where a parapet meets the bank.
+static func _bridge_parapets(c: Ctx, D: float, s: Array[int]) -> void:
+	var b := c.b
+	var sc := c.stone
+	var cv0 := 0.3 if s[3] != SIDE_BRIDGE else 0.0
+	var cv1 := T - 0.3 if s[2] != SIDE_BRIDGE else T
+	b.box("cobble", Vector3(0.0, D - 0.05, cv0), Vector3(T, D, cv1), Color(0.62, 0.58, 0.52))
+	for k in [3, 2]:
+		if s[k] == SIDE_BRIDGE:
+			continue
+		var z := 0.0 if k == 3 else T - 0.3
+		b.box("stone", Vector3(0.0, D - 0.35, z), Vector3(T, D + 0.6, z + 0.3), sc.lightened(0.04))
+		b.box("stone", Vector3(0.0, D + 0.6, z - 0.03), Vector3(T, D + 0.7, z + 0.33), sc.lightened(0.12))
+		for end in 2:
+			if s[1 - end] != SIDE_LAND:
+				continue
+			var u := 0.0 if end == 0 else T
+			b.box("stone", Vector3(u - 0.2, D - 0.35, z - 0.06), Vector3(u + 0.2, D + 0.9, z + 0.36), sc.lightened(0.08))
+			b.box("stone", Vector3(u - 0.24, D + 0.9, z - 0.1), Vector3(u + 0.24, D + 1.0, z + 0.4), sc.lightened(0.14))
+
+
+## A ramp from the deck down to the bank at deck end `k` (axis frame: 0 u+,
+## 1 u-), with wing walls continuing the parapets.
+static func _bridge_ramp(c: Ctx, k: int, D: float, bank: float, s: Array[int], kerbs: bool) -> void:
+	if bank > D - 0.1:
+		return   # the bank is as high as the deck: the abutment meets it
+	var R := BRIDGE_RAMP
+	var r0 := 0.3 if s[3] != SIDE_BRIDGE else 0.0
+	var r1 := T - 0.3 if s[2] != SIDE_BRIDGE else T
+	var edge := T if k == 0 else 0.0
+	var out := 1.0 if k == 0 else -1.0
+	var foot := bank - 0.02
+	var low := minf(bank, 0.0) - 0.6
+	var pts := func(along: float, y: float, off: float) -> Vector3:
+		return Vector3(edge + out * off, y, along)
+	_hexa(c, "stone", [pts.call(r0, low, 0.0), pts.call(r1, low, 0.0), pts.call(r1, low, R), pts.call(r0, low, R),
+		pts.call(r0, D - 0.05, 0.0), pts.call(r1, D - 0.05, 0.0), pts.call(r1, foot - 0.05, R), pts.call(r0, foot - 0.05, R)], c.stone.darkened(0.06))
+	_hexa(c, "cobble", [pts.call(r0, D - 0.05, 0.0), pts.call(r1, D - 0.05, 0.0), pts.call(r1, foot - 0.05, R), pts.call(r0, foot - 0.05, R),
+		pts.call(r0, D, 0.0), pts.call(r1, D, 0.0), pts.call(r1, foot, R), pts.call(r0, foot, R)], Color(0.62, 0.58, 0.52))
+	if not kerbs:
+		return
+	for side in [3, 2]:
+		if s[side] == SIDE_BRIDGE:
+			continue
+		var a := 0.0 if side == 3 else T - 0.3
+		var e := a + 0.3
+		_hexa(c, "stone", [pts.call(a, low, 0.0), pts.call(e, low, 0.0), pts.call(e, low, R), pts.call(a, low, R),
+			pts.call(a, D + 0.6, 0.0), pts.call(e, D + 0.6, 0.0), pts.call(e, foot + 0.3, R), pts.call(a, foot + 0.3, R)], c.stone.lightened(0.04))
 
 
 ## Open-air store of the first settlers: logs, stone, crates and sacks under a

@@ -6,6 +6,13 @@ extends RefCounted
 ## hourly per person, attractiveness_terms daily per town.
 
 
+## The Great Work (`sky_spire`) is finished: the valley is complete, once
+## (simulation.md §15). Same as SimHistory.valley_complete; raising an event
+## of kind `valley_complete` (data {by}) completes it too.
+static func valley_complete(world: World, town_id: int, by_player: int = 0) -> Dictionary:
+	return SimHistory.valley_complete(world, town_id, by_player)
+
+
 ## Extra happiness terms for one person: [{ "label": String, "value": float }]
 ## (e.g. "+8 lovely garden nearby", "-8 no water within reach").
 static func happiness_modifiers(world: World, person: Person) -> Array[Dictionary]:
@@ -60,6 +67,13 @@ static func happiness_modifiers(world: World, person: Person) -> Array[Dictionar
 				out.append({"label": "Heavy taxes", "value": -3.0})
 			"low":
 				out.append({"label": "Low taxes", "value": 2.0})
+	var pride := SimProgress.effect(world, town, "happiness")
+	if pride != 0.0:
+		out.append({"label": "Pride in the town", "value": pride})
+	if SimCoins.paused(world, town):
+		out.append({"label": "Services closed (no upkeep)", "value": -4.0})
+	if home_id != 0:
+		out.append_array(SimServices.happiness_terms(world, town, world.structures.get(home_id), cov))
 	return out
 
 
@@ -94,6 +108,12 @@ static func attractiveness_terms(world: World, town: Town) -> Array[Dictionary]:
 		if tid != town.id and SimTrade.connected(world, town, world.towns[tid]):
 			out.append({"label": "On a trade road", "value": 3.0})
 			break
+	var transit := SimCoverage.homes_share(world, town.id, "transport")
+	if transit.y > 0 and transit.x > 0:
+		out.append({"label": "Trains and trams", "value": roundf(4.0 * float(transit.x) / float(transit.y))})
+	var fame := SimProgress.effect(world, town, "attract")
+	if fame != 0.0:
+		out.append({"label": "Famous landmark", "value": fame})
 	var imm := SimDifficulty.mult(world, "immigration")
 	if absf(imm) > 0.0:
 		out.append({"label": "Gentle valley" if imm > 0.0 else "Harsh land", "value": imm})
@@ -136,6 +156,7 @@ static func town_desirability(world: World, town: Town) -> float:
 	return SimTrade.desirability(world, town)
 
 
-## Extra tier rules (Town tier: 3 families with 3 generations).
-static func tier_extra_ok(world: World, town: Town, tier: int) -> bool:
-	return SimGoals.tier_extra_ok(world, town, tier)
+## Extra stage rules beyond balance.json stages (none since the ten-stage
+## progression; the generations rule became a milestone goal).
+static func tier_extra_ok(_world: World, _town: Town, _tier: int) -> bool:
+	return true

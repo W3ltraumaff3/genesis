@@ -24,12 +24,16 @@ func test_tier_progress_unlocks_and_gating() -> void:
 	var spot := SimSetup.find_spot(w, town, "market", town.center, 20)
 	var placed := SimCommands.check_placement(w, town, "market", spot.get("tile", town.center + Vector2i(5, 5)), 0)
 	assert_eq(str(placed["code"]), "locked", "village buildings locked at camp")
-	var un := SimGoals.unlocks(Town.Tier.VILLAGE)
-	assert_has(un["buildings"], "market", "village unlocks the market")
+	# Ten stages (plans/PROGRESSION_PLAN.md §2): markets and festivals come
+	# with the market town, the chapel and town hall with the town.
+	var un := SimGoals.unlocks(Town.Tier.MARKET_TOWN)
+	assert_has(un["buildings"], "market", "the market town unlocks the market")
 	assert_has(un["features"], "Festivals", "and festivals")
-	# Chapel and school are Village buildings (the Town tier asks for them).
-	assert_has(un["buildings"], "chapel", "village unlocks the chapel")
+	assert_has(SimGoals.unlocks(Town.Tier.VILLAGE)["buildings"], "quarry", "the village unlocks the quarry")
+	assert_has(SimGoals.unlocks(Town.Tier.TOWN)["buildings"], "chapel", "the town unlocks the chapel")
 	assert_has(SimGoals.unlocks(Town.Tier.TOWN)["buildings"], "town_hall", "town unlocks the town hall")
+	assert_has(SimGoals.unlocks(Town.Tier.INDUSTRIAL_CITY)["buildings"], "factory", "the industrial city unlocks the factory")
+	assert_has(SimGoals.unlocks(Town.Tier.MEGACITY)["buildings"], "sky_spire", "the megacity unlocks the Great Work")
 	# A tier-up pays faith and announces the unlocks.
 	SimGoals.hourly(w, town)
 	var pool := SimFaith.pool(w, 1)
@@ -39,32 +43,28 @@ func test_tier_progress_unlocks_and_gating() -> void:
 	assert_near(SimFaith.pool(w, 1) - pool, float(SimEconData.get_value("goals.tier_reward")[1]), 0.001, "tier reward")
 	var ev := SimEcon.events_since(w, 0, "tier_up")
 	assert_eq(ev.size(), 1, "tier-up event")
-	assert_true(str(ev[0]["text"]).contains("Hamlet"), "names the tier: %s" % ev[0]["text"])
+	assert_true(str(ev[0]["text"]).contains("hamlet"), "names the stage: %s" % ev[0]["text"])
+	assert_eq(str(ev[0]["data"]["stage"]), "hamlet", "event carries the stage id")
 
 
-func test_town_tier_needs_three_generations() -> void:
+func test_generations_are_a_milestone_not_a_gate() -> void:
 	var w := SimSetup.start_new_world(192, 22, "solo", [1], "wagon")
 	var town := _town(w)
 	assert_eq(SimGoals.families_with_generations(w, town), 0, "no grandchildren yet")
-	assert_false(SimHooks.tier_extra_ok(w, town, Town.Tier.TOWN), "town tier blocked")
-	assert_true(SimHooks.tier_extra_ok(w, town, Town.Tier.VILLAGE), "village needs no generations")
-	for k in 3:
-		var hh := SimPeople.create_household(w, town, "Line%d" % k)
-		var g := SimPeople.create(w, town, hh, 0, 70.0, town.center)
-		var p := SimPeople.create(w, town, hh, 1, 45.0, town.center)
-		p.parent_ids = PackedInt32Array([g.id])
-		var c := SimPeople.create(w, town, hh, 0, 10.0, town.center)
-		c.parent_ids = PackedInt32Array([p.id])
-		if k == 1:
-			assert_eq(SimGoals.families_with_generations(w, town), 2, "two lines so far")
-	assert_eq(SimGoals.families_with_generations(w, town), 3, "three families with 3 generations")
-	assert_true(SimHooks.tier_extra_ok(w, town, Town.Tier.TOWN), "town tier possible")
-	var prog_ok := false
-	town.tier = Town.Tier.VILLAGE
-	for r in SimGoals.tier_progress(w, town)["requirements"]:
-		if str(r["id"]) == "generations":
-			prog_ok = bool(r["ok"])
-	assert_true(prog_ok, "the HUD shows the generations requirement met")
+	assert_true(SimHooks.tier_extra_ok(w, town, Town.Tier.TOWN), "no stage waits for generations")
+	for st in range(1, SimProgress.stage_count()):
+		for r in SimProgress.requirements(w, town, st):
+			assert_false(str(r["id"]).contains("generation"), "stage %d has no generations rule" % st)
+	var hh := SimPeople.create_household(w, town, "Line")
+	var g := SimPeople.create(w, town, hh, 0, 70.0, town.center)
+	var p := SimPeople.create(w, town, hh, 1, 45.0, town.center)
+	p.parent_ids = PackedInt32Array([g.id])
+	var c := SimPeople.create(w, town, hh, 0, 10.0, town.center)
+	c.parent_ids = PackedInt32Array([p.id])
+	assert_eq(SimGoals.families_with_generations(w, town), 1, "one family with three generations")
+	assert_eq(SimGoals.metric(w, town, "generations"), 1.0, "the milestone metric counts it")
+	assert_false(SimGoals.goal_def("generations").is_empty(), "the milestone goal exists")
+	assert_true(int(SimGoals.goal_def("generations").get("reward", 0)) > 0, "and pays a reward")
 
 
 func test_goals_progress_and_rewards() -> void:

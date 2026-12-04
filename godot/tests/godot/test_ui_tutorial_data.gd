@@ -116,3 +116,32 @@ func test_world_settings() -> void:
 	assert_true(int(cfg.get("seed", 0)) > 0, "a fixed seed")
 	assert_eq(str(cfg.get("difficulty", "")), "gentle", "calm difficulty")
 	assert_true(SimDifficulty.is_valid(str(cfg["difficulty"])), "a real difficulty")
+
+
+## Every building a chapter asks the player to place (a "placed" check or a
+## "Show me" pick) is unlocked at the stage its setup starts at: the wagon
+## chapters run at the Camp, the village chapters at the market town.
+func test_lesson_buildings_are_unlocked_in_their_setup() -> void:
+	var towns := {}
+	for setup in ["wagon", "village"]:
+		var w := TutorialWorld.build(setup)
+		towns[setup] = TutorialWorld.town_of(w, 1)
+	for c in TutorialData.chapters():
+		var d: Dictionary = c
+		var t: Town = towns.get(str(d.get("setup", "")))
+		if t == null:
+			continue
+		for s in d.get("steps", []):
+			var st: Dictionary = s
+			var wanted: Array[String] = []
+			var check: Dictionary = st.get("check", {})
+			if str(check.get("type", "")) == "placed":
+				wanted.append(str(check.get("building", "")))
+			var show: Dictionary = st.get("show", {})
+			if str(show.get("do", "")) == "pick":
+				wanted.append(str(show.get("arg", "")))
+			for b in wanted:
+				if b.begins_with("road"):
+					continue
+				assert_true(SimProgress.is_unlocked(t, SimCatalog.building(b)),
+					"%s.%s: %s is unlocked at stage %d" % [d["id"], st.get("id", ""), b, t.tier])

@@ -120,7 +120,7 @@ func test_hasten() -> void:
 	assert_eq(int(r["cost"]), 12, "1 faith per work-hour")
 	assert_near(SimFaith.pool(w, 1), 88.0, 0.001, "paid")
 	assert_eq(s.state, Structure.State.DONE, "finished at once")
-	assert_eq(SimTowns.stock(town, "wood"), wood - 20, "materials came from the stock")
+	assert_eq(SimTowns.stock(town, "wood"), wood - int(SimDifficulty.scaled_cost(w, "cottage").get("wood", 0)), "materials came from the stock")
 	assert_eq(str(SimCommands.validate(w, 1, {"type": "power_hasten", "structure": s.id})["code"]), "not_site", "already done")
 	var s2 := SimConstruction.create(w, town, "storehouse", Vector2i(4, 4), 0, 1)
 	town.stock["stone"] = 0
@@ -317,4 +317,4 @@ func test_daily_petitions_appear_from_needs() -> void:
 	assert_true(made > 0, "petitions appear over a few days")
 	for pe in town.petitions:
 		assert_true(str(pe["text"]).length() > 5, "readable text")
-		assert_true(SimFaith.GRANT_KINDS.has(str(pe["kind"])) or SimFaith.DEED_KINDS.has(str(pe["kind"])), "known kind %s" % pe["kind"])
+		assert_true(SimPetitions.POWER.has(str(pe["kind"])), "known kind %s" % pe["kind"])

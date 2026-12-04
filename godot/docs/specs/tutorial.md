@@ -27,7 +27,7 @@ Playing a chapter starts a **solo** world through the normal shell flow (loading
 | Setup | Built from | Then (tutorial code, before the first tick) |
 |---|---|---|
 | `wagon` | `SimSetup.start_new_world(..., "wagon")` | stock topped up to `world.wagon_stock` so every lesson's buildings are affordable |
-| `village` | `SimSetup.start_new_world(..., "big_valley")` | town tier set to Village (territory radius as `SimTowns.update_tier` would set it), stock topped up to `world.village_stock` |
+| `village` | `SimSetup.start_new_world(..., "big_valley")` | town set to the **market town** stage (stage 4, `SimProgress.set_stage`, with the required research of the stages passed) so markets, festivals and policies can be taught; stock topped up to `world.village_stock` |
 
 Chapters may also **prepare** the running world when they start (a scenario step, like `SimScenarios`, applied between ticks on the solo host): `settlers` (`SimMigration.make_group`: a family asks to join), `petition` (`SimFaith.add_petition` from `SimFaith.candidates`, preferring a grantable kind), `faith` (pool raised to `faith_fill` x the cap so the lesson can be paid for and the cap shows), `trader` (a travelling trader arrives, `SimEconomy._trader_arrives`). No SIM file changes; these calls are the same ones the simulation makes itself. The tutorial world is not replay-exact (preparations are not in the command log), which is acceptable for a solo teaching world.
 
@@ -41,12 +41,12 @@ Each chapter has 3-8 steps and takes 2-5 minutes. Final set:
 |---|---|---|---|---|
 | 1 | `camera` | The valley and your camera | wagon | move, turn, zoom, Home, select a villager |
 | 2 | `building` | Building, roads and construction | wagon | build bar, blueprints, placing a cottage, roads, building sites, construction |
-| 3 | `food` | Food and production chains | wagon | farm field, woodcutter, storehouse, workshop and tools, food days and alerts |
+| 3 | `food` | Food and production chains | wagon | farm field, woodcutter, storehouse and workshop (village stage: shown locked, info only), tools, food days and alerts |
 | 4 | `people` | Your people | village | register (people, households), inspector, needs and happiness, overlays |
 | 5 | `newcomers` | Newcomers and settler cards | village | appeal, settler cards (welcome / turn away), tents, auto-accept |
 | 6 | `faith` | Faith, prayers and miracles | village | Miracles panel, prayers, a small miracle, the faith limit, big works |
 | 7 | `economy` | Coins, wages, market and traders | village | treasury and ledger, wages/rent/taxes, market, trader |
-| 8 | `goals` | Goals, tiers and growing a village | village | goals panel, tier checklist, locked buildings, festivals |
+| 8 | `goals` | Goals, stages and growing a village | village | goals panel, stage checklist (ten stages), locked buildings, festivals |
 | 9 | `time` | Time, speed and saving | village | pause, speeds, fastest speed, auto slow-down, lock speed, skip to morning, saving |
 | 10 | `together` | Playing together (info) | wagon | hosting, joining, own towns, Players panel |
 
@@ -90,7 +90,7 @@ Checks read the world replica and the HUD state only (`TutorialChecks`, pure fun
 | `category` | `category` | the build bar shows that category |
 | `panel` | `panel` (`register`, `world_map`, `powers`, `help`, `goals`, `inspector`), `tab` | the panel is open (register: on that tab; goals: unfolded) |
 | `overlay` | - | any overlay is on |
-| `command` | `types` (prefix `power_` allowed with `*`) | the local player sent such a command and it succeeded (`Game.command_applied`) |
+| `command` | `types` (prefix `power_` allowed with `*`) | the local player sent such a command and it succeeded (`Game.command_applied`); a miracle cast with a `petition` (Answer on a prayer opens the miracle aimed at the person praying, ui.md §10) also counts as `answer_petition` |
 | `settlers_answered` | - | no settler group waits in the town any more |
 | `speed` | `speed` (`fastest`, a number, `paused`, `faster`: > 1) | `Game.speed` matches |
 | `speed_locked` | - | `Game.speed_locked` is true |

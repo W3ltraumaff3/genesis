@@ -7,6 +7,11 @@ extends PanelContainer
 ## (typing indicator, offline fallback). Building: state and construction
 ## needs ("Waiting for 8 stone"), residents/workers, coverage, condition,
 ## demolish/upgrade. Town: overview, stock, policies, alerts.
+## Co-op (ui.md §11c): relatives in another town say where they live
+## ("(in Oakford)"); a shareable service has a "Shared with neighbours"
+## toggle and lists the towns it also serves; a site of another god's town
+## takes materials from the player's towns ("Send materials…"); every site
+## lists who contributed ("Oakford sent 30 stone").
 
 const WIDTH := 410
 
@@ -24,6 +29,8 @@ var _chat_typing: Label
 var _chat_history: Dictionary = {}     ## person id -> [{god, reply, source}]
 var _chat_busy: Dictionary = {}        ## person id -> true while waiting
 var _dots := 0.0
+var _send_open := false                ## "Send materials…" rows shown
+var _send_from := 0                    ## town the materials come from (0 = first)
 
 
 func _ready() -> void:
@@ -43,6 +50,8 @@ func _ready() -> void:
 
 
 func _on_selection(k: String, i: int) -> void:
+	if k != kind or i != id:
+		_send_open = false
 	kind = k
 	id = i
 	_sig = ""
@@ -98,14 +107,16 @@ func _signature(w: World) -> String:
 			if p == null:
 				return ""
 			var hh: Household = w.households.get(p.household_id)
-			return "p%d|%s|%d|%d|%d|%d|%d|%s|%d|%d|%d" % [id, p.alive, p.stage, p.partner_id, p.household_id,
+			return "p%d|%s|%d|%d|%d|%d|%d|%s|%d|%d|%d|%s|%d|%d|%s" % [id, p.alive, p.stage, p.partner_id, p.household_id,
 				hh.home_id if hh != null else 0, p.workplace_id, p.profession, GameUiData.children_of(w, id).size(),
-				p.memories.size(), w.structures_revision]
+				p.memories.size(), w.structures_revision, SimLifeGoals.goal_id(p), p.goal_offer.size(), p.goal_history.size(),
+				_kin_towns(w, p)]
 		"structure":
 			var s: Structure = w.structures.get(id)
 			if s == null:
 				return ""
-			return "s%d|%d|%d|%d|%d|%s" % [id, s.state, s.level, w.structures_revision, w.people_rev, s.consecrated]
+			return "s%d|%d|%d|%d|%d|%s|%s|%d" % [id, s.state, s.level, w.structures_revision, w.people_rev, s.consecrated, s.shared,
+				w.towns.size()]
 		"town":
 			var t: Town = w.towns.get(id)
 			return "" if t == null else "t%d|%d|%d|%s" % [id, t.tier, w.structures_revision, GameUiData.blessing_left(w, t) > 0]
@@ -195,7 +206,32 @@ func _bar_row(parent: Container, key: String, value: float, color: Color = Color
 	return b
 
 
-func _person_chip(w: World, pid: int, role: String = "") -> Button:
+## Where a person's relatives live, so a move to another town rebuilds the panel.
+static func _kin_towns(w: World, p: Person) -> String:
+	var parts: Array[String] = [str(p.town_id)]
+	var kin: Array[int] = []
+	for par in p.parent_ids:
+		kin.append(int(par))
+	kin.append(p.partner_id)
+	for c in GameUiData.children_of(w, p.id):
+		kin.append(int(c))
+	for k in kin:
+		var q: Person = w.people.get(k)
+		if q != null:
+			parts.append(str(q.town_id))
+	return ",".join(parts)
+
+
+## " (in Oakford)" when the living person `q` lives in another town than
+## `home_town` ("" otherwise).
+static func away_note(w: World, q: Person, home_town: int) -> String:
+	if q == null or not q.alive or home_town == 0 or q.town_id == home_town or q.town_id == 0:
+		return ""
+	var t: Town = w.towns.get(q.town_id)
+	return " " + TranslationServer.translate("(in %s)") % t.name if t != null else ""
+
+
+func _person_chip(w: World, pid: int, role: String = "", home_town: int = 0) -> Button:
 	var p: Person = w.people.get(pid)
 	var b := Button.new()
 	b.theme_type_variation = "RowButton"
@@ -211,6 +247,7 @@ func _person_chip(w: World, pid: int, role: String = "") -> Button:
 	b.text = "%s%s, %d" % [p.first_name, (" " + p.family_name) if role == "" else "", years]
 	if role != "":
 		b.text = "%s · %s" % [b.text, role]
+	b.text += away_note(w, p, home_town)
 	if not p.alive:
 		b.modulate = Color(1, 1, 1, 0.55)
 		b.text += " †"
@@ -244,6 +281,15 @@ func _build_person(w: World, p: Person) -> void:
 	actions.add_child(GameUiStyle.button(tr("Follow"), "SecondaryButton", func() -> void: ui.follow_person(id), tr("Keep the camera on them (double-click in the world)")))
 	actions.add_child(GameUiStyle.button(tr("Family tree"), "SecondaryButton", func() -> void:
 		ui.register.show_family(p.family_name, id), tr("Open the family tree")))
+	if p.alive:
+		var mb := GameUiStyle.button(tr("Miracles"), "SecondaryButton", func() -> void: ui.powers.open_for(id),
+			tr("Open Miracles with them as the target (F)"))
+		mb.name = "MiraclesFor"
+		mb.icon = UiIcons.icon("faith", 48)
+		mb.add_theme_constant_override("icon_max_width", 18)
+		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+			mb.add_theme_color_override(k, Color.WHITE)
+		actions.add_child(mb)
 	for b in actions.get_children():
 		(b as Button).add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
 	_body.add_child(actions)
@@ -284,16 +330,17 @@ func _build_person(w: World, p: Person) -> void:
 	var fam := _section(tr("Family"))
 	var links := _flow()
 	fam.add_child(links)
+	var home := p.town_id
 	for par in p.parent_ids:
 		if w.people.has(par):
-			links.add_child(_person_chip(w, par, tr("mother") if (w.people[par] as Person).sex == Person.Sex.FEMALE else tr("father")))
+			links.add_child(_person_chip(w, par, tr("mother") if (w.people[par] as Person).sex == Person.Sex.FEMALE else tr("father"), home))
 	if p.partner_id != 0 and w.people.has(p.partner_id):
 		var partner: Person = w.people[p.partner_id]
-		links.add_child(_person_chip(w, p.partner_id, tr("wife") if partner.sex == Person.Sex.FEMALE else tr("husband")))
+		links.add_child(_person_chip(w, p.partner_id, tr("wife") if partner.sex == Person.Sex.FEMALE else tr("husband"), home))
 	for c in GameUiData.children_of(w, p.id):
-		links.add_child(_person_chip(w, c, tr("daughter") if (w.people[c] as Person).sex == Person.Sex.FEMALE else tr("son")))
+		links.add_child(_person_chip(w, c, tr("daughter") if (w.people[c] as Person).sex == Person.Sex.FEMALE else tr("son"), home))
 	for s in GameUiData.siblings_of(w, p):
-		links.add_child(_person_chip(w, s, tr("sister") if (w.people[s] as Person).sex == Person.Sex.FEMALE else tr("brother")))
+		links.add_child(_person_chip(w, s, tr("sister") if (w.people[s] as Person).sex == Person.Sex.FEMALE else tr("brother"), home))
 	if links.get_child_count() == 0:
 		fam.add_child(GameUiStyle.label(tr("No relatives in the valley."), "Caption"))
 	# Home and work.
@@ -342,6 +389,7 @@ func _build_person(w: World, p: Person) -> void:
 			h.add_child(vl)
 			h.add_child(GameUiStyle.label(str(r["text"]), "Small"))
 			reasons.add_child(h))
+	_build_dream(w, p)
 	# Character: trait words, temperament, skills.
 	_build_character(p)
 	# Devotion (faith and rival gods).
@@ -388,6 +436,35 @@ func _build_person(w: World, p: Person) -> void:
 		_build_chat(w, p)
 
 
+## Dream: the life goal, how it is going and the last outcome (ui.md §11b).
+func _build_dream(w: World, p: Person) -> void:
+	if not p.alive or p.stage < Person.Stage.ADULT:
+		return
+	var last := SimLifeGoals.last_outcome(w, p)
+	if not SimLifeGoals.has_goal(p) and p.goal_offer.is_empty() and last == "":
+		return
+	var sec := _section(tr("Dream"))
+	sec.name = "DreamSection"
+	if SimLifeGoals.has_goal(p):
+		var main := GameUiStyle.label(tr("Dreams of %s") % SimLifeGoals.dream(w, p), "Value", true)
+		main.name = "DreamText"
+		sec.add_child(main)
+		var hint := GameUiStyle.label("", "Small", true)
+		hint.add_theme_color_override("font_color", GameUiStyle.WOOD)
+		sec.add_child(hint)
+		var pid := p.id
+		_updaters.append(func() -> void:
+			var q: Person = ui.world().people.get(pid)
+			if q != null and SimLifeGoals.has_goal(q):
+				hint.text = SimLifeGoals.hint(ui.world(), q)
+				hint.visible = hint.text != "")
+	elif not p.goal_offer.is_empty():
+		sec.add_child(GameUiStyle.label(tr("Thinking about what they want from life…"), "Small", true))
+	if last != "":
+		var ll := GameUiStyle.label(last, "Hint", true)
+		sec.add_child(ll)
+
+
 func _home_row(w: World, p: Person, hh: Household, parent: Container) -> void:
 	var h := GameUiStyle.hbox(8)
 	var k := GameUiStyle.label(tr("Home"), "SmallMuted")
@@ -406,10 +483,10 @@ func _home_row(w: World, p: Person, hh: Household, parent: Container) -> void:
 			if sid == cur:
 				continue
 			var s: Structure = w.structures[sid]
-			var b := SimCatalog.building(s.type)
+			var cap := SimHomes.capacity(s)
 			var load := SimTowns.home_load(w, sid)
-			if load.y < int(b.get("households", 0)) and load.x + size <= int(b.get("beds", 0)):
-				opt.add_item(tr("Move to the %s (%d free beds)") % [GameUiData.building_name(s.type).to_lower(), int(b.get("beds", 0)) - load.x], sid)
+			if load.y < cap.y and load.x + size <= cap.x:
+				opt.add_item(tr("Move to the %s (%d free beds)") % [tr(SimHomes.name_of(s)).to_lower(), cap.x - load.x], sid)
 	opt.disabled = move_type == "" or opt.item_count < 2
 	opt.tooltip_text = tr("Move the household to another free home") if move_type != "" else tr("Moving house arrives with the families update")
 	if opt.item_count < 2 and move_type != "":
@@ -641,7 +718,11 @@ func _build_structure(w: World, s: Structure) -> void:
 		row.add_child(GameUiStyle.button(tr("Cancel"), "DangerButton", func() -> void: ui.build_tool.demolish(sid), tr("Remove the blueprint; delivered materials return")))
 		_hasten_button(row, s)
 		con.add_child(row)
-		_kv(con, tr("Work"), tr("%s hours for builders") % str(b.get("work_hours", 0)))
+		_kv(con, tr("Work"), tr("%s hours for builders") % str(snappedf(SimConstruction.work_hours_of(s), 0.1)))
+		if SimGreatWork.is_site(s):
+			_great_work_rows(w, s)
+		_contribution_rows(w, s, con)
+		_send_section(w, s)
 	else:
 		_built_details(w, s, b)
 	var desc := _section(tr("About"))
@@ -652,7 +733,7 @@ func _hasten_button(row: HBoxContainer, s: Structure) -> void:
 	var type := PowersPanel.command_for(PowersPanel.def("hasten"))
 	if type == "":
 		return
-	var hours := float(SimCatalog.building(s.type).get("work_hours", 0)) * (1.0 - s.progress)
+	var hours := SimConstruction.work_hours_of(s) * (1.0 - s.progress)
 	var cost := maxi(1, int(ceil(hours * float(PowersPanel.def("hasten")["cost"]))))
 	var sid := s.id
 	var b := GameUiStyle.button(tr("Hasten (%d faith)") % cost, "PrimaryButton", func() -> void:
@@ -668,13 +749,28 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 		var st: Structure = ui.world().structures.get(sid)
 		if st != null:
 			cond.value = st.condition)
-	if s.level > 1:
+	if s.level > 1 and not SimCatalog.is_home(b):
 		_kv(info, tr("Level"), str(s.level))
 	_holy_rows(w, s, info)
+	_contribution_rows(w, s, info)
+	_sharing_rows(w, s, info)
+	if SimCatalog.is_landmark(b):
+		_landmark_rows(w, s)
+	_chain_rows(w, s, b)
 	if SimCatalog.is_home(b):
 		var sec := _section(tr("Residents"))
 		var load := SimTowns.home_load(w, sid)
-		_kv(sec, tr("Beds"), tr("%d of %d taken") % [load.x, int(b.get("beds", 0))])
+		var cap := SimHomes.capacity(s)
+		_kv(sec, tr("Home"), tr("%s, level %d") % [tr(SimHomes.name_of(s)), s.level])
+		_kv(sec, tr("Beds"), tr("%d of %d taken · room for %d households") % [load.x, cap.x, cap.y])
+		var tcap := SimTenants.capacity(s)
+		if tcap > 0:
+			var tl := _kv(sec, tr("Tenants"), tr("%d / %d (mood %d)") % [s.tenants, tcap, roundi(s.tenant_mood)])
+			var why: Array[String] = []
+			for e in SimTenants.mood_terms(w, s):
+				why.append("%s %+d" % [tr(str(e["label"])), roundi(float(e["value"]))])
+			tl.tooltip_text = "\n".join(why)
+			tl.mouse_filter = Control.MOUSE_FILTER_PASS
 		var any := false
 		for hid in World.sorted_ids(w.households):
 			var hh: Household = w.households[hid]
@@ -689,6 +785,7 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 			sec.add_child(f)
 		if not any:
 			sec.add_child(GameUiStyle.label(tr("Empty. A household without a home will move in within the hour."), "Caption", true))
+		_home_growth(w, s)
 	var slots := SimCatalog.job_slots(b)
 	if slots > 0:
 		var sec := _section(tr("Workers"))
@@ -729,6 +826,395 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 		row.add_child(ub)
 	row.add_child(GameUiStyle.button(tr("Demolish"), "DangerButton", demolish_selected, tr("Half the materials come back (Del)")))
 	_body.add_child(row)
+
+
+# --- co-op: contributions, sharing, sending materials (ui.md §11c) ---------------------------
+
+## "Oakford sent 30 stone, 10 wood" per contributing town (by town id).
+static func contribution_lines(w: World, s: Structure) -> Array[String]:
+	var out: Array[String] = []
+	if s == null:
+		return out
+	var ids: Array[int] = []
+	for k in s.contributions:
+		ids.append(int(k))
+	ids.sort()
+	for tid in ids:
+		var given: Dictionary = s.contributions.get(str(tid), {})
+		var parts: Array[String] = []
+		for g in SimDeals.goods():
+			if int(given.get(g, 0)) > 0:
+				parts.append("%d %s" % [int(given[g]), TranslationServer.translate(str(GameUiData.GOOD_NAMES.get(g, g))).to_lower()])
+		if parts.is_empty():
+			continue
+		var t: Town = w.towns.get(tid)
+		var who: String = t.name if t != null else TranslationServer.translate("A town that is gone")
+		out.append(TranslationServer.translate("%s sent %s") % [who, ", ".join(parts)])
+	return out
+
+
+func _contribution_rows(w: World, s: Structure, parent: Container) -> void:
+	var lines := contribution_lines(w, s)
+	if lines.is_empty():
+		return
+	var box := GameUiStyle.vbox(2)
+	box.name = "Contributions"
+	for line in lines:
+		var l := GameUiStyle.label(line, "Small", true)
+		l.add_theme_color_override("font_color", GameUiStyle.LEAF)
+		box.add_child(l)
+	parent.add_child(box)
+
+
+## "Also serves: Oakford, Elmstead", "No neighbour town in reach", or that
+## only its own town uses it while sharing is off.
+static func served_text(w: World, s: Structure) -> String:
+	if not s.shared:
+		return TranslationServer.translate("Only its own town uses it")
+	var names: Array[String] = []
+	for tid in SimShared.served_towns(w, s):
+		names.append((w.towns[tid] as Town).name)
+	if names.is_empty():
+		return TranslationServer.translate("No neighbour town in reach")
+	return TranslationServer.translate("Also serves: %s") % ", ".join(names)
+
+
+## The set_sharing command that turns a building's sharing on or off.
+static func sharing_command(s: Structure, enabled: bool) -> Dictionary:
+	return {"type": "set_sharing", "structure": s.id, "enabled": enabled}
+
+
+## A finished shareable service: the "Shared with neighbours" toggle and whom it serves.
+func _sharing_rows(w: World, s: Structure, parent: Container) -> void:
+	if not SimShared.is_shareable(s) or s.state != Structure.State.DONE or w.towns.size() < 2:
+		return
+	var sid := s.id
+	var cb := CheckButton.new()
+	cb.name = "SharedToggle"
+	cb.text = tr("Shared with neighbours")
+	cb.focus_mode = Control.FOCUS_ALL
+	cb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	cb.add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
+	cb.button_pressed = s.shared
+	parent.add_child(cb)
+	var served := GameUiStyle.label("", "Caption", true)
+	served.name = "SharedServes"
+	parent.add_child(served)
+	var about := tr("Homes of towns linked by road within reach use it too; they pay a share of its upkeep.")
+	var update := func() -> void:
+		var st: Structure = ui.world().structures.get(sid)
+		if st == null or not is_instance_valid(cb):
+			return
+		cb.set_pressed_no_signal(st.shared)
+		var r := SimCommands.validate(ui.world(), ui.player_id(), sharing_command(st, not st.shared))
+		cb.disabled = not bool(r["ok"])
+		cb.tooltip_text = about if bool(r["ok"]) else about + "\n" + tr(str(r["reason"]))
+		served.text = served_text(ui.world(), st)
+	cb.toggled.connect(func(on: bool) -> void:
+		var st: Structure = ui.world().structures.get(sid)
+		if st == null:
+			return
+		var cmd := sharing_command(st, on)
+		var r := SimCommands.validate(ui.world(), ui.player_id(), cmd)
+		if not bool(r["ok"]):
+			cb.set_pressed_no_signal(st.shared)
+			ui.toast(tr(str(r["reason"])), "error")
+			return
+		ui.submit(cmd, func(res: Dictionary) -> void:
+			if not bool(res.get("ok", false)) and is_instance_valid(cb):
+				var s2: Structure = ui.world().structures.get(sid)
+				if s2 != null:
+					cb.set_pressed_no_signal(s2.shared)))
+	update.call()
+	_updaters.append(update)
+
+
+## Towns `player` may send materials from to `s` (populated towns they
+## decide for, other than the site's own), ascending ids.
+static func sender_towns(w: World, player: int, s: Structure) -> Array[int]:
+	var out: Array[int] = []
+	for tid in World.sorted_ids(w.towns):
+		var t: Town = w.towns[tid]
+		if int(tid) != s.town_id and t.population > 0 and SimDeals.may_deal(w, player, t):
+			out.append(int(tid))
+	return out
+
+
+## True when `player` may help build `s`: a site of a town they don't decide for.
+static func takes_help(w: World, player: int, s: Structure) -> bool:
+	return SimContrib.accepts(w, s) and not SimDeals.may_deal(w, player, w.towns.get(s.town_id))
+
+
+## The goods a site still needs from outside (SimContrib.remaining > 0).
+static func needed_goods(w: World, s: Structure) -> Array[String]:
+	var out: Array[String] = []
+	for g in SimDeals.goods():
+		if SimContrib.remaining(w, s, g) > 0:
+			out.append(g)
+	return out
+
+
+static func contribute_command(from_town: int, s: Structure, good: String, amount: int) -> Dictionary:
+	return {"type": "contribute", "town": from_town, "structure": s.id, "good": good, "amount": amount}
+
+
+## "Send materials…": a row per good the site still needs, with an amount and
+## a Send button, each validated (SimCommands.validate) before it is sent.
+func _send_section(w: World, s: Structure) -> void:
+	var me := ui.player_id()
+	if not takes_help(w, me, s):
+		return
+	var senders := sender_towns(w, me, s)
+	var sid := s.id
+	var site_town: Town = w.towns.get(s.town_id)
+	var sec := _section(tr("Help build"))
+	sec.name = "SendMaterials"
+	if senders.is_empty():
+		sec.add_child(GameUiStyle.label(tr("You have no town to send materials from."), "Caption", true))
+		return
+	if not senders.has(_send_from):
+		_send_from = senders[0]
+	var toggle := GameUiStyle.button(tr("Send materials…"), "SecondaryButton", Callable(),
+		tr("Send materials from your town to this site of %s; a caravan brings them") % (site_town.name if site_town != null else "?"))
+	toggle.name = "SendToggle"
+	toggle.focus_mode = Control.FOCUS_ALL
+	toggle.toggle_mode = true
+	toggle.button_pressed = _send_open
+	sec.add_child(toggle)
+	var box := GameUiStyle.vbox(4)
+	box.name = "SendRows"
+	box.visible = _send_open
+	sec.add_child(box)
+	toggle.toggled.connect(func(on: bool) -> void:
+		_send_open = on
+		box.visible = on)
+	if senders.size() > 1:
+		var fh := GameUiStyle.hbox(8)
+		fh.add_child(GameUiStyle.label(tr("From"), "SmallMuted"))
+		var opt := OptionButton.new()
+		opt.name = "SendFrom"
+		opt.focus_mode = Control.FOCUS_ALL
+		opt.add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
+		opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for tid in senders:
+			opt.add_item((w.towns[tid] as Town).name, tid)
+			if tid == _send_from:
+				opt.select(opt.item_count - 1)
+		opt.item_selected.connect(func(i: int) -> void:
+			_send_from = opt.get_item_id(i)
+			_sig = "")
+		fh.add_child(opt)
+		box.add_child(fh)
+	else:
+		box.add_child(GameUiStyle.label(tr("From %s") % (w.towns[senders[0]] as Town).name, "Caption"))
+	var goods := needed_goods(w, s)
+	if goods.is_empty():
+		box.add_child(GameUiStyle.label(tr("Everything it needs is delivered or on the way."), "Caption", true))
+		return
+	var from_town: Town = w.towns.get(_send_from)
+	var rows: Array[Dictionary] = []
+	for g in goods:
+		var h := GameUiStyle.hbox(6)
+		h.name = "Send_" + g
+		var ic := TextureRect.new()
+		ic.texture = UiIcons.icon(g, 32)
+		ic.custom_minimum_size = Vector2(18, 18)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		h.add_child(ic)
+		var l := GameUiStyle.label("", "Small")
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
+		var left := SimContrib.remaining(w, s, g)
+		var spin := SpinBox.new()
+		spin.name = "Amount"
+		spin.min_value = 1
+		spin.max_value = maxi(1, left)
+		spin.step = 1
+		spin.focus_mode = Control.FOCUS_ALL
+		spin.custom_minimum_size = Vector2(96, 0)
+		spin.value = clampi(mini(left, SimTowns.stock(from_town, g) if from_town != null else 0), 1, maxi(1, left))
+		h.add_child(spin)
+		var good := g
+		var send := GameUiStyle.button(tr("Send"), "PrimaryButton", func() -> void: send_good(sid, good, int(spin.value)))
+		send.name = "Send"
+		send.focus_mode = Control.FOCUS_ALL
+		send.add_theme_font_size_override("font_size", GameUiStyle.FONT_CAPTION)
+		h.add_child(send)
+		box.add_child(h)
+		rows.append({"good": g, "label": l, "spin": spin, "send": send})
+	var update := func() -> void:
+		var st: Structure = ui.world().structures.get(sid)
+		if st == null:
+			return
+		var from: Town = ui.world().towns.get(_send_from)
+		for r in rows:
+			var g2 := str(r["good"])
+			var need := SimContrib.remaining(ui.world(), st, g2)
+			var have: int = SimTowns.stock(from, g2) if from != null else 0
+			var name := tr(str(GameUiData.GOOD_NAMES.get(g2, g2)))
+			(r["label"] as Label).text = tr("%s: %d needed · %d in stock") % [name, need, have]
+			var sp: SpinBox = r["spin"]
+			sp.max_value = maxi(1, need)
+			var chk := SimCommands.validate(ui.world(), ui.player_id(), contribute_command(_send_from, st, g2, int(sp.value)))
+			var b2: Button = r["send"]
+			b2.disabled = not bool(chk["ok"])
+			if bool(chk["ok"]):
+				b2.tooltip_text = tr("Send %d %s from %s") % [int(sp.value), name.to_lower(), from.name if from != null else "?"]
+			else:
+				b2.tooltip_text = tr(str(chk["reason"]))
+	for r in rows:
+		(r["spin"] as SpinBox).value_changed.connect(func(_v: float) -> void: update.call())
+	update.call()
+	_updaters.append(update)
+
+
+## Validates and sends one contribution from the chosen town (the Send
+## button is already disabled when it would fail).
+func send_good(sid: int, good: String, amount: int) -> void:
+	var w := ui.world()
+	var st: Structure = w.structures.get(sid) if w != null else null
+	if st == null:
+		return
+	var cmd := contribute_command(_send_from, st, good, amount)
+	var chk := SimCommands.validate(w, ui.player_id(), cmd)
+	if not bool(chk["ok"]):
+		ui.toast(tr(str(chk["reason"])), "error")
+		return
+	var from_name := (w.towns[_send_from] as Town).name
+	ui.submit(cmd, func(r: Dictionary) -> void:
+		if bool(r.get("ok", false)):
+			ui.toast(tr("A caravan from %s brings %d %s") % [from_name, amount, tr(str(GameUiData.GOOD_NAMES.get(good, good))).to_lower()], "ok"))
+
+## Upgrade in place and joining neighbours (plans/PROGRESSION_PLAN.md §4):
+## the next level's checklist with an Upgrade button, and one Join button
+## per neighbour that forms a rectangle (with the preview).
+func _home_growth(w: World, s: Structure) -> void:
+	var t: Town = w.towns.get(s.town_id)
+	if t == null:
+		return
+	var sid := s.id
+	var sec := _section(tr("Grow this home"))
+	var next := SimHomes.level_def(s.level + 1)
+	if next.is_empty() or bool(next.get("coming_later", false)):
+		sec.add_child(GameUiStyle.label(tr("The highest level for now."), "Caption", true))
+	else:
+		var nname := SimHomes.level_name(s.level + 1, SimHomes.lots_of(s).size(), SimHomes.is_block(s))
+		sec.add_child(GameUiStyle.label(tr("Next: %s (level %d), same lot") % [tr(nname), s.level + 1], "Small", true))
+		for c in SimHomes.upgrade_checklist(w, t, s):
+			var l := GameUiStyle.label(("✓ " if bool(c["ok"]) else "· ") + tr(str(c["text"])), "Small" if bool(c["ok"]) else "SmallMuted", true)
+			sec.add_child(l)
+		var why := SimHomes.upgrade_fail(w, t, s)
+		var ub := GameUiStyle.button(tr("Upgrade"), "PrimaryButton", func() -> void: ui.build_tool.upgrade_home(sid),
+			tr("Rebuild in place; the family stays (U)"))
+		ub.icon = UiIcons.icon("upgrade_home", 32)
+		ub.add_theme_constant_override("icon_max_width", 18)
+		ub.disabled = not why.is_empty()
+		if not why.is_empty():
+			ub.tooltip_text = tr(str(SimCommands.REASONS.get(str(why["code"]), why["code"])))
+		sec.add_child(ub)
+	var auto := bool(t.policies.get("auto_upgrade_homes", false))
+	var ab := CheckBox.new()
+	ab.text = tr("Auto-upgrade homes in %s") % t.name
+	ab.button_pressed = auto
+	ab.tooltip_text = tr("Homes go up a level by themselves when everything is ready, and neighbours join when families need room")
+	ab.toggled.connect(func(on: bool) -> void:
+		ui.submit({"type": "set_policy", "town": t.id, "policy": "auto_upgrade_homes", "value": on}))
+	sec.add_child(ab)
+	for opt in SimHomes.join_options(w, s):
+		var pv: Dictionary = opt["preview"]
+		var ids: Array = opt["ids"]
+		var cost := ", ".join(PackedStringArray((pv["cost"] as Dictionary).keys().map(func(g: Variant) -> String: return "%d %s" % [int(pv["cost"][g]), tr(str(g))])))
+		var jb := GameUiStyle.button(tr("Join into a %s: %d beds, %d households") % [tr(str(pv["name"])).to_lower(), int(pv["beds"]), int(pv["households"])],
+			"SecondaryButton", func() -> void:
+				ui.submit({"type": "join_homes", "structures": ids}, func(r: Dictionary) -> void:
+					if bool(r.get("ok", false)):
+						ui.toast(tr("The homes were joined"), "ok")),
+			tr("Neighbours become one building on their lots; everyone stays. Costs %s") % cost)
+		jb.icon = UiIcons.icon("join_homes", 32)
+		jb.add_theme_constant_override("icon_max_width", 18)
+		sec.add_child(jb)
+
+
+## The Great Work (simulation.md §16f): what the phase still needs, the
+## towns still to give a part, and an offering of the god's faith.
+func _great_work_rows(w: World, s: Structure) -> void:
+	var n := SimGreatWork.needs(w, s.town_id)
+	if not bool(n.get("ok", false)):
+		return
+	var sec := _section(tr("The Great Work"))
+	_kv(sec, tr("Phase"), tr("%d of %d: %s") % [int(n["phase"]) + 1, int(n["phases"]), tr(str(n["name"]))])
+	_kv(sec, tr("Faith"), tr("%d of %d offered") % [roundi(float(n["faith_paid"])), roundi(float(n["faith"]))])
+	var missing: Array = SimGreatWork.towns_missing(w, s)
+	if not missing.is_empty():
+		var names: Array[String] = []
+		for tid in missing:
+			var t: Town = w.towns.get(int(tid))
+			if t != null:
+				names.append(t.name)
+		_kv(sec, tr("Still to give a part"), ", ".join(names))
+	var need := ceili(SimGreatWork.faith_missing(s))
+	if need <= 0:
+		return
+	var sid := s.id
+	var cmd := {"type": "offer_faith", "structure": sid, "amount": need}
+	var ok := ui.world() != null and bool(SimCommands.validate(w, ui.player_id(), cmd)["ok"])
+	var b := GameUiStyle.button(tr("Offer %d faith") % need, "PrimaryButton", func() -> void:
+		ui.submit({"type": "offer_faith", "structure": sid, "amount": need}, func(r: Dictionary) -> void:
+			if bool(r.get("ok", false)):
+				ui.toast(tr("The faithful raise the Great Work"), "ok")),
+		tr("The phase can't be finished without faith from your pool"))
+	b.disabled = not ok
+	sec.add_child(b)
+
+
+## Landmark: chosen bonus (or the choice), and what it is for.
+func _landmark_rows(w: World, s: Structure) -> void:
+	var t: Town = w.towns.get(s.town_id)
+	if t == null:
+		return
+	var sec := _section(tr("Landmark"))
+	var lm := s.type
+	var cur := str(t.landmark_bonus.get(lm, ""))
+	if cur.is_empty():
+		sec.add_child(GameUiStyle.label(tr("Choose its lasting bonus: economy, people or faith."), "Small", true))
+	else:
+		var bd := SimProgress.bonus_def(lm, cur)
+		_kv(sec, tr("Bonus"), tr(str(bd.get("name", cur))))
+		sec.add_child(GameUiStyle.label(tr(str(bd.get("text", ""))), "Caption", true))
+	var tid := t.id
+	sec.add_child(GameUiStyle.button(tr("Choose a bonus") if cur.is_empty() else tr("Change the bonus"), "PrimaryButton",
+		func() -> void: ui.landmark_choice.show_for(tid, lm)))
+
+
+## Chain buildings show the intermediates of their chain (clay, ore, sand,
+## wool; plan §2 "Goods budget": never in the materials bar).
+func _chain_rows(w: World, s: Structure, b: Dictionary) -> void:
+	var t: Town = w.towns.get(s.town_id)
+	if t == null:
+		return
+	var goods: Array[String] = []
+	var out := str(b.get("produces", ""))
+	if SimCatalog.is_chain_good(out):
+		goods.append(out)
+	var inputs: Dictionary = SimCatalog.bal("production.%s.inputs" % SimPeople.production_key(b), {})
+	for g in inputs:
+		if SimCatalog.is_chain_good(str(g)) and not goods.has(str(g)):
+			goods.append(str(g))
+	if goods.is_empty():
+		return
+	var sec := _section(tr("Production chain"))
+	for g in goods:
+		_kv(sec, tr(str(GameUiData.GOOD_NAMES.get(g, g))), tr("%d in the chain") % SimTowns.stock(t, g))
+	if not inputs.is_empty():
+		var parts: Array[String] = []
+		for g in inputs:
+			parts.append("%d %s" % [int(inputs[g]), tr(str(GameUiData.GOOD_NAMES.get(str(g), g))).to_lower()])
+		sec.add_child(GameUiStyle.label(tr("Each unit takes %s") % ", ".join(parts), "Caption", true))
+	if SimCoins.structure_paused(w, s):
+		var l := GameUiStyle.label(tr(SimServices.closed_reason(w, s)), "Small", true)
+		l.add_theme_color_override("font_color", GameUiStyle.BERRY)
+		sec.add_child(l)
 
 
 ## "Consecrated", or "Holy site" for a consecrated garden or fountain.

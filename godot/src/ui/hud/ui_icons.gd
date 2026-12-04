@@ -19,12 +19,12 @@ static var _cache: Dictionary = {}
 ## Representative building icon per build category.
 const CATEGORY_ICON := {
 	"homes": "cottage", "food": "farm_field", "industry": "woodcutter", "services": "well",
-	"faith": "shrine", "decoration": "garden", "roads": "road_dirt",
+	"faith": "shrine", "decoration": "garden", "roads": "road_dirt", "landmarks": "founders_totem",
 }
 ## Glyph per category when no painted icon exists.
 const CATEGORY_GLYPH := {
 	"homes": "house", "food": "wheat", "industry": "hammer", "services": "drop",
-	"faith": "flame", "decoration": "flower", "roads": "road",
+	"faith": "flame", "decoration": "flower", "roads": "road", "landmarks": "star",
 }
 ## Glyph for buildings without a painted icon.
 const BUILDING_GLYPH := {
@@ -33,6 +33,19 @@ const BUILDING_GLYPH := {
 	"shrine": "flame", "chapel": "flame", "quarry": "stone", "workshop": "hammer", "mill_bakery": "bread",
 	"market": "stall", "tavern": "mug", "healer": "cross", "school": "book", "town_hall": "crown",
 	"garden": "flower", "fountain": "drop", "lantern": "sun", "bench": "bench", "flower_bed": "flower",
+	# Progression (stages 5-6, landmarks, goods, research): painted icons come
+	# from the GPU queue (I1-I4); these glyphs stand in until then.
+	"rowhouse": "house", "clay_pit": "stone", "brickworks": "flame", "iron_mine": "stone", "smithy": "hammer",
+	"sand_pit": "stone", "glassworks": "flame", "sheep_farm": "wheat", "weaver": "crate", "aqueduct": "drop",
+	"guild_hall": "coins", "library": "book", "founders_totem": "flame", "stone_circle": "star", "bell_tower": "crown",
+	"clock_tower": "hourglass", "cathedral": "flame", "observatory": "star", "crystal_palace": "star",
+	"radio_tower": "bolt", "grand_opera": "star", "sky_spire": "sparkle",
+	"goods": "crate", "bricks": "stone", "steel": "hammer", "concrete": "stone", "clay": "stone", "ore": "stone",
+	"sand": "stone", "wool": "crate", "coal": "stone", "knowledge": "book", "knowledge_book": "book", "research": "book",
+	"upgrade_home": "up", "join_homes": "house", "auto_upgrade": "up",
+	"landmark_bonus_economy": "coins", "landmark_bonus_people": "smile", "landmark_bonus_faith": "faith",
+	# Co-op (ui.md §11c): painted icons from the GPU queue (I2); glyphs until then.
+	"trade_offer": "coins", "contract": "scroll", "trade_caravan": "wagon", "deposit": "magnifier",
 }
 
 # Colour keys used by glyph shapes.
@@ -89,6 +102,10 @@ const GLYPHS := {
 		["l", 5.6, 10, 6.4, 12.4, 0.7, "blue_l"]],
 	"cross": [["r", 6, 2, 10, 14, "red"], ["r", 2, 6, 14, 10, "red"]],
 	"heart": [["c", 5.2, 6, 3.6, "pink"], ["c", 10.8, 6, 3.6, "pink"], ["p", [1.8, 7.6, 14.2, 7.6, 8, 14.6], "pink"]],
+	# Support GENESIS (ui.md §2.10): a cup with a heart, outlined so it reads on wood and parchment.
+	"kofi": [["p", [1.5, 4.2, 12.5, 4.2, 11.3, 14.9, 2.7, 14.9], "wood_d"], ["ring", 12.3, 8.6, 2.5, 1.3, "wood_d"],
+		["ring", 12.3, 8.6, 2.5, 0.6, "cream"], ["p", [2.4, 5, 11.6, 5, 10.5, 14, 3.5, 14], "cream"],
+		["c", 5.6, 8.2, 1.6, "red"], ["c", 8.4, 8.2, 1.6, "red"], ["p", [4.1, 8.7, 9.9, 8.7, 7, 12.2], "red"]],
 	"flower": [["c", 8, 3.8, 2.6, "pink"], ["c", 12, 6.8, 2.6, "pink"], ["c", 10.5, 11.4, 2.6, "pink"], ["c", 5.5, 11.4, 2.6, "pink"],
 		["c", 4, 6.8, 2.6, "pink"], ["c", 8, 8, 2.2, "gold"]],
 	"stall": [["r", 2.6, 6, 13.4, 15, "wood_l"], ["r", 5, 9, 11, 15, "wood_d"], ["p", [1, 6.4, 3, 1.6, 13, 1.6, 15, 6.4], "red"],
@@ -319,7 +336,8 @@ static func portrait(p: Person, size: int = 96) -> Texture2D:
 		return glyph("person", size)
 	var group := portrait_group(p.stage, p.sex)
 	var n := 1 + (absi(p.appearance_seed) % PORTRAIT_VARIANTS)
-	var t := _load(PORTRAITS + "%s_%d.png" % [group, n])
+	# Era clothes (assets/portraits/<era>/ when painted, else the medieval set).
+	var t := _load(VillagerEra.portrait_path(group, n, VillagerEra.portrait_era(p)))
 	if t != null:
 		return t
 	return procedural_portrait(group, p.appearance_seed, size, p.stage == Person.Stage.BABY)

@@ -9,11 +9,20 @@ const BUILDINGS_PATH := "res://src/data/buildings.json"
 const BALANCE_PATH := "res://src/data/balance.json"
 const NAMES_PATH := "res://src/data/names.json"
 
-## Tier ids in order; index == Town.Tier value.
-const TIER_IDS: Array[String] = ["camp", "hamlet", "village", "town"]
+## Stage ids in order; index == Town.Tier value (plans/PROGRESSION_PLAN.md §2).
+## The field is still called `tier` (contract); players see "stages".
+const TIER_IDS: Array[String] = ["camp", "hamlet", "village", "market_town", "town", "city", "industrial_city",
+	"electric_city", "metropolis", "megacity"]
+## Era of each stage (index == stage).
+const ERAS: Array[String] = ["medieval", "medieval", "medieval", "medieval", "medieval", "early_modern", "industrial",
+	"electric", "modern", "modern"]
 
-## Goods tracked in stocks, pantries and construction costs.
-const GOODS: Array[String] = ["food", "wood", "stone", "tools"]
+## The player's materials (at most eight, plan §2 "Goods budget"): stocks,
+## pantries, construction costs, traders and trade between towns.
+const GOODS: Array[String] = ["food", "wood", "stone", "tools", "goods", "bricks", "steel", "concrete"]
+## Intermediates that stay inside their production chain (Town.chain): never
+## in costs, the materials bar, traders or trade between towns.
+const CHAIN_GOODS: Array[String] = ["clay", "ore", "sand", "wool", "coal"]
 
 ## Categories that never need road access and don't block walking.
 const OPEN_CATEGORIES: Array[String] = ["roads", "decoration"]
@@ -45,6 +54,7 @@ static func _ensure() -> void:
 		entry["w"] = int(size[0])
 		entry["h"] = int(size[1])
 		entry["tier_index"] = maxi(0, TIER_IDS.find(str(entry.get("tier", "hamlet"))))
+		entry["coming_later"] = bool(entry.get("coming_later", false))
 		var cost: Dictionary = {}
 		var raw_cost: Dictionary = entry.get("cost", {})
 		for g in GOODS:
@@ -118,8 +128,38 @@ static func is_home(b: Dictionary) -> bool:
 	return int(b.get("households", 0)) > 0
 
 
+static func is_landmark(b: Dictionary) -> bool:
+	return bool(b.get("landmark", false))
+
+
+## Data for a later update (stages 7-10): in the catalog, never buildable yet.
+static func is_coming_later(b: Dictionary) -> bool:
+	return bool(b.get("coming_later", false))
+
+
+static func is_chain_good(good: String) -> bool:
+	return CHAIN_GOODS.has(good)
+
+
 static func is_road(b: Dictionary) -> bool:
 	return str(b.get("category", "")) == "roads"
+
+
+## Track tiles (rail, power line, monorail; simulation.md §16e): laid like
+## roads (category roads, dragged by the build tool) but they keep the
+## ground, give no road access and don't speed up walking.
+static func is_track(b: Dictionary) -> bool:
+	return b.has("track")
+
+
+## "rail", "power", "monorail" or "" for anything else.
+static func track_kind(b: Dictionary) -> String:
+	return str(b.get("track", ""))
+
+
+## A walkable road that changes the ground (dirt, paved, avenue; not tracks).
+static func is_street(b: Dictionary) -> bool:
+	return is_road(b) and not is_track(b) and not bool(b.get("on_water", false))
 
 
 static func is_field(b: Dictionary) -> bool:

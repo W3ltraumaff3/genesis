@@ -339,11 +339,12 @@ func test_reserved_sites_not_consumed_by_other_towns() -> void:
 func test_late_joiners_up_to_max_always_get_own_site() -> void:
 	var w := SimSetup.start_new_world(384, 127, "coop", [{"id": 1, "name": "Host"}], "wagon", "normal", true, 6)
 	var kept := Array(w.reserved_sites).duplicate()
-	# Every free site is taken by other towns first (the world founds them).
-	while not SimSetup.start_sites(w, 1).is_empty():
-		var site: int = SimSetup.start_sites(w, 1)[0]
-		assert_true(bool(SimCommands.execute(w, 0, {"type": "found_town", "site": site})["ok"]), "free site founded")
-	assert_eq(w.towns.size(), w.town_sites.size() - kept.size(), "only reserved sites are left")
+	# Spare worldgen sites cannot take a kept slot: the host's town and the kept
+	# sites already fill the six town spots, so founding there is refused.
+	for site in SimSetup.start_sites(w, 99):
+		var r0 := SimCommands.execute(w, 0, {"type": "found_town", "site": site})
+		assert_eq(str(r0.get("code", "")), "valley_full", "spare site %d refused" % site)
+	assert_eq(w.towns.size(), 1, "only the host's town")
 	Sim.run(w, 120)
 	for k in kept.size():
 		var pid := k + 2
@@ -415,3 +416,57 @@ func test_loaded_world_resumes_at_1x() -> void:
 	g.start_play(1)
 	assert_eq(int(g.speed), 1, "a new world starts at 1x")
 	save.call("delete_world", "mp_resume_test")
+
+
+## Owner (0.3.0 playtest): a world for N players has N town spots, no more
+## (simulation.md §11a).
+func _free_site(w: World) -> int:
+	for s in w.town_sites:
+		var sid := int(s["id"])
+		var taken := w.reserved_sites.has(sid)
+		for tid in w.towns:
+			if (w.towns[tid] as Town).site_id == sid:
+				taken = true
+		if not taken:
+			return sid
+	return -1
+
+
+func test_town_spots_equal_max_players() -> void:
+	# Two players in a world for two: their two towns, nothing more to found.
+	var w := SimSetup.start_new_world(192, 130, "coop", _players(2), "wagon", "normal", true, 2)
+	assert_true(w.town_sites.size() > 2, "worldgen made spare sites (%d)" % w.town_sites.size())
+	assert_eq(w.towns.size(), 2, "one town each")
+	assert_eq(SimSetup.town_spots_used(w), 2, "two spots used")
+	assert_true(SimSetup.town_spots_full(w), "no spot left")
+	var free := _free_site(w)
+	assert_true(free >= 0, "a spare worldgen site exists")
+	var home: Town = w.towns[SimSetup.home_town_id(w, 1)]
+	home.tier = 3
+	var r := SimTrade.check_founders(w, 1, {"town": home.id, "site": free, "households": [], "cart": {}})
+	assert_eq(str(r.get("code", "")), "valley_full", "no daughter town beyond the spots: %s" % str(r))
+	r = SimCommands.execute(w, 3, {"type": "found_town", "site": free})
+	assert_false(bool(r["ok"]), "found_town refused")
+	assert_eq(str(r.get("code", "")), "valley_full", "found_town: valley_full")
+	var j := SimCommands.execute(w, 0, {"type": "join_player", "player": 3, "name": "Extra"})
+	assert_true(bool(j["full"]), "a third player gets no spare site")
+	assert_eq(w.towns.size(), 2, "still two towns")
+	# Two players in a world for four: the two missing players' sites stay kept.
+	var w4 := SimSetup.start_new_world(384, 131, "rivals", _players(2), "wagon", "normal", false, 4)
+	assert_eq(w4.reserved_sites.size(), 2, "two kept")
+	assert_true(SimSetup.town_spots_full(w4), "towns + kept = 4 spots")
+	var j3 := SimCommands.execute(w4, 0, {"type": "join_player", "player": 3, "name": "Third"})
+	assert_false(bool(j3["full"]), "the third player gets a kept site")
+	assert_eq(w4.towns.size(), 3, "three towns")
+	assert_eq(SimSetup.town_spots_used(w4), 4, "still four spots")
+	# Shared town for three: one spot used, two daughter towns may follow.
+	var sh := SimSetup.start_new_world(192, 132, "coop", _players(2), "wagon", "normal", false, 3)
+	assert_eq(sh.max_players, 3, "cap kept for shared towns")
+	assert_eq(sh.reserved_sites.size(), 0, "nothing reserved")
+	assert_eq(SimSetup.town_spots_used(sh), 1, "the shared town")
+	assert_false(SimSetup.town_spots_full(sh), "room for daughter towns")
+	# Solo and old saves: no cap.
+	assert_false(SimSetup.town_spots_full(SimSetup.start_new_world(192, 133, "solo", [1], "wagon", "normal", false, 4)), "solo")
+	assert_eq(SimSetup.start_new_world(192, 133, "solo", [1], "wagon", "normal", false, 4).max_players, 0, "solo keeps no cap")
+	var old := SimSetup.start_new_world(192, 134, "coop", _players(2), "wagon", "normal", true)
+	assert_false(SimSetup.town_spots_full(old), "max 0: no cap")

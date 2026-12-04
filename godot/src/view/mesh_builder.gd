@@ -10,6 +10,7 @@ extends RefCounted
 
 var xform := Transform3D.IDENTITY
 var base_y := 0.0          ## UV2.x = local y - base_y (height above ground)
+var uv2_y := 0.0           ## UV2.y: facade bay width in metres (0 = no facade)
 var _surfaces: Dictionary = {}   ## key -> Dictionary of packed arrays
 var _order: Array[String] = []
 
@@ -55,7 +56,7 @@ func vert(key: String, p: Vector3, n: Vector3, col: Color, uv: Vector2) -> int:
 	norms.append((xform.basis * n).normalized())
 	cols.append(col)
 	uvs.append(uv)
-	uv2s.append(Vector2(p.y - base_y, 0.0))
+	uv2s.append(Vector2(p.y - base_y, uv2_y))
 	return verts.size() - 1
 
 
@@ -218,6 +219,18 @@ func cylinder(key: String, base: Vector3, r0: float, r1: float, h: float, segs: 
 				tri(key, base, p01, p00, col)
 
 
+## Facade wall (graphics.md §8): a quad in the current frame from x 0..L at
+## z = 0 (outward +Z), y0..y1, whose shader draws windows on `bays` bays per
+## L and floors from y0 up. UV = metres (u from the left edge, v = -height
+## above y0), UV2.y = bay width.
+func facade(key: String, L: float, y0: float, y1: float, bays: int, col: Color, z := 0.0) -> void:
+	var saved := uv2_y
+	uv2_y = L / float(maxi(bays, 1))
+	quad_uv(key, Vector3(0, y1, z), Vector3(L, y1, z), Vector3(L, y0, z), Vector3(0, y0, z),
+			Vector2(0, -(y1 - y0)), Vector2(L, -(y1 - y0)), Vector2(L, 0), Vector2(0, 0), col, Vector3(0, 0, 1))
+	uv2_y = saved
+
+
 ## Low-poly blob (subdivided octahedron pushed to an ellipsoid) with optional
 ## noise displacement. Smooth normals pointing away from the centre.
 func blob(key: String, c: Vector3, r: Vector3, col: Color, rng: RandomNumberGenerator = null,
@@ -258,8 +271,43 @@ func blob(key: String, c: Vector3, r: Vector3, col: Color, rng: RandomNumberGene
 		tri_idx(key, ids[0], ids[2], ids[1])
 
 
+## Drops every triangle that lies entirely above `y` (construction sites
+## that reveal a finished building bottom-up). Vertices stay, unreferenced.
+func clip_above(y: float) -> void:
+	for k in _order:
+		var s: Dictionary = _surfaces[k]
+		var verts: PackedVector3Array = s["v"]
+		var idx: PackedInt32Array = s["i"]
+		var kept := PackedInt32Array()
+		for t in range(0, idx.size(), 3):
+			var ya := verts[idx[t]].y
+			var yb := verts[idx[t + 1]].y
+			var yc := verts[idx[t + 2]].y
+			if minf(ya, minf(yb, yc)) <= y:
+				kept.append(idx[t])
+				kept.append(idx[t + 1])
+				kept.append(idx[t + 2])
+		s["i"] = kept
+
+
+## Stretches everything built so far by `k` in height (normals follow;
+## UV2.x, the height above the base, too, so facades keep their storey).
+func stretch_y(k: float) -> void:
+	for key in _order:
+		var s: Dictionary = _surfaces[key]
+		var verts: PackedVector3Array = s["v"]
+		var norms: PackedVector3Array = s["n"]
+		var uv2s: PackedVector2Array = s["uv2"]
+		for i in verts.size():
+			verts[i].y *= k
+			norms[i] = Vector3(norms[i].x, norms[i].y / k, norms[i].z).normalized()
+			uv2s[i].x *= k
+
+
 ## Surface keys that need tangents (normal-mapped materials).
-const TANGENT_KEYS := ["roof", "stone", "plaster", "timber", "planks", "thatch", "cobble"]
+const TANGENT_KEYS := ["roof", "stone", "plaster", "timber", "planks", "thatch", "cobble",
+	"brick", "ashlar", "concrete", "steel", "slate", "copper", "paving", "asphalt", "ballast",
+	"f_brick", "f_plaster", "f_ashlar", "f_concrete", "f_office", "f_factory"]
 
 
 ## Commits all surfaces. `materials` maps key -> Material (optional).

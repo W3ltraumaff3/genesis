@@ -454,13 +454,16 @@ func test_finished_buildings_merge_into_blocks() -> void:
 	assert_false(b.merge_busy(), "setup merges everything at once")
 	assert_true(b.instance_count() * 4 < solo.instance_count(), "far fewer instances (%d vs %d)" % [b.instance_count(), solo.instance_count()])
 	assert_true(_block_triangles(b) > 0, "blocks hold geometry")
-	# Every finished structure is in a block; construction sites and bridges
-	# draw themselves.
+	# Every finished structure is in a block, bridges too (graphics.md §6);
+	# construction sites draw themselves.
+	var bridges := 0
 	for id in w.structures:
 		var st: Structure = w.structures[id]
-		var own := st.state == Structure.State.BUILDING or b.bridge_decks.has(st.tile)
-		assert_eq(b._parts.has(id), not own, "structure %d merged unless a site or bridge" % id)
+		var own := st.state == Structure.State.BUILDING
+		bridges += 1 if b.bridge_decks.has(st.tile) else 0
+		assert_eq(b._parts.has(id), not own, "structure %d merged unless a site" % id)
 		assert_false(b._solo.has(id), "nothing waits for its block after setup (%d)" % id)
+	assert_true(bridges > 0, "the demo valley has a bridge to merge")
 	solo.free()
 	b.free()
 	t.free()
@@ -574,3 +577,112 @@ func test_hitch_log_is_capped() -> void:
 	assert_true(lines.size() >= HitchLog.MAX_LINES / 2, "keeps the recent ones")
 	assert_true(lines[lines.size() - 1].contains("frame_ms=300.0"), "newest last")
 	DirAccess.remove_absolute(log.path)
+
+
+# --- dense modern district (graphics.md §8) -----------------------------------------
+
+## 288 homes at levels 6-8 (apartments, high-rises, skyscrapers) on 2x3 lots
+## plus joined blocks: the shader draws the windows, near-only detail sits in
+## its own blocks, and the merged blocks keep draw calls and triangles low.
+func test_dense_modern_district_stays_light() -> void:
+	var w := World.new()
+	w.size = World.SIZE_VALLEY
+	var n := w.size * w.size
+	w.height.resize(n)
+	w.height.fill(12.0)
+	w.ground.resize(n)
+	w.fertility.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var homes := 0
+	for by in 6:
+		for bx in 6:
+			var x0 := 50 + bx * 10
+			var y0 := 50 + by * 8
+			for row in 2:
+				for k in 4:
+					var st := Structure.new()
+					st.id = w.new_id()
+					st.level = rng.randi_range(6, 8)
+					st.type = ["apartment", "highrise", "skyscraper"][st.level - 6]
+					st.tile = Vector2i(x0 + k * 2, y0 + row * 3)
+					st.footprint = Vector2i(2, 3)
+					st.rotation = 0 if row == 1 else 2
+					st.stage = 3
+					st.state = Structure.State.DONE
+					st.variant_seed = rng.randi()
+					w.structures[st.id] = st
+					homes += 1
+	w.rebuild_occupancy()
+	var t := ValleyTerrain.new()
+	t.build(w)
+	var b := ValleyBuildings.new()
+	var t0 := Time.get_ticks_msec()
+	b.setup(w, t)
+	var build_ms := Time.get_ticks_msec() - t0
+	var shell := 0
+	var detail := 0
+	var blocks := 0
+	for c in b.get_children():
+		if c is MeshInstance3D and str(c.name).begins_with("Block"):
+			blocks += 1
+			var m: Mesh = (c as MeshInstance3D).mesh
+			var tris := 0
+			for s in m.get_surface_count():
+				tris += m.surface_get_array_index_len(s) / 3
+			if str(c.name).ends_with("_detail"):
+				detail += tris
+				assert_near((c as MeshInstance3D).visibility_range_end, ValleyBuildings.DETAIL_RANGE, 0.01, "detail fades out")
+			else:
+				shell += tris
+	print("    dense district: %d homes, %d ms to build, %d block meshes, %d instances, shell %d tris (%d per home), detail %d tris" % [
+		homes, build_ms, blocks, b.instance_count(), shell, shell / homes, detail])
+	assert_eq(homes, 288)
+	assert_true(b.instance_count() <= 24, "a handful of draw instances for the district (%d)" % b.instance_count())
+	assert_true(shell / homes < 2500, "light shells: windows are in the shader (%d tris per home)" % (shell / homes))
+	assert_true(detail > 0, "near-only detail exists")
+	assert_true(build_ms < 60000, "built in reasonable time (%d ms)" % build_ms)
+	b.free()
+	t.free()
+
+# --- street traffic (graphics.md §9) ---------------------------------------------------
+
+## A busy modern district: a street grid, a megacity's population, every
+## vehicle near the camera. Caps hold and a frame of traffic stays cheap.
+func test_busy_modern_district_traffic_stays_in_budget() -> void:
+	var flat: Script = load("res://tests/godot/test_view_traffic.gd")
+	var w: World = flat.call("flat_world", 128, 6, 1200, 9)
+	var t := ValleyTerrain.new()
+	t.build(w)
+	var vt := ValleyTraffic.new()
+	vt.setup(w, t, null, {"name": "high"})
+	var n := vt.sim.agents.size()
+	assert_true(n >= 150, "a busy district (%d vehicles)" % n)
+	assert_true(n <= int(ValleyTraffic.QUALITY["high"][1]), "global cap (%d)" % n)
+	# A rail loop and a tram line as the later eras feed them.
+	var ring: Array = []
+	for x in range(10, 100):
+		ring.append(Vector2i(x, 7))
+		ring.append(Vector2i(x, 100))
+	for y in range(8, 100):
+		ring.append(Vector2i(10, y))
+		ring.append(Vector2i(99, y))
+	vt.set_track_tiles("rail", ring)
+	var cam := Vector3(100.0, 45.0, 140.0)
+	var us := 0
+	var frames := 120
+	for i in frames + 10:
+		vt.update(1.0 / 60.0, cam, 0.8)
+		if i >= 10:
+			us += vt.last_update_us
+	var ms := float(us) / float(frames) / 1000.0
+	print("    traffic: %d vehicles, %d trains, drawn %d, %d draw calls, %.2f ms per frame (headless CPU)" % [n, vt.sim.trains.size(), vt.drawn_count(), vt.draw_calls(), ms])
+	assert_true(vt.drawn_count() > 50, "most of them in view")
+	assert_true(vt.draw_calls() <= 40, "MultiMesh pools keep draw calls low (%d)" % vt.draw_calls())
+	assert_true(ms < 8.0, "traffic update and fill under 8 ms per frame, everything in view (~3 ms on an idle reference PC; %.2f)" % ms)
+	var low := ValleyTraffic.new()
+	low.setup(w, t, null, {"name": "low"})
+	assert_true(low.sim.agents.size() <= int(ValleyTraffic.QUALITY["low"][1]), "Low cap (%d)" % low.sim.agents.size())
+	low.free()
+	vt.free()
+	t.free()

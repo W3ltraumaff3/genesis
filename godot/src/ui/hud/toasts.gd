@@ -2,8 +2,11 @@ class_name UiToasts
 extends VBoxContainer
 ## Short messages under the top bar (command results, hints). They fade out
 ## after a few seconds; at most four at a time. While a window is open under
-## them the stack starts below its title bar (QA: toasts covered the
-## register's title and close button at 720p).
+## them the stack starts below its title bar, tabs and toolbar (QA: toasts
+## covered the register's title, tabs and filter pills). The same message
+## again within its life counts up ("Not enough wood (×3)") instead of
+## stacking; messages of one `group` replace each other (slow-downs).
+## The stack is in ToastAvoid.GROUP itself, so the shell's toasts stay below.
 
 const LIFETIME := 3.6
 const MAX := 4
@@ -15,6 +18,7 @@ var ui: GameUi
 
 func _ready() -> void:
 	name = "Toasts"
+	add_to_group(ToastAvoid.GROUP)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", 6)
 	alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -27,13 +31,24 @@ func _ready() -> void:
 	offset_bottom = TOP + HEIGHT
 
 
-func show_toast(text: String, kind: String = "info") -> void:
+func show_toast(text: String, kind: String = "info", group: String = "") -> void:
 	if text.strip_edges() == "":
 		return
-	# Same message again: refresh instead of stacking.
+	# Same message again: count it instead of stacking; same group: replace.
 	for c in get_children():
 		if c.has_meta("text") and str(c.get_meta("text")) == text:
+			var n := int(c.get_meta("count", 1)) + 1
+			c.set_meta("count", n)
 			c.set_meta("born", Time.get_ticks_msec())
+			(c as CanvasItem).modulate.a = 1.0
+			_label_of(c).text = "%s (×%d)" % [text, n]
+			return
+		if group != "" and str(c.get_meta("group", "")) == group:
+			c.set_meta("text", text)
+			c.set_meta("count", 1)
+			c.set_meta("born", Time.get_ticks_msec())
+			(c as CanvasItem).modulate.a = 1.0
+			_label_of(c).text = text
 			return
 	while get_child_count() >= MAX:
 		var old := get_child(0)
@@ -62,11 +77,28 @@ func show_toast(text: String, kind: String = "info") -> void:
 	h.add_child(l)
 	p.add_child(h)
 	p.set_meta("text", text)
+	p.set_meta("group", group)
 	p.set_meta("born", Time.get_ticks_msec())
 	add_child(p)
 	p.modulate.a = 0.0
 	var tw := p.create_tween()
 	tw.tween_property(p, "modulate:a", 1.0, 0.18)
+
+
+static func _label_of(toast: Node) -> Label:
+	return toast.find_children("*", "Label", true, false)[0] as Label
+
+
+## The toasts on screen (global canvas coordinates; empty when none), so
+## other toast stacks keep clear of them.
+func toast_avoid_rect() -> Rect2:
+	var r := Rect2()
+	for c in get_children():
+		var ctl := c as Control
+		if ctl == null or ctl.is_queued_for_deletion():
+			continue
+		r = ctl.get_global_rect() if r.size == Vector2.ZERO else r.merge(ctl.get_global_rect())
+	return r
 
 
 func _process(_delta: float) -> void:

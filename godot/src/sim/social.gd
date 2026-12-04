@@ -165,6 +165,8 @@ static func _contact(w: World, town: Town, a: Person, b: Person, weight: float, 
 		var d_aff := weight * base * (c * 1.6 + kind_y - 1.0) + r.randf_range(-0.4, 0.4)
 		if courting and c >= spark_c:
 			d_aff += weight * spark   # two compatible singles: a spark
+		if courting:
+			d_aff += weight * SimLifeGoals.court_bonus(x)   # they dream of marrying
 		rx["affection"] = snappedf(clampf(float(rx["affection"]) + d_aff, -100.0, 100.0), 0.1)
 		rx["trust"] = snappedf(clampf(float(rx["trust"]) + weight * 0.3 * c, 0.0, 100.0), 0.1)
 		rx["respect"] = snappedf(clampf(float(rx["respect"]) + weight * 0.25 * float(y.temperament.get("diligent", 50)) / 100.0, 0.0, 100.0), 0.1)
@@ -274,10 +276,11 @@ static func _crime(w: World, town: Town, r: RandomNumberGenerator) -> void:
 
 # --- Daily ------------------------------------------------------------------
 
-## All daily social rules at once (tests, tools); the tick loop slices them.
+## All daily social rules at once (tests, tools); the tick loop spreads them
+## (weddings in the afternoon, Sim.WEDDING_SLOTS; feuds cool at Sim.FEUD_MINUTE).
 static func daily(w: World) -> void:
-	for k in Sim.DAILY_SLICES:
-		weddings_slice(w, k, Sim.DAILY_SLICES)
+	for k in Sim.WEDDING_SLOTS:
+		weddings_slice(w, k, Sim.WEDDING_SLOTS)
 	feuds_daily(w)
 
 
@@ -342,9 +345,7 @@ static func r_chance(w: World, a: int, b: int) -> float:
 static func _weddings(w: World, _r: RandomNumberGenerator, slice: int = 0, slices: int = 1) -> void:
 	var hours := SimCatalog.bali("social.marry_courtship_hours", 16)
 	var need := SimCatalog.balf("social.marry_affection", 70.0)
-	for pid in w.person_ids():
-		if pid % slices != slice:
-			continue
+	for pid in Sim.slot_ids(w, w.people, slice, slices):
 		var p: Person = w.people.get(pid)
 		if p == null or not can_court(w, p):
 			continue
@@ -360,9 +361,12 @@ static func _weddings(w: World, _r: RandomNumberGenerator, slice: int = 0, slice
 		if best_id == 0 or best_id < pid:
 			continue   # each pair is handled once, from the lower id
 		var q: Person = w.people.get(best_id)
-		if q == null or not can_court(w, q) or q.town_id != p.town_id or are_kin(p, q) or affection(q, p.id) < need:
+		if q == null or not can_court(w, q) or are_kin(p, q) or affection(q, p.id) < need:
 			continue
-		try_marry(w, p, q)
+		if q.town_id == p.town_id:
+			try_marry(w, p, q)
+		elif SimCrossTown.linked_ids(w, p.town_id, q.town_id):
+			SimCrossTown.try_marry(w, p, q)   # a partner from a linked town (simulation.md §10a)
 
 
 ## A household member who lives without parents in a home of their own.
@@ -398,7 +402,7 @@ static func _room(w: World, home_id: int, extra: int) -> bool:
 	var s: Structure = w.structures.get(home_id)
 	if s == null:
 		return false
-	return SimTowns.home_load(w, home_id).x + extra <= int(SimCatalog.building(s.type).get("beds", 0))
+	return SimTowns.home_load(w, home_id).x + extra <= SimHomes.beds(s)
 
 
 ## Marries p and q if a home has room; otherwise a readable delay.
@@ -541,8 +545,9 @@ static func festival_spot(w: World, town: Town) -> Vector2i:
 
 ## Cost of a festival now: { food, coins }.
 static func festival_cost(w: World, town: Town) -> Dictionary:
-	return {"food": SimCatalog.bali("festival.food_per_person", 2) * SimTowns.residents(w, town.id).size(),
-		"coins": SimCatalog.bali("festival.coins", 10)}
+	var k := clampf(1.0 + SimProgress.effect(w, town, "festival_cost"), 0.0, 2.0)
+	return {"food": roundi(float(SimCatalog.bali("festival.food_per_person", 2) * SimTowns.residents(w, town.id).size()) * k),
+		"coins": roundi(float(SimCatalog.bali("festival.coins", 10)) * k)}
 
 
 static func hold_festival(w: World, town: Town) -> void:
@@ -558,7 +563,7 @@ static func hold_festival(w: World, town: Town) -> void:
 	var until := town.festival_until + 12 * World.TICKS_PER_HOUR
 	for pid in SimTowns.residents(w, town.id):
 		var p: Person = w.people[pid]
-		SimEvents.mood(p, "Festival!", SimCatalog.balf("festival.joy", 10.0), until)
+		SimEvents.mood(p, "Festival!", SimCatalog.balf("festival.joy", 10.0) * (1.0 + SimProgress.effect(w, town, "festival_joy")), until)
 		if p.stage >= Person.Stage.CHILD:
 			SimEvents.remember(w, p, "We held a festival in %s" % town.name)
 		# Drop small errands so people can join.

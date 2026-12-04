@@ -58,7 +58,7 @@ func test_wagon_and_village_setups() -> void:
 	assert_true(int(t.stock.get("wood", 0)) >= 160, "wood for every lesson: %s" % t.stock)
 	var v := TutorialWorld.build("village")
 	var vt := _town(v)
-	assert_eq(vt.tier, Town.Tier.VILLAGE, "the village chapters run at the Village tier")
+	assert_eq(vt.tier, Town.Tier.MARKET_TOWN, "the village chapters run at the market town stage")
 	assert_true(SimTowns.residents(v, vt.id).size() >= 25, "a working village")
 	assert_true(vt.radius > SimTowns.base_radius(v, vt), "territory grew with the tier")
 
@@ -228,6 +228,10 @@ func test_commands_and_prepare_in_the_faith_chapter() -> void:
 	assert_true(SimFaith.pool(ui.world(), 1) >= float(TutorialData.world_cfg()["faith_min"]), "faith prepared")
 	g.press_continue()   # Faith -> Open Miracles
 	assert_eq(g.director.step_id(), "open")
+	for key in ["register", "world_map", "miracles"]:
+		var qb := TutorialTargets.resolve(ui, "quick:" + key) as Button
+		assert_true(qb != null and str(qb.get_meta("label", "")) == tr(str(TutorialTargets.QUICK[key])),
+			"quick:%s highlights its own button, not Trade" % key)
 	g.do_action({"do": "open", "arg": "powers"})
 	assert_true(ui.powers.visible, "Show me opens Miracles")
 	g._process(0.3)
@@ -238,10 +242,22 @@ func test_commands_and_prepare_in_the_faith_chapter() -> void:
 	var open := SimFaith.open_petitions(t)
 	if open.is_empty():
 		return
-	ui.submit({"type": "answer_petition", "petition": int(open[0]["id"])})
+	# The real Answer button: the prayer's miracle opens aimed at the person
+	# praying, and picking its first entry casts it with the prayer attached.
+	var pid := int(open[0]["id"])
+	ui.powers.answer_prayer(pid)
+	var first := -1
+	for i in ui.powers.choice_options.size():
+		if bool((ui.powers.choice_options[i] as Dictionary)["ok"]):
+			first = i
+			break
+	if first >= 0:
+		ui.powers.choose(first)
+	else:
+		ui.submit({"type": "answer_petition", "petition": pid})
 	game.call("_process", 0.016)   # paused: queued commands apply between ticks
 	g._process(0.3)
-	assert_true(g._completing > 0.0, "answering a prayer passes the step")
+	assert_true(g._completing > 0.0, "answering a prayer passes the step (%s)" % [g._commands])
 
 
 func test_no_guided_tutorial_in_normal_or_online_worlds() -> void:

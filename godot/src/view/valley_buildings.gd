@@ -6,7 +6,7 @@ extends Node3D
 ## markets) are draped over the terrain. Collects night-light anchors and
 ## spawns chimney smoke and spinning parts (waterwheel, sails).
 
-const HUG := ["farm_field", "garden", "road_dirt", "road_paved", "market", "stockpile", "cemetery"]
+const HUG := ["farm_field", "garden", "road_dirt", "road_paved", "market", "stockpile", "cemetery", "rail", "road_avenue", "park_plaza"]
 
 var world: World
 var terrain: ValleyTerrain
@@ -22,17 +22,37 @@ var _smoke_mat: StandardMaterial3D
 var _smoke_process: ParticleProcessMaterial
 var _smoke_mesh: QuadMesh
 var smoke_tint := Color(0.85, 0.85, 0.85)
-## Tile -> deck height (world metres) for road tiles drawn as bridges.
+## Tile -> walking height (world metres) on bridge tiles (the deck, or the
+## plank walkway / work platform while it is built), see _refresh_bridges().
 var bridge_decks: Dictionary = {}
+var _bridge_at: Dictionary = {}   ## tile -> id of the structure drawn as a bridge there
+var _bridge_ctx: Dictionary = {}  ## id -> neighbours, axis, deck, look key (graphics.md §6)
+var _ramps: Dictionary = {}       ## land tile -> Array of [Vector2i from bridge to land, deck height]
 ## Night window light per structure id (0 dark .. 1 lit), see update_occupancy.
 var lit_state: Dictionary = {}
 var show_banners := true
+## Tools (screenshot galleries without villagers): every finished structure
+## counts as lit at night.
+var force_lit := false
 var _meshes: Dictionary = {}    ## id -> MeshInstance3D (main mesh)
 var _banners: Dictionary = {}   ## id -> {node, fill: MeshInstance3D}
 var _banner_mat: StandardMaterial3D
 var _pending := false
 ## Script time per frame for structure rebuilds after the first build (ms).
 const SYNC_BUDGET_MS := 6.0
+## Near-only building detail (sills, balconies, rooftop clutter; the kit's
+## "detail" mesh) is hidden beyond this distance (graphics.md §8).
+const DETAIL_RANGE := 120.0
+## Landmark models switch to their `_lod` model beyond this distance.
+const LANDMARK_LOD := 220.0
+## Tall landmarks switch later: metres of distance per metre of height.
+const LANDMARK_LOD_PER_M := 2.5
+## Energy of a landmark floodlight at full night.
+const FLOOD_ENERGY := 6.0
+var _floods: Dictionary = {}    ## id -> floodlights of a finished landmark model
+var _probes: Dictionary = {}    ## id -> ReflectionProbe over a landmark's reflecting pool
+## Landmark sites whose GLB model rises bottom-up: id -> [MeshInstance3D, model height].
+var _reveals: Dictionary = {}
 ## Services that keep their lights on in the evening when finished.
 const EVENING_LIT := ["tavern", "chapel", "town_hall", "healer", "shrine"]
 
@@ -76,7 +96,79 @@ func setup(w: World, t: ValleyTerrain) -> void:
 
 
 static func signature(st: Structure) -> String:
-	return "%s|%d|%d|%d|%d,%d|%d" % [st.type, st.stage, st.state, st.variant_seed, st.tile.x, st.tile.y, st.rotation]
+	var sig := "%s|%d|%d|%d|%d,%d|%d|%d|%d,%d" % [st.type, st.stage, st.state, st.variant_seed, st.tile.x, st.tile.y, st.rotation,
+		st.level, st.footprint.x, st.footprint.y]
+	var lots := lots_of(st)
+	if not lots.is_empty():
+		sig += "|" + str(lots)
+	if st.state == Structure.State.BUILDING and ViewCatalog.category_of(st.type) == "landmarks":
+		sig += "|R%d" % int(st.progress * 10.0)   # scaffolding steps around a rising model
+	return sig
+
+
+## Original lots of a joined home as Rect2i in the kit's local (unrotated)
+## tiles: from the SIM field `lots` ([[x, y, w, h], ...] in world tiles), or
+## Rect2i metadata set by tools; [] for a single lot.
+static func lots_of(st: Structure) -> Array:
+	var raw: Array = st.lots if not st.lots.is_empty() else st.get_meta("lots", [])
+	if raw.size() <= 1:
+		return []
+	var size := kit_size(st)
+	var c := Vector2(st.tile) + Vector2(st.footprint) * 0.5
+	var inv := Basis(Vector3.UP, -float(st.rotation) * PI * 0.5).inverse()
+	var out: Array = []
+	for l in raw:
+		if l is Rect2i:
+			out.append(l)
+			continue
+		if not (l is Array) or (l as Array).size() < 4:
+			continue
+		var a: Vector3 = inv * Vector3(float(l[0]) - c.x, 0.0, float(l[1]) - c.y)
+		var e: Vector3 = inv * Vector3(float(l[0]) + float(l[2]) - c.x, 0.0, float(l[1]) + float(l[3]) - c.y)
+		var mn := Vector2(minf(a.x, e.x), minf(a.z, e.z)) + Vector2(size) * 0.5
+		var mx := Vector2(maxf(a.x, e.x), maxf(a.z, e.z)) + Vector2(size) * 0.5
+		out.append(Rect2i(roundi(mn.x), roundi(mn.y), roundi(mx.x - mn.x), roundi(mx.y - mn.y)))
+	return out
+
+
+## Unrotated size in tiles the kit draws: the catalog size, except for homes
+## whose lot differs (upgrade in place keeps the lot; joined lots, plan §4).
+static func kit_size(st: Structure) -> Vector2i:
+	var cat := ViewCatalog.size_of(st.type)
+	if ViewCatalog.category_of(st.type) != "homes" or st.footprint.x * st.footprint.y <= 1:
+		return cat
+	return st.footprint if st.rotation % 2 == 0 else Vector2i(st.footprint.y, st.footprint.x)
+
+
+## Neighbour mask (E1 W2 S4 N8) of a networked structure (rail, power line,
+## avenue, monorail), -1 for others.
+func links_of(st: Structure) -> int:
+	if not ViewCatalog.LINKED.has(st.type):
+		return -1
+	var kinds: Array = ViewCatalog.LINKED[st.type]
+	var mask := 0
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for k in 4:
+		var n: Vector2i = st.tile + dirs[k]
+		if not world.in_bounds(n.x, n.y):
+			continue
+		var o := world.structure_at(n.x, n.y)
+		if o == null:
+			o = _structure_on(n)
+		if o != null and o.id != st.id and kinds.has(o.type):
+			mask |= 1 << k
+	return mask
+
+
+## Structure covering a tile when the world has no occupancy map (previews).
+func _structure_on(t: Vector2i) -> Structure:
+	if not world.occupancy.is_empty():
+		return null
+	for id in world.structures:
+		var o: Structure = world.structures[id]
+		if t.x >= o.tile.x and t.y >= o.tile.y and t.x < o.tile.x + o.footprint.x and t.y < o.tile.y + o.footprint.y:
+			return o
+	return null
 
 
 ## Brings the nodes in line with world.structures. `budget_ms` >= 0 spreads
@@ -87,11 +179,16 @@ func sync(budget_ms := -1.0) -> void:
 	var t0 := Time.get_ticks_usec()
 	var built := 0
 	_pending = false
+	_refresh_bridges()
 	var seen: Dictionary = {}
 	for id in world.structures:
 		var st: Structure = world.structures[id]
 		seen[id] = true
 		var sig := signature(st)
+		if _bridge_ctx.has(id):
+			sig += str((_bridge_ctx[id] as Dictionary)["key"])
+		elif ViewCatalog.LINKED.has(st.type):
+			sig += "|L%d" % links_of(st)
 		if _sigs.get(id, "") == sig:
 			continue
 		if budget_ms >= 0.0 and built > 0 and float(Time.get_ticks_usec() - t0) / 1000.0 >= budget_ms:
@@ -159,7 +256,7 @@ func node_for(id: int) -> Node3D:
 
 
 func _structure_transform(st: Structure) -> Transform3D:
-	var size := ViewCatalog.size_of(st.type)
+	var size := kit_size(st)
 	var fp := st.footprint
 	var cx := (float(st.tile.x) + float(fp.x) * 0.5) * World.TILE_SIZE
 	var cz := (float(st.tile.y) + float(fp.y) * 0.5) * World.TILE_SIZE
@@ -189,22 +286,187 @@ func _is_water(t: Vector2i) -> bool:
 	return world.in_bounds(t.x, t.y) and terrain.surface[world.index(t.x, t.y)] > 0.0
 
 
-func _is_road(t: Vector2i) -> bool:
-	for id in world.structures:
-		var st: Structure = world.structures[id]
-		if st.tile == t and ViewCatalog.is_road(st.type):
-			return true
-	return false
-
-
-## Walking height at a world position: terrain, or a bridge deck.
+## Walking height at a world position: terrain, a bridge deck, or a ramp from
+## a deck end down to the bank.
 func walk_height(x: float, z: float, ground: float) -> float:
 	if bridge_decks.is_empty():
 		return ground
-	var t := Vector2i(int(x / World.TILE_SIZE), int(z / World.TILE_SIZE))
+	var t := Vector2i(floori(x / World.TILE_SIZE), floori(z / World.TILE_SIZE))
 	if bridge_decks.has(t):
 		return maxf(ground, float(bridge_decks[t]))
-	return ground
+	var ramps: Variant = _ramps.get(t)
+	if ramps == null:
+		return ground
+	var fx := x / World.TILE_SIZE - float(t.x)
+	var fz := z / World.TILE_SIZE - float(t.y)
+	var h := ground
+	for r in (ramps as Array):
+		var d: Vector2i = r[0]
+		var into := fx if d.x > 0 else (1.0 - fx if d.x < 0 else (fz if d.y > 0 else 1.0 - fz))
+		into *= World.TILE_SIZE
+		if into < BuildingKit.BRIDGE_RAMP:
+			h = maxf(h, lerpf(float(r[1]), ground, into / BuildingKit.BRIDGE_RAMP))
+	return h
+
+
+# --- bridges (graphics.md §6) ------------------------------------------------------
+
+const _DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]   ## E, W, S, N
+
+
+## Drawn as a bridge: the `bridge` building (catalog on_water) or a road over water.
+func is_bridge(st: Structure) -> bool:
+	return ViewCatalog.is_bridge(st.type) or (ViewCatalog.is_road(st.type) and _is_water(st.tile))
+
+
+## Water surface under a bridge tile (world metres).
+func _bridge_surface(t: Vector2i) -> float:
+	var s := terrain.surface[world.index(t.x, t.y)]
+	return s if s > 0.0 else world.height[world.index(t.x, t.y)]
+
+
+## Neighbour code of tile `n` for a bridge next to it.
+func _side_code(n: Vector2i) -> int:
+	if _bridge_at.has(n):
+		return BuildingKit.SIDE_BRIDGE
+	if not world.in_bounds(n.x, n.y) or _is_water(n):
+		return BuildingKit.SIDE_WATER
+	return BuildingKit.SIDE_LAND
+
+
+## Ground height where a ramp from bridge tile `t` towards `d` meets the bank.
+func _bank_height(t: Vector2i, d: Vector2i) -> float:
+	var reach := World.TILE_SIZE * 0.5 + BuildingKit.BRIDGE_RAMP
+	var x := (float(t.x) + 0.5) * World.TILE_SIZE + float(d.x) * reach
+	var z := (float(t.y) + 0.5) * World.TILE_SIZE + float(d.y) * reach
+	return terrain.height_at(x, z)
+
+
+## Every bridge tile's neighbours (land, water, bridge), crossing axis, deck
+## height and look key; the walking heights (`bridge_decks`) and the ramps
+## onto the banks. Connected bridge tiles share one deck height and look.
+func _refresh_bridges() -> void:
+	_bridge_at.clear()
+	_bridge_ctx.clear()
+	bridge_decks.clear()
+	_ramps.clear()
+	for id in world.structures:
+		var st: Structure = world.structures[id]
+		if is_bridge(st):
+			_bridge_at[st.tile] = id
+	if _bridge_at.is_empty():
+		return
+	var tiles: Array = _bridge_at.keys()
+	tiles.sort()
+	# Sides and axis: the axis whose both ends reach land or bridge; ties keep
+	# the structure's rotation (0 east-west, 1 north-south).
+	var sides_of: Dictionary = {}
+	var along: Dictionary = {}
+	for t: Vector2i in tiles:
+		var st: Structure = world.structures[_bridge_at[t]]
+		var sides: Array[int] = []
+		for d in _DIRS:
+			sides.append(_side_code(t + d))
+		var ax := int(sides[0] != BuildingKit.SIDE_WATER) + int(sides[1] != BuildingKit.SIDE_WATER)
+		var az := int(sides[2] != BuildingKit.SIDE_WATER) + int(sides[3] != BuildingKit.SIDE_WATER)
+		sides_of[t] = sides
+		along[t] = ax > az or (ax == az and st.rotation % 2 == 0)
+	# Connected bridges: one deck (highest surface + clearance, at least the
+	# banks at its ends), one stone colour and colour variation.
+	var comp: Dictionary = {}
+	var comps: Array[Dictionary] = []
+	for t: Vector2i in tiles:
+		if comp.has(t):
+			continue
+		var idx := comps.size()
+		var group: Array[Vector2i] = [t]
+		comp[t] = idx
+		var head := 0
+		while head < group.size():
+			var q := group[head]
+			head += 1
+			for d in _DIRS:
+				var n := q + d
+				if _bridge_at.has(n) and not comp.has(n):
+					comp[n] = idx
+					group.append(n)
+		var surf := -INF
+		var bank := -INF
+		var first := 0
+		var anchor := t
+		for q in group:
+			surf = maxf(surf, _bridge_surface(q))
+			var qs: Array[int] = sides_of[q]
+			for k in 4:
+				if qs[k] == BuildingKit.SIDE_LAND:
+					bank = maxf(bank, _bank_height(q, _DIRS[k]))
+			var sid: int = _bridge_at[q]
+			if first == 0 or sid < first:
+				first = sid
+				anchor = q
+		var deck := surf + BuildingKit.BRIDGE_CLEARANCE
+		deck = maxf(deck, minf(bank + 0.05, surf + 3.0))
+		comps.append({"deck": deck, "seed": (world.structures[first] as Structure).variant_seed,
+			"anchor": Vector2((float(anchor.x) + 0.5) * World.TILE_SIZE, (float(anchor.y) + 0.5) * World.TILE_SIZE)})
+	for t: Vector2i in tiles:
+		var id: int = _bridge_at[t]
+		var st: Structure = world.structures[id]
+		var c: Dictionary = comps[comp[t]]
+		var sides: Array[int] = sides_of[t]
+		var along_x: bool = along[t]
+		var hi := t + (Vector2i(1, 0) if along_x else Vector2i(0, -1))
+		var pier_hi := not (_bridge_at.has(hi) and bool(along[hi]) == along_x)
+		var surf := _bridge_surface(t)
+		var deck: float = c["deck"]
+		var banks: Array[float] = []
+		var bank_cm: Array[int] = []
+		for k in 4:
+			var bh := _bank_height(t, _DIRS[k]) - surf if sides[k] == BuildingKit.SIDE_LAND else 0.0
+			banks.append(bh)
+			bank_cm.append(roundi(bh * 20.0))
+		var ruin := st.state == Structure.State.RUIN
+		bridge_decks[t] = surf + BuildingKit.bridge_walk_y(st.stage, deck - surf, ruin)
+		if st.stage >= 2 and not ruin:
+			# Ramps at the deck ends only (the banks along the crossing axis).
+			for k in ([0, 1] if along_x else [2, 3]):
+				if sides[k] == BuildingKit.SIDE_LAND:
+					var lt := t + _DIRS[k]
+					if not _ramps.has(lt):
+						_ramps[lt] = []
+					(_ramps[lt] as Array).append([_DIRS[k], deck])
+		_bridge_ctx[id] = {"sides": sides, "banks": banks, "along_x": along_x, "pier_hi": pier_hi, "surf": surf, "deck": deck,
+			"seed": c["seed"], "anchor": c["anchor"],
+			"key": "|b%s%s%s|%d|%d|%d|%s" % [str(sides), "x" if along_x else "z", "p" if pier_hi else "-", roundi(deck * 50.0),
+				roundi(surf * 50.0), int(c["seed"]), str(bank_cm)]}
+
+
+## A bridge tile (graphics.md §6): the shared stone bridge look, merged into
+## the building blocks once finished.
+func _build_bridge(st: Structure, node: Node3D) -> Node3D:
+	var bc: Dictionary = _bridge_ctx[st.id]
+	var surf: float = bc["surf"]
+	var xf := Transform3D(Basis.IDENTITY, Vector3(float(st.tile.x) * World.TILE_SIZE, surf, float(st.tile.y) * World.TILE_SIZE))
+	node.transform = xf
+	var bed := world.height[world.index(st.tile.x, st.tile.y)] - surf
+	var kit := BuildingKit.bridge(bool(bc["along_x"]), float(bc["deck"]) - surf, bed, int(bc["seed"]), {"sides": bc["sides"],
+		"banks": bc["banks"], "pier_hi": bc["pier_hi"], "stage": st.stage, "ruin": st.state == Structure.State.RUIN})
+	var mi := MeshInstance3D.new()
+	mi.mesh = kit["mesh"]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+	node.add_child(mi)
+	_meshes[st.id] = mi
+	mi.set_instance_shader_parameter("lit", float(lit_state.get(st.id, 1.0)))
+	if show_banners and st.state == Structure.State.BUILDING:
+		_add_banner(st, node, kit)
+	if merge_enabled and st.state != Structure.State.BUILDING:
+		_add_parts(st, node, mi, xf, false)
+		# One colour variation along the whole bridge.
+		var a: Vector2 = bc["anchor"]
+		_set_state(st.id, 2, a.x)
+		_set_state(st.id, 3, a.y)
+	_anchors[st.id] = [PackedVector3Array(), PackedVector3Array()]
+	return node
 
 
 func _near_water(st: Structure) -> bool:
@@ -219,34 +481,43 @@ func _build(st: Structure) -> Node3D:
 	var node := Node3D.new()
 	node.name = "S%d_%s" % [st.id, st.type]
 	add_child(node)
+	if _bridge_ctx.has(st.id):
+		return _build_bridge(st, node)
 	var xf := _structure_transform(st)
 	node.transform = xf
 	var kit: Dictionary
-	var road := ViewCatalog.is_road(st.type)
-	if road and _is_water(st.tile):
-		var deck := maxf(terrain.surface[world.index(st.tile.x, st.tile.y)], world.water_level) + 1.5
-		var along_x := _is_road(st.tile + Vector2i(1, 0)) or _is_road(st.tile + Vector2i(-1, 0))
-		kit = BuildingKit.bridge(along_x, deck - xf.origin.y, world.height_at(st.tile.x, st.tile.y) - xf.origin.y, st.variant_seed)
-		bridge_decks[st.tile] = deck
-		var bmi := MeshInstance3D.new()
-		bmi.mesh = kit["mesh"]
-		node.add_child(bmi)
-		_anchors[st.id] = [PackedVector3Array(), PackedVector3Array()]
-		return node
-	elif road:
+	# Network tiles (avenues too) are drawn like buildings: their look depends
+	# on the neighbours and they stay visible at any distance.
+	var road := ViewCatalog.is_road(st.type) and not ViewCatalog.LINKED.has(st.type)
+	if road:
 		var key := "%s|%d" % [st.type, st.variant_seed & 7]
 		if not _road_cache.has(key):
-			_road_cache[key] = BuildingKit.build(st.type, 3, st.variant_seed & 7)
+			_road_cache[key] = BuildingKit.build(ViewCatalog.model_id(st.type), 3, st.variant_seed & 7)
 		kit = _road_cache[key]
 	else:
 		var fenced := (st.type == "farm_field" or st.type == "garden") and ViewModels.has("fence")
 		var opts := {"near_water": _near_water(st) if st.type == "mill_bakery" else false, "ruin": st.state == Structure.State.RUIN,
-			"no_fence": fenced and st.stage >= 1}
+			"no_fence": fenced and st.stage >= 1, "level": st.level}
+		var ks := kit_size(st)
+		if ks != ViewCatalog.size_of(st.type):
+			opts["size"] = ks
+		var lots := lots_of(st)
+		if not lots.is_empty():
+			opts["lots"] = lots
+		if ViewCatalog.LINKED.has(st.type):
+			opts["links"] = links_of(st)
+		var lm := _landmark_model(st)
+		if not lm.is_empty():
+			opts["model_height"] = lm["height"]
+			opts["progress"] = st.progress
+			if lm.has("summit"):
+				opts["summit"] = lm["summit"]
+				opts["summit_r"] = lm["summit_r"]
 		var model := _model_for(st)
 		if model != "":
 			kit = _model_kit(st, model)
 		else:
-			kit = BuildingKit.build(st.type, st.stage, st.variant_seed, opts)
+			kit = BuildingKit.build(ViewCatalog.model_id(st.type), st.stage, st.variant_seed, opts)
 		if fenced and st.stage >= 1:
 			_add_model_fence(st, node, xf)
 	var mesh: ArrayMesh = kit["mesh"]
@@ -261,10 +532,24 @@ func _build(st: Structure) -> Node3D:
 		mi.visibility_range_end = 90.0
 	node.add_child(mi)
 	_meshes[st.id] = mi
+	var detail: Variant = kit.get("detail")
+	if detail is ArrayMesh:
+		var dm := MeshInstance3D.new()
+		dm.name = "Detail"
+		dm.mesh = detail
+		dm.visibility_range_end = DETAIL_RANGE
+		dm.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		mi.add_child(dm)
+		dm.set_instance_shader_parameter("lit", float(lit_state.get(st.id, 1.0)))
 	mi.set_instance_shader_parameter("lit", float(lit_state.get(st.id, 1.0)))
 	if show_banners and st.state == Structure.State.BUILDING and not road:
 		_add_banner(st, node, kit)
-	if merge_enabled and st.state != Structure.State.BUILDING:
+	var landmark := _add_landmark_model(st, node)
+	if st.state == Structure.State.DONE:
+		_add_pool_probe(st, node)
+		if not landmark and bool(ViewCatalog.landmark_shape(st.type).get("floods", false)):
+			_add_floodlights(st, node, float(kit["height"]))
+	if merge_enabled and st.state != Structure.State.BUILDING and not landmark:
 		_add_parts(st, node, mi, xf, road)
 	var wl := PackedVector3Array()
 	for p in (kit["lights"] as PackedVector3Array):
@@ -283,6 +568,149 @@ func _build(st: Structure) -> Node3D:
 		node.add_child(sp)
 		_spinners.append({"node": sp, "axis": s["axis"], "speed": s["speed"]})
 	return node
+
+
+## The GLB model of a landmark id ({} when there is none: the KitLandmarks
+## stand-in draws it; {} while only staked out).
+func _landmark_model(st: Structure) -> Dictionary:
+	if not (ViewCatalog.category_of(st.type) == "landmarks") and not KitLandmarks.IDS.has(st.type):
+		return {}
+	if st.state == Structure.State.RUIN or not ViewCatalog.landmark_uses_glb(st.type) or not LandmarkModels.has_model(st.type):
+		return {}
+	if st.stage < 1:
+		# Staked out: build the model in the background until it rises.
+		LandmarkModels.warm(st.type, kit_size(st))
+		return {}
+	return LandmarkModels.get_model(st.type, kit_size(st))
+
+
+## Adds the landmark's model under `node`: the finished model (and its far
+## LOD), or while it is built the reveal variant rising with the progress.
+## True when a model was added (the node stays out of the merged blocks).
+func _add_landmark_model(st: Structure, node: Node3D) -> bool:
+	_reveals.erase(st.id)
+	var lm := _landmark_model(st)
+	if lm.is_empty() or st.stage < 1:
+		return false
+	var mi := MeshInstance3D.new()
+	mi.name = "Model"
+	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+	if st.state == Structure.State.BUILDING:
+		mi.mesh = LandmarkModels.reveal_mesh(st.type, kit_size(st))
+		node.add_child(mi)
+		var h := float(lm["height"])
+		mi.set_instance_shader_parameter("reveal_y", h * KitLandmarks.reveal_share(st.progress))
+		_reveals[st.id] = [mi, h]
+		return true
+	mi.mesh = lm["mesh"]
+	node.add_child(mi)
+	# Floodlights wash the model (a hybrid's mountain, not its needle).
+	_add_floodlights(st, node, float(lm.get("base_height", lm["height"])))
+	var lod: Variant = lm.get("lod")
+	if lod is ArrayMesh:
+		# Tall landmarks keep the full model farther out; the far LOD has no
+		# end, so the Sky Spire stays on the skyline across the valley.
+		var at := landmark_lod_at(float(lm["height"]))
+		mi.visibility_range_end = at
+		var far := MeshInstance3D.new()
+		far.name = "ModelLod"
+		far.mesh = lod
+		far.visibility_range_begin = at
+		far.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		node.add_child(far)
+	return true
+
+
+## Two warm spotlights at the street front wash a finished landmark model
+## at night (the model has no lit windows of its own), reaching its top.
+func _add_floodlights(st: Structure, node: Node3D, h: float) -> void:
+	var sz := kit_size(st)
+	var w := float(sz.x) * World.TILE_SIZE
+	var d := float(sz.y) * World.TILE_SIZE
+	var aim := Vector3(w * 0.5, h * 0.5, d * 0.5)
+	var lamps: Array = []
+	for side in [-1.0, 1.0]:
+		var sp := SpotLight3D.new()
+		sp.name = "Flood%d" % lamps.size()
+		var pos := Vector3(w * 0.5 + side * w * 0.3, 0.3, d + 1.2 + h * 0.08)
+		sp.transform = Transform3D(Basis.looking_at(aim - pos, Vector3.UP), pos)
+		sp.spot_range = pos.distance_to(Vector3(w * 0.5, h, d * 0.5)) * 1.1
+		sp.spot_angle = clampf(rad_to_deg(atan2(maxf(w, h * 0.9) * 0.6, pos.distance_to(aim))), 12.0, 50.0)
+		sp.spot_attenuation = 0.6
+		sp.light_color = Color(1.0, 0.86, 0.66)
+		sp.shadow_enabled = false
+		sp.light_specular = 0.2
+		sp.visible = false
+		node.add_child(sp)
+		lamps.append(sp)
+	_floods[st.id] = lamps
+
+
+## A reflection probe over the reflecting pool of "palace" grounds (over
+## the whole lot for the "moat"), so the water mirrors the landmark and the
+## sky (captured once, again when the light changes: see set_night).
+func _add_pool_probe(st: Structure, node: Node3D) -> void:
+	var g: Dictionary = ViewCatalog.landmark_shape(st.type).get("grounds", {})
+	var style := str(g.get("style", ""))
+	if style != "palace" and style != "moat":
+		return
+	var sz := kit_size(st)
+	var w := float(sz.x) * World.TILE_SIZE
+	var d := float(sz.y) * World.TILE_SIZE
+	var glb := ViewCatalog.landmark_uses_glb(st.type) and LandmarkModels.has_model(st.type)
+	var pool := Rect2(0.0, 0.0, w, d)
+	if style == "palace":
+		pool = KitGrounds.pool_rect(w, d, ViewCatalog.landmark_area(st.type, w, d), glb)
+	var probe := ReflectionProbe.new()
+	probe.name = "PoolProbe"
+	probe.position = Vector3(pool.get_center().x, 0.6, pool.get_center().y)
+	probe.size = Vector3(pool.size.x + 1.0, 2.0, pool.size.y + 1.0)
+	probe.box_projection = false
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.max_distance = 120.0
+	probe.mesh_lod_threshold = 4.0
+	probe.set_meta("night", -1.0)
+	node.add_child(probe)
+	_probes[st.id] = probe
+
+
+## Night (0..1) for the landmark floodlights and pool reflections.
+func set_night(night: float) -> void:
+	for id in _probes.keys():
+		var probe: Variant = _probes[id]
+		if not is_instance_valid(probe) or (probe as Node).is_queued_for_deletion():
+			_probes.erase(id)
+			continue
+		var p := probe as ReflectionProbe
+		if absf(float(p.get_meta("night")) - night) > 0.2 or (night <= 0.01) != (float(p.get_meta("night")) <= 0.01):
+			# A nudge re-captures an UPDATE_ONCE probe.
+			p.set_meta("night", night)
+			p.position.y = 0.6 if p.position.y > 0.6005 else 0.601
+	for id in _floods.keys():
+		for sp: Variant in _floods[id]:
+			if not is_instance_valid(sp) or (sp as Node).is_queued_for_deletion():
+				_floods.erase(id)
+				break
+			(sp as SpotLight3D).visible = night > 0.05
+			(sp as SpotLight3D).light_energy = FLOOD_ENERGY * night
+
+
+## Distance at which a landmark model of `height` metres switches to its
+## far LOD.
+static func landmark_lod_at(height: float) -> float:
+	return maxf(LANDMARK_LOD, height * LANDMARK_LOD_PER_M)
+
+
+## Moves the cut of rising landmark models to the current progress.
+func _update_reveals() -> void:
+	for id in _reveals.keys():
+		var r: Array = _reveals[id]
+		var st: Structure = world.structures.get(id)
+		var mi: MeshInstance3D = r[0]
+		if st == null or not is_instance_valid(mi):
+			_reveals.erase(id)
+			continue
+		mi.set_instance_shader_parameter("reveal_y", float(r[1]) * KitLandmarks.reveal_share(st.progress))
 
 
 ## Offsets every vertex so the mesh follows the terrain under it.
@@ -427,11 +855,13 @@ func update_occupancy(hour: float) -> void:
 	for id in world.structures:
 		var st: Structure = world.structures[id]
 		var v := 0.0
-		if st.stage >= 3:
+		if st.stage >= 3 and force_lit:
+			v = 1.0
+		elif st.stage >= 3:
 			var cat := ViewCatalog.category_of(st.type)
 			if cat == "homes":
 				v = 1.0 if (home_awake.has(id) or (home_any.has(id) and not late)) else 0.0
-			elif EVENING_LIT.has(st.type):
+			elif EVENING_LIT.has(st.type) or cat == "landmarks":
 				v = 1.0 if (not late or busy.has(id)) else 0.0
 			else:
 				v = 1.0 if busy.has(id) else 0.0
@@ -444,6 +874,7 @@ func update_occupancy(hour: float) -> void:
 			_set_state(id, 0, v)
 	if changed:
 		_rebuild_light_lists()
+	_update_reveals()
 	_update_banners()
 	_flush_state()
 
@@ -465,7 +896,7 @@ func _add_banner(st: Structure, node: Node3D, kit: Dictionary) -> void:
 		_banner_mat.vertex_color_use_as_albedo = true
 		_banner_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_banner_mat.roughness = 0.9
-	var size := ViewCatalog.size_of(st.type)
+	var size := kit_size(st)
 	var root := Node3D.new()
 	root.name = "Banner"
 	# Front-left corner of the plot, a little taller than the site.
@@ -603,8 +1034,12 @@ func _add_parts(st: Structure, node: Node3D, mi: MeshInstance3D, xf: Transform3D
 			var f := c as MeshInstance3D
 			multi.append([f.mesh, xf * f.transform])
 			solo.append(f)
-	var key := block_key(xf * Vector3(float(ViewCatalog.size_of(st.type).x), 0.0, float(ViewCatalog.size_of(st.type).y)), road)
-	_parts[st.id] = {"mesh": [[mi.mesh, xf]], "multi": multi, "key": key}
+	var key := block_key(xf * Vector3(float(kit_size(st).x), 0.0, float(kit_size(st).y)), road)
+	var detail: Array = []
+	var dm := mi.get_node_or_null("Detail") as MeshInstance3D
+	if dm != null:
+		detail.append([dm.mesh, xf])
+	_parts[st.id] = {"mesh": [[mi.mesh, xf]], "multi": multi, "key": key, "detail": detail}
 	_solo[st.id] = solo
 	if not _key_ids.has(key):
 		_key_ids[key] = {}
@@ -645,7 +1080,7 @@ func process_merge(budget_ms: float) -> bool:
 			_dirty.erase(key)
 			var ids: Array = (_key_ids.get(key, {}) as Dictionary).keys()
 			ids.sort()
-			_job = {"key": key, "ids": ids, "i": 0, "groups": {}, "multi": {}, "used": {}}
+			_job = {"key": key, "ids": ids, "i": 0, "groups": {}, "dgroups": {}, "multi": {}, "used": {}}
 		if budget_ms >= 0.0 and steps > 0 and float(Time.get_ticks_usec() - t0) / 1000.0 >= budget_ms:
 			break
 		var ids: Array = _job["ids"]
@@ -778,6 +1213,20 @@ func _append_parts(id: int) -> void:
 			if not groups.has(mat):
 				groups[mat] = Group.new()
 			(groups[mat] as Group).add(arr, xf, nb, slot)
+	var dgroups: Dictionary = _job["dgroups"]
+	var to_block := Transform3D(Basis.IDENTITY, -_block_origin(_job["key"]))
+	for pair in (parts.get("detail", []) as Array):
+		var mesh: Mesh = pair[0]
+		var xf: Transform3D = to_block * (pair[1] as Transform3D)
+		var nb := Transform3D(xf.basis.inverse().transposed(), Vector3.ZERO)
+		for si in mesh.get_surface_count():
+			var arr := mesh.surface_get_arrays(si)
+			if (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+				continue
+			var mat := mesh.surface_get_material(si)
+			if not dgroups.has(mat):
+				dgroups[mat] = Group.new()
+			(dgroups[mat] as Group).add(arr, xf, nb, slot)
 	var multi: Dictionary = _job["multi"]
 	for pair in (parts["multi"] as Array):
 		var mesh: Mesh = pair[0]
@@ -811,6 +1260,24 @@ func _commit_job() -> void:
 			mi.visibility_range_end = ROAD_RANGE
 		add_child(mi)
 		made.append(mi)
+	var dgroups: Dictionary = _job["dgroups"]
+	if not dgroups.is_empty():
+		var dmesh := ArrayMesh.new()
+		var dflags := Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		for mat in dgroups:
+			dmesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, (dgroups[mat] as Group).arrays(), [], {}, dflags)
+			var sm := mat as Material
+			dmesh.surface_set_material(dmesh.get_surface_count() - 1, sm)
+			_bind_state(sm)
+		var dmi := MeshInstance3D.new()
+		dmi.name = "Block%d_%d_detail" % [key.x, key.y]
+		dmi.mesh = dmesh
+		dmi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+		dmi.visibility_range_end = DETAIL_RANGE
+		# Placed at the block centre: the visibility range is measured from it.
+		dmi.position = _block_origin(key)
+		add_child(dmi)
+		made.append(dmi)
 	var multi: Dictionary = _job["multi"]
 	for m in multi:
 		var xforms: Array = multi[m]
@@ -840,6 +1307,12 @@ func _commit_job() -> void:
 			_meshes.erase(id)
 	_block_parts[key] = used
 	_job = {}
+
+
+## Centre of a building block on the ground plane (metres).
+static func _block_origin(key: Vector3i) -> Vector3:
+	var size := ROAD_BLOCK if key.z == 1 else BLOCK
+	return Vector3((float(key.x) + 0.5) * size, 0.0, (float(key.y) + 0.5) * size)
 
 
 ## Building-shader materials read the per-building state from the data texture.
@@ -910,6 +1383,6 @@ func _flush_state() -> void:
 func instance_count() -> int:
 	var n := 0
 	for c in find_children("*", "GeometryInstance3D", true, false):
-		if not c.is_queued_for_deletion():
+		if not c.is_queued_for_deletion() and not c.get_parent().is_queued_for_deletion():
 			n += 1
 	return n

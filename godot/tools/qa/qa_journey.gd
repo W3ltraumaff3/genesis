@@ -119,7 +119,7 @@ func run() -> void:
 		await d.measure("hamlet 5x", 8.0)
 	await _tour("hamlet")
 
-	# Autoplay to Village and Town (the bot plays through Net like the UI).
+	# Autoplay to the village and the market town (the bot plays through Net like the UI).
 	d.set_stage("to village")
 	d.set_bot("greedy")
 	d._turbo_ms = float(d.opt("turbo_ms", "18"))
@@ -137,9 +137,10 @@ func run() -> void:
 	d.set_stage("to town")
 	d.set_bot("greedy")
 	d._turbo_ms = float(d.opt("turbo_ms", "18"))
-	var town := await d.until(func() -> bool: return d.my_town().tier >= Town.Tier.TOWN, float(d.opt("town_timeout", "1500")), "town tier")
+	# Ten stages (plans/PROGRESSION_PLAN.md): the journey plays on to the market town (stage 4).
+	var town := await d.until(func() -> bool: return d.my_town().tier >= Town.Tier.MARKET_TOWN, float(d.opt("town_timeout", "1500")), "market town stage")
 	if town:
-		d.note("town on day %.1f, pop %d" % [float(d.world().tick) / World.TICKS_PER_DAY, d.my_town().population])
+		d.note("market town on day %.1f, pop %d" % [float(d.world().tick) / World.TICKS_PER_DAY, d.my_town().population])
 	d._turbo_ms = 0.0
 	await d.frames(20)
 	await _perf_town()
@@ -226,14 +227,19 @@ func _answer_settlers(accept: bool, timeout_s: float) -> bool:
 	return ok
 
 
-## Opens Miracles (F), the Prayers tab, and answers the first real petition.
+## Opens Miracles (F), the Prayers tab, and answers the first real petition
+## a miracle can answer (prayers for a home are answered by building).
 func _answer_prayer(timeout_s: float) -> bool:
 	var u := d.ui()
 	var got := await d.until(func() -> bool:
-		for pt in d.ui().powers.petitions(d.world()):
-			if not bool(pt["derived"]):
+		var w := d.world()
+		for pt in d.ui().powers.petitions(w):
+			if bool(pt["derived"]):
+				continue
+			var plan := MiracleTargets.petition_plan(w, d.local_player(), d.ui().town_id, d.ui().powers._sim_petition(w, pt))
+			if not bool(plan["deed"]):
 				return true
-		return false, timeout_s, "a petition")
+		return false, timeout_s, "a prayer a miracle can answer")
 	if not got:
 		return false
 	await d.key(KEY_SPACE)
@@ -260,6 +266,7 @@ func _answer_prayer(timeout_s: float) -> bool:
 		d.issue("no Answer button in the prayers tab")
 	else:
 		ok = await d.click(btn, "Answer prayer")
+		await QaTutorial.pick_first_choice(d, u.powers)
 		await d.frames(10)
 		d.note("prayer answered: faith %.0f -> %.0f" % [faith_before, float(d.ui().summary().get("faith", 0.0))])
 	await d.key(KEY_F)
@@ -505,6 +512,9 @@ func _miracles() -> void:
 				await d.shot("power_" + id)
 			await d.mouse_click(sp)
 			await d.frames(4)
+			# Second targets (partner, workplace) come from a list now (ui.md §10).
+			if u.powers.choice_menu.visible:
+				await QaTutorial.pick_first_choice(d, u.powers)
 		await d.key(KEY_SPACE)
 		await d.frames(20)
 		await d.key(KEY_SPACE)

@@ -115,7 +115,13 @@ func _run() -> void:
 		rig = _fallback_backdrop(w)
 	ui = (load("res://src/ui/game_ui.tscn") as PackedScene).instantiate() as GameUi
 	ui.bind_game(game)
-	root.add_child(ui)
+	# Like main.gd: the HUD sits on its own canvas layer above the valley's
+	# speech bubbles (layer 1).
+	var hud_layer := CanvasLayer.new()
+	hud_layer.name = "HudRoot"
+	hud_layer.layer = 10
+	root.add_child(hud_layer)
+	hud_layer.add_child(ui)
 	ui.tutorial.persist = false
 	_look_at(Vector2(t.center) + Vector2(0, 4), 80.0)
 	await _frames(40)
@@ -439,7 +445,8 @@ func _scenes(w: World, t: Town) -> void:
 	ui.help.open()
 	await _shot("19_help")
 	ui.help.visible = false
-	# 13. Toasts while the register is open stay below its title bar.
+	# 13. Toasts while the register is open stay below its title bar, tabs and
+	# filter pills.
 	ui.toggle_register(0)
 	ui.toast(tr("Saved Meadowbrook"), "ok")
 	ui.toast(tr("Not enough wood: the cart needs 30"), "error")
@@ -465,6 +472,202 @@ func _scenes(w: World, t: Town) -> void:
 			if c is ConfirmationDialog:
 				c.queue_free()
 	ui.world_map.close()
+	# 15. Miracles on a person picked in the register, and the partner chooser.
+	await _miracle_target_shots(w, t)
+	# 16. Living villagers: a prayer answered from the Prayers tab, dreams, bubbles.
+	await _living_shots(w, t)
+	# 17. Every build bar category, scrolled end to end (cropped to the bar).
+	await _build_bar_shots(t)
+
+
+func _miracle_target_shots(w: World, t: Town) -> void:
+	if not only.is_empty() and not only.has("22") and not only.has("23") and not only.has("24"):
+		return
+	var single := 0
+	for pid in SimTowns.residents(w, t.id):
+		if SimSocial.can_court(w, w.people[pid]) and MiracleTargets.nudge_partners(w, w.people[pid]).size() >= 2:
+			single = pid
+			break
+	if single == 0:
+		# Newcomers looking for love, so the chooser has choices.
+		var hh := SimPeople.create_household(w, t, "Ashdown")
+		single = SimPeople.create(w, t, hh, Person.Sex.FEMALE, 24.0, t.center).id
+		for k in 3:
+			var hk := SimPeople.create_household(w, t, ["Brook", "Cole", "Marsh"][k])
+			var q := SimPeople.create(w, t, hk, Person.Sex.MALE, 22.0 + k * 5.0, t.center)
+			SimEcon.add_affection(w, w.people[single], q, 10.0 + 20.0 * k)
+		w.mark_people_changed()
+	w.faith_pools[ui.player_id()] = maxf(200.0, SimFaith.pool(w, ui.player_id()))
+	ui.powers.open_for(single)
+	await _shot("22_miracles_target")
+	ui.powers.use("nudge")
+	await _frames(4)
+	await _shot("23_miracles_choice")
+	ui.powers.choice_menu.hide()
+	ui.powers.visible = false
+	# The register: Single filter, a faith button on every row.
+	ui.toggle_register(0)
+	ui.register.people.filter = "single"
+	(ui.register.people._filter_btns["single"] as Button).button_pressed = true
+	ui.register.people.rebuild()
+	await _shot("24_register_single")
+	ui.register.people.filter = "all"
+	ui.register.close()
+
+
+func _living_shots(w: World, t: Town) -> void:
+	if not only.is_empty() and not only.has("25") and not only.has("26") and not only.has("27") and not only.has("28") \
+			and not only.has("29") and not only.has("30"):
+		return
+	w.faith_pools[ui.player_id()] = maxf(300.0, SimFaith.pool(w, ui.player_id()))
+	# A lonely single prays for a partner; a feuding elder and a sick child's mother pray too.
+	var hh := SimPeople.create_household(w, t, "Larkin")
+	var lonely := SimPeople.create(w, t, hh, Person.Sex.FEMALE, 27.0, t.center)
+	lonely.needs["social"] = 25.0
+	for k in 2:
+		var hk := SimPeople.create_household(w, t, ["Wrenley", "Finchley"][k])
+		var q := SimPeople.create(w, t, hk, Person.Sex.MALE, 26.0 + k * 4.0, t.center)
+		SimEcon.add_affection(w, lonely, q, 35.0 - 15.0 * k)
+	w.mark_people_changed()
+	for c: Array in SimFaith.candidates(w, t):
+		if str(c[0]) == "partner" and int(c[1]) == lonely.id:
+			SimFaith.add_petition(w, t, "partner", lonely.id, lonely.household_id, str(c[3]), c[4])
+	var added := 0
+	for c: Array in SimFaith.candidates(w, t):
+		if added < 2 and str(c[0]) in ["heal", "work", "feud", "grief", "child", "inspire"] and not SimPetitions.has_open(t, c):
+			SimFaith.add_petition(w, t, str(c[0]), int(c[1]), int(c[2]), str(c[3]), c[4])
+			added += 1
+	# Dreams for a few people so the register column has something to show.
+	var shown := 0
+	for pid in SimTowns.residents(w, t.id):
+		var p: Person = w.people[pid]
+		if shown < 12 and p.stage >= Person.Stage.ADULT and not SimLifeGoals.has_goal(p):
+			if not SimLifeGoals.offer(w, p).is_empty():
+				SimLifeGoals.choose(w, p, SimLifeGoals.utility_pick(p), "sim")
+				shown += 1
+	SimLifeGoals.offer(w, lonely)
+	SimLifeGoals.choose(w, lonely, "marry", "ai")
+	# 25: the Prayers tab.
+	ui.powers.visible = true
+	ui.powers._tab_prayers.button_pressed = true
+	ui.powers._tab_prayers.pressed.emit()
+	ui.powers._sig = ""
+	await _shot("25_prayers_answer")
+	# 26: Answer opens Nudge hearts with the suggested partner first.
+	for pe in t.petitions:
+		if str(pe["kind"]) == "partner" and str(pe["state"]) == "open":
+			ui.powers.answer_prayer(int(pe["id"]))
+	await _frames(4)
+	await _shot("26_prayer_answer_choice")
+	if ui.powers.choice_menu.visible:
+		ui.powers.choose(0)
+		game.call("apply_pending")
+	ui.powers._tab_prayers.button_pressed = true
+	ui.powers._tab_prayers.pressed.emit()
+	ui.powers._sig = ""
+	await _frames(4)
+	var sc := ui.powers._prayers_box.get_parent() as ScrollContainer
+	if sc != null:
+		sc.scroll_vertical = int(sc.get_v_scroll_bar().max_value)
+	await _shot("27_prayer_thanks")
+	ui.powers.visible = false
+	# 28: dreams in the register and the inspector.
+	ui.toggle_register(0)
+	ui.register.people.rebuild()
+	await _shot("28_register_dreams")
+	ui.register.close()
+	ui.select_person(lonely.id, false)
+	ui.inspector.refresh()
+	await _shot("29_inspector_dream")
+	# 30: bubbles: a little crowd chatting near the centre, close up.
+	var spot := Vector2(t.center) + Vector2(3, 6)
+	var crowd: Array[Person] = []
+	for pid in SimTowns.residents(w, t.id):
+		var p: Person = w.people[pid]
+		if crowd.size() < 6 and p.stage >= Person.Stage.TEEN and p.alive:
+			crowd.append(p)
+	for k in crowd.size():
+		var p := crowd[k]
+		p.steps.clear()
+		p.inside = 0
+		p.action = "socialize"
+		p.anim = "talk"
+		p.activity = "Chatting"
+		p.pos = spot + Vector2(float(k % 3) * 1.6, float(k / 3) * 1.8)
+		p.prev_pos = p.pos
+	if crowd.size() >= 2:
+		SimEcon.add_affection(w, crowd[0], crowd[1], 45.0)
+	if crowd.size() >= 5:
+		SimEvents.add(w, "petition_answered", t.id, "%s thanks the god: \"You heard me! Thank you, holy one.\"" % SimEvents.full_name(crowd[4]),
+			[crowd[4].id], [], {"thanks": "You heard me! Thank you, holy one.", "kind": "inspire", "state": "answered"})
+	ui.inspector.visible = false
+	_look_at(spot + Vector2(1.5, 1), 26.0)
+	await _frames(60)
+	var vb: ValleyBubbles = null
+	for n in root.find_children("Bubbles", "ValleyBubbles", true, false):
+		vb = n
+	# Bubbles live 5-7 s and a person waits 25 s to speak again: on a slow
+	# machine a fixed frame count can land in a gap, so wait for them.
+	for i in 40:
+		if vb == null or vb.shown() >= 2:
+			break
+		await _frames(15)
+	if vb != null:
+		var vis := (vb.people.visible_people(ValleyBubbles.MAX_DIST, root.get_camera_3d()) as Dictionary) if vb.people != null else {}
+		print("bubbles: shown %d, active %d, visible people %d, enabled %s" % [vb.shown(), vb.picker.active.size(), vis.size(), vb.enabled])
+	await _shot("30_bubbles")
+
+
+## 31_build_<category>_<n>: the build bar of every category, page by page,
+## at a mid-game stage (some cards open, later ones locked), cropped to the
+## bar so all cards of all stages can be reviewed at once.
+func _build_bar_shots(t: Town) -> void:
+	if not only.is_empty() and not only.has("31"):
+		return
+	var keep := t.tier
+	t.tier = Town.Tier.CITY
+	for cat in BuildBar.CATEGORIES:
+		ui.build_bar.set_category(cat)
+		ui.build_bar.refresh()
+		await _frames(4)
+		var sc: ScrollContainer = ui.build_bar._scroll
+		var page := maxf(sc.size.x - 60.0, 200.0)
+		var total := float(ui.build_bar._items.get_combined_minimum_size().x)
+		var k := 0
+		var pos := 0.0
+		while true:
+			sc.scroll_horizontal = int(pos)
+			await _frames(4)
+			var name := "31_build_%s_%d" % [cat, k]
+			_check_onscreen(name)
+			_check_cards(name)
+			if DisplayServer.get_name() != "headless":
+				var img := root.get_texture().get_image()
+				var r := Rect2i(ui.build_bar.get_global_rect().grow(8.0)).intersection(Rect2i(Vector2i.ZERO, img.get_size()))
+				img.get_region(r).save_jpg(out_dir.path_join("game_" + name + suffix + ".jpg"), 0.9)
+			print("shot ", name)
+			k += 1
+			pos += page
+			if pos >= total - sc.size.x + page or k > 12:
+				break
+	t.tier = keep
+	ui.build_bar.set_category("homes")
+
+
+## Card contents that do not fit their card (names may trim, costs must not).
+func _check_cards(shot: String) -> void:
+	for id in ui.build_bar._item_btns:
+		var btn: Button = ui.build_bar._item_btns[id]["button"]
+		var v := btn.get_child(0) as Control
+		var need := v.get_combined_minimum_size()
+		if need.x > btn.size.x - 11.0 or need.y > btn.size.y - 11.0:
+			print("OFFSCREEN ", shot, " card ", id, " content ", need, " card ", btn.size)
+			offscreen += 1
+	for g in ui.build_bar._items.get_children():
+		var head := (g as Control).find_children("*", "Label", true, false)
+		if not head.is_empty() and (head[0] as Label).get_line_count() > 1:
+			print("OFFSCREEN ", shot, " stage header wraps ", (head[0] as Label).text)
+			offscreen += 1
 
 
 func _pick_adult(w: World, t: Town) -> int:

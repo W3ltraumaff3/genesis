@@ -2,17 +2,26 @@ class_name PeopleTab
 extends VBoxContainer
 ## Register, People tab: sortable, filterable table with portrait, name,
 ## age and stage, household, home, job, happiness bar, top need and status
-## icons. Quick filters: needs attention, unemployed, children, elders,
-## leaving, by town, plus a name search. Click a row to focus the camera and
-## open the inspector; double-click to follow.
+## icons, and their dream (life goal, faith_and_goals.md §8). Quick filters: needs attention, unemployed, children, elders,
+## leaving, single (free to court), feuding, by town, plus a name search.
+## With "All towns" a Town column names each person's town (ui.md §11c).
+## Click a row to focus the camera and open the inspector; double-click to
+## follow; the row's sparkle button opens Miracles with them as the target.
 
-enum Col { NAME, AGE, HOUSEHOLD, HOME, JOB, HAPPY, NEED, STATUS }
-const TITLES: Array[String] = ["Name", "Age", "Household", "Home", "Job", "Happiness", "Top need", "Status"]
-const FILTERS: Array[String] = ["all", "attention", "unemployed", "children", "elders", "leaving"]
+## TOWN is last: the tree only has it while "All towns" is picked.
+enum Col { NAME, AGE, HOUSEHOLD, HOME, JOB, HAPPY, NEED, STATUS, GOAL, TOWN }
+const TITLES: Array[String] = ["Name", "Age", "Household", "Home", "Job", "Happiness", "Top need", "Status", "Dream",
+	"Town"]
+const FILTERS: Array[String] = ["all", "attention", "unemployed", "children", "elders", "leaving", "single", "feuding"]
 const FILTER_NAMES := {
 	"all": "Everyone", "attention": "Needs attention", "unemployed": "Unemployed", "children": "Children",
-	"elders": "Elders", "leaving": "Leaving",
+	"elders": "Elders", "leaving": "Leaving", "single": "Single", "feuding": "Feuding",
 }
+const FILTER_TIPS := {
+	"single": "Free to court: Nudge hearts can match them", "feuding": "Their family is in a feud: Mediate can end it",
+}
+## Row button: open Miracles with this person as the target.
+const BTN_MIRACLES := 1
 
 var ui: GameUi
 var tree: Tree
@@ -42,6 +51,7 @@ func _ready() -> void:
 		b.button_group = group
 		b.focus_mode = Control.FOCUS_NONE
 		b.text = tr(str(FILTER_NAMES[f]))
+		b.tooltip_text = tr(str(FILTER_TIPS.get(f, "")))
 		b.button_pressed = f == filter
 		b.add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
 		b.pressed.connect(func() -> void:
@@ -51,7 +61,8 @@ func _ready() -> void:
 		bar.add_child(b)
 	bar.add_child(GameUiStyle.spacer())
 	_town_opt = OptionButton.new()
-	_town_opt.focus_mode = Control.FOCUS_NONE
+	_town_opt.name = "TownFilter"
+	_town_opt.focus_mode = Control.FOCUS_ALL
 	_town_opt.add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
 	_town_opt.item_selected.connect(func(i: int) -> void:
 		town_filter = _town_opt.get_item_id(i)
@@ -93,9 +104,12 @@ func _ready() -> void:
 	tree.set_column_custom_minimum_width(Col.NEED, 120)
 	tree.set_column_expand(Col.STATUS, false)
 	tree.set_column_custom_minimum_width(Col.STATUS, 130)
+	tree.columns = column_count()
+	tree.set_column_expand_ratio(Col.GOAL, 3)
 	tree.column_title_clicked.connect(_on_title_clicked)
 	tree.item_selected.connect(_on_selected)
 	tree.item_activated.connect(_on_activated)
+	tree.button_clicked.connect(_on_button)
 	add_child(tree)
 	_count = GameUiStyle.label("", "Caption")
 	add_child(_count)
@@ -118,6 +132,11 @@ func _on_selected() -> void:
 		ui.select_person(int(it.get_metadata(0)), true)
 
 
+func _on_button(item: TreeItem, _column: int, id: int, mouse_button: int) -> void:
+	if id == BTN_MIRACLES and mouse_button == MOUSE_BUTTON_LEFT and item != null:
+		ui.powers.open_for(int(item.get_metadata(0)))
+
+
 func _on_activated() -> void:
 	var it := tree.get_selected()
 	if it != null:
@@ -137,6 +156,26 @@ func _sync_towns() -> void:
 		for tid in ids:
 			_town_opt.add_item((w.towns[tid] as Town).name, int(tid))
 	_town_opt.visible = ids.size() > 1
+
+
+## True when every town is listed (the Town column is shown then).
+func shows_town() -> bool:
+	return town_filter == 0
+
+
+## Columns of the tree: the Town column only with "All towns".
+func column_count() -> int:
+	return TITLES.size() if shows_town() else TITLES.size() - 1
+
+
+func _setup_town_column() -> void:
+	var want := column_count()
+	if tree.columns != want:
+		tree.columns = want
+	if want > Col.TOWN:
+		tree.set_column_expand_ratio(Col.TOWN, 2)
+		tree.set_column_clip_content(Col.TOWN, true)
+		tree.set_column_title_alignment(Col.TOWN, HORIZONTAL_ALIGNMENT_LEFT)
 
 
 ## People ids matching the current filters, sorted.
@@ -170,6 +209,10 @@ static func matches(w: World, p: Person, f: String, query: String) -> bool:
 			return p.stage == Person.Stage.ELDER
 		"leaving":
 			return "leaving" in GameUiData.status_flags(w, p)
+		"single":
+			return SimSocial.can_court(w, p)
+		"feuding":
+			return GameUiData.household_feuds(w, p.household_id) > 0
 	return true
 
 
@@ -191,7 +234,17 @@ static func sort_key(w: World, p: Person, col: int) -> Variant:
 			return float(GameUiData.top_need(p)[1])
 		Col.STATUS:
 			return GameUiData.status_flags(w, p).size()
+		Col.TOWN:
+			return town_name(w, p.town_id).to_lower()
+		Col.GOAL:
+			return goal_text(w, p).to_lower()
 	return p.id
+
+
+## Name of a town ("" when there is none).
+static func town_name(w: World, tid: int) -> String:
+	var t: Town = w.towns.get(tid)
+	return t.name if t != null else ""
 
 
 static func sort_ids(w: World, ids: Array[int], col: int, asc: bool) -> void:
@@ -237,9 +290,10 @@ func rebuild() -> void:
 	var sel := int(ui.selection["id"]) if ui.selection["kind"] == "person" else 0
 	tree.clear()
 	_items.clear()
+	_setup_town_column()
 	var root := tree.create_item()
 	_rows = filtered_ids(w)
-	for i in TITLES.size():
+	for i in tree.columns:
 		var t := tr(TITLES[i])
 		if i == sort_col:
 			t += " ▲" if sort_asc else " ▼"
@@ -248,6 +302,8 @@ func rebuild() -> void:
 		var it := tree.create_item(root)
 		it.set_metadata(0, pid)
 		_fill(w, it, w.people[pid])
+		if (w.people[pid] as Person).alive:
+			it.add_button(Col.NAME, UiIcons.glyph("sparkle", 24), BTN_MIRACLES, false, tr("Miracles for %s") % (w.people[pid] as Person).first_name)
 		_items[pid] = it
 		if pid == sel:
 			it.select(0)
@@ -261,7 +317,7 @@ func _update_count(w: World) -> void:
 		var p: Person = w.people[pid]
 		if p.alive and (tid == 0 or p.town_id == tid):
 			total += 1
-	_count.text = tr("%d of %d villagers shown · click a row to inspect, double-click to follow · click a column to sort") % [_rows.size(), total]
+	_count.text = tr("%d of %d villagers shown · click a row to inspect, double-click to follow, the sparkle opens Miracles · click a column to sort") % [_rows.size(), total]
 
 
 func _fill(w: World, it: TreeItem, p: Person) -> void:
@@ -273,6 +329,10 @@ func _fill(w: World, it: TreeItem, p: Person) -> void:
 	it.set_text(Col.HOME, GameUiData.home_text(w, p))
 	it.set_text(Col.JOB, GameUiData.job_text(w, p))
 	it.set_tooltip_text(Col.JOB, p.activity)
+	if tree.columns > Col.TOWN:
+		it.set_text(Col.TOWN, town_name(w, p.town_id))
+		if p.town_id != ui.town_id:
+			it.set_custom_color(Col.TOWN, GameUiStyle.SKY)
 	it.set_cell_mode(Col.HAPPY, TreeItem.CELL_MODE_CUSTOM)
 	it.set_metadata(Col.HAPPY, p.happiness)
 	it.set_custom_draw_callback(Col.HAPPY, _draw_happy)
@@ -288,10 +348,43 @@ func _fill(w: World, it: TreeItem, p: Person) -> void:
 	for f in flags:
 		tips.append(tr(str(GameUiData.STATUS_TEXT[f])))
 	it.set_tooltip_text(Col.STATUS, ", ".join(tips) if not tips.is_empty() else tr("Doing fine"))
+	it.set_text(Col.GOAL, goal_text(w, p))
+	it.set_tooltip_text(Col.GOAL, goal_tip(w, p))
+	it.set_custom_color(Col.GOAL, GameUiStyle.WOOD)
 	var dim := not p.alive
-	for c in TITLES.size():
+	for c in tree.columns:
 		if dim:
 			it.set_custom_color(c, GameUiStyle.INK_FAINT)
+
+
+## The register's Dream cell: the goal's short text, "Deciding…" while an
+## offer is pending, else "" (ui.md §11b).
+static func goal_text(w: World, p: Person) -> String:
+	if p == null or not p.alive:
+		return ""
+	if SimLifeGoals.has_goal(p):
+		return TranslationServer.translate(SimLifeGoals.short_text(w, p.life_goal))
+	if not p.goal_offer.is_empty():
+		return TranslationServer.translate("Deciding…")
+	return ""
+
+
+static func goal_tip(w: World, p: Person) -> String:
+	var lines: Array[String] = []
+	if SimLifeGoals.has_goal(p):
+		var days := float(w.tick - int(p.life_goal.get("since", w.tick))) / float(World.TICKS_PER_DAY)
+		lines.append(TranslationServer.translate("Dreams of %s") % SimLifeGoals.dream(w, p))
+		lines.append(TranslationServer.translate("For %s") % GameUiData.duration_text(int(days * World.TICKS_PER_DAY)))
+		var h := SimLifeGoals.hint(w, p)
+		if h != "":
+			lines.append(h)
+	elif not p.goal_offer.is_empty():
+		lines.append(TranslationServer.translate("Thinking about what they want from life"))
+	var last := SimLifeGoals.last_outcome(w, p)
+	if last != "":
+		lines.append(last)
+	return "
+".join(lines)
 
 
 func _draw_happy(item: TreeItem, rect: Rect2) -> void:

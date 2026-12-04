@@ -24,9 +24,12 @@ var water: ValleyWater
 var nature: ValleyNature
 var buildings: ValleyBuildings
 var people: ValleyPeople
+## Speech bubbles above villagers (ui.md §11b).
+var bubbles: ValleyBubbles
 var lights: NightLights
 var ambient: ValleyAmbient
 var props: ValleyProps
+var traffic: ValleyTraffic
 var camera_rig: CameraRig
 var weather: ValleyWeather
 var effects: ValleyEffects
@@ -293,6 +296,7 @@ func _apply_settings_now() -> void:
 	if world == null or _content == null:
 		return
 	lights.set_max_lights(int(quality.get("night_lights", 24)))
+	traffic.set_quality(quality)
 	if terrain != null and float(old.get("terrain_lod_distance", 190.0)) != float(quality.get("terrain_lod_distance", 190.0)):
 		terrain.set_lod_distance(float(quality.get("terrain_lod_distance", 190.0)))
 	var nature_changed := false
@@ -366,6 +370,9 @@ func show_world(w: World, keep_camera := false) -> void:
 	_content.add_child(people)
 	people.setup(w, terrain)
 	people.buildings = buildings
+	bubbles = ValleyBubbles.new()
+	_content.add_child(bubbles)
+	bubbles.setup(w, people)
 	lights = NightLights.new()
 	lights.name = "NightLights"
 	lights.max_lights = int(quality.get("night_lights", 24))
@@ -377,6 +384,11 @@ func show_world(w: World, keep_camera := false) -> void:
 	effects.name = "Effects"
 	_content.add_child(effects)
 	effects.attach(w, terrain, buildings)
+	traffic = ValleyTraffic.new()
+	traffic.name = "Traffic"
+	_content.add_child(traffic)
+	traffic.setup(w, terrain, buildings, quality)
+	traffic.sound_cue.connect(_on_traffic_sound)
 	effects.weather = weather
 	weather.world = w
 	hand.terrain = terrain
@@ -432,6 +444,7 @@ func _process(delta: float) -> void:
 	var h := time_override if time_override >= 0.0 else world.time_of_day()
 	atmosphere.set_hour(h)
 	ViewMaterials.set_night(atmosphere.night)
+	buildings.set_night(atmosphere.night)
 	_pmark("atmosphere")
 	if world.terrain_revision != _terrain_rev:
 		_terrain_rev = world.terrain_revision
@@ -486,6 +499,11 @@ func _process(delta: float) -> void:
 		_hitch_people_us = people.make_usec
 		HitchLog.mark(HitchLog.VILLAGER_SPAWN)
 	_pmark("people")
+	if bubbles != null:
+		bubbles.update(delta)
+		_pmark("bubbles")
+	traffic.update(delta, camera_rig.camera.global_position, atmosphere.night, _traffic_speed())
+	_pmark("traffic")
 	buildings.animate(delta)
 	lights.update(atmosphere.night, camera_rig.camera.global_position, buildings, delta)
 	ambient.update(delta, camera_rig.target, atmosphere.night, camera_rig.distance)
@@ -581,6 +599,23 @@ func ambience_at(focus: Vector3, cam_distance: float) -> Dictionary:
 		"wind": clampf(0.25 + alt * 0.5 + cam_distance / 400.0, 0.0, 1.0),
 		"rain": clampf(maxf(rain, shown_rain), 0.0, 1.0),
 	}
+
+
+## Game speed for the street traffic (0 while paused or waiting).
+func _traffic_speed() -> int:
+	var game := get_node_or_null("/root/Game")
+	if demo != null or game == null:
+		return 1 if clock_running else 0
+	if bool(game.get("waiting")):
+		return 0
+	return int(game.get("speed"))
+
+
+## Traffic sound hooks play only when Audio has a sound of that name.
+func _on_traffic_sound(sfx: String, pos: Vector3) -> void:
+	var audio := _audio()
+	if audio != null and audio.has_method("play_sfx") and (audio.get("SFX") as Dictionary).has(sfx):
+		audio.call("play_sfx", sfx, pos)
 
 
 ## Construction sites hum while BUILDING (one loop per site).
@@ -707,12 +742,12 @@ func pick(screen_pos: Vector2) -> Dictionary:
 	for i in 200:
 		t += 1.0 + t * 0.02
 		var q := from + dir * t
-		if q.y <= terrain.height_at(q.x, q.z):
+		if q.y <= _surface_at(q.x, q.z):
 			var a := prev
 			var b := q
 			for k in 8:
 				var m := (a + b) * 0.5
-				if m.y <= terrain.height_at(m.x, m.z):
+				if m.y <= _surface_at(m.x, m.z):
 					b = m
 				else:
 					a = m
@@ -762,6 +797,12 @@ func height_at(x: float, z: float) -> float:
 	return terrain.height_at(x, z)
 
 
+## What a ray or a villager meets: the ground, or a bridge deck and its ramps.
+func _surface_at(x: float, z: float) -> float:
+	var h := terrain.height_at(x, z)
+	return buildings.walk_height(x, z, h) if buildings != null else h
+
+
 func focus_on(pos: Vector3, zoom := -1.0) -> void:
 	camera_rig.focus_on(pos, zoom)
 
@@ -779,7 +820,7 @@ func person_world_position(person_id: int) -> Vector3:
 	var t := p.prev_pos.lerp(p.pos, a)
 	var x := t.x * World.TILE_SIZE + 1.0
 	var z := t.y * World.TILE_SIZE + 1.0
-	return Vector3(x, terrain.height_at(x, z), z)
+	return Vector3(x, _surface_at(x, z), z)
 
 
 ## What a hitch line records about the moment (no names or texts).
