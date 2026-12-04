@@ -305,7 +305,8 @@ func test_tracks_keep_the_ground_and_give_no_road_access() -> void:
 
 func test_transit_routes_follow_the_track() -> void:
 	town.tier = Town.Tier.INDUSTRIAL_CITY
-	var t := _spot(Vector2i(8, 8))
+	var b := SimCatalog.building("sky_spire")
+	var t := _spot(Vector2i(int(b["w"]), int(b["h"])))   # (the size comes from data: eras may widen its grounds)
 	assert_true(t.x >= 0, "room for a line")
 	var laid: Array[Vector2i] = []
 	for i in 5:
@@ -668,7 +669,9 @@ func test_deposits_every_kind_outside_coop() -> void:
 	var old := SimSetup.start_new_world(192, 5, "coop", [1], "wagon")
 	old.mode = "solo"
 	var n0 := old.deposits.size()
-	var back := SimCodec.decode(SimCodec.encode(old))
+	var dict := SimCodec.to_dict(old)
+	dict.erase("deposits_all")   # as saved before this change
+	var back := SimCodec.from_dict(dict)
 	assert_true(back.deposits.size() > n0, "missing kinds added on load")
 	var again := SimCodec.decode(SimCodec.encode(back))
 	assert_eq(again.deposits.size(), back.deposits.size(), "only once")
