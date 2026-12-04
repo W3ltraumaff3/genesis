@@ -1,7 +1,7 @@
 class_name SimGreatWork
 extends RefCounted
 ## The Great Work (`sky_spire`, stage 10; plans/PROGRESSION_PLAN.md §5, §7.3;
-## docs/specs/simulation.md §15f). A landmark whose phases need materials
+## docs/specs/simulation.md §16f). A landmark whose phases need materials
 ## from every chain and faith, offered by the gods (`offer_faith`). Other
 ## towns may feed it: `contribute` takes goods that already left their town
 ## (the co-op stream's caravans call it on arrival) and `needs` says what is
@@ -210,10 +210,15 @@ static func phase_done(w: World, s: Structure) -> void:
 	var town: Town = w.towns.get(s.town_id)
 	if town != null:
 		town.stats["great_work_phases"] = int(town.stats.get("great_work_phases", 0)) + 1
+		var ph := SimConstruction.phases(s)
+		var done := clampi(s.phase, 0, ph.size() - 1)
+		SimEcon.event(w, "great_work_phase", town.id, "%s finished the %s of the %s" % [town.name,
+			str((ph[done] as Dictionary).get("name", "phase %d" % (done + 1))).to_lower(), str(SimCatalog.building(s.type).get("name", s.type))],
+			[], [], {"structure": s.id, "phase": done + 1, "of": ph.size()})
 
 
 ## The last phase is finished (SimConstruction._complete): the valley's
-## Great Work is done. Event `valley_complete`, then the epilogue's finale.
+## Great Work is done: the epilogue's finale (event `valley_complete`).
 static func finish(w: World, s: Structure) -> void:
 	_state(s)["faith"] = 0.0
 	var town: Town = w.towns.get(s.town_id)
@@ -223,7 +228,6 @@ static func finish(w: World, s: Structure) -> void:
 	town.stats["valley_complete_tick"] = w.tick
 	if not w.econ.has("valley_complete"):
 		w.econ["valley_complete"] = {"town": town.id, "tick": w.tick}
-	var name := str(SimCatalog.building(s.type).get("name", s.type))
-	SimEcon.event(w, "valley_complete", town.id, "The %s of %s is finished: the valley's Great Work is done" % [name, town.name],
-		[], [], {"structure": s.id, "landmark": s.type, "contributors": towns_given(s)})
-	SimHooks.valley_complete(w, town)
+	# The epilogue's finale (simulation.md §15): records the valley as
+	# complete once and raises the event `valley_complete {town, by}`.
+	SimHooks.valley_complete(w, town.id, town.founder_player)

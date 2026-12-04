@@ -80,7 +80,7 @@ static func population(w: World, town: Town) -> int:
 	return town.population + tenants(w, town)
 
 
-## Tenants of dense homes (plan §4, simulation.md §15b).
+## Tenants of dense homes (plan §4, simulation.md §16b).
 static func tenants(w: World, town: Town) -> int:
 	return SimTenants.total(w, town)
 
@@ -90,7 +90,7 @@ static func territory_radius(w: World, town: Town) -> int:
 	var per: Array = SimCatalog.bal("territory.per_stage", [])
 	var add := int(per[clampi(town.tier, 0, per.size() - 1)]) if not per.is_empty() \
 		else SimCatalog.bali("territory.per_tier", 6) * town.tier
-	return SimTowns.base_radius(w, town) + add
+	return SimTowns.base_radius(w, town) + add + town.radius_bonus   # merged towns keep their land (economy.md §6b.6)
 
 
 ## The requirements of stage `next` for `town`:

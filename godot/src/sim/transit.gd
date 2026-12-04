@@ -1,6 +1,6 @@
 class_name SimTransit
 extends RefCounted
-## Track tiles and routes (docs/specs/simulation.md §15e): pure queries for
+## Track tiles and routes (docs/specs/simulation.md §16e): pure queries for
 ## the view (trains, trams and the monorail are drawn by the traffic stream,
 ## `godot/traffic`, following these tile lists). Nothing here changes the
 ## world; results are plain data cached per structures (and terrain)

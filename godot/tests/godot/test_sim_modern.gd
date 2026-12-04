@@ -1,5 +1,5 @@
 extends TestCase
-## Stages 7-10 (docs/specs/simulation.md §15): tenants, the steel, concrete
+## Stages 7-10 (docs/specs/simulation.md §16): tenants, the steel, concrete
 ## and goods chains, power network and closed buildings, transport and
 ## safety, track placement and the transit query API, the Great Work with
 ## contributions, faith and the finale hook, saves and determinism.
@@ -407,9 +407,10 @@ func test_great_work_needs_faith_and_finishes_with_the_finale() -> void:
 		SimConstruction.add_work(w, s, 1000.0)
 	assert_eq(s.state, Structure.State.DONE, "the Great Work is finished")
 	assert_eq(int(town.stats.get("great_work_phases", 0)), 4, "phases counted")
-	assert_true(SimEvents.count(w, "valley_complete", town.id) >= 1, "the finale event")
+	assert_eq(SimEvents.count(w, "valley_complete", town.id), 1, "one finale event (the epilogue raises it)")
 	assert_true(w.econ.has("valley_complete"), "the valley remembers who finished first")
-	assert_false(SimHooks.valley_complete(w, town), "no epilogue yet: the hook does nothing more")
+	assert_false(SimHistory.record(w).get("done", {}).is_empty(), "the epilogue's finale is recorded")
+	assert_eq(str(SimHooks.valley_complete(w, town.id)["code"]), "already_complete", "the finale happens once")
 	assert_false(bool(SimGreatWork.needs(w, town.id)["ok"]), "nothing more is needed")
 
 
@@ -488,7 +489,7 @@ func test_dense_town_runs_deterministically() -> void:
 
 ## One megacity: 300 named residents and well over a thousand tenants in
 ## skyscrapers, industry staffed by tenants. Tenants are numbers, so the tick
-## cost must stay about what the named residents cost (simulation.md §15b).
+## cost must stay about what the named residents cost (simulation.md §16b).
 func test_megacity_of_tenants_within_budget() -> void:
 	w = SimSetup.start_new_world(384, 5, "solo", [1], "wagon")
 	town = w.towns[World.sorted_ids(w.towns)[0]]

@@ -361,9 +361,12 @@ static func _weddings(w: World, _r: RandomNumberGenerator, slice: int = 0, slice
 		if best_id == 0 or best_id < pid:
 			continue   # each pair is handled once, from the lower id
 		var q: Person = w.people.get(best_id)
-		if q == null or not can_court(w, q) or q.town_id != p.town_id or are_kin(p, q) or affection(q, p.id) < need:
+		if q == null or not can_court(w, q) or are_kin(p, q) or affection(q, p.id) < need:
 			continue
-		try_marry(w, p, q)
+		if q.town_id == p.town_id:
+			try_marry(w, p, q)
+		elif SimCrossTown.linked_ids(w, p.town_id, q.town_id):
+			SimCrossTown.try_marry(w, p, q)   # a partner from a linked town (simulation.md §10a)
 
 
 ## A household member who lives without parents in a home of their own.

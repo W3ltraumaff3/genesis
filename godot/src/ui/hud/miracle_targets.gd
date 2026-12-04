@@ -6,7 +6,8 @@ extends RefCounted
 ## as the full command on the (replica) world with PowersPanel.check_command.
 ## Pure and static: candidate lists come from the local world, the host
 ## validates the command again. Courtship rules are SIM's own helpers
-## (SimSocial.can_court, are_kin, crush_of), never copied here.
+## (SimSocial.can_court, are_kin, crush_of), never copied here; partners
+## may come from a town linked by road (SimCrossTown.linked, ui.md §11c).
 
 ## Power targets that act on a person (or, for "household", their household).
 const PERSON_KINDS: Array[String] = ["person", "household"]
@@ -108,9 +109,11 @@ static func affection_word(v: float) -> String:
 
 
 ## How `q` stands towards `p` in love: sweet on p, courting p, also looking,
-## or fond of someone else.
+## or fond of someone else. For `q` of another town (linked to p's) their
+## crush is looked for across the linked towns too (SimSocial.crush_of stays
+## within a town on purpose: people walk to their crush).
 static func looking_hint(w: World, p: Person, q: Person) -> String:
-	var crush := SimSocial.crush_of(w, q)
+	var crush: Person = crush_across(w, q) if q.town_id != p.town_id else SimSocial.crush_of(w, q)
 	if crush != null and crush.id == p.id:
 		return _t("Sweet on %s") % p.first_name
 	var r: Dictionary = q.relations.get(p.id, {})
@@ -121,27 +124,58 @@ static func looking_hint(w: World, p: Person, q: Person) -> String:
 	return _t("Fond of someone else")
 
 
+## The eligible single `q` likes most in their own town or a linked town
+## (affection >= social.crush_affection, the rule of SimSocial.crush_of), or null.
+static func crush_across(w: World, q: Person) -> Person:
+	if not SimSocial.can_court(w, q):
+		return null
+	var best: Person = null
+	var best_a := SimCatalog.balf("social.crush_affection", 25.0)
+	var links: Dictionary = {}
+	var keys: Array = q.relations.keys()
+	keys.sort()
+	for oid in keys:
+		var a := float((q.relations[oid] as Dictionary).get("affection", 0.0))
+		if a < best_a:
+			continue
+		var o: Person = w.people.get(oid)
+		if o == null or not SimSocial.can_court(w, o) or SimSocial.are_kin(q, o):
+			continue
+		if o.town_id != q.town_id:
+			if not links.has(o.town_id):
+				links[o.town_id] = SimCrossTown.linked_ids(w, q.town_id, o.town_id)
+			if not bool(links[o.town_id]):
+				continue
+		best = o
+		best_a = a
+	return best
+
+
+## Name of a town ("" when unknown).
+static func town_name(w: World, tid: int) -> String:
+	var t: Town = w.towns.get(tid)
+	return t.name if t != null else ""
+
+
 ## People `p` could marry (SIM's courtship rules: both free to court, not
-## kin, same town), best mutual affection first, then by name.
+## kin; from p's own town or a town linked to it, SimCrossTown.linked),
+## best mutual affection first, then by name, then id. Singles of another
+## town carry their town in the row ("Ben Miller, 26 · of Oakford · ...")
+## and in "town" (their town id).
 static func nudge_partners(w: World, p: Person) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if p == null or not SimSocial.can_court(w, p):
 		return out
-	for qid in SimTowns.residents(w, p.town_id):
-		var q: Person = w.people.get(qid)
-		if q == null or q.id == p.id or q.town_id != p.town_id or not SimSocial.can_court(w, q) or SimSocial.are_kin(p, q):
-			continue
-		var aff := mutual_affection(p, q)
-		var hint := looking_hint(w, p, q)
-		var family := GameUiData.household_name(w, q)
-		var text := "%s, %d" % [GameUiData.display_name(q), GameUiData.age_years(w, q)]
-		if family != "":
-			text += " · " + _t("%s family") % family
-		text += " · %s · %s (%d)" % [hint, affection_word(aff), int(round(aff))]
-		out.append({"id": q.id, "person": q.id, "affection": aff, "short": _t("%s and %s") % [p.first_name, q.first_name], "hint": hint, "family": family,
-			"sort": (q.family_name + " " + q.first_name).to_lower(), "text": text, "extra": {"other": q.id},
-			"tip": _t("%s and %s: affection %d / %d") % [p.first_name, q.first_name, int(round(SimSocial.affection(p, q.id))),
-				int(round(SimSocial.affection(q, p.id)))]})
+	var towns: Array[int] = [p.town_id]
+	for tid in World.sorted_ids(w.towns):
+		if int(tid) != p.town_id and SimCrossTown.linked_ids(w, p.town_id, int(tid)):
+			towns.append(int(tid))
+	for tid in towns:
+		for qid in SimTowns.residents(w, tid):
+			var q: Person = w.people.get(qid)
+			if q == null or q.id == p.id or q.town_id != tid or not SimSocial.can_court(w, q) or SimSocial.are_kin(p, q):
+				continue
+			out.append(_partner_entry(w, p, q))
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if absf(float(a["affection"]) - float(b["affection"])) > 0.001:
 			return float(a["affection"]) > float(b["affection"])
@@ -149,6 +183,27 @@ static func nudge_partners(w: World, p: Person) -> Array[Dictionary]:
 			return str(a["sort"]) < str(b["sort"])
 		return int(a["id"]) < int(b["id"]))
 	return out
+
+
+static func _partner_entry(w: World, p: Person, q: Person) -> Dictionary:
+	var aff := mutual_affection(p, q)
+	var hint := looking_hint(w, p, q)
+	var family := GameUiData.household_name(w, q)
+	var text := "%s, %d" % [GameUiData.display_name(q), GameUiData.age_years(w, q)]
+	var away := q.town_id != p.town_id
+	if away:
+		text += " · " + _t("of %s") % town_name(w, q.town_id)
+	if family != "":
+		text += " · " + _t("%s family") % family
+	text += " · %s · %s (%d)" % [hint, affection_word(aff), int(round(aff))]
+	var tip := _t("%s and %s: affection %d / %d") % [p.first_name, q.first_name, int(round(SimSocial.affection(p, q.id))),
+		int(round(SimSocial.affection(q, p.id)))]
+	if away:
+		tip += "
+" + _t("%s lives in %s, a town linked by road") % [q.first_name, town_name(w, q.town_id)]
+	return {"id": q.id, "person": q.id, "town": q.town_id, "affection": aff, "short": _t("%s and %s") % [p.first_name, q.first_name],
+		"hint": hint, "family": family, "sort": (q.family_name + " " + q.first_name).to_lower(), "text": text,
+		"extra": {"other": q.id}, "tip": tip}
 
 
 # --- mediate --------------------------------------------------------------------------

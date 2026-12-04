@@ -596,7 +596,8 @@ func _living_shots(w: World, t: Town) -> void:
 	if crowd.size() >= 2:
 		SimEcon.add_affection(w, crowd[0], crowd[1], 45.0)
 	if crowd.size() >= 5:
-		SimEvents.add(w, "petition_answered", t.id, "thanks", [crowd[4].id], [], {"thanks": "You heard me! Thank you, holy one."})
+		SimEvents.add(w, "petition_answered", t.id, "%s thanks the god: \"You heard me! Thank you, holy one.\"" % SimEvents.full_name(crowd[4]),
+			[crowd[4].id], [], {"thanks": "You heard me! Thank you, holy one.", "kind": "inspire", "state": "answered"})
 	ui.inspector.visible = false
 	_look_at(spot + Vector2(1.5, 1), 26.0)
 	await _frames(60)

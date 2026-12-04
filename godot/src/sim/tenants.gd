@@ -1,7 +1,7 @@
 class_name SimTenants
 extends RefCounted
 ## Tenants of dense homes (plans/PROGRESSION_PLAN.md §4 hybrid population,
-## docs/specs/simulation.md §15b). Homes at level 5-8 hold tenants as a
+## docs/specs/simulation.md §16b). Homes at level 5-8 hold tenants as a
 ## number per structure (`Structure.tenants`) with one aggregate mood
 ## (`Structure.tenant_mood`): no Person objects, so a megacity costs about
 ## what its named residents cost. Tenants count for the population and stage

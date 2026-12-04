@@ -6,6 +6,13 @@ extends RefCounted
 ## hourly per person, attractiveness_terms daily per town.
 
 
+## The Great Work (`sky_spire`) is finished: the valley is complete, once
+## (simulation.md §15). Same as SimHistory.valley_complete; raising an event
+## of kind `valley_complete` (data {by}) completes it too.
+static func valley_complete(world: World, town_id: int, by_player: int = 0) -> Dictionary:
+	return SimHistory.valley_complete(world, town_id, by_player)
+
+
 ## Extra happiness terms for one person: [{ "label": String, "value": float }]
 ## (e.g. "+8 lovely garden nearby", "-8 no water within reach").
 static func happiness_modifiers(world: World, person: Person) -> Array[Dictionary]:
@@ -153,29 +160,3 @@ static func town_desirability(world: World, town: Town) -> float:
 ## progression; the generations rule became a milestone goal).
 static func tier_extra_ok(_world: World, _town: Town, _tier: int) -> bool:
 	return true
-
-
-## The valley's Great Work is finished (SimGreatWork.finish, simulation.md
-## §15f). The finale (victory screen, Book of the Valley) belongs to the
-## epilogue stream's `SimHistory.valley_complete(w, town)`; it is looked up
-## by class name so this compiles before that stream merges, and does
-## nothing more than the `valley_complete` event until then. Returns true
-## when the epilogue handled it.
-static var _history_script: Variant = null
-
-
-static func valley_complete(world: World, town: Town) -> bool:
-	if _history_script == null:
-		_history_script = false
-		for c in ProjectSettings.get_global_class_list():
-			if str(c.get("class", "")) == "SimHistory":
-				_history_script = load(str(c.get("path", "")))
-				break
-	if not (_history_script is Script):
-		return false
-	var script: Script = _history_script
-	for m in script.get_script_method_list():
-		if str(m.get("name", "")) == "valley_complete":
-			script.call("valley_complete", world, town)
-			return true
-	return false

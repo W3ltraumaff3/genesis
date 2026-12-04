@@ -91,16 +91,28 @@ static func _timber_row(c: BuildingKit.Ctx, d: float, stage: int, level: int, un
 # Levels 4-8: masonry, concrete and glass
 # =============================================================================
 
-## Floors above the ground floor per level for a single 2x2/2x3 lot; larger
-## joined lots add a few (the bigger the block, the taller it may grow).
-const UPPER := [0, 0, 0, 0, 2, 3, 5, 7, 11]
-const BONUS := [0, 0, 0, 0, 0, 1, 2, 5, 13]
+## Storeys above the ground floor by level and lot area (graphics.md §8):
+## height follows the footprint, so a single lot tops out as a slim
+## mid-rise and real towers need joined lots. Columns: one 2x3 lot (6 tiles),
+## two lots (12 tiles), four lots (24 tiles); in between it interpolates,
+## smaller lots lose a little, bigger joins gain up to `HUGE` more.
+const UPPER := [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [2, 2, 3], [3, 4, 4], [4, 5, 6], [6, 10, 13], [8, 15, 24]]
+const HUGE := [0, 0, 0, 0, 0, 0, 1, 3, 8]
 
 
 static func upper_floors(level: int, size: Vector2i) -> int:
-	var area := size.x * size.y
-	var extra := clampf(float(area - 6) / 18.0, 0.0, 1.0)
-	return int(UPPER[level]) + roundi(float(BONUS[level]) * extra)
+	var lots := float(size.x * size.y) / 6.0
+	var row: Array = UPPER[clampi(level, 0, 8)]
+	var f: float
+	if lots <= 1.0:
+		f = float(row[0]) * lerpf(0.85, 1.0, clampf((lots - 0.5) / 0.5, 0.0, 1.0))
+	elif lots <= 2.0:
+		f = lerpf(float(row[0]), float(row[1]), lots - 1.0)
+	elif lots <= 4.0:
+		f = lerpf(float(row[1]), float(row[2]), (lots - 2.0) / 2.0)
+	else:
+		f = float(row[2]) + float(HUGE[clampi(level, 0, 8)]) * clampf((lots - 4.0) / 4.0, 0.0, 1.0)
+	return maxi(1, roundi(f))
 
 
 static func _masonry(c: BuildingKit.Ctx, w: float, d: float, size: Vector2i, stage: int, level: int, units: Array[Vector2]) -> void:
@@ -444,6 +456,9 @@ static func _skyscraper(c: BuildingKit.Ctx, x0: float, z0: float, bw: float, bd:
 	var y := top + 0.6
 	var cx := sx0 + sw * 0.5
 	var cz := sz0 + sd * 0.5
+	# The crown keeps its proportions to the shaft (a short tower on one lot
+	# gets a short spire or mast).
+	var needle := clampf((top - yg) * 0.22, 4.0, 12.0)
 	match style:
 		0:
 			# Stepped crown and a spire.
@@ -451,8 +466,8 @@ static func _skyscraper(c: BuildingKit.Ctx, x0: float, z0: float, bw: float, bd:
 				var s := 0.75 - 0.2 * float(k)
 				b.box("steel", Vector3(cx - sw * s * 0.5, y, cz - sd * s * 0.5), Vector3(cx + sw * s * 0.5, y + 1.4, cz + sd * s * 0.5), fin.lightened(0.05 * float(k)))
 				y += 1.4
-			b.cylinder("steel", Vector3(cx, y, cz), 0.25, 0.02, 9.0, 6, fin.lightened(0.2), false)
-			y += 9.0
+			b.cylinder("steel", Vector3(cx, y, cz), 0.25, 0.02, needle * 0.75, 6, fin.lightened(0.2), false)
+			y += needle * 0.75
 		1:
 			# Lit glass crown.
 			b.box("glass", Vector3(sx0 + 0.3, y, sz0 + 0.3), Vector3(sx0 + sw - 0.3, y + 3.0, sz0 + sd - 0.3), Color.WHITE)
@@ -461,8 +476,8 @@ static func _skyscraper(c: BuildingKit.Ctx, x0: float, z0: float, bw: float, bd:
 		_:
 			# Flat top with a mast.
 			KitParts.roof_clutter(c, sx0, sz0, sw, sd, y, true)
-			b.cylinder("steel", Vector3(cx, y, cz), 0.18, 0.06, 12.0, 6, Color(0.75, 0.2, 0.15), false)
-			y += 12.0
+			b.cylinder("steel", Vector3(cx, y, cz), 0.18, 0.06, needle, 6, Color(0.75, 0.2, 0.15), false)
+			y += needle
 	b.box("lamp", Vector3(cx - 0.1, y, cz - 0.1), Vector3(cx + 0.1, y + 0.25, cz + 0.1), Color(1.0, 0.1, 0.05))
 	c.glow(Vector3(cx, y + 0.1, cz))
 	c.top(y + 0.25)

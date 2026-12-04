@@ -73,3 +73,20 @@ godot --path godot -s res://src/view/characters/people_shots.gd -- bench=20 crow
 | Medium, 40 m | 80 | 77 | 0.7 GB |
 | Medium, 25 m (94 villagers at LOD0) | 106 | 75 | 0.7 GB |
 | Medium, 70 m | 124 | 94 | 0.7 GB |
+
+## Street traffic (graphics.md §8)
+
+Rendered by `src/view/vehicles/traffic_shots.gd` (High, 1600x900, scaled to
+1280x720) on the demo valley drawn as each era, with synthetic rail, tram and
+monorail lines fed through `ValleyTraffic.set_track_lines`.
+
+| File | What |
+|---|---|
+| `traffic_medieval_lineup.jpg` | Hand cart, ox cart, horse cart, covered wagon |
+| `traffic_early_modern_lineup.jpg` | Carriage, coach, covered wagon, horse cart |
+| `traffic_industrial_lineup.jpg` | Dray, steam locomotive, tender, rail coach, goods wagon |
+| `traffic_electric_lineup.jpg` | Bicycle, early car, early lorry, tram |
+| `traffic_modern_lineup.jpg` | Car, van, bus, lorry, low-floor tram, multiple unit, monorail |
+| `traffic_modern_plaza.jpg` | A modern town's streets by day (stage 9) |
+| `traffic_modern_night.jpg` / `traffic_modern_night_wide.jpg` | Headlights, lit bus and tram windows, the monorail at night |
+| `traffic_industrial_train.jpg` | A steam train on a fed rail line |

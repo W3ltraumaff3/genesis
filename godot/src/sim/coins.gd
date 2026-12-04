@@ -48,7 +48,7 @@ static func paused(_w: World, town: Town) -> bool:
 
 
 ## Whether a finished structure is closed: unpaid upkeep, or no power for a
-## building that needs it (SimServices.closed, simulation.md §15d).
+## building that needs it (SimServices.closed, simulation.md §16d).
 static func structure_paused(w: World, s: Structure) -> bool:
 	return SimServices.closed(w, s)
 

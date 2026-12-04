@@ -113,7 +113,7 @@ SimAutoPlayer spends a pool above 70 % of its cap on these (consecrate, bless th
 | 7 | Crystal Palace | traders pay 25 % more | +5 happiness | +25 % prayer faith |
 | 8 | Radio Tower | services reach 20 % further | +4 happiness | radio sermons (below) |
 | 9 | Grand Opera | +20 % rent and tax income | +15 attractiveness | +20 % prayer faith, miracles -10 % |
-| 10 | Sky Spire (the Great Work, simulation.md §15f) | +20 % output everywhere | +8 happiness | +50 % prayer faith |
+| 10 | Sky Spire (the Great Work, simulation.md §16f) | +20 % output everywhere | +8 happiness | +50 % prayer faith |
 
 **Radio sermons** (`sermon_global`): every home of the town counts as served by a shrine for the daily devotion drift (the radio reaches everyone), and in rival gods a sermon (`power_convert`) by that town's god reaches everyone in the target town (no 14-tile radius) and the rival god's other towns at half strength.
 
@@ -158,3 +158,7 @@ Scores: a base per id (`ailife.json goals.scores`) plus temperament (sociable fo
 **Resolution (hourly).** Fulfilled (announced in the person's own hour slot, `SimLifeGoals.resolves_at`: `(hour + id) % 3 == 0`, so a wedding or birth that fulfils several dreams does not pile up its cards): event `goal_fulfilled` "Ada's dream came true: she is married" (a partner who dreamed the same marry/child dream shares the one event: "... Ben dreamed it too."), memory "My dream came true: ...", mood "A dream come true" +12 for 48 h, devotion +3 to their congregation. Given up after `days` (8) or when it became impossible (partner died, feud households gone, target town gone, too old to court): event `goal_given_up`, memory "I gave up on ...", mood "Gave up a dream" -5 for 24 h. Both are written to `goal_history`. The `trade` and `open_shop` goals also make a `work` prayer candidate, so a villager who wants another job may pray for it.
 
 Tests: `tests/godot/test_sim_life_goals.gd` (whitelist per state, utility fallback at the deadline, `choose_life_goal` validation, fulfilment and give-up, nudges, determinism and save/load) and `tests/godot/test_sim_petitions.gd` (every new prayer kind from real state, urgency pick and cap, answers by matching powers, reactions, expiry).
+
+## 9. The end goal: the valley complete
+
+Finishing the stage-10 Great Work (`sky_spire`, plan PROGRESSION_PLAN §5) completes the valley through `SimHistory.valley_complete(w, town)` (simulation.md §15): once per world, an event `valley_complete`, the final statistics snapshot (years, peak population, generations, landmarks, miracles, faith, per player) in `World.history.done`. In solo the player has won; in co-op the whole valley has (one shared ending, every town's chapter in one book); in rival gods the ending is shared too and the statistics name each god's devotees, faith and miracles (the rival win conditions of §7 are unchanged). Play continues afterwards; nothing is locked.

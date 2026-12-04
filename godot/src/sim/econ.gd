@@ -18,6 +18,7 @@ static func step(w: World) -> void:
 		SimFaith.fine(w)
 		SimEconomy.fine(w)
 		SimTrade.fine(w)
+		SimCoop.fine(w)
 	if t % World.TICKS_PER_HOUR != 0:
 		return
 	var hour := (t % World.TICKS_PER_DAY) / World.TICKS_PER_HOUR
@@ -59,6 +60,7 @@ static func daily_late(w: World) -> void:
 		SimServices.daily(w, town)
 		SimGoals.daily(w, town)
 	SimRivals.daily(w)
+	SimCoop.daily(w)   # co-op: offers, visits, shared services (economy.md §6b.7)
 	SimScenarios.check(w, true)
 
 

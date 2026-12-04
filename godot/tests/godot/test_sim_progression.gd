@@ -316,9 +316,9 @@ func test_brick_chain_keeps_clay_inside_the_chain() -> void:
 	var pit := SimSetup.place_done(w, town, "clay_pit", town.center, 40)
 	var works := SimSetup.place_done(w, town, "brickworks", town.center, 30)
 	if pit == null:
-		# No water near this site: clay can't be dug here (deposits).
+		# This site has no clay deposit in reach: clay can't be dug here.
 		var spot := SimSetup.find_spot(w, town, "clay_pit", town.center, 40)
-		assert_false(bool(spot["ok"]), "only placeable near water")
+		assert_false(bool(spot["ok"]), "only placeable at a clay deposit")
 		return
 	assert_true(works != null, "brickworks placed")
 	_staff(pit)
@@ -333,6 +333,8 @@ func test_brick_chain_keeps_clay_inside_the_chain() -> void:
 	assert_true(SimCatalog.GOODS.has("bricks") and SimCatalog.GOODS.has("goods"), "bricks and goods are materials")
 
 
+## Chain buildings stand only at a deposit of their kind (economy.md §6b.1,
+## the co-op resource sites replaced the first terrain rule).
 func test_deposits_need_fitting_terrain() -> void:
 	var dry := Vector2i(-1, -1)
 	var wet := Vector2i(-1, -1)
@@ -343,9 +345,11 @@ func test_deposits_need_fitting_terrain() -> void:
 				wet = Vector2i(x, y)
 			elif not ok and dry.x < 0:
 				dry = Vector2i(x, y)
-	assert_true(dry.x >= 0 and wet.x >= 0, "the valley has both clay and dry land")
-	var r := SimCommands.count_rock_nearby(w, dry, Vector2i(3, 3), SimCatalog.bali("nearby.ore_radius", 10))
-	assert_eq(SimDeposits.site_ok(w, "ore", dry, Vector2i(3, 3)), r >= SimCatalog.bali("nearby.ore_min_rock", 6), "ore follows rock")
+	assert_true(dry.x >= 0 and wet.x >= 0, "the valley has clay deposits and land without")
+	assert_eq(SimDeposits.site_ok(w, "ore", dry, Vector2i(3, 3)), SimDeposits.grade_near(w, "ore", dry, Vector2i(3, 3)) > 0,
+		"ore follows the ore deposits")
+	for b in ["clay_pit", "iron_mine", "sand_pit", "coal_mine"]:
+		assert_true(SimDeposits.KINDS.has(str(SimCatalog.building(b).get("needs_nearby", ""))), "%s needs a deposit" % b)
 
 
 func test_coins_for_building_upkeep_and_research() -> void:

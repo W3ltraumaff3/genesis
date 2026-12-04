@@ -29,10 +29,15 @@ const ART := {
 	"upkeep_unpaid": "petition", "homes_joined": "arrival",
 	# Stages 7-10 (stream modern).
 	"fire": "feud", "valley_complete": "landmark_done", "tenants_arrived": "arrival", "great_work_gift": "arrival",
+	# Co-op (ui.md §11c): own card art when the GPU queue (C1) delivered it, else a related card.
+	"cross_town_wedding": "cross_town_wedding", "towns_merged": "festival", "trade_offered": "trade_caravan",
+	"trade_accepted": "trade_caravan", "contract_proposed": "trade_caravan", "contract_started": "trade_caravan",
+	"contract_missed": "petition", "contract_ended": "trade_caravan", "merge_proposed": "festival", "contribution": "trade_caravan",
+	"service_cut": "petition", "trade_declined": "trade_caravan", "trade_expired": "trade_caravan", "merge_declined": "festival",
 }
 ## Card art still being painted: the card shows this one until the file exists.
 const ART_FALLBACK := {"prayer_answered": "petition", "life_goal": "festival", "landmark_done": "tierup",
-	"landmark_choice": "festival", "research_done": "harvest"}
+	"landmark_choice": "festival", "research_done": "harvest", "cross_town_wedding": "wedding", "trade_caravan": "arrival"}
 const GLYPH := {
 	"birth": "baby", "wedding": "ring2", "death": "grave", "funeral": "grave", "feud": "swords", "festival": "sun",
 	"tierup": "crown", "arrival": "wagon", "settlers": "wagon", "harvest": "wheat", "petition": "pray",
@@ -41,6 +46,10 @@ const GLYPH := {
 	"settlers_declined": "wagon", "settlers_moved_on": "wagon", "emigration_warning": "exit", "emigration_cancelled": "smile",
 	"left_town": "exit", "feud_started": "swords", "feud_ended": "heart", "insult": "frown", "crime": "crate", "cemetery": "grave",
 	"player_arrived": "wagon", "player_joined_town": "people",
+	"cross_town_wedding": "ring2", "towns_merged": "people", "trade_offered": "coins", "trade_accepted": "wagon",
+	"contract_proposed": "scroll", "contract_started": "scroll", "contract_missed": "exclaim", "contract_ended": "scroll",
+	"merge_proposed": "people", "contribution": "wagon", "service_cut": "exclaim", "trade_declined": "coins",
+	"trade_expired": "hourglass", "merge_declined": "people",
 	"petition_answered": "pray", "petition_expired": "pray", "goal_fulfilled": "sparkle", "goal_given_up": "frown",
 	"moved_town": "wagon",
 	"landmark_done": "star", "landmark_bonus": "star", "research_done": "book", "upkeep_unpaid": "coins",
@@ -48,7 +57,10 @@ const GLYPH := {
 	"fire": "flame", "valley_complete": "crown", "tenants_arrived": "people", "great_work_gift": "wagon",
 }
 ## Multiplayer news every player sees as a card, whichever town they look at.
-const NEWS: Array[String] = ["player_arrived", "player_joined_town"]
+const NEWS: Array[String] = ["player_arrived", "player_joined_town", "cross_town_wedding", "towns_merged", "trade_offered",
+	"contract_proposed", "merge_proposed", "contribution"]
+## Co-op kinds that offer "Open trade" on their card.
+const TRADE_KINDS: Array[String] = ["trade_offered", "contract_proposed", "merge_proposed"]
 ## SIM-LIFE kinds that go straight to the chronicle (no card).
 const QUIET: Array[String] = ["insult", "coming_of_age", "left_home", "settlers_declined", "settlers_moved_on",
 	"emigration_cancelled", "cemetery", "settlers_waiting", "landmark_phase", "upgrade_started", "upgraded", "upkeep_paid",
@@ -68,6 +80,13 @@ const FLAVOR := {
 	"festival": "Music, food and dancing: spirits rise and old grudges cool.",
 	"player_arrived": "A new god joins the valley with a town of their own.",
 	"player_joined_town": "Every town site is taken, so they help build an existing town.",
+	"cross_town_wedding": "Both towns celebrate: a little joy for everyone and faith for their gods.",
+	"towns_merged": "One register, one treasury, one store. Both gods keep their followers.",
+	"trade_offered": "Open the Trade window (K) to accept or decline.",
+	"contract_proposed": "Open the Trade window (K) to agree or decline.",
+	"merge_proposed": "Their land touches. Open the Trade window (K) to answer.",
+	"contract_missed": "Check the stores and the treasury of both towns.",
+	"service_cut": "Fill the treasury, or build the service yourself.",
 	"petition_answered": "An answered prayer deepens their faith in you.",
 	"goal_fulfilled": "A dream come true lifts their mood for days.",
 	"landmark_done": "Choose its lasting bonus: economy, people or faith.",
@@ -302,6 +321,36 @@ static func make(kind: String, tick: int, town: int, title: String, text: String
 		"actionable": false, "actions": []}
 
 
+## A prayer reaction's title from its data, so every line of a batched card
+## ("2 prayers were answered") names the villager and quotes them:
+## 'Ada Webb thanks the god: "..."' / 'Ada Webb sighs: "..."'. "" otherwise.
+static func _prayer_words(w: World, kind: String, e: Dictionary, people: Array) -> String:
+	if not (kind in ["petition_answered", "petition_expired"]) or people.is_empty() or w == null:
+		return ""
+	var d: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}
+	var words := str(d.get("thanks" if kind == "petition_answered" else "sigh", "")).strip_edges()
+	var p: Person = w.people.get(int(people[0]))
+	if words == "" or p == null:
+		return ""
+	var fmt := tr_("%s thanks the god: \"%s\"") if kind == "petition_answered" else tr_("%s sighs: \"%s\"")
+	return fmt % [SimEvents.full_name(p), words]
+
+
+## The finale's card (ui.md §12): one key per completion, so the event and
+## BookUi's watcher (which also sees a client's published history) make one.
+static func valley_card(w: World, tick: int, town_id: int) -> Dictionary:
+	var t: Town = w.towns.get(town_id) if w != null else null
+	var card := make(EventCards.VALLEY_COMPLETE, tick, town_id, tr_("The valley is complete"),
+		tr_("%s finished the Great Work. Read the Book of the Valley: the whole story of your families.")
+		% (t.name if t != null else tr_("The valley")), [])
+	card["key"] = "valley_complete:%d" % tick
+	card["art"] = _art_for("great_work", "tierup")
+	card["glyph"] = "crown"
+	card["actionable"] = true
+	card["news"] = true
+	return card
+
+
 ## Card from a SIM-LIFE event dictionary.
 static func from_event(w: World, e: Dictionary) -> Dictionary:
 	var kind := str(e.get("kind", e.get("type", ""))).to_lower()
@@ -321,6 +370,9 @@ static func from_event(w: World, e: Dictionary) -> Dictionary:
 		text = tr_(str(FLAVOR.get(kind, "")))
 	if title == "":
 		title = _default_title(w, kind, people)
+	var said := _prayer_words(w, kind, e, people)
+	if said != "":
+		title = said
 	if title == "" and text == "":
 		return {}
 	var card := make(kind, int(e.get("tick", w.tick)), int(e.get("town", 0)), title, text, people)
@@ -334,6 +386,8 @@ static func from_event(w: World, e: Dictionary) -> Dictionary:
 	if kind == "landmark_done":
 		card["actionable"] = true
 		card["landmark"] = str(edata.get("landmark", ""))
+	if kind == EventCards.VALLEY_COMPLETE:
+		return valley_card(w, int(e.get("tick", w.tick)), int(e.get("town", 0)))
 	card["quiet"] = kind in QUIET
 	card["news"] = kind in NEWS
 	var data: Dictionary = e.get("data", {}) if e.get("data") is Dictionary else {}

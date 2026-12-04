@@ -14,14 +14,17 @@
       "settlers_waiting": true, "player_arrived": true, "player_joined_town": true, "petition": true,
       "birth": true, "death": true, "wedding": true, "feud_started": true, "emigration_warning": true,
       "first_built": true, "tier_up": true, "goal": true, "trader": true, "market_open": true,
-      "scenario_won": true, "scenario_lost": true, "rivals_won": true,
+      "scenario_won": true, "scenario_lost": true, "rivals_won": true, "valley_complete": true,
       "fire": true, "disaster": true, "outbreak": true, "landmark_done": true, "upkeep_unpaid": true,
-      "valley_complete": true, "tenants_arrived": false, "great_work_gift": false,
-      "research_done": false, "landmark_phase": false, "landmark_bonus": false, "homes_joined": false, "upkeep_paid": false,
+      "tenants_arrived": false, "great_work_gift": false,
+      "research_done": false, "landmark_phase": false, "great_work_phase": true, "landmark_bonus": false, "homes_joined": false, "upkeep_paid": false,
       "upgrade_started": false,
       "settlers_arrived": false, "wedding_delayed": false, "coming_of_age": false, "left_home": false,
       "insult": false, "crime": false, "festival": false, "upgraded": false, "miracle": false, "caravan": false,
-      "petition_answered": false, "petition_expired": false, "moved_home": false, "moved_town": false, "left_town": false
+      "petition_answered": false, "petition_expired": false, "moved_home": false, "moved_town": false, "left_town": false,
+      "trade_offered": true, "contract_proposed": true, "merge_proposed": true, "cross_town_wedding": true, "towns_merged": true,
+      "trade_accepted": false, "trade_declined": false, "trade_expired": false, "contract_started": false, "contract_missed": false,
+      "contract_ended": false, "contribution": false, "service_cut": false, "merge_declined": false
     },
     "reasons": {
       "settlers_waiting": "settlers at the gate", "player_arrived": "a player arrived", "player_joined_town": "a player joined",
@@ -29,9 +32,11 @@
       "feud_started": "a feud broke out", "emigration_warning": "a family wants to leave", "first_built": "a new building",
       "tier_up": "the settlement grew", "goal": "a goal reached", "trader": "a trader arrived", "market_open": "the market opened",
       "scenario_won": "the scenario is won", "scenario_lost": "the scenario is lost", "rivals_won": "a god has won",
-      "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads",
+      "fire": "fire", "disaster": "disaster", "outbreak": "sickness spreads", "valley_complete": "the valley is complete",
+      "trade_offered": "a trade offer", "contract_proposed": "a contract offer", "merge_proposed": "a town wants to grow together",
+      "cross_town_wedding": "a wedding between towns", "towns_merged": "two towns became one",
       "landmark_done": "a landmark is finished", "upkeep_unpaid": "the treasury can't pay the upkeep",
-      "valley_complete": "the Great Work is finished"
+      "great_work_phase": "a part of the Great Work is finished"
     }
   },
   "walk": {

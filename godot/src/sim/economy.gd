@@ -241,7 +241,7 @@ static func payday(w: World, town: Town) -> void:
 			for p in SimTowns.members(w, hh):
 				SimEcon.add_mood(w, p, "New things at home", SimEconData.f("economy.market.goods_mood", 4.0),
 					24 * SimEconData.i("economy.market.goods_days", 2))
-	# Tenants' rent and goods, offices' business coins (simulation.md §15b).
+	# Tenants' rent and goods, offices' business coins (simulation.md §16b).
 	taxed += SimTenants.payday(w, town)
 	# Landmark and tech bonus on rent and tax (comes from outside: booked).
 	var bonus := SimProgress.effect(w, town, "market_income")
@@ -444,6 +444,8 @@ static func site_bonus(w: World, town: Town, s: Structure, good: String) -> floa
 			m += SimEconData.f("economy.bonus.blessing", 0.5)
 		if _bakery_staffed(w, town) and SimCoverage.covered(w, town.id, "bakery", s.tile + s.footprint / 2):
 			m += SimEconData.f("economy.bonus.bakery", 0.5) + SimProgress.effect(w, town, "bakery")
+	# Resource sites: fertile soil, river power (economy.md §6b.1).
+	m += SimDeposits.bonus(w, s)
 	return m
 
 
@@ -738,7 +740,7 @@ static func update_alerts(w: World, town: Town) -> void:
 	if not pending.is_empty():
 		out.append({"id": "landmark", "level": "info", "text": "Choose the lasting bonus of the %s" % str(SimCatalog.building(pending[0]).get("name", pending[0])),
 			"causes": [], "fix": "Choose a bonus"})
-	# Tenants moving out (simulation.md §15b).
+	# Tenants moving out (simulation.md §16b).
 	var unhappy: Structure = null
 	for sid in SimTenants.dense_homes(w, town.id):
 		var s: Structure = w.structures[sid]

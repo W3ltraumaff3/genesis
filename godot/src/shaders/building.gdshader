@@ -461,15 +461,19 @@ void fragment() {
 		wcol *= 1.0 - reveal * (facade == 3 ? 0.0 : fade);
 		// Night: most windows of a lit building glow (offices cooler).
 		vec2 lid = facade == 3 ? floor(cell * vec2(2.0, 1.0)) : id;
-		float on = step(facade >= 2 ? 0.45 : 0.4, hash12(lid * 1.31 + o_pos.xz * 0.173)) * clamp(v_lit, 0.0, 1.0);
-		vec3 lamp = win_light * (0.6 + 0.5 * hash12(lid + 7.7)) * (facade == 3 ? 0.75 : 1.0);
+		float on = step(facade == 3 ? 0.58 : (facade == 2 ? 0.45 : 0.4), hash12(lid * 1.31 + o_pos.xz * 0.173)) * clamp(v_lit, 0.0, 1.0);
+		vec3 lamp = win_light * (0.6 + 0.5 * hash12(lid + 7.7));
+		if (facade == 3) {
+			// Offices behind tinted glass: dimmer, a mix of warm and cool.
+			lamp = mix(win_light, vec3(1.0, 0.82, 0.6), step(0.6, hash12(lid + 2.3))) * (0.35 + 0.3 * hash12(lid + 7.7));
+		}
 		lamp = mix(lamp, cur_col * win_light * 1.3, curtain * 0.5);
 		// Far away the grid averages out instead of shimmering.
 		float cover = (facade == 3 || facade == 2) ? win.y : win.x * win.y;
 		vec3 avg_w = mix(col, glass * 0.9, cover);
 		float wsel = inside * fade;
 		col = mix(mix(col, avg_w, 1.0 - fade), wcol, wsel);
-		float glow_k = facade >= 2 && facade != 4 ? 1.5 : 3.0;
+		float glow_k = facade == 3 ? 1.1 : (facade == 2 ? 1.5 : 3.0);
 		emit += lamp * (1.0 - bars) * on * night * glow_k * inside * fade;
 		emit += lamp * on * night * cover * glow_k * 0.45 * (1.0 - fade);
 		emit += lamp * (1.0 - bars) * on * 0.03 * inside;

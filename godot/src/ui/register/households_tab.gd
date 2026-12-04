@@ -2,20 +2,38 @@ class_name HouseholdsTab
 extends VBoxContainer
 ## Register, Households tab: family name, members, home, purse, pantry days,
 ## mood bar and the reasons behind it. Click to inspect the household.
+## With several towns a picker shows this town, all towns (with a Town
+## column) or one other town (ui.md §11c).
 
-enum Col { NAME, MEMBERS, HOME, PURSE, PANTRY, MOOD, REASONS }
-const TITLES: Array[String] = ["Household", "Members", "Home", "Purse", "Pantry", "Mood", "Why"]
+## TOWN is last: the tree only has it while "All towns" is picked.
+enum Col { NAME, MEMBERS, HOME, PURSE, PANTRY, MOOD, REASONS, TOWN }
+const TITLES: Array[String] = ["Household", "Members", "Home", "Purse", "Pantry", "Mood", "Why", "Town"]
 
 var ui: GameUi
 var tree: Tree
 var sort_col := Col.NAME
 var sort_asc := true
+var town_filter := -1          ## -1 = selected town, 0 = all towns, else town id
 var _rows: Array[int] = []
 var _count: Label
+var _town_opt: OptionButton
+var _town_ids: Array = []
 
 
 func _ready() -> void:
 	add_theme_constant_override("separation", 8)
+	var bar := GameUiStyle.hbox(6)
+	bar.add_child(GameUiStyle.spacer())
+	_town_opt = OptionButton.new()
+	_town_opt.name = "TownFilter"
+	_town_opt.focus_mode = Control.FOCUS_ALL
+	_town_opt.add_theme_font_size_override("font_size", GameUiStyle.FONT_SMALL)
+	_town_opt.visible = false
+	_town_opt.item_selected.connect(func(i: int) -> void:
+		town_filter = _town_opt.get_item_id(i)
+		rebuild())
+	bar.add_child(_town_opt)
+	add_child(bar)
 	tree = Tree.new()
 	tree.theme_type_variation = "RegisterTree"
 	tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -38,6 +56,7 @@ func _ready() -> void:
 	tree.set_column_expand(Col.MOOD, false)
 	tree.set_column_custom_minimum_width(Col.MOOD, 130)
 	tree.set_column_expand_ratio(Col.REASONS, 3)
+	tree.columns = column_count()
 	tree.column_title_clicked.connect(func(c: int, mb: int) -> void:
 		if mb != MOUSE_BUTTON_LEFT:
 			return
@@ -63,11 +82,39 @@ func _ready() -> void:
 	add_child(_count)
 
 
+## True when every town is listed (the Town column is shown then).
+func shows_town() -> bool:
+	return town_filter == 0
+
+
+func column_count() -> int:
+	return TITLES.size() if shows_town() else TITLES.size() - 1
+
+
+func _sync_towns() -> void:
+	var w := ui.world()
+	var tids := GameUiData.town_ids(w)
+	if tids == _town_ids and _town_opt.item_count > 0:
+		return
+	_town_ids = tids
+	_town_opt.clear()
+	_town_opt.add_item(tr("This town"), -1)
+	if tids.size() > 1:
+		_town_opt.add_item(tr("All towns"), 0)
+		for tid in tids:
+			_town_opt.add_item((w.towns[tid] as Town).name, int(tid))
+	for i in _town_opt.item_count:
+		if _town_opt.get_item_id(i) == town_filter:
+			_town_opt.select(i)
+	_town_opt.visible = tids.size() > 1
+
+
 func ids(w: World) -> Array[int]:
 	var out: Array[int] = []
+	var tid := ui.town_id if town_filter == -1 else town_filter
 	for hid in World.sorted_ids(w.households):
 		var hh: Household = w.households[hid]
-		if hh.town_id == ui.town_id and not SimTowns.members(w, hh).is_empty():
+		if (tid == 0 or hh.town_id == tid) and not SimTowns.members(w, hh).is_empty():
 			out.append(hid)
 	var keys: Dictionary = {}
 	for hid in out:
@@ -83,6 +130,8 @@ func ids(w: World) -> Array[int]:
 				keys[hid] = GameUiData.pantry_days(w, hh)
 			Col.MOOD:
 				keys[hid] = hh.mood
+			Col.TOWN:
+				keys[hid] = PeopleTab.town_name(w, hh.town_id).to_lower()
 			_:
 				keys[hid] = hh.name.to_lower()
 	var asc := sort_asc
@@ -99,6 +148,7 @@ func refresh() -> void:
 	var w := ui.world() if ui != null else null
 	if w == null:
 		return
+	_sync_towns()
 	var now := ids(w)
 	if now != _rows:
 		rebuild()
@@ -118,9 +168,15 @@ func rebuild() -> void:
 	if w == null:
 		return
 	tree.clear()
+	if tree.columns != column_count():
+		tree.columns = column_count()
+		if shows_town():
+			tree.set_column_expand_ratio(Col.TOWN, 2)
+			tree.set_column_clip_content(Col.TOWN, true)
+			tree.set_column_title_alignment(Col.TOWN, HORIZONTAL_ALIGNMENT_LEFT)
 	var root := tree.create_item()
 	_rows = ids(w)
-	for i in TITLES.size():
+	for i in tree.columns:
 		tree.set_column_title(i, tr(TITLES[i]) + ((" ▲" if sort_asc else " ▼") if i == sort_col else ""))
 	for hid in _rows:
 		var it := tree.create_item(root)
@@ -152,6 +208,10 @@ func _fill(w: World, it: TreeItem, hh: Household) -> void:
 	var reasons := GameUiData.household_mood_reasons(w, hh)
 	it.set_text(Col.REASONS, ", ".join(reasons))
 	it.set_tooltip_text(Col.REASONS, "\n".join(reasons))
+	if tree.columns > Col.TOWN:
+		it.set_text(Col.TOWN, PeopleTab.town_name(w, hh.town_id))
+		if hh.town_id != ui.town_id:
+			it.set_custom_color(Col.TOWN, GameUiStyle.SKY)
 	if GameUiData.household_leaving(hh):
 		it.set_text(Col.REASONS, tr("Leaving! ") + ", ".join(reasons))
 		it.set_custom_color(Col.REASONS, GameUiStyle.BERRY)

@@ -1,6 +1,6 @@
 class_name SimServices
 extends RefCounted
-## Services of the later stages (docs/specs/simulation.md §15d): the power
+## Services of the later stages (docs/specs/simulation.md §16d): the power
 ## network (plants and connected power lines), buildings closed for want of
 ## power or upkeep, and the light safety pressures (fires and crime) where no
 ## fire or police station guards a district.

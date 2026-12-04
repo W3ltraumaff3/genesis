@@ -9,7 +9,7 @@ extends Control
 ## camera rig. Panels read the world through GameUiData and refresh at a few
 ## Hz from `_process`, so they work the same on hosts and network clients.
 ##
-## Hotkeys: Space pause, 1-4 speed, P register, M world map, G goals, T research,
+## Hotkeys: Space pause, 1-4 speed, P register, M world map, K trade, G goals, T research,
 ## F faith powers, O overlays, B build bar, X demolish, U upgrade, R rotate,
 ## [ and ] switch town, Home jump to town, Esc cancel/close, F1 help.
 
@@ -52,6 +52,7 @@ var cards: EventCards
 var feed: EventFeed
 var overlay_bar: OverlayBar
 var world_map: WorldMapWindow
+var trade: TradeWindow
 var research: ResearchWindow
 var landmark_choice: LandmarkChoice
 ## Landmarks whose bonus popup was shown this session: "town:landmark" -> true.
@@ -59,6 +60,8 @@ var _choice_shown: Dictionary = {}
 var tutorial: TutorialCards
 var help: HelpOverlay
 var session_banner: SessionBanner
+## The finale and the Book of the Valley (victory screen, reader, export).
+var book: BookUi
 var left_column: VBoxContainer
 var right_column: VBoxContainer
 ## Folds the top bar on narrow screens (runs after every hud_top refresh).
@@ -162,13 +165,14 @@ func _build() -> void:
 	hud_top = HudTop.new()
 	register = RegisterWindow.new()
 	world_map = WorldMapWindow.new()
+	trade = TradeWindow.new()
 	research = ResearchWindow.new()
 	landmark_choice = LandmarkChoice.new()
 	help = GuideWindow.new()   # F1: the searchable guide (tutorial.md §4)
 	toasts = UiToasts.new()
 	session_banner = SessionBanner.new()
 	for panel: Control in [overlay_bar, build_bar, inspector, alerts, goals_panel, cards, tutorial, powers, hud_top,
-			register, world_map, research, landmark_choice, help, toasts, session_banner]:
+			register, world_map, trade, research, landmark_choice, help, toasts, session_banner]:
 		panel.set("ui", self)
 	# Left column: alerts over the inspector.
 	left_column = VBoxContainer.new()
@@ -203,11 +207,14 @@ func _build() -> void:
 	right_column.add_child(cards)
 	for c: Control in [alerts, tutorial, goals_panel, cards]:
 		c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	for panel: Control in [powers, hud_top, session_banner, register, world_map, research, landmark_choice, help, toasts]:
+	for panel: Control in [powers, hud_top, session_banner, register, world_map, trade, research, landmark_choice, help, toasts]:
 		add_child(panel)
 	add_child(powers.quick_panel)
 	move_child(powers.quick_panel, powers.get_index())
 	add_child(build_tool.tip_panel())
+	book = BookUi.new()
+	book.ui = self
+	add_child(book)
 
 
 func world() -> World:
@@ -411,6 +418,8 @@ func _refresh(force: bool) -> void:
 			register.refresh()
 		if world_map.visible:
 			world_map.refresh()
+		if trade.visible:
+			trade.refresh()
 		if research.visible:
 			research.refresh()
 		_offer_landmark_choice(w)
@@ -420,7 +429,7 @@ func _refresh(force: bool) -> void:
 ## choice pops up once per session (it stays reachable from its panel).
 func _offer_landmark_choice(w: World) -> void:
 	var t := town()
-	if t == null or landmark_choice.visible or register.visible or world_map.visible or research.visible:
+	if t == null or landmark_choice.visible or register.visible or world_map.visible or research.visible or trade.visible:
 		return
 	for lm in SimProgress.pending_choices(w, t):
 		var key := "%d:%s" % [t.id, lm]
@@ -435,6 +444,7 @@ func refresh_all() -> void:
 	_refresh(true)
 	register.refresh()
 	world_map.refresh()
+	trade.refresh()
 
 
 # --- selection, camera ---------------------------------------------------------------
@@ -580,7 +590,7 @@ static func set_pref(section: String, key: String, value: Variant) -> bool:
 ## True when the simulation knows a command type (SIM's own list, or one
 ## SimCommands hands to ECON: powers, petitions, trade, policies, founding).
 static func has_command(type: String) -> bool:
-	return type in SimCommands.TYPES or SimEconCommands.handles(type)
+	return type in SimCommands.TYPES or SimEconCommands.handles(type) or SimCoop.handles(type)
 
 
 ## The first command type of `candidates` the simulation knows ("" = none).
@@ -689,6 +699,8 @@ func _hotkey(k: InputEventKey) -> bool:
 			toggle_register()
 		KEY_M:
 			toggle_world_map()
+		KEY_K:
+			toggle_trade()
 		KEY_G:
 			goals_panel.toggle_collapsed()
 		KEY_T:
@@ -748,6 +760,8 @@ func _close_top(ask_menu: bool) -> bool:
 		research.close()
 	elif world_map.visible:
 		world_map.close()
+	elif trade.visible:
+		trade.close()
 	elif register.visible:
 		register.close()
 	elif tool != "":
@@ -771,6 +785,7 @@ func toggle_register(tab: int = -1) -> void:
 		register.close()
 	else:
 		world_map.close()
+		trade.close()
 		register.open(tab)
 
 
@@ -780,6 +795,7 @@ func toggle_research() -> void:
 	else:
 		register.close()
 		world_map.close()
+		trade.close()
 		research.open()
 
 
@@ -788,7 +804,19 @@ func toggle_world_map() -> void:
 		world_map.close()
 	else:
 		register.close()
+		trade.close()
 		world_map.open()
+
+
+## Trade window (K): offers, contracts, caravans, towns, the valley (ui.md §11c).
+func toggle_trade(tab: int = -1) -> void:
+	if trade.visible and tab < 0:
+		trade.close()
+	else:
+		register.close()
+		world_map.close()
+		research.close()
+		trade.open(tab)
 
 
 func set_tool(t: String) -> void:

@@ -644,3 +644,45 @@ func test_dense_modern_district_stays_light() -> void:
 	assert_true(build_ms < 60000, "built in reasonable time (%d ms)" % build_ms)
 	b.free()
 	t.free()
+
+# --- street traffic (graphics.md §9) ---------------------------------------------------
+
+## A busy modern district: a street grid, a megacity's population, every
+## vehicle near the camera. Caps hold and a frame of traffic stays cheap.
+func test_busy_modern_district_traffic_stays_in_budget() -> void:
+	var flat: Script = load("res://tests/godot/test_view_traffic.gd")
+	var w: World = flat.call("flat_world", 128, 6, 1200, 9)
+	var t := ValleyTerrain.new()
+	t.build(w)
+	var vt := ValleyTraffic.new()
+	vt.setup(w, t, null, {"name": "high"})
+	var n := vt.sim.agents.size()
+	assert_true(n >= 150, "a busy district (%d vehicles)" % n)
+	assert_true(n <= int(ValleyTraffic.QUALITY["high"][1]), "global cap (%d)" % n)
+	# A rail loop and a tram line as the later eras feed them.
+	var ring: Array = []
+	for x in range(10, 100):
+		ring.append(Vector2i(x, 7))
+		ring.append(Vector2i(x, 100))
+	for y in range(8, 100):
+		ring.append(Vector2i(10, y))
+		ring.append(Vector2i(99, y))
+	vt.set_track_tiles("rail", ring)
+	var cam := Vector3(100.0, 45.0, 140.0)
+	var us := 0
+	var frames := 120
+	for i in frames + 10:
+		vt.update(1.0 / 60.0, cam, 0.8)
+		if i >= 10:
+			us += vt.last_update_us
+	var ms := float(us) / float(frames) / 1000.0
+	print("    traffic: %d vehicles, %d trains, drawn %d, %d draw calls, %.2f ms per frame (headless CPU)" % [n, vt.sim.trains.size(), vt.drawn_count(), vt.draw_calls(), ms])
+	assert_true(vt.drawn_count() > 50, "most of them in view")
+	assert_true(vt.draw_calls() <= 40, "MultiMesh pools keep draw calls low (%d)" % vt.draw_calls())
+	assert_true(ms < 8.0, "traffic update and fill under 8 ms per frame, everything in view (~3 ms on an idle reference PC; %.2f)" % ms)
+	var low := ValleyTraffic.new()
+	low.setup(w, t, null, {"name": "low"})
+	assert_true(low.sim.agents.size() <= int(ValleyTraffic.QUALITY["low"][1]), "Low cap (%d)" % low.sim.agents.size())
+	low.free()
+	vt.free()
+	t.free()

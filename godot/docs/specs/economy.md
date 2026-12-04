@@ -13,6 +13,13 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §4.1, §4.3, §4.6 (difficulty), §4.8. Fait
 | `coverage.gd` | `SimCoverage` | Coverage and beauty grids per town, per-home lookups (§2) |
 | `economy.gd` | `SimEconomy` | Coins, wages, rent, taxes, market, traders, tools, production bonuses, food adjustment, alerts, ledger (§3-§5) |
 | `trade.gd` | `SimTrade` | Road routes between towns, caravans, prices, founding towns, migration desirability (§6) |
+| `deposits.gd` | `SimDeposits` | Resource sites: worldgen deposits, fair per town site, placement queries for chain buildings (§6b.1) |
+| `deals.gd` | `SimDeals` | Player trade: offers, standing contracts, gifts, their caravans (§6b.2) |
+| `crosstown.gd` | `SimCrossTown` | Linked towns, visits between towns, cross-town weddings (§6b.3, simulation.md §10a) |
+| `contrib.gd` | `SimContrib` | Contributions to other towns' sites, the shared Great Work, the valley progress (§6b.4) |
+| `shared.gd` | `SimShared` | Services shared with connected neighbour towns and their fees (§6b.5) |
+| `merge.gd` | `SimMerge` | Merging two touching towns (§6b.6) |
+| `coop.gd` | `SimCoop` | Schedule and commands of the co-op systems (§6b.7) |
 | `difficulty.gd` | `SimDifficulty` | Presets and multipliers (§8) |
 | `hooks.gd` | `SimHooks` | Extension points SIM-LIFE calls (§9) |
 
@@ -26,7 +33,7 @@ Plan: `plans/CITY_BUILDER_PLAN.md` §4.1, §4.3, §4.6 (difficulty), §4.8. Fait
 
 ## 2. Coverage and beauty
 
-`SimCoverage.grid(w, town_id, kind) -> {origin: Vector2i, size: Vector2i, data: PackedByteArray}` for kinds `water, faith, market, health, school, bakery, fun, running_water, transport, power, safety` (catalog `coverage` radii; power lines and monorail tiles stamp `power_reach` / `transport_reach` under the rules of simulation.md §15d; closed buildings (unpaid upkeep, no power) stamp nothing) and `beauty`. Grids cover the town's territory window (`center ± radius + 4`, clamped to the world) and are rebuilt only when `structures_revision` (or the territory) changes; they live in `World.cache` (transient, never saved or synced; clients compute their own).
+`SimCoverage.grid(w, town_id, kind) -> {origin: Vector2i, size: Vector2i, data: PackedByteArray}` for kinds `water, faith, market, health, school, bakery, fun, running_water, transport, power, safety` (catalog `coverage` radii; power lines and monorail tiles stamp `power_reach` / `transport_reach` under the rules of simulation.md §16d; closed buildings (unpaid upkeep, no power) stamp nothing) and `beauty`. Grids cover the town's territory window (`center ± radius + 4`, clamped to the world) and are rebuilt only when `structures_revision` (or the territory) changes; they live in `World.cache` (transient, never saved or synced; clients compute their own).
 
 - Coverage value per tile: `0` = not served, else `1..255` = strength `255 * (1 - d / r)` of the strongest finished provider (distance from the footprint centre, Euclidean). Only finished (`DONE`) structures count.
 - Beauty 0..100: base 30 + decoration (`beauty` field, falls off linearly over `beauty * 0.6 + 2` tiles), trees within 3 tiles (+2 each, max +12), water within 4 tiles (+8), paved roads (+1), minus industry noise (woodcutter, quarry, workshop, mill: -10 within 4 tiles; fields -2). A tile counts as "beautiful" at >= 70.
@@ -48,7 +55,7 @@ Money lives in `Town.treasury` and `Household.purse` (ints) plus coins carried b
 | Upkeep (sink) | treasury -> outside | Daily 06:50, buildings with `upkeep` (§3a) |
 | Research (sink) | treasury -> outside | Starting a tech once the market runs (`tech.json coins`) |
 | Market bonus (source) | outside -> treasury | Payday: `market_income` effect (landmark, tech, guild hall) x the day's rent and wage tax, booked `market_bonus` |
-| Tenants (source) | outside -> treasury | Payday 18:00 (market economy): tenants' rent `tenant_rent`, their goods purchases `tenant_goods`, offices' `business` coins (simulation.md §15b), booked as `bonus_in` |
+| Tenants (source) | outside -> treasury | Payday 18:00 (market economy): tenants' rent `tenant_rent`, their goods purchases `tenant_goods`, offices' `business` coins (simulation.md §16b), booked as `bonus_in` |
 | Crime (sink) | treasury -> outside | Daily 12:49 from the electric city on: 3 coins per 100 tenants without safety coverage, booked `crime` |
 | Trader sales/purchases (sink/source) | treasury <-> outside | Trader visits (§4): buying from the trader is a sink at a premium, selling surplus is a source at a discount |
 | Caravans | treasury -> treasury | Inter-town trade (§6): coins move with the goods, conserved |
@@ -111,12 +118,77 @@ Production entries: `balance.json production.<good>` or `production.recipes.<rec
 
 ## 6. Several towns: routes, caravans, migration, founding
 
-- **Routes:** two towns are connected when road ground (dirt or paved, including the old trails), bridges or finished rail tiles link tiles next to both centres; a caravan's travel time counts rail tiles at a third (`economy.trade.rail_speed` 3), so a railway between towns makes trade faster (simulation.md §15d). `SimTrade.route(w, a, b) -> {ok, length, path}` (BFS over road tiles, cached per `terrain_revision`).
+- **Routes:** two towns are connected when road ground (dirt or paved, including the old trails), bridges or finished rail tiles link tiles next to both centres; a caravan's travel time counts rail tiles at a third (`economy.trade.rail_speed` 3), so a railway between towns makes trade faster (simulation.md §16d). `SimTrade.route(w, a, b) -> {ok, length, path}` (BFS over road tiles, cached per `terrain_revision`).
 - **Prices by scarcity:** `SimTrade.price(w, town, good) = prices[good] * clamp(target / max(1, stock), 0.5, 2.5)`; target = 5 days of food or `trade.target[good]`.
 - **Caravans** (daily 09:00, for each connected ordered pair with open trade): the good with the best price gap above `trade.min_gap` moves (up to `trade.caravan_size`, never below the source's own target) at the mean price. The buyer's treasury pays when the caravan leaves (coins travel with it), the seller gets the coins and the buyer the goods on arrival (`length / trade.tiles_per_hour` hours). `World.caravans: [{id, from, to, good, amount, coins, depart, arrive}]`; `SimTrade.caravan_pos(w, c)` interpolates along the route for VIEW.
 - **Migration between towns:** `SimHooks.town_desirability(w, town)` (0..100: attractiveness, free beds, jobs, food, coverage, beauty) and `SimTrade.migration_target(w, from_town, household) -> town id` (a road-connected town at least `trade.migration_margin` more desirable with enough free beds; 0 = none). When SIM-LIFE's emigration makes a household depart, `SimTrade.try_move_instead_of_leaving` moves it there instead (`SimTrade.relocate`: jobs and home left behind, builders stay builders, people camp at the new town; event `moved_town`, stats `moved_out`/`moved_in`).
 - **Note on trails:** WorldGen's old trails often leave site pairs unconnected (A* finds no path across some rivers), so many towns need player-built roads first. The route search links road tiles up to 3 tiles apart (diagonal trail steps, fords).
 - **Founding (`send_founders`)**: from a Hamlet+ town, one or more households and a cart (at least `found.min_cart`) set out to a free site; the new town is founded at once by the acting player with a stockpile, the cart in its stock and the households as its first residents (jobs and homes cleared, people placed at the camp). Rival gods may found more towns this way.
+
+## 6b. Co-op: reasons to play together (plan PROGRESSION_PLAN §7)
+
+Six systems make several towns depend on each other. They exist in every mode: in solo between one player's own towns, in co-op between friends, in rival gods as competition (trade only while both borders are open, `Town.policies.trade_open`; merging only when both gods agree). Balance in `economy.json` section `coop`. All of it is pure, deterministic SIM state, saved, hashed and synced (`SimCodec.COOP_WORLD_FIELDS`); every change is a command.
+
+**Who decides for a town** (`SimDeals.may_deal(w, player, town)`): the world (player 0) always; in solo any player; otherwise the town's gods only: `founder_player`, the gods in `Town.co_gods` (merged towns), the player whose home it is (`World.player_homes`), and anyone for a town without a god (`founder_player` 0, the shared town of a dedicated server). In a co-op "one shared town" world every player is a god of the shared town (it has no other owner), so they all decide for it. Building and the other commands keep the rules of simulation.md §4; deals, contracts, sharing, contributions and merging use `may_deal`.
+
+**Linked towns** (`SimCrossTown.linked(w, a, b)`): two different populated towns joined by a road route (§6) no longer than `coop.link_max_route` tiles, and, in rival gods, both borders open (or the same god). Linked towns visit each other, court across the road and share services.
+
+### 6b.1 Resource sites (deposits)
+
+`World.deposits: [{id, kind, tile: Vector2i, radius, grade, site}]`, kinds `SimDeposits.KINDS` = `clay, ore, coal, sand, fertile, river` (river power; limestone is not needed: concrete is quarry stone plus coal). `grade` 2 = rich, 1 = poor; `site` = the town site it belongs to, -1 for a wild deposit between sites.
+
+- **Generation** (`SimDeposits.generate(w)`, last step of `WorldGen.generate`; also run on loading a save without deposits): its own random stream (`SimRng.derive_seed(seed, "deposits")`), so terrain, sites and every other stream stay exactly as before. Every site gets the same multiset of grades, `coop.deposits.grades` = [2, 2, 1, 1, 0, 0] (two rich kinds, two poor ones, two missing): **all sites have the same total value**, so `start_sites` stays fair, and every site is strong in some and lacks others. Which kinds: a seeded order of the six kinds, rotated by two per site (site i is rich in order[2i], order[2i+1], poor in the next two), so with three or more sites every kind is rich somewhere. A kind whose terrain is missing at a site (river power with no water in the territory) swaps grades with a placeable kind that had none, keeping the multiset.
+- **Placement:** a patch at the best of `coop.deposits.samples` seeded candidate tiles in the ring `coop.deposits.ring` (35-85 % of the site radius) on dry land: clay near water, sand near water or on sand ground, ore and coal near rock (coal also prefers height), fertile soil on high fertility, river power on the bank of a river or lake. Patch radius `rich_radius` 5 / `poor_radius` 3 tiles. `wild_per_site` (0.5) extra poor deposits of a seeded kind lie on open land at least a site radius from every site, for daughter towns.
+- **Queries (pure):** `grade_near(w, kind, tile, fp) -> 0..2` (best deposit of the kind whose patch, widened by `coop.deposits.reach` 2 tiles, touches the footprint), `site_ok(w, kind, tile, fp)` (grade > 0; the one function chain buildings call; placement code `needs_<kind>`), `fail_code(kind)`, `yield_factor(w, kind, tile, fp)` (`coop.deposits.yield` [0, 0.7, 1.0]), `at(w, tile)`, `of_site(w, site_id) -> {kind: grade}`, `of_town(w, town)` (deposits inside the territory), `site_value(w, site_id)` (sum of grades).
+- **Effects now** (`SimDeposits.bonus(w, s, good)`, part of `SimEconomy.site_bonus`): a building listed in `coop.deposits.bonus` (`farm_field` on fertile soil, `mill_bakery` and `workshop` at river power) produces `coop.deposits.bonus_value[grade]` (+10 % poor, +20 % rich) more. Chain buildings (`clay_pit` clay, `iron_mine` ore, `coal_mine` coal, `sand_pit` sand) declare `needs_nearby: <kind>` and are placed only through `site_ok` (`SimCommands.check_placement`; codes `needs_clay` ... with "Needs a clay deposit nearby (overlay Deposits)"); this replaced the progression stream's first terrain rule (water / rock nearby).
+
+### 6b.2 Player trade
+
+Only the eight player materials move (`coop.goods`: food, goods, wood, stone, tools, bricks, steel, concrete), plus coins. Intermediates never do.
+
+- **Offers** `World.deals: [{id, from, to, by, give, give_amount, want, want_amount, created, expires}]`: town `from` (decided by `by`) offers `give_amount` of `give` for `want_amount` of `want` from town `to`. `give`/`want` is a good or `"coins"`; `want_amount` 0 is a **gift** (no answer needed: it leaves at once). Coins for coins is refused. Open offers expire after `coop.offer_days` days (event `trade_expired`); at most `coop.max_offers` open per town.
+- **Accept** (`accept_trade`, a god of `to`): both sides must still have what they promised. **Goods and coins leave at once and arrive with caravans** along the road route (§6 caravans, `kind: "deal"`): goods for goods are two caravans, goods for coins one goods caravan with the buyer's coins on board (paid to the seller on arrival, `pay_to`). Booked as `deal_out`/`deal_in` (goods) and `deal_paid`/`deal_earned` (coins) in `Town.ledger`; coins on the road are part of `money_total`, so the money invariant holds. Event `trade_accepted` (card art `trade_caravan`). Accepting needs the route (`no_route`), open borders in rival gods (`border_closed`) and a different town.
+- **When one god decides for both towns** (solo, a player's own towns) an offer is accepted at once: a shipment between own towns.
+- **Decline / cancel:** `decline_trade` (a god of `to`), `cancel_trade` (a god of `from`); nothing was reserved, nothing moves.
+- **Standing contracts** `World.contracts: [{id, from, to, by, good, amount, coins, every, deliveries, done, missed, next, state}]`: "20 food every 5 days for 30 coins" (`from` supplies `good`, `to` pays `coins` per delivery; `deliveries` 0 = until cancelled). Proposed by a god of either town (`state: "proposed"`), active once a god of the other side accepts (`accept_contract`; one god for both: active at once). Each due day at the contract's own minute (09:02-10:59) the supplier sends a caravan with the goods and the buyer's coins on board; a side that can't (stock or treasury short, no route, border closed) misses the delivery (event `contract_missed` in both towns); after `coop.contract.max_missed` misses in a row, or after the last delivery, it ends (`contract_ended`). `cancel_contract` by a god of either side ends it at once (caravans on the road still arrive). At most `coop.max_contracts` per town; `every` 1..30 days.
+- **Automatic caravans** between towns (§6 dispatch) keep running alongside.
+
+### 6b.3 Cross-town families (simulation.md §10a)
+
+Singles of linked towns meet (visits along the road, market days, festivals), court and marry; the couple settles in the town with room (the independent partner's home first, else a free home) and the better prospects (`SimTrade.desirability`). A cross-town wedding blesses both towns (`coop.wedding`: a mood "A wedding between our towns" for every resident, faith for each town's gods). Relatives keep their links across towns; the register and family tree show the town.
+
+### 6b.4 Contributions and the Great Work
+
+- **Contribute** (`contribute {town, structure, good, amount}`): a god of `town` sends materials to an unfinished site of another linked town (`SimContrib.accepts`: planned or building, not a road or field, still missing that good). A caravan (`kind: "contribution"`, `structure`) delivers on arrival into the site (`SimConstruction.deliver`, never above its cost; the rest goes to that town's stock). `Structure.contributions: {town id: {good: n}}` records who helped (inspector). Landmarks are the main use (`landmarks.json`, buildings.json `phases`): a contribution fills the phase being built (`SimConstruction.cost_of` is the current phase's cost; what the phase can't take goes to the town's stock), and `Structure.contributions` adds up over all phases. Any site of a friend works too.
+- **The Great Work** (`coop.great_work.id` = `sky_spire`, stage 10): in co-op with own towns (`SimContrib.needs_parts`), every **active** other town (populated, a god who is a world player) must contribute at least `coop.great_work.share` of its material units over all phases (`SimContrib.part_size`) before its last phase can be finished (`SimContrib.may_finish`, checked by `SimConstruction.add_work`; status text "Waiting for a part from Oakford"). In solo and rival gods the builder may finish it alone; contributions still count.
+- **Valley progress** (`SimContrib.valley(w)`): `{stage, towns: [{id, name, tier, population, god}], great_work: {structure, town, progress, parts: {town: units}, missing: [town ids]}}`; the valley stage is the lowest stage among active towns (shown in the Trade window and on the world map). Data of landmarks and the Great Work comes from the progression stream; SimContrib only needs `SimConstruction.cost_of`/`phases` and the id. **Adapter:** when the stage 7-10 stream's `SimGreatWork` class exists with a static `contribute(w, town_id, from_town_id, goods) -> int | {good: n}`, a contribution caravan to the Great Work hands its goods to it (`SimContrib._deliver`, looked up by global class name, so this module binds without code changes when that lands); until then it goes into the site like any other.
+
+### 6b.5 Shared services
+
+A finished service building listed in `coop.shared.buildings` (`healer`, `school`, `chapel` now; `hospital`, `library`, `university`, `cathedral`, `aqueduct`, `power_plant`, `rail_station` once they exist; wells, shrines and fountains stay local) also serves, for every kind of its catalog `coverage`, **homes of linked neighbour towns** within `radius x coop.shared.reach` (1.5) of the building, when the towns' road route is at most `coop.shared.max_route` tiles and the owning town allows it: `Structure.shared` (default true; command `set_sharing {structure, enabled}` by a god of its town). `SimShared.extra(w, home_id) -> {kind: true}` is merged into `SimCoverage.home()` (so happiness, homes_share, stage requirements and desirability count it; cached per structures and road revision). Upkeep is shared daily (each provider town at its own minute, `SimShared.bill`): the served town pays the provider's town `upkeep x served_there / served_total` when the catalog has `upkeep`, else `coop.shared.fee_per_home` per served home, booked `service_fee_out`/`service_fee_in`. A town that can't pay in full pays what it has and is cut off for a day (`Town.shared_cut: [town ids]`).
+
+### 6b.6 Growing together and merging
+
+Territory grows with every stage (`territory.per_tier`). Two towns may merge when their territories touch (`|ca - cb| <= ra + rb + coop.merge.slack`) and they are road-linked. `propose_merge {town, other, name}` by a god of `town`; a god of `other` accepts (`accept_merge {merge}`), declines or either cancels (`cancel_merge`); proposals expire after `coop.merge.days`. One god for both (solo, own towns): merged at once. Rival gods: only by agreement, which is the point.
+
+`SimMerge.merge(w, keep, gone, name)`: the town with the higher stage stays (`keep`; ties: the lower id); every person, household and structure of `gone` moves to it; stock, treasury, faith, ledger and counters are added; petitions, goals done, pending settlers, feuds (`town`), caravans (ones between the two arrive at once), deals and contracts (ones between the two are cancelled), merge proposals and `player_homes` follow; `gone`'s gods join `keep.co_gods`, so both gods keep acting there and their faith rules (rival gods: a town's holy places serve all its gods, newcomers' devotion starts as for a shared town); the territory grows to cover both (`Town.radius_bonus`, at most `coop.merge.max_radius`); `Town.merged_from` keeps `{id, name, site, tick}` and `gone`'s site counts as taken. The name is the proposal's (empty keeps `keep`'s). Event `towns_merged`. Transient caches (navigation, coverage, indexes) are rebuilt.
+
+### 6b.7 Commands and schedule
+
+| type | fields | effect |
+|---|---|---|
+| `offer_trade` | `town`, `to`, `give`, `give_amount`, `want`, `want_amount` | Offer or gift (§6b.2) |
+| `accept_trade` / `decline_trade` / `cancel_trade` | `offer` | |
+| `propose_contract` | `town` (the proposer's side), `from`, `to`, `good`, `amount`, `coins`, `every`, `deliveries` | |
+| `accept_contract` / `cancel_contract` | `contract` | |
+| `contribute` | `town`, `structure`, `good`, `amount` | §6b.4 |
+| `set_sharing` | `structure`, `enabled` | §6b.5 |
+| `propose_merge` | `town`, `other`, `name`? | §6b.6 |
+| `accept_merge` / `cancel_merge` | `merge` | |
+
+Codes: `bad_good, bad_amount, same_town, not_your_town, no_town, no_route, border_closed, not_enough_goods, not_enough_coins, too_many_offers, too_many_contracts, no_offer, no_contract, not_yours, bad_days, no_structure, not_a_site, not_needed, not_service, no_merge, not_touching, not_linked, merge_pending`. NET permissions: deals, contracts and contributions `spend`; `set_sharing` `build`; merges `build` + `spend`.
+
+Schedule (spread over the day like the other daily rules, simulation.md §2a): every contract leaves at its own minute between 09:02 and 10:59 (checked in the fine pass, `SimCoop.fine`); each pair of linked towns visits at its own minute between 10:02 and 13:59 (`SimCoop.visit_minute`); each provider town bills its shared services at its own minute between 19:02 and 19:59 (`SimCoop.fee_minute`, `SimShared.bill`); offers and merge proposals expire at 12:49 (`SimCoop.daily`, end of `SimEcon.daily_late`; on an old save's first day it also runs the visits and fees at once). Caravans arrive in the fine pass (§6). Co-op events reach players as cards through the card queue (`EventFeed`, news for every god; "Open trade" on offers, contract and merge proposals).
 
 ## 7. Commands (economy part)
 
@@ -168,8 +240,9 @@ Hard, seeds 2 and 3: 192 10/0, 26/1, 69/2 and 12/0, 19/1, 52/2; 512 7/0, 23/1, 2
 - World fields `difficulty, scenario, faith_pools, faith_income, faith_caps, caravans, rivals, econ` are saved and hashed (`SimCodec.ECON_WORLD_FIELDS`); SIM-LIFE's `events, next_event_id, pending_settlers, feuds, auto_accept` are saved too (`LIFE_WORLD_FIELDS`; they were missing from saves).
 - Host-only (NET_SKIP): `World.econ`, `Town.econ`, `Person.wage_acc`, `Person.paid_minutes`. Clients read `World.faith_pools`, `World.faith_income`, `Town.alerts/petitions/goals/policies/ledger/trader/faith_per_day`, `Person.devotion/fear/god_resentment/has_tool/wages_owed`, `Structure.cost/blessed_until/consecrated`, `World.faith_caps`.
 - Coverage grids are transient (`World.cache`); clients compute them from the synced structures.
+- Co-op state (§6b) is saved, hashed and synced: `World.deposits, deals, contracts, merges` (`SimCodec.COOP_WORLD_FIELDS`), `Town.co_gods, radius_bonus, merged_from, shared_cut`, `Structure.shared, contributions`. Caravans carry `kind` (`auto`, `deal`, `contract`, `contribution`), `pay_to` and `structure` where they apply.
 - `Save` version 2 writes a header for `Save.world_info(name) -> {title, modified, mode, size, towns, people, tick, difficulty, bytes}` (reads only the header; version 1 saves are decoded once and still load).
-- NET permissions (`Session.COMMAND_PERMS`): `configure_world` admin, `trade`/`set_policy` spend, `send_founders` found + spend, `power_*` and `answer_petition` powers.
+- NET permissions (`Session.COMMAND_PERMS`): `configure_world` admin, `trade`/`set_policy` spend, `send_founders` found + spend, `power_*` and `answer_petition` powers; co-op commands as in §6b.7.
 
 ## 10. Balance results
 

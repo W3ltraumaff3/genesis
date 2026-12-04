@@ -64,3 +64,12 @@ var chain: Dictionary = {}
 var research: Dictionary = {}
 ## Chosen landmark bonuses: landmark id -> bonus id.
 var landmark_bonus: Dictionary = {}
+## --- CO-OP additions (economy.md §6b) ---
+## Further gods of this town besides `founder_player` (after a merge): they act and decide here too.
+var co_gods: Array[int] = []
+## Extra territory radius from merges (kept when the stage changes the radius).
+var radius_bonus: int = 0
+## Towns merged into this one: [{ id, name, site, tick }] (their sites count as taken).
+var merged_from: Array[Dictionary] = []
+## Towns cut off from this town's shared services for a day (unpaid fees, SimShared).
+var shared_cut: Array[int] = []

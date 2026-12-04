@@ -102,7 +102,7 @@ static func compute_caps(w: World) -> Dictionary:
 			continue
 		# A town's holy places serve its founder; shared (co-op, solo) towns serve every god.
 		for g in all_gods:
-			if w.mode != "rivals" or town.founder_player == g:
+			if w.mode != "rivals" or town.founder_player == g or town.co_gods.has(g):
 				holy[g] = float(holy.get(g, 0.0)) + weight
 	var out := {}
 	for g in all_gods:
@@ -162,6 +162,8 @@ static func _initial(w: World, p: Person, god: int, all_gods: Array[int]) -> flo
 	var base := fv("start_devotion", 35.0) + SimEcon.temper(p, "pious") / 4.0
 	if w.mode == "rivals":
 		var town: Town = w.towns.get(p.town_id)
+		if town != null and not town.co_gods.is_empty() and (town.founder_player == god or town.co_gods.has(god)):
+			return base / float(town.co_gods.size() + 1)   # a merged town: its gods share it like co-op
 		return base if town != null and town.founder_player == god else fv("rival_start", 8.0)
 	if w.mode == "coop" and all_gods.size() > 1:
 		return base / float(all_gods.size())
