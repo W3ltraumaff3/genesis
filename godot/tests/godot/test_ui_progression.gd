@@ -81,9 +81,12 @@ func test_build_bar_groups_by_stage_and_explains_locks() -> void:
 	var t := ui.town()
 	ui.build_bar.set_category("industry")
 	var labels: Array[String] = []
-	for c in ui.build_bar._items.get_children():
-		if c is Label:
-			labels.append((c as Label).text)
+	# Every stage group is a frame with its stage name above the cards, on one line.
+	for g in ui.build_bar._items.get_children():
+		var heads := (g as Node).find_children("*", "Label", true, false).filter(func(l: Node) -> bool: return l.has_meta("stage_header"))
+		assert_eq(heads.size(), 1, "one header per stage group")
+		labels.append((heads[0] as Label).text)
+		assert_eq((heads[0] as Label).autowrap_mode, TextServer.AUTOWRAP_OFF, "stage names never break")
 	assert_has(labels, GameUiData.tier_name(Town.Tier.VILLAGE), "a stage header for the village group")
 	assert_true(ui.build_bar._item_btns.has("factory"), "stage 7-10 buildings show (locked) too")
 	assert_has(labels, GameUiData.tier_name(Town.Tier.INDUSTRIAL_CITY), "a stage header for the industrial city group")
@@ -113,3 +116,18 @@ func test_home_inspector_offers_upgrade_and_join() -> void:
 	assert_has(texts, tr("Upgrade"), "upgrade button")
 	var boxes := ui.inspector.find_children("*", "CheckBox", true, false)
 	assert_eq(boxes.size(), 1, "auto-upgrade checkbox")
+
+
+## Owner playtest: costs ran past the card and pushed icon and name off centre.
+## Every building's card content fits its card (names may trim, costs wrap).
+func test_build_cards_fit_every_building() -> void:
+	var n := 0
+	for cat in BuildBar.CATEGORIES:
+		ui.build_bar.set_category(cat)
+		for id in ui.build_bar._item_btns:
+			var btn: Button = ui.build_bar._item_btns[id]["button"]
+			var need := (btn.get_child(0) as Control).get_combined_minimum_size()
+			var card := btn.custom_minimum_size
+			assert_true(need.x <= card.x - 12 and need.y <= card.y - 12, "%s fits its card: %s in %s" % [id, need, card])
+			n += 1
+	assert_true(n > 40, "all categories checked (%d cards)" % n)
