@@ -171,3 +171,36 @@ func test_great_work_needs_a_part_from_every_town() -> void:
 	# Solo: the builder may finish alone.
 	var s := SimSetup.start_new_world(192, 36, "solo", [1], "wagon")
 	assert_false(SimContrib.needs_parts(s), "solo needs no parts")
+
+
+func test_contributions_to_a_landmark_follow_its_phases() -> void:
+	var w := _coop()
+	var a := _town_of(w, 2)
+	var b := _town_of(w, 3)
+	var spot := SimSetup.find_spot(w, b, "stone_circle", b.center, b.radius)
+	assert_true(bool(spot["ok"]), "room for the Stone Circle")
+	var lm := SimConstruction.create(w, b, "stone_circle", spot["tile"], int(spot["rotation"]), 3)
+	assert_true(SimContrib.accepts(w, lm), "a landmark takes help")
+	assert_true(SimContrib.total_units(w, lm) > SimConstruction.total_cost(lm), "the whole build counts every phase")
+	# Phase 1 needs wood only: stone is refused until its phase.
+	a.stock["stone"] = 80
+	a.stock["wood"] = 40
+	assert_eq(str(SimCommands.validate(w, 2, {"type": "contribute", "town": a.id, "structure": lm.id, "good": "stone",
+		"amount": 5})["code"]), "not_needed", "no stone in the first phase")
+	var need := SimContrib.remaining(w, lm, "wood")
+	assert_true(bool(SimCommands.execute(w, 2, {"type": "contribute", "town": a.id, "structure": lm.id, "good": "wood",
+		"amount": need})["ok"]), "wood for phase 1")
+	var guard := 0
+	while not w.caravans.is_empty() and guard < 2000:
+		Sim.step(w)
+		guard += 1
+	assert_eq(SimContrib.given(lm, a.id), need, "the wood went into the landmark")
+	# Phase 2: stone is wanted now.
+	lm.delivered = lm.cost.duplicate()
+	SimConstruction.add_work(w, lm, 1000.0)
+	assert_eq(lm.phase, 1, "the first phase is done")
+	var stone := SimContrib.remaining(w, lm, "stone")
+	assert_true(stone > 0, "the second phase needs stone")
+	assert_true(bool(SimCommands.validate(w, 2, {"type": "contribute", "town": a.id, "structure": lm.id, "good": "stone",
+		"amount": stone})["ok"]), "stone for phase 2")
+	assert_true(SimInvariants.check(w).is_empty(), "invariants: %s" % [SimInvariants.check(w)])

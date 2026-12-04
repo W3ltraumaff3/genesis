@@ -978,6 +978,10 @@ func _layout() -> void:
 		for b in quick.get_children():
 			(b as Button).text = "" if icons_only else str(b.get_meta("label", ""))
 			(b as Button).custom_minimum_size.x = 48.0 if icons_only else 0.0
+			# Trade (K) stays reachable from the world map and cards; on narrow
+			# screens its button would squeeze the build bar.
+			if str(b.get_meta("label", "")) == tr("Trade"):
+				(b as Button).visible = not icons_only
 		qp.reset_size()
 		qp.position = Vector2(vp.x - qp.size.x - 16, vp.y - qp.size.y - 14)
 	if visible:

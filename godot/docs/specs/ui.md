@@ -241,7 +241,7 @@ Tests: `tests/godot/test_ui_faith.gd` (palette entries and visibility per mode, 
 
 ## 11. Co-op: trade, deposits, valley (economy.md §6b)
 
-**Trade window** (`src/ui/hud/trade_window.gd`, `TradeWindow`, a `UiWindow` like the register; key `K` (`T` is Research), a "Trade" button in the bottom-right quick bar, also from the world map). Sections (tabs as `TabPill`s):
+**Trade window** (`src/ui/hud/trade_window.gd`, `TradeWindow`, a `UiWindow` like the register; key `K` (`T` is Research), a "Trade" button in the bottom-right quick bar (hidden on narrow screens, where the build bar needs the room), also from the world map). Sections (tabs as `TabPill`s):
 - **Offers:** a composer ("Offer from <my town> to <town>: give [amount] [good] for [amount] [good|coins]", gift when the price is 0) validated live against the replica (`SimDeals.check_offer`, the simulation's reason under it); lists of offers to my towns (Accept / Decline, disabled with the reason when unfunded) and from my towns (Cancel). Every row: icon `trade_offer`, the towns and their gods' colours, "40 bricks for 10 steel", expiry ("2 days left").
 - **Contracts:** a composer ("Send 20 food every 5 days for 30 coins", supplier and buyer) and the list (proposed: Accept / Cancel; active: next delivery, done/missed, Cancel), icon `contract`.
 - **Caravans:** every caravan on the road with what it carries, from, to and the arrival time; clicking one focuses the camera on it.
