@@ -345,11 +345,13 @@ func client(how: String, name: String) -> void:
 	d.set_stage("client permission")
 	if await wait_mark("perm_off", 180.0):
 		await d.seconds(1.5)
-		var before := d.world().structures.size()
+		var before := _owned_count(d.world(), "cottage", d.local_player())
 		var t2 := d.my_town()
 		await d.place("cottage", t2.center + Vector2i(8, 8), 18, true)
 		await d.seconds(2.0)
-		if d.world().structures.size() > before:
+		# Only the client's own blueprints count: the host's world adds
+		# structures meanwhile (tents of settlers, its own building).
+		if _owned_count(d.world(), "cottage", d.local_player()) > before:
 			d.issue("client built although the host took the Build permission")
 		await d.shot("client_no_permission")
 		mark("client_perm_checked")
@@ -630,3 +632,13 @@ func _clear_tips() -> void:
 ## click lands on the button's final position.
 func _settle_dialog() -> void:
 	await d.seconds(UiTokens.SLOW + 0.15)
+
+
+## Structures of `type` placed by `player`.
+static func _owned_count(w: World, type: String, player: int) -> int:
+	var n := 0
+	for sid in w.structures:
+		var s: Structure = w.structures[sid]
+		if s.type == type and s.owner_player == player:
+			n += 1
+	return n
