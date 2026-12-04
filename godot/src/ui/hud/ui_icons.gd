@@ -334,7 +334,8 @@ static func portrait(p: Person, size: int = 96) -> Texture2D:
 		return glyph("person", size)
 	var group := portrait_group(p.stage, p.sex)
 	var n := 1 + (absi(p.appearance_seed) % PORTRAIT_VARIANTS)
-	var t := _load(PORTRAITS + "%s_%d.png" % [group, n])
+	# Era clothes (assets/portraits/<era>/ when painted, else the medieval set).
+	var t := _load(VillagerEra.portrait_path(group, n, VillagerEra.portrait_era(p)))
 	if t != null:
 		return t
 	return procedural_portrait(group, p.appearance_seed, size, p.stage == Person.Stage.BABY)

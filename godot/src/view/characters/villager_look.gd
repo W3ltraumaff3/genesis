@@ -10,7 +10,7 @@ extends RefCounted
 ## Slots (Dictionary keys): variant, outfit, portrait, skin, hair, hair_color,
 ## hat, hat_color, hat2_color, beard, face, top, accent, bottom, shin, shoes,
 ## belt, apron (0 none, 1 waist, 3 full), apron_color, rolled, cane, scale,
-## width, blink.
+## width, blink; era, cut, style, bag (VillagerEra.dress).
 
 const PORTRAIT_VARIANTS := 6
 
@@ -134,11 +134,12 @@ static func _c(v: Variant, fallback: Color) -> Color:
 	return fallback
 
 
-static func of(p: Person) -> Dictionary:
-	return make(p.stage, p.sex, p.profession, p.appearance_seed)
+## `era` (VillagerEra.ERAS): later eras dress the same person for their time.
+static func of(p: Person, era: String = "medieval") -> Dictionary:
+	return make(p.stage, p.sex, p.profession, p.appearance_seed, era)
 
 
-static func make(stage: int, sex: int, profession: String, appearance_seed: int) -> Dictionary:
+static func make(stage: int, sex: int, profession: String, appearance_seed: int, era: String = "medieval") -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = appearance_seed
 	var group := portrait_group(stage, sex)
@@ -209,7 +210,7 @@ static func make(stage: int, sex: int, profession: String, appearance_seed: int)
 	if stage == Person.Stage.TEEN:
 		scale = 0.9
 	var build := _build(stage, sex, profession, rng)
-	return {
+	var look := {
 		"variant": variant, "outfit": outfit, "portrait": "%s_%d" % [group, n], "stage": stage, "sex": sex,
 		"profession": profession,
 		"skin": SKIN[int(pt.get("skin", 0))], "hair": hair, "hair_color": hair_color,
@@ -226,6 +227,8 @@ static func make(stage: int, sex: int, profession: String, appearance_seed: int)
 		# Elder women wear a shawl over the shoulders (accent colour).
 		"shawl": stage == Person.Stage.ELDER and female,
 	}
+	VillagerEra.dress(look, era, stage, sex, profession, appearance_seed)
+	return look
 
 
 ## Body type for bodies that come in variants (licensed packs): "", "strong" or "fat".

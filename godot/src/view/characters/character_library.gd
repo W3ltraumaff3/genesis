@@ -48,6 +48,12 @@ func create(_look: Dictionary) -> CharacterRig:
 	return null
 
 
+## False when create(look) first has to derive meshes (era cuts: several ms),
+## so callers can spread that work over frames.
+func is_cheap(_look: Dictionary) -> bool:
+	return true
+
+
 ## Asset animation name for a canonical clip ("" if missing).
 func anim_name(_rig: CharacterRig, _clip: String) -> String:
 	return ""
