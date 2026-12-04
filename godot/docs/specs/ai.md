@@ -206,3 +206,5 @@ The SIM decides **that** something happens and **what** it is about (a typed pra
 ### 12.4 Tests
 
 `tests/godot/test_ai_life.gd`: prompt facts (goal, prayer), petition wording and reaction parsing and fallbacks, the goal choice parser (whitelist only), the director submitting `choose_life_goal` from a mock answer and ignoring invalid ids, bubble batching, caching and the per-minute cap, remote `petition_text` on the host.
+
+Live check (`tools/ai_live_smoke.gd`, qwen3.5:9b-q4_K_M, 2026-12-04, under the GPU lock): petition wording open/answered/expired 3.7-5.1 s each, all from the model ("You sent Edwin, and I am not lonely anymore."); the goal choice picked an offered id (own_home) in 4.8 s; one bubble batch of 4 lines kept 4/4, about 47 s from queueing to answer because P3 waits for room behind the scheduler. Two fixes came from it: bubble lines are keyed by number (the model echoed names instead of opaque keys) and reaction prompts state the outcome (it had thanked for "the trader who passed by").
