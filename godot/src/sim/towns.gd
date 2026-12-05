@@ -125,21 +125,27 @@ static func stock(town: Town, good: String) -> int:
 	return int(town.stock.get(good, 0))
 
 
-static func add_stock(town: Town, good: String, amount: int) -> void:
+## `why` names what the change is for in the goods record (SimFlows.REASONS,
+## "make:<type>" / "use:<type>" for workshops; "" = not a flow: setup, merges).
+static func add_stock(town: Town, good: String, amount: int, why: String) -> void:
+	var have := stock(town, good)
+	var now := maxi(0, have + amount)
 	if SimCatalog.is_chain_good(good):
-		town.chain[good] = maxi(0, stock(town, good) + amount)
-		return
-	town.stock[good] = maxi(0, stock(town, good) + amount)
+		town.chain[good] = now
+	else:
+		town.stock[good] = now
+	SimFlows.note(town, good, why, now - have)
 
 
 ## Takes up to `amount` (never more than available); returns what was taken.
-static func take_stock(town: Town, good: String, amount: int) -> int:
+static func take_stock(town: Town, good: String, amount: int, why: String) -> int:
 	var have := stock(town, good)
 	var got := mini(have, maxi(0, amount))
 	if SimCatalog.is_chain_good(good):
 		town.chain[good] = have - got
 	else:
 		town.stock[good] = have - got
+	SimFlows.note(town, good, why, -got)
 	return got
 
 

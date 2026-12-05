@@ -161,7 +161,7 @@ static func _send(w: World, src: Town, dst: Town, good: String, amount: int, uni
 	if amount <= 0:
 		return
 	var coins := int(ceil(float(amount) * unit))
-	var got := SimTowns.take_stock(src, good, amount)
+	var got := SimTowns.take_stock(src, good, amount, "towns")
 	dst.treasury -= coins
 	SimEconomy.book(dst, "trade_out", coins)
 	var hours := maxf(1.0, float(length) / SimEconData.f("economy.trade.tiles_per_hour", 60.0))
@@ -189,7 +189,7 @@ static func fine(w: World) -> void:
 			if c.has("structure"):
 				SimContrib.arrive(w, c, dst)   # materials for a site (economy.md §6b.4)
 			else:
-				SimTowns.add_stock(dst, good, int(c["amount"]))
+				SimTowns.add_stock(dst, good, int(c["amount"]), "towns")
 			dst.stats["imported_" + good] = int(dst.stats.get("imported_" + good, 0)) + int(c["amount"])
 		# Coins go to `pay_to` (player deals), else to the seller (automatic trade).
 		var payee: Town = w.towns.get(int(c.get("pay_to", 0)))
@@ -329,7 +329,7 @@ static func send_founders(w: World, player: int, c: Dictionary) -> Town:
 	town.econ["tier_seen"] = town.tier
 	var cart: Dictionary = c["cart"]
 	for g in cart:
-		SimTowns.add_stock(town, str(g), SimTowns.take_stock(from, str(g), int(cart[g])))
+		SimTowns.add_stock(town, str(g), SimTowns.take_stock(from, str(g), int(cart[g]), "towns"), "towns")
 	SimSetup.place_done(w, town, "stockpile", town.center, 8)
 	for hid in c["households"]:
 		relocate(w, w.households[int(hid)], town)

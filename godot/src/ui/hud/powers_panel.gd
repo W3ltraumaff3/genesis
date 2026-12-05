@@ -235,13 +235,14 @@ func _build_quick() -> void:
 		["people", tr("Register"), "P", func() -> void: ui.toggle_register()],
 		["map", tr("World map"), "M", func() -> void: ui.toggle_world_map()],
 		["trade_offer", tr("Trade"), "K", func() -> void: ui.toggle_trade()],
+		["goods", tr("Goods"), "I", func() -> void: ui.toggle_goods()],
 		["faith", tr("Miracles"), "F", func() -> void: toggle()],
 	]:
 		var b := Button.new()
 		b.theme_type_variation = "HudToggle"
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.icon = UiIcons.icon(spec[0], 48) if spec[0] in ["faith", "trade_offer"] else UiIcons.glyph(spec[0], 48)
+		b.icon = UiIcons.icon(spec[0], 48) if spec[0] in ["faith", "trade_offer", "goods"] else UiIcons.glyph(spec[0], 48)
 		b.add_theme_constant_override("icon_max_width", 26)
 		b.text = spec[1]
 		b.set_meta("label", spec[1])
@@ -1010,9 +1011,10 @@ func _layout() -> void:
 		for b in quick.get_children():
 			(b as Button).text = "" if icons_only else str(b.get_meta("label", ""))
 			(b as Button).custom_minimum_size.x = 48.0 if icons_only else 0.0
-			# Trade (K) stays reachable from the world map and cards; on narrow
-			# screens its button would squeeze the build bar.
-			if str(b.get_meta("label", "")) == tr("Trade"):
+			# Trade (K) stays reachable from the world map and cards, Goods (I)
+			# from the material chips; on narrow screens their buttons would
+			# squeeze the build bar.
+			if str(b.get_meta("label", "")) in [tr("Trade"), tr("Goods")]:
 				(b as Button).visible = not icons_only
 		qp.reset_size()
 		qp.position = Vector2(vp.x - qp.size.x - 16, vp.y - qp.size.y - 14)

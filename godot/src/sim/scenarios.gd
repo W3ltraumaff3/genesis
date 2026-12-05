@@ -37,7 +37,7 @@ static func setup(w: World, id: String) -> bool:
 					p.happiness = 45.0
 			var cart: Dictionary = d.get("cart", {})
 			for g in cart:
-				SimTowns.add_stock(town, str(g), int(cart[g]))
+				SimTowns.add_stock(town, str(g), int(cart[g]), "")
 			SimTowns.hourly(w, town)
 		"old_grudge":
 			var hhs := SimEconomy.households_of(w, town.id)

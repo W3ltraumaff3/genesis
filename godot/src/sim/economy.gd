@@ -11,6 +11,8 @@ extends RefCounted
 
 ## The player's materials (SimCatalog.GOODS).
 const GOODS: Array[String] = SimCatalog.GOODS
+## Mood label of a goods purchase (a market sale refreshes it).
+const GOODS_MOOD := "New things at home"
 
 
 # --- Setup and the ledger ---------------------------------------------------
@@ -232,15 +234,20 @@ static func payday(w: World, town: Town) -> void:
 			town.treasury += pay
 			book(town, "rent", pay)
 			taxed += pay
-		# Goods (one consumer good, plan §2): bought from the town's stock.
-		if hh.purse > SimEconData.i("economy.market.goods_threshold", 30) and input_free(w, town, "goods") > 0:
-			SimTowns.take_stock(town, "goods", 1)
+		# Goods (one consumer good, plan §2): bought from the town's stock,
+		# only once the last purchase's "New things at home" wears off
+		# (0.3.1 playtest: daily buying ate goods for no extra mood).
+		var wants_goods := hh.purse > SimEconData.i("economy.market.goods_threshold", 30) and not has_new_things(w, hh)
+		if wants_goods and input_free(w, town, "goods") <= 0:
+			SimFlows.missed(town, "goods", "households", 1)
+		elif wants_goods:
+			SimTowns.take_stock(town, "goods", 1, "households")
 			hh.purse -= gp
 			town.treasury += gp
 			book(town, "goods", gp)
 			town.stats["goods_sold"] = int(town.stats.get("goods_sold", 0)) + 1
 			for p in SimTowns.members(w, hh):
-				SimEcon.add_mood(w, p, "New things at home", SimEconData.f("economy.market.goods_mood", 4.0),
+				SimEcon.add_mood(w, p, GOODS_MOOD, SimEconData.f("economy.market.goods_mood", 4.0),
 					24 * SimEconData.i("economy.market.goods_days", 2))
 	# Tenants' rent and goods, offices' business coins (simulation.md §16b).
 	taxed += SimTenants.payday(w, town)
@@ -254,6 +261,17 @@ static func payday(w: World, town: Town) -> void:
 
 ## Hourly market purchases: households in market reach top up their pantry
 ## from the stock and pay the market price into the treasury.
+## True while a member still enjoys the last goods purchase (more than
+## `economy.market.goods_rebuy_hours` of "New things at home" left).
+static func has_new_things(w: World, hh: Household) -> bool:
+	var until := w.tick + SimEconData.i("economy.market.goods_rebuy_hours", 6) * World.TICKS_PER_HOUR
+	for p in SimTowns.members(w, hh):
+		for e in p.mood_effects:
+			if str(e["label"]) == GOODS_MOOD and int(e["until"]) > until:
+				return true
+	return false
+
+
 static func market_hour(w: World, town: Town) -> void:
 	if not market_on(w, town):
 		return
@@ -267,7 +285,7 @@ static func market_hour(w: World, town: Town) -> void:
 		want = mini(want, hh.purse / price)
 		if want <= 0:
 			continue
-		var got := SimTowns.take_stock(town, "food", want)
+		var got := SimTowns.take_stock(town, "food", want, "households")
 		hh.pantry["food"] = have + got
 		hh.purse -= got * price
 		town.treasury += got * price
@@ -334,13 +352,13 @@ static func trade(w: World, town: Town, good: String, amount: int) -> int:
 	var coins := trade_quote(town, good, amount)
 	if amount > 0:
 		town.trader["stock"][good] = int(town.trader["stock"][good]) - amount
-		SimTowns.add_stock(town, good, amount)
+		SimTowns.add_stock(town, good, amount, "trader")
 		town.treasury -= coins
 		_external(w, town, "trader_out", coins)
 		town.stats["bought_" + good] = int(town.stats.get("bought_" + good, 0)) + amount
 		return -coins
 	town.trader["demand"][good] = int(town.trader["demand"][good]) + amount
-	SimTowns.take_stock(town, good, -amount)
+	SimTowns.take_stock(town, good, -amount, "trader")
 	town.treasury += coins
 	_external(w, town, "trader_in", coins)
 	town.stats["sold_" + good] = int(town.stats.get("sold_" + good, 0)) - amount
@@ -474,7 +492,7 @@ static func _wear(town: Town, amount: float) -> void:
 	var acc := float(town.econ.get("tool_wear", 0.0)) + amount
 	while acc >= 1.0:
 		acc -= 1.0
-		if SimTowns.take_stock(town, "tools", 1) > 0:
+		if SimTowns.take_stock(town, "tools", 1, "wear") > 0:
 			town.stats["tools_worn"] = int(town.stats.get("tools_worn", 0)) + 1
 	town.econ["tool_wear"] = acc
 
@@ -562,6 +580,7 @@ static func fine(w: World) -> void:
 
 static func hourly(w: World, town: Town, hour: int) -> void:
 	reconcile(w)
+	SimFlows.roll(w, town)
 	# SIM set food_days this tick (hourly stats); scale by the difficulty.
 	town.food_days = town.food_days / maxf(0.1, SimDifficulty.mult(w, "food"))
 	hand_out_tools(w, town)
@@ -594,10 +613,10 @@ static func daily(w: World, town: Town) -> void:
 	var n := int(extra)
 	town.econ["food_carry"] = extra - float(n)
 	if n > 0:
-		var got := SimTowns.take_stock(town, "food", n)
+		var got := SimTowns.take_stock(town, "food", n, "households")
 		town.stats["food_spoiled"] = int(town.stats.get("food_spoiled", 0)) + got
 	elif n < 0:
-		SimTowns.add_stock(town, "food", -n)
+		SimTowns.add_stock(town, "food", -n, "households")
 		town.stats["food_saved"] = int(town.stats.get("food_saved", 0)) - n
 	# Nobody-hungry streak for goals.
 	var hungry := false
@@ -635,7 +654,7 @@ static func scavenge(w: World, town: Town, hour: int) -> void:
 		var n := int(acc)
 		town.econ["scavenge_" + g] = acc - float(n)
 		if n > 0:
-			SimTowns.add_stock(town, g, n)
+			SimTowns.add_stock(town, g, n, "gathered")
 			town.stats["gathered_" + g] = int(town.stats.get("gathered_" + g, 0)) + n
 			town.econ[key] = w.tick - World.TICKS_PER_DAY   # keep gathering while stuck
 

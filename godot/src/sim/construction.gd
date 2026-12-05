@@ -438,7 +438,7 @@ static func cancel(w: World, s: Structure) -> Dictionary:
 	for g in s.delivered:
 		var n := int(round(float(s.delivered[g]) * SimCatalog.balf("construction.refund_cancel", 1.0)))
 		if n > 0 and town != null:
-			SimTowns.add_stock(town, g, n)
+			SimTowns.add_stock(town, g, n, "returned")
 			refund[g] = n
 	_remove(w, s)
 	return refund
@@ -451,7 +451,7 @@ static func _revert_upgrade(w: World, s: Structure, town: Town) -> Dictionary:
 	for g in s.delivered:
 		var extra := int(s.delivered[g]) - int(old_cost.get(g, 0))
 		if extra > 0 and town != null:
-			SimTowns.add_stock(town, str(g), extra)
+			SimTowns.add_stock(town, str(g), extra, "returned")
 			refund[g] = extra
 	w.set_occupancy(s, 0)
 	s.type = s.upgrade_from
@@ -482,7 +482,7 @@ static func demolish(w: World, s: Structure) -> Dictionary:
 	for g in cost:
 		var n := int(floor(float(cost[g]) * SimCatalog.balf("construction.refund_demolish", 0.5)))
 		if n > 0 and town != null:
-			SimTowns.add_stock(town, g, n)
+			SimTowns.add_stock(town, g, n, "returned")
 			refund[g] = n
 	for hid in World.sorted_ids(w.households):
 		var hh: Household = w.households[hid]

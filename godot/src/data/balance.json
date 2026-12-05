@@ -132,8 +132,8 @@
     "labour": {"food_rich_days": 30.0, "food_poor_days": 10.0},
     "recipes": {
       "smithy_tools": {"per_worker_hour": 0.5, "inputs": {"ore": 2, "wood": 1}},
-      "glassware": {"per_worker_hour": 0.3, "inputs": {"sand": 2, "wood": 1}},
-      "cloth": {"per_worker_hour": 0.3, "inputs": {"wool": 2}},
+      "glassware": {"per_worker_hour": 0.4, "inputs": {"sand": 2, "wood": 1}},
+      "cloth": {"per_worker_hour": 0.4, "inputs": {"wool": 1}},
       "steel": {"per_worker_hour": 0.4, "inputs": {"ore": 1, "coal": 1}},
       "concrete": {"per_worker_hour": 0.6, "inputs": {"stone": 1, "coal": 1}},
       "factory_goods": {"per_worker_hour": 0.6, "inputs": {"coal": 1, "wood": 1}}

@@ -240,7 +240,7 @@ static func revert_upgrade(w: World, s: Structure, town: Town) -> Dictionary:
 	for g in s.delivered:
 		var n := int(s.delivered[g])
 		if n > 0 and town != null:
-			SimTowns.add_stock(town, str(g), n)
+			SimTowns.add_stock(town, str(g), n, "returned")
 			refund[g] = n
 	s.upgrade_from = ""
 	s.level = maxi(1, s.level - 1)
@@ -330,7 +330,7 @@ static func join(w: World, ids: Array) -> Structure:
 	var cost: Dictionary = pv["cost"]
 	if town != null:
 		for g in cost:
-			SimTowns.take_stock(town, str(g), int(cost[g]))
+			SimTowns.take_stock(town, str(g), int(cost[g]), "upgrades")
 	var gone: Array[int] = []
 	for i in range(1, keep_ids.size()):
 		gone.append(int(keep_ids[i]))
@@ -400,10 +400,11 @@ static func _living_goods(w: World, town: Town) -> void:
 		return
 	var acc := float(town.econ.get("living_goods", 0.0)) + need
 	var n := int(acc)
-	var got := SimTowns.take_stock(town, "goods", n)
+	var got := SimTowns.take_stock(town, "goods", n, "homes")
 	town.econ["living_goods"] = acc - float(n)
 	if got >= n:
 		return
+	SimFlows.missed(town, "goods", "homes", n - got)
 	var mood := SimCatalog.balf("homes.no_goods_mood", -4.0)
 	for s in homes:
 		for hid in World.sorted_ids(w.households):

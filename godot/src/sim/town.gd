@@ -59,6 +59,9 @@ var last_festival_tick: int = -100000
 ## Intermediate goods inside production chains (clay, ore, sand, wool):
 ## good id -> int. Never in costs, the materials bar, traders or trade.
 var chain: Dictionary = {}
+## The goods record (SimFlows, economy.md §3c): per day what each good came
+## from and went to, workshops waiting for inputs, demand left unmet.
+var flows: Dictionary = {}
 ## Research: { done: [tech ids], current: String, progress: { tech: float },
 ## bank: float (knowledge not yet spent), rev: int (bumped on changes) }.
 var research: Dictionary = {}

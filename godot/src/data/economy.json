@@ -8,9 +8,10 @@
   "market": {
     "pantry_target": 6,
     "goods_threshold": 30,
-    "goods_price": 6,
+    "goods_price": 8,
     "goods_mood": 4.0,
     "goods_days": 2,
+    "goods_rebuy_hours": 6,
     "min_merchants": 1,
     "goods_keep": 8
   },

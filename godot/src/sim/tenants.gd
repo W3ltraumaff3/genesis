@@ -188,11 +188,12 @@ static func produce(w: World, town: Town, s: Structure, n: int) -> void:
 		for g in inputs:
 			if SimEconomy.input_free(w, town, str(g), recipe) < int(inputs[g]):
 				s.work_accum = minf(s.work_accum, 1.0)
+				SimFlows.wait(town, s.type, str(g), n * World.TICKS_PER_HOUR)
 				return
 		for g in inputs:
-			SimTowns.take_stock(town, str(g), int(inputs[g]))
+			SimTowns.take_stock(town, str(g), int(inputs[g]), "use:" + s.type)
 		s.work_accum -= 1.0
-		SimTowns.add_stock(town, good, 1)
+		SimTowns.add_stock(town, good, 1, "make:" + s.type)
 		town.stats["made_" + good] = int(town.stats.get("made_" + good, 0)) + 1
 
 
@@ -316,8 +317,9 @@ static func hourly(w: World, town: Town, hour: int) -> void:
 	var eat := int(need)
 	town.econ["tenant_food"] = need - float(eat)
 	if eat > 0:
-		var got := SimTowns.take_stock(town, "food", eat)
+		var got := SimTowns.take_stock(town, "food", eat, "tenants")
 		town.econ["tenant_hungry"] = got < eat
+		SimFlows.missed(town, "food", "tenants", eat - got)
 	# Work during the day.
 	if hour >= int(tv("work_from_hour", 8.0)) and hour < int(tv("work_until_hour", 17.0)):
 		var ids: Array = st.keys()
@@ -349,8 +351,9 @@ static func payday(w: World, town: Town) -> int:
 		var want := int(want_f)
 		town.econ["tenant_goods_carry"] = want_f - float(want)
 		if want > 0:
-			var got := SimTowns.take_stock(town, "goods", mini(want, maxi(0, SimEconomy.input_free(w, town, "goods"))))
+			var got := SimTowns.take_stock(town, "goods", mini(want, maxi(0, SimEconomy.input_free(w, town, "goods"))), "tenants")
 			town.econ["tenant_goods_short"] = got < want
+			SimFlows.missed(town, "goods", "tenants", want - got)
 			SimEconomy.mint(w, town, "tenant_goods", got * SimEconData.i("economy.market.goods_price", 6))
 	var biz := 0
 	var st := compute_staffing(w, town)

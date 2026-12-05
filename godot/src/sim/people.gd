@@ -369,7 +369,7 @@ static func _effect_end(w: World, p: Person, st: Dictionary, fx: String) -> void
 				got = mini(have, food)
 				hh.pantry["food"] = have - got
 			if got < food and town != null:
-				got += SimTowns.take_stock(town, "food", food - got)
+				got += SimTowns.take_stock(town, "food", food - got, "households")
 			if got > 0:
 				p.needs["hunger"] = minf(100.0, float(p.needs["hunger"]) + SimCatalog.balf("meal.hunger", 38.0) * float(got) / float(food))
 				p.stats["meals"] = int(p.stats.get("meals", 0)) + 1
@@ -396,7 +396,7 @@ static func _effect_end(w: World, p: Person, st: Dictionary, fx: String) -> void
 		"pickup":
 			var g := str(st["good"])
 			var want := int(st["n"])
-			var got := SimTowns.take_stock(town, g, want) if town != null else 0
+			var got := SimTowns.take_stock(town, g, want, "sites") if town != null else 0
 			p.carry_good = g
 			p.carry_amount = got
 			if got < want:
@@ -414,12 +414,12 @@ static func _effect_end(w: World, p: Person, st: Dictionary, fx: String) -> void
 			var took := SimConstruction.deliver(w, s, p.carry_good, p.carry_amount, int(st["n"]))
 			var back := p.carry_amount - took
 			if back > 0 and town != null:
-				SimTowns.add_stock(town, p.carry_good, back)
+				SimTowns.add_stock(town, p.carry_good, back, "sites")
 			p.stats["delivered"] = int(p.stats.get("delivered", 0)) + took
 			p.carry_good = ""
 			p.carry_amount = 0
 		"take_food":
-			var got := SimTowns.take_stock(town, "food", int(st["n"])) if town != null else 0
+			var got := SimTowns.take_stock(town, "food", int(st["n"]), "households") if town != null else 0
 			p.carry_good = "food"
 			p.carry_amount = got
 			if got == 0:
@@ -430,7 +430,7 @@ static func _effect_end(w: World, p: Person, st: Dictionary, fx: String) -> void
 				if hh != null and hh.home_id != 0:
 					hh.pantry["food"] = int(hh.pantry.get("food", 0)) + p.carry_amount
 				elif town != null:
-					SimTowns.add_stock(town, p.carry_good, p.carry_amount)
+					SimTowns.add_stock(town, p.carry_good, p.carry_amount, "households")
 			p.carry_good = ""
 			p.carry_amount = 0
 	p.inside = 0
@@ -449,7 +449,12 @@ static func abort_action(w: World, p: Person) -> void:
 				if int(s.incoming[g]) == 0:
 					s.incoming.erase(g)
 	if p.carry_amount > 0 and town != null:
-		SimTowns.add_stock(town, p.carry_good, p.carry_amount)
+		# A load for a site goes back as "sites", food for the pantry as "households".
+		var why := "households"
+		for st in p.steps:
+			if str(st.get("fx", "")) == "deliver":
+				why = "sites"
+		SimTowns.add_stock(town, p.carry_good, p.carry_amount, why)
 	p.carry_good = ""
 	p.carry_amount = 0
 	p.steps.clear()
@@ -498,18 +503,19 @@ static func _work_tick(w: World, p: Person, st: Dictionary, ticks: int) -> bool:
 	s.work_accum += rate * float(ticks) / float(HOUR)
 	while s.work_accum >= 1.0:
 		var inputs: Dictionary = SimCatalog.bal("production.%s.inputs" % recipe, {})
-		var ok := true
+		var short := ""
 		for g in inputs:
-			if SimEconomy.input_free(w, town, str(g), recipe) < int(inputs[g]):
-				ok = false
-		if not ok:
+			if short.is_empty() and SimEconomy.input_free(w, town, str(g), recipe) < int(inputs[g]):
+				short = str(g)
+		if not short.is_empty():
 			s.work_accum = minf(s.work_accum, 1.0)
 			p.activity = "Waiting for materials"
+			SimFlows.wait(town, s.type, short, ticks)
 			return true
 		for g in inputs:
-			SimTowns.take_stock(town, str(g), int(inputs[g]))
+			SimTowns.take_stock(town, str(g), int(inputs[g]), "use:" + s.type)
 		s.work_accum -= 1.0
-		SimTowns.add_stock(town, good, 1)
+		SimTowns.add_stock(town, good, 1, "make:" + s.type)
 		town.stats["made_" + good] = int(town.stats.get("made_" + good, 0)) + 1
 	return true
 

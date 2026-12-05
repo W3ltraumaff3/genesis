@@ -51,7 +51,7 @@ const CADENCE := {
 	"people": {"needs": 2, "relations": 8, "happiness_reasons": 8, "memories": 8, "skills": 8, "stats": 8,
 			"life_goal": 8, "goal_offer": 8, "goal_history": 8,
 			"temperament": 8, "traits": 8},
-	"towns": {"stats": 8, "attractiveness_terms": 8},
+	"towns": {"stats": 8, "attractiveness_terms": 8, "flows": 8},
 	"households": {"leave_reasons": 8},
 }
 ## Plain fields that change all the time: their own part, so the identity part

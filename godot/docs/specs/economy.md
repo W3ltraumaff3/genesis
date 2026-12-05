@@ -50,7 +50,7 @@ Money lives in `Town.treasury` and `Household.purse` (ints) plus coins carried b
 | Wage tax | (kept by the treasury) | Same moment: `tax_rate[policy]` of the gross wage |
 | Rent | purse -> treasury | Daily 18:00, housed households, `rent[policy]` coins |
 | Market food | purse -> treasury | Hourly, households in market coverage whose pantry is below `market.pantry_target`: food moves stock -> pantry at `prices.food` |
-| Household goods | purse -> treasury | Daily, purse above `market.goods_threshold` and **goods in the town stock**: one unit of goods leaves the stock for `market.goods_price` coins and a "+4 new things at home" mood effect (2 days). Goods come from the weaver and glassworks (stage 6) or from traders; with a market, auto-trade keeps `market.goods_keep` (8) in stock |
+| Household goods | purse -> treasury | Payday, purse above `market.goods_threshold`, **goods in the town stock** and nobody in the household still enjoying the last purchase (more than `market.goods_rebuy_hours`, 6, of "New things at home" left; 0.3.1 playtest: buying daily for a 2-day effect ate the goods): one unit of goods leaves the stock for `market.goods_price` (8, was 6) coins and a "+4 new things at home" mood effect (2 days), so a household buys about every second day. Goods come from the weaver and glassworks (stage 6) or from traders; with a market, auto-trade keeps `market.goods_keep` (8) in stock |
 | Builders' fee (sink) | treasury -> outside | Placing a workshop, service, farm building or landmark once the market runs (§3a) |
 | Upkeep (sink) | treasury -> outside | Daily 06:50, buildings with `upkeep` (§3a) |
 | Research (sink) | treasury -> outside | Starting a tech once the market runs (`tech.json coins`) |
@@ -83,13 +83,17 @@ The player manages at most eight materials (`SimCatalog.GOODS`): food, wood, sto
 |---|---|---|---|
 | Bricks | `clay_pit` (clay; near water) | `brickworks` (2 clay + 1 wood) | bricks |
 | Iron tools | `iron_mine` (ore; near rock) | `smithy` (recipe `smithy_tools`: 2 ore + 1 wood, 0.5 per worker-hour) | tools; tech `smelting` adds `tool_bonus` +0.1 |
-| Goods (cloth) | `sheep_farm` (wool) | `weaver` (recipe `cloth`: 2 wool) | goods |
-| Goods (glassware) | `sand_pit` (sand; near rivers) | `glassworks` (recipe `glassware`: 2 sand + 1 wood) | goods |
+| Goods (cloth) | `sheep_farm` (wool) | `weaver` (recipe `cloth`: 1 wool, 0.4 per worker-hour; one sheep farm feeds about 1.5 weavers) | goods |
+| Goods (glassware) | `sand_pit` (sand; near rivers) | `glassworks` (recipe `glassware`: 2 sand + 1 wood, 0.4 per worker-hour) | goods |
 | Steel (stage 7) | `iron_mine` (ore) + `coal_mine` (coal; near rock) | `steel_mill` (recipe `steel`: 1 ore + 1 coal) | steel |
 | Goods (factory, stage 7) | `coal_mine` + woodcutters | `factory` (recipe `factory_goods`: 1 coal + 1 wood) | goods |
 | Concrete (stage 9) | `quarry` (stone) + `coal_mine` | `cement_works` (recipe `concrete`: 1 stone + 1 coal) | concrete |
 
 Production entries: `balance.json production.<good>` or `production.recipes.<recipe>` for buildings with a `recipe`. Deposits: `SimDeposits.site_ok(w, kind, tile, footprint)` (one replaceable function; co-op resource sites will place uneven deposits). Running water is a coverage service (`aqueduct`, kind `running_water`), not a stock. Level 4 homes use `goods_per_day` (0.25 per lot) from the stock; without it their residents get "-4 No goods for our fine home".
+
+### 3c. The goods record (`SimFlows`, `src/sim/flows.gd`)
+
+Every change of a town's stock or chain goods goes through `SimTowns.add_stock/take_stock(town, good, amount, why)`, and `why` is required: `make:<type>` / `use:<type>` (a workshop's output and recipe inputs, named workers and tenants), `sites` (hauled to sites and back, Hasten), `returned` (demolished, cancelled, reverted upgrades, retired tracks), `households` (meals from the stores, pantries, market food, household goods, the difficulty's appetite, a dissolved household's pantry), `homes` (living goods of level 4+ homes), `upgrades` (joins and home upgrades), `tenants`, `wear` (worn tools), `trader`, `towns` (caravans, deals, contracts, contributions, founders' carts), `festival`, `gathered` (hands gathering when stuck), `miracles` (Provide); `""` is not a flow (setup, scenarios, merges). `Town.flows = {day, days: [today, up to 3 full days]}`; a day's entry holds `g` (good -> why -> signed amount), `wait` (workshop type -> missing input -> worker-minutes it stood still) and `miss` (good -> why -> demand that found the stores empty: household goods, homes, tenants' food and goods). `SimFlows.roll` starts a new entry when the day changes (`SimEconomy.hourly`); `SimFlows.summary(town)` gives per-day averages over the full days (today so far before the first), a reason that went both ways counted by its balance. Bookkeeping only: it never changes play. `Town.flows` is saved, hashed and synced (cadence 8, `Net.PROTOCOL_VERSION` 12); old saves start with an empty record.
 
 ## 4. Traveling traders and tools
 
@@ -240,7 +244,7 @@ Hard, seeds 2 and 3: 192 10/0, 26/1, 69/2 and 12/0, 19/1, 52/2; 512 7/0, 23/1, 2
 ## 9b. Saves, NET and other contract notes
 
 - World fields `difficulty, scenario, faith_pools, faith_income, faith_caps, caravans, rivals, econ` are saved and hashed (`SimCodec.ECON_WORLD_FIELDS`); SIM-LIFE's `events, next_event_id, pending_settlers, feuds, auto_accept` are saved too (`LIFE_WORLD_FIELDS`; they were missing from saves).
-- Host-only (NET_SKIP): `World.econ`, `Town.econ`, `Person.wage_acc`, `Person.paid_minutes`. Clients read `World.faith_pools`, `World.faith_income`, `Town.alerts/petitions/goals/policies/ledger/trader/faith_per_day`, `Person.devotion/fear/god_resentment/has_tool/wages_owed`, `Structure.cost/blessed_until/consecrated`, `World.faith_caps`.
+- Host-only (NET_SKIP): `World.econ`, `Town.econ`, `Person.wage_acc`, `Person.paid_minutes`. Clients read `World.faith_pools`, `World.faith_income`, `Town.alerts/petitions/goals/policies/ledger/trader/faith_per_day/flows`, `Person.devotion/fear/god_resentment/has_tool/wages_owed`, `Structure.cost/blessed_until/consecrated`, `World.faith_caps`.
 - Coverage grids are transient (`World.cache`); clients compute them from the synced structures.
 - Co-op state (§6b) is saved, hashed and synced: `World.deposits, deals, contracts, merges` (`SimCodec.COOP_WORLD_FIELDS`), `Town.co_gods, radius_bonus, merged_from, shared_cut`, `Structure.shared, contributions`. Caravans carry `kind` (`auto`, `deal`, `contract`, `contribution`), `pay_to` and `structure` where they apply.
 - `Save` version 2 writes a header for `Save.world_info(name) -> {title, modified, mode, size, towns, people, tick, difficulty, bytes}` (reads only the header; version 1 saves are decoded once and still load).

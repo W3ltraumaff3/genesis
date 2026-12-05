@@ -108,7 +108,7 @@ func test_tenants_move_in_count_and_pay() -> void:
 	var cottage := _done("cottage")
 	assert_eq(SimTenants.capacity(cottage), 0, "cottages hold no tenants")
 	home.tenant_mood = 90.0
-	SimTowns.add_stock(town, "goods", 50)
+	SimTowns.add_stock(town, "goods", 50, "")
 	for h in 6:
 		SimTenants.hourly(w, town, 20)
 	assert_true(home.tenants > 0, "happy tenants move in")
@@ -120,7 +120,7 @@ func test_tenants_move_in_count_and_pay() -> void:
 	# Unhappy tenants leave.
 	home.tenant_mood = 10.0
 	var before := home.tenants
-	SimTowns.take_stock(town, "goods", 1000)
+	SimTowns.take_stock(town, "goods", 1000, "")
 	SimTenants.hourly(w, town, 20)
 	assert_true(home.tenants < before, "unhappy tenants move out")
 	# Payday: rent comes from outside (minted, the ledger balances).
@@ -148,8 +148,8 @@ func test_tenants_work_in_industry_with_recipe_inputs() -> void:
 	var mill := _done("steel_mill")
 	var home := _done("tenement")
 	home.tenants = 12
-	SimTowns.add_stock(town, "ore", 20)
-	SimTowns.add_stock(town, "coal", 20)
+	SimTowns.add_stock(town, "ore", 20, "")
+	SimTowns.add_stock(town, "coal", 20, "")
 	assert_eq(int(town.stock.get("ore", 0)), 0, "ore stays in the chain")
 	var st := SimTenants.compute_staffing(w, town)
 	assert_true(int(st.get(mill.id, 0)) > 0, "tenants staff the steel mill")
@@ -162,7 +162,7 @@ func test_tenants_work_in_industry_with_recipe_inputs() -> void:
 	assert_true(int(wf["workers"]) >= int(wf["staffed"]), "workforce adds up")
 	# A cement works turns stone and coal into concrete.
 	var cw := _done("cement_works")
-	SimTowns.add_stock(town, "stone", 20)
+	SimTowns.add_stock(town, "stone", 20, "")
 	var c0 := SimTowns.stock(town, "concrete")
 	for h in 6:
 		SimTenants.produce(w, town, cw, 4)
@@ -461,8 +461,8 @@ func test_dense_town_runs_deterministically() -> void:
 		var home := _done("tenement")
 		home.tenants = 6
 		_done("steel_mill")
-		SimTowns.add_stock(town, "ore", 30)
-		SimTowns.add_stock(town, "coal", 30)
+		SimTowns.add_stock(town, "ore", 30, "")
+		SimTowns.add_stock(town, "coal", 30, "")
 		Sim.run(w1, World.TICKS_PER_DAY)
 		hashes.append(str(SimCodec.state_hash(w1)))
 	assert_eq(hashes[0], hashes[1], "same seed, same commands, same world")

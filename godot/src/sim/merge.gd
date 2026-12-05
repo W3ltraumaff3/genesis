@@ -150,7 +150,7 @@ static func merge(w: World, a: Town, b: Town, name: String = "") -> Town:
 				s.contributions[str(keep.id)] = into
 	# Stores, coins, faith and books.
 	for g in gone.stock:
-		SimTowns.add_stock(keep, str(g), int(gone.stock[g]))
+		SimTowns.add_stock(keep, str(g), int(gone.stock[g]), "")
 	keep.treasury += gone.treasury
 	gone.treasury = 0
 	keep.faith += gone.faith
@@ -232,7 +232,7 @@ static func _remap_world(w: World, keep: Town, gone: Town) -> void:
 				if c.has("structure"):
 					SimContrib.arrive(w, c, keep)
 				else:
-					SimTowns.add_stock(keep, str(c["good"]), int(c["amount"]))
+					SimTowns.add_stock(keep, str(c["good"]), int(c["amount"]), "")
 			keep.treasury += int(c["coins"])
 			continue
 		keep_c.append(c)

@@ -149,7 +149,7 @@ static func drop_retired(w: World) -> void:
 		if town != null:
 			for g in back:
 				if int(back[g]) > 0:
-					SimTowns.add_stock(town, str(g), int(back[g]))
+					SimTowns.add_stock(town, str(g), int(back[g]), "returned")
 		w.structures.erase(sid)
 		gone = true
 	if gone:
