@@ -9,18 +9,35 @@ extends RefCounted
 ## Deposits (economy.md §6b.1, ui.md §11c) are World.deposits patches drawn as
 ## tinted discs: solid when rich, hatched and lighter when poor.
 
-const KINDS: Array[String] = ["water", "faith", "market", "health", "school", "beauty", "happiness", "jobs", "territory", "deposits"]
+## Every overlay, in strip order (needs, city services, the land).
+const KINDS: Array[String] = ["water", "running_water", "market", "bakery", "faith", "health", "school", "fun",
+	"power", "transport", "safety", "beauty", "happiness", "jobs", "territory", "deposits"]
+## Overlays drawn from a coverage grid (SimCoverage.KINDS).
+const COVERAGE: Array[String] = ["water", "running_water", "market", "bakery", "faith", "health", "school", "fun",
+	"power", "transport", "safety"]
+## Categories of the folded strip (OverlayBar) in order.
+const GROUPS := {"needs": ["water", "running_water", "market", "bakery", "faith", "health", "school", "fun"],
+	"city": ["power", "transport", "safety"], "land": ["beauty", "happiness", "jobs", "territory", "deposits"]}
+const GROUP_NAMES := {"needs": "Needs", "city": "City", "land": "Land"}
+const GROUP_GLYPHS := {"needs": "house", "city": "bolt", "land": "map"}
+## Overlays always there, whatever the town has unlocked.
+const ALWAYS: Array[String] = ["water", "faith", "beauty", "happiness", "jobs", "territory", "deposits"]
 const NAMES := {
-	"water": "Water", "faith": "Faith", "market": "Market", "health": "Healer", "school": "School",
-	"beauty": "Beauty", "happiness": "Happiness", "jobs": "Jobs", "territory": "Territory", "deposits": "Deposits",
+	"water": "Water", "running_water": "Running water", "market": "Market", "bakery": "Bakery", "faith": "Faith",
+	"health": "Healer", "school": "School", "fun": "Entertainment", "power": "Power", "transport": "Transport",
+	"safety": "Safety", "beauty": "Beauty", "happiness": "Happiness", "jobs": "Jobs", "territory": "Territory",
+	"deposits": "Deposits",
 }
 const GLYPHS := {
-	"water": "drop", "faith": "flame", "market": "stall", "health": "cross", "school": "book",
+	"water": "drop", "running_water": "tap", "market": "stall", "bakery": "bread", "faith": "flame", "health": "cross",
+	"school": "book", "fun": "mug", "power": "bolt", "transport": "wagon", "safety": "shield",
 	"beauty": "flower", "happiness": "smile", "jobs": "briefcase", "territory": "flag", "deposits": "stone",
 }
 const COLORS := {
-	"water": Color("#4f9fe0"), "faith": Color("#f0c050"), "market": Color("#e07a4a"), "health": Color("#e05a6a"),
-	"school": Color("#6a8ad8"), "beauty": Color("#d070c0"), "happiness": Color("#8fd060"), "jobs": Color("#f0b040"),
+	"water": Color("#4f9fe0"), "running_water": Color("#5ed0e0"), "market": Color("#e07a4a"), "bakery": Color("#d8a050"),
+	"faith": Color("#f0c050"), "health": Color("#e05a6a"), "school": Color("#6a8ad8"), "fun": Color("#c060d0"),
+	"power": Color("#f0e040"), "transport": Color("#60c0a0"), "safety": Color("#5a78e8"),
+	"beauty": Color("#d070c0"), "happiness": Color("#8fd060"), "jobs": Color("#f0b040"),
 	"territory": Color("#ffffff"), "deposits": Color("#c8873a"),
 }
 ## Deposit tints (also the world map's markers): clay ochre, ore rust, coal
@@ -31,6 +48,12 @@ const DEPOSIT_COLORS := {
 }
 const HINTS := {
 	"water": "Homes need a well within reach. Green homes are served, red ones are not.",
+	"running_water": "Aqueducts bring running water to the homes around them. Bigger homes need it.",
+	"bakery": "Farm fields within reach of a working mill and bakery grow half again as much food.",
+	"fun": "Taverns, the opera and the stadium entertain the homes around them.",
+	"power": "Power plants and the lines connected to them. Bigger homes and some services need power.",
+	"transport": "Rail stations, tram stops and the monorail carry people from the homes around them.",
+	"safety": "Fire and police stations keep the homes around them safe.",
 	"faith": "Shrines and chapels reach the homes around them. Prayer is easier nearby.",
 	"market": "Households buy food and goods at a market within reach.",
 	"health": "A healer nearby treats the sick and eases births.",
@@ -100,7 +123,7 @@ static func build(w: World, kind: String, player_colors: Callable = Callable()) 
 	img.fill(Color(0, 0, 0, 0))
 	var econ := GameUiData.has_sim("SimCoverage", "grid")
 	match kind:
-		"water", "faith", "market", "health", "school":
+		_ when COVERAGE.has(kind):
 			if econ:
 				_econ_coverage(w, kind, rect, stride, img)
 			else:
@@ -171,10 +194,75 @@ static func providers(w: World, kind: String) -> Array[Dictionary]:
 		var s: Structure = w.structures[sid]
 		if s.state != Structure.State.DONE:
 			continue
-		var cov: Dictionary = SimCatalog.building(s.type).get("coverage", {})
-		if cov.has(kind):
-			out.append({"c": Vector2(s.tile) + Vector2(s.footprint) * 0.5, "r": float(cov[kind]), "id": sid})
+		var r := reach_of(SimCatalog.building(s.type), kind)
+		if r > 0.0:
+			out.append({"c": Vector2(s.tile) + Vector2(s.footprint) * 0.5, "r": r, "id": sid})
 	return out
+
+
+## The catalog reach of building `b` for overlay `kind` (power lines and
+## monorail tracks carry theirs in power_reach / transport_reach); 0 = none.
+static func reach_of(b: Dictionary, kind: String) -> float:
+	var cov: Dictionary = b.get("coverage", {})
+	if cov.has(kind):
+		return float(cov[kind])
+	if kind == "power" and b.has("power_reach"):
+		return float(b["power_reach"])
+	if kind == "transport" and b.has("transport_reach"):
+		return float(b["transport_reach"])
+	return 0.0
+
+
+## Overlays building `b` feeds, in strip order.
+static func kinds_of(b: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for k in COVERAGE:
+		if reach_of(b, k) > 0.0:
+			out.append(k)
+	return out
+
+
+## The overlay that shows what building `b` is for (running water rather
+## than plain water for the aqueduct); "" when it covers nothing.
+static func primary_kind(b: Dictionary) -> String:
+	var ks := kinds_of(b)
+	if ks.is_empty():
+		return ""
+	if ks.has("running_water"):
+		return "running_water"
+	return ks[0]
+
+
+## Overlays worth a button for `town`: the land views and every coverage
+## the town can build (or already has), so a hamlet isn't shown power.
+static func available(w: World, town: Town) -> Array[String]:
+	var have := {}
+	for k in ALWAYS:
+		have[k] = true
+	if town != null:
+		for id in SimCatalog.building_ids():
+			var b := SimCatalog.building(id)
+			if SimProgress.is_unlocked(town, b):
+				for k in kinds_of(b):
+					have[k] = true
+		if w != null:
+			for sid in SimTowns.index(w, town.id)["all"]:
+				var s: Structure = w.structures[sid]
+				for k in kinds_of(SimCatalog.building(s.type)):
+					have[k] = true
+	var out: Array[String] = []
+	for k in KINDS:
+		if have.has(k):
+			out.append(k)
+	return out
+
+
+## The lowest home level that needs coverage `kind` (0: no home needs it).
+static func home_level_needing(kind: String) -> int:
+	for l in SimHomes.levels():
+		if (l.get("coverage", []) as Array).has(kind):
+			return int(l.get("level", 0))
+	return 0
 
 
 ## Coverage value 0..1 at a tile (ECON's grid when present).

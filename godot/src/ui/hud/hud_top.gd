@@ -454,8 +454,11 @@ func refresh() -> void:
 	var ptip := tr("%d villagers in %d households\n%d children, %d elders\n%d work, %d without a job\nClick: village register (P)") % \
 		[people, int(s["households"]), int(s["children"]), int(s["elders"]), int(s["workers"]), int(s["unemployed"])]
 	if tenants > 0:
-		ptip += "\n" + tr("+ %d tenants in dense homes (%d in all)") % [tenants, people + tenants]
-	_set_chip("people", str(people) if tenants <= 0 else "%d+%d" % [people, tenants], ptip)
+		# One number on the chip (0.3.1 playtest: "303+684" was a puzzle to
+		# players); the split stays in the tooltip.
+		ptip = tr("%d residents") % (people + tenants) + "\n" + ptip + "\n" \
+			+ tr("%d tenants in dense homes (not in the register)") % tenants
+	_set_chip("people", str(people + tenants), ptip)
 	var homeless := int(s["homeless"])
 	_set_chip("beds", "%d / %d" % [int(s["housed"]), int(s["beds"])],
 		tr("%d of %d beds taken, %d free\n%d villagers sleep outside") % [int(s["housed"]), int(s["beds"]), int(s["free_beds"]), homeless],
@@ -515,6 +518,14 @@ func refresh_faith(s: Dictionary) -> void:
 	_faith_bar.visible = cap > 0.0
 	_faith_bar.value = clampf(faith / cap, 0.0, 1.0) * 100.0 if cap > 0.0 else 0.0
 	GameUiStyle.set_bar_color(_faith_bar, GameUiStyle.faith_color(level))
+
+
+## Text and tooltip of chip `id` (tests).
+func chip(id: String) -> Dictionary:
+	var c: Dictionary = _chips.get(id, {})
+	if c.is_empty():
+		return {}
+	return {"text": (c["value"] as Label).text, "tip": (c["panel"] as PanelContainer).tooltip_text}
 
 
 ## The faith chip's text, caption, tooltip, bar and style (tests).

@@ -65,6 +65,9 @@ func start_place(id: String) -> void:
 	building = id
 	var b := SimCatalog.building(id)
 	ui.set_tool("road" if SimCatalog.is_road(b) else "place")
+	# A service shows its coverage while it is placed (Anno, Cities: Skylines).
+	if ui.overlay_bar != null:
+		ui.overlay_bar.show_auto(OverlayGrids.primary_kind(b))
 	_update_ghost()
 
 
@@ -98,6 +101,8 @@ func cancel() -> void:
 	_dragging = false
 	_armed = 0
 	if ui != null:
+		if ui.overlay_bar != null:
+			ui.overlay_bar.end_auto()
 		if ui.tool != "":
 			ui.set_tool("")
 		if ui.ghost != null:
@@ -299,6 +304,21 @@ func town_for_tile(tile: Vector2i) -> int:
 	return best
 
 
+## The reach in tiles of building `id` for its main coverage in town `tid`
+## (techs and landmark bonuses included); 0 when it covers nothing.
+func reach_at(id: String, tid: int) -> float:
+	var b := SimCatalog.building(id)
+	var kind := OverlayGrids.primary_kind(b)
+	if kind == "":
+		return 0.0
+	var w := ui.world()
+	var town: Town = w.towns.get(tid) if w != null else null
+	var k := 1.0
+	if town != null:
+		k = float(SimCoverage._reach(w, town).get(kind, 1.0))
+	return OverlayGrids.reach_of(b, kind) * k
+
+
 ## Top-left tile for a footprint centred on the cursor.
 func anchor_tile(center: Vector2i, id: String, rot: int) -> Vector2i:
 	var fp := SimCatalog.footprint(SimCatalog.building(id), rot)
@@ -364,7 +384,8 @@ func _ghost_building() -> void:
 	var door := Vector2i(-1, -1)
 	if not SimCatalog.is_walkable(b):
 		door = SimConstruction.entrance_for(res["tile"], fp, rotation)
-	ui.ghost.show_ghost([{"rect": Rect2i(res["tile"], fp), "color": col}], float(VOLUME.get(str(b.get("category", "")), 3.0)), door)
+	ui.ghost.show_ghost([{"rect": Rect2i(res["tile"], fp), "color": col}], float(VOLUME.get(str(b.get("category", "")), 3.0)), door,
+		reach_at(building, int(res["town"])))
 	var title := GameUiData.building_name(building)
 	var text := ""
 	if not ok:

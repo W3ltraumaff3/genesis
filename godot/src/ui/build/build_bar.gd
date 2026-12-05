@@ -300,6 +300,9 @@ static func describe(id: String) -> String:
 	var b := SimCatalog.building(id)
 	var lines: Array[String] = []
 	lines.append("%s  (%d×%d)" % [GameUiData.building_name(id), int(b.get("w", 1)), int(b.get("h", 1))])
+	# What it is for, in a sentence (buildings.json "about"), then the facts.
+	if str(b.get("about", "")) != "":
+		lines.append(GameUiData.t(str(b["about"])))
 	var what: Array[String] = []
 	if int(b.get("households", 0)) > 0:
 		var cap := SimHomes.catalog_capacity(id)
@@ -309,11 +312,34 @@ static func describe(id: String) -> String:
 	var jobs: Dictionary = b.get("jobs_int", {})
 	for k in jobs:
 		what.append(GameUiData.t("%d %s jobs") % [int(jobs[k]), GameUiData.t(str(GameUiData.PROFESSION_NAMES.get(k, str(k).capitalize()))).to_lower()])
+	if int(b.get("tenants", 0)) > 0:
+		what.append(GameUiData.t("Room for %d tenants, who pay rent") % int(b["tenants"]))
+	if bool(b.get("tenant_jobs", false)):
+		what.append(GameUiData.t("tenants can work here too"))
 	if b.has("produces"):
-		what.append(GameUiData.t("Produces %s") % GameUiData.t(str(b["produces"])))
-	var cov: Dictionary = b.get("coverage", {})
-	for k in cov:
-		what.append(GameUiData.t("%s within %d tiles") % [GameUiData.t(str(k).capitalize()), int(cov[k])])
+		var inputs: Dictionary = SimCatalog.bal("production.recipes.%s.inputs" % str(b["recipe"]), {}) if b.has("recipe") else {}
+		if inputs.is_empty():
+			what.append(GameUiData.t("Produces %s") % TradeWindow.good_name(str(b["produces"])).to_lower())
+		else:
+			var ins: Array[String] = []
+			for g in inputs:
+				ins.append(TradeWindow.amount_text(str(g), int(inputs[g])))
+			what.append(GameUiData.t("Makes %s from %s") % [TradeWindow.good_name(str(b["produces"])).to_lower(), " + ".join(ins)])
+	if int(b.get("business_coins", 0)) > 0:
+		what.append(GameUiData.t("Earns %d coins a day per worker") % int(b["business_coins"]))
+	if float(b.get("knowledge", 0.0)) > 0.0:
+		what.append(GameUiData.t("Adds %s knowledge a day for research while staffed") % str(b["knowledge"]))
+	if float(b.get("faith_bonus", 0.0)) > 1.0:
+		what.append(GameUiData.t("Prayer here yields ×%s faith") % str(b["faith_bonus"]))
+	if int(b.get("graves", 0)) > 0:
+		what.append(GameUiData.t("Room for %d graves") % int(b["graves"]))
+	var fx: Dictionary = b.get("effects", {})
+	if fx.has("market_income"):
+		what.append(GameUiData.t("Market income +%d%%") % roundi(float(fx["market_income"]) * 100.0))
+	if fx.has("prod.all"):
+		what.append(GameUiData.t("All production +%d%%") % roundi(float(fx["prod.all"]) * 100.0))
+	for k in OverlayGrids.kinds_of(b):
+		what.append(GameUiData.t("%s within %d tiles") % [GameUiData.t(str(OverlayGrids.NAMES[k])), int(OverlayGrids.reach_of(b, k))])
 	if b.has("beauty"):
 		what.append(GameUiData.t("Beauty +%d") % int(b["beauty"]))
 	if b.has("speed"):
@@ -323,7 +349,16 @@ static func describe(id: String) -> String:
 	if b.has("upgrade_of"):
 		what.append(GameUiData.t("Upgrade of the %s") % GameUiData.building_name(str(b["upgrade_of"])).to_lower())
 	if not what.is_empty():
-		lines.append(", ".join(what))
+		lines.append(_sentence(what))
+	var needs: Array[String] = []
+	if int(b.get("upkeep", 0)) > 0:
+		needs.append(GameUiData.t("Upkeep %d coins a day (closes when unpaid)") % int(b["upkeep"]))
+	if bool(b.get("needs_power", false)):
+		needs.append(GameUiData.t("needs power"))
+	if bool(b.get("fire_risk", false)):
+		needs.append(GameUiData.t("can catch fire without a fire station nearby"))
+	if not needs.is_empty():
+		lines.append(_sentence(needs))
 	lines.append(GameUiData.t("Cost: %s · %s work hours") % [BuildTool._cost_text(b), str(b.get("work_hours", 0))])
 	if SimCatalog.needs_road_access(b):
 		lines.append(GameUiData.t("Needs a road within 2 tiles"))
@@ -333,6 +368,16 @@ static func describe(id: String) -> String:
 		"rock":
 			lines.append(GameUiData.t("Needs rock nearby"))
 	return "\n".join(lines)
+
+
+## Parts joined into one line: the first capitalised, the rest lower case
+## ("8 merchant jobs, earns 3 coins a day per worker").
+static func _sentence(parts: Array[String]) -> String:
+	var out: Array[String] = []
+	for i in parts.size():
+		var p := parts[i]
+		out.append(p.left(1).to_upper() + p.substr(1) if i == 0 else p.left(1).to_lower() + p.substr(1))
+	return ", ".join(out)
 
 
 func refresh() -> void:

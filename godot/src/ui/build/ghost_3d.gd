@@ -233,7 +233,9 @@ func _add_outline(st: SurfaceTool, r: Rect2, col: Color, lift: float, width: flo
 
 ## cells: [{ "rect": Rect2i (tiles), "color": Color }]; `volume` > 0 adds a
 ## translucent box of that height over the first cell (building preview).
-func show_ghost(cells: Array, volume: float = 0.0, door: Vector2i = Vector2i(-1, -1)) -> void:
+## `reach` > 0 adds a ring of that many tiles around the first cell (a
+## service's coverage while it is placed).
+func show_ghost(cells: Array, volume: float = 0.0, door: Vector2i = Vector2i(-1, -1), reach: float = 0.0) -> void:
 	if _ghost == null or cells.is_empty():
 		clear_ghost()
 		return
@@ -248,6 +250,12 @@ func show_ghost(cells: Array, volume: float = 0.0, door: Vector2i = Vector2i(-1,
 	if door.x >= 0:
 		var dc: Color = (cells[0] as Dictionary)["color"]
 		_add_area(st, Rect2(Vector2(door) + Vector2(0.3, 0.3), Vector2(0.4, 0.4)), Color(dc.lightened(0.5), 0.9), LIFT + 0.02)
+	if reach > 0.0:
+		var r0: Rect2 = Rect2((cells[0] as Dictionary)["rect"])
+		var rc: Color = (cells[0] as Dictionary)["color"]
+		var cw := r0.get_center() * World.TILE_SIZE
+		var rr := reach * World.TILE_SIZE
+		_add_ring(st, cw, rr - 0.35, rr, Color(rc.lightened(0.3), 0.9), maxi(48, int(rr * 1.5)))
 	_ghost.mesh = st.commit()
 	_ghost.visible = true
 	if volume > 0.0:
@@ -367,8 +375,7 @@ func _update_selection() -> void:
 	_select.visible = true
 
 
-func _add_ring(st: SurfaceTool, c: Vector2, r0: float, r1: float, col: Color) -> void:
-	var n := 28
+func _add_ring(st: SurfaceTool, c: Vector2, r0: float, r1: float, col: Color, n: int = 28) -> void:
 	for i in n:
 		var a0 := TAU * float(i) / n
 		var a1 := TAU * float(i + 1) / n

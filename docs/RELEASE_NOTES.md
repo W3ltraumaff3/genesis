@@ -8,6 +8,11 @@
 
 - **Coverage moves with a lifted building:** after *Lift and move*, a department store, market, well or any other service now covers the area around its new place. Before, its coverage stayed at the old spot until something else was built or torn down.
 - **Lift and move shows the building:** picking where to set a building down shows its real footprint and door, like placing a new one: centred on the cursor, red where it can't go, and **R** turns it. Before, the spot was a single square.
+- **Every coverage has an overlay:** running water, bakery, entertainment, power, transport and safety (fire and police) join water, market, faith, healer and school, so *Show coverage* works for every service (the aqueduct gets a button for water and one for running water). The bar only offers what the town can build; from the market town on it folds into **Needs**, **City** and **Land**, which open a labelled list, and keeps the last two overlays you used as icons. Legends say how many homes are served and from which home level homes need it.
+- **Placing a service shows its coverage:** the matching overlay appears while a well, fire station, tram stop and so on is on the cursor, with a ring showing how far the new building will reach; your own overlay comes back afterwards.
+- **One number for the population:** the people chip shows villagers and tenants together (987 instead of "303+684"); the tooltip has the split.
+- **Every building says what it is for:** tooltips and the inspector start with a sentence on the building's purpose, and list what was missing before: income (the office tower earns 3 coins a day per worker), recipes ("makes tools from 2 iron ore + 1 wood"), research knowledge, tenants, upkeep, power and fire risk. The bakery's overlay text now says what it really does: farm fields in its reach grow half again as much food.
+- **Command lists the wish first:** the villager's wish (their work prayer or life goal) leads, then workplaces with open jobs (most open first, A to Z), then full ones A to Z.
 - **Landmarks stand plumb:** some generated landmark models leaned a few degrees (the Cathedral 5° backwards, so the back of its nave hung in the air; also the Clock Tower, Observatory, Radio Tower and Sky Spire). The game now levels a model whose base is tilted, so it meets the ground all round.
 
 ## GENESIS 2 (Godot) 0.3.1-beta
