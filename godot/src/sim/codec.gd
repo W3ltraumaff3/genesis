@@ -118,6 +118,7 @@ static func from_dict(d: Dictionary) -> World:
 		w.command_log.assign(d["command_log"])
 	if int(d.get("format", 1)) < 2:
 		migrate_v1(w)
+	drop_retired(w)
 	w.mark_people_changed()
 	w.rebuild_occupancy()
 	# Saves from before resource sites: place them now (pure, from terrain and sites).
@@ -127,6 +128,33 @@ static func from_dict(d: Dictionary) -> World:
 		SimDeposits.complete_kinds(w)   # older solo/rival saves: the missing kinds, once
 	SimHistory.publish(w, true, true)   # clients read the published copy (simulation.md §15)
 	return w
+
+
+## Buildings the game no longer has, with the cost they had (0.3.1: power
+## reaches by radius and trains run underground, so no tracks to lay).
+const RETIRED := {"rail": {"steel": 1, "wood": 1}, "power_line": {"steel": 1}, "monorail": {"steel": 3, "concrete": 2}}
+
+
+## Removes retired structures from a loaded world (simulation.md §16e): a
+## finished one refunds its old cost to its town's stock, a site what was
+## delivered. Deterministic (ascending ids); a no-op for current saves.
+static func drop_retired(w: World) -> void:
+	var gone := false
+	for sid in World.sorted_ids(w.structures):
+		var s: Structure = w.structures[sid]
+		if not RETIRED.has(s.type):
+			continue
+		var town: Town = w.towns.get(s.town_id)
+		var back: Dictionary = RETIRED[s.type] if s.state == Structure.State.DONE else s.delivered
+		if town != null:
+			for g in back:
+				if int(back[g]) > 0:
+					SimTowns.add_stock(town, str(g), int(back[g]), "returned")
+		w.structures.erase(sid)
+		gone = true
+	if gone:
+		w.structures_revision += 1
+		w.road_revision += 1
 
 
 ## A world saved with four tiers (format 1) in the ten-stage progression:

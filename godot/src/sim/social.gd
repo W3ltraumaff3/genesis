@@ -555,7 +555,7 @@ static func festival_cost(w: World, town: Town) -> Dictionary:
 
 static func hold_festival(w: World, town: Town) -> void:
 	var cost := festival_cost(w, town)
-	SimTowns.take_stock(town, "food", int(cost["food"]))
+	SimTowns.take_stock(town, "food", int(cost["food"]), "festival")
 	town.treasury -= int(cost["coins"])
 	town.festival_until = w.tick + SimCatalog.bali("festival.hours", 6) * World.TICKS_PER_HOUR
 	town.last_festival_tick = w.tick

@@ -812,24 +812,31 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 			sec.add_child(GameUiStyle.label(tr("Free jobs are filled every hour by villagers without work."), "Caption", true))
 		if b.has("produces"):
 			_kv(sec, tr("Produces"), tr(str(b["produces"])))
-	var cov: Dictionary = b.get("coverage", {})
-	if not cov.is_empty():
+	var kinds := OverlayGrids.kinds_of(b)
+	if not kinds.is_empty():
 		var sec := _section(tr("Coverage"))
-		for k in cov:
+		var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5
+		for k in kinds:
+			var reach := OverlayGrids.reach_of(b, k)
 			var homes := 0
-			var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5
 			for hid in SimTowns.index(w, s.town_id)["homes"]:
 				var h: Structure = w.structures[hid]
-				if (Vector2(h.tile) + Vector2(h.footprint) * 0.5).distance_to(c) <= float(cov[k]):
+				if (Vector2(h.tile) + Vector2(h.footprint) * 0.5).distance_to(c) <= reach:
 					homes += 1
-			_kv(sec, tr(str(k).capitalize()), tr("%d tiles around · reaches %d homes") % [int(cov[k]), homes])
-		# Only kinds with an overlay (0.3.0 playtest: power, transport, safety
-		# opened an empty "<null>" legend); running water shows the water map.
-		var ov := str(cov.keys()[0])
-		if ov == "running_water":
-			ov = "water"
-		if OverlayGrids.KINDS.has(ov):
-			sec.add_child(GameUiStyle.button(tr("Show coverage"), "SecondaryButton", func() -> void: ui.overlay_bar.set_overlay(ov)))
+			_kv(sec, tr(str(OverlayGrids.NAMES[k])), tr("%d tiles around · reaches %d homes") % [int(reach), homes])
+		if b.has("power_relay") and s.state == Structure.State.DONE:
+			# Substations pass power on only inside powered land (simulation.md §16d).
+			var on := SimServices.relay_connected(w, s)
+			var st := GameUiStyle.label(tr("Connected: passes power on") if on
+				else tr("Not connected: no power reaches it. Move it inside powered land (yellow on the Power overlay)."), "Small", true)
+			st.add_theme_color_override("font_color", GameUiStyle.LEAF if on else GameUiStyle.BERRY)
+			sec.add_child(st)
+		# A button per overlay (the aqueduct feeds water and running water).
+		var row_cov := GameUiStyle.hbox(6)
+		for k in kinds:
+			var label := tr("Show coverage") if kinds.size() == 1 else tr("Show %s") % tr(str(OverlayGrids.NAMES[k])).to_lower()
+			row_cov.add_child(GameUiStyle.button(label, "SecondaryButton", func() -> void: ui.overlay_bar.set_overlay(k)))
+		sec.add_child(row_cov)
 	var row := GameUiStyle.hbox(8)
 	var up := BuildTool.upgrade_target(s.type)
 	if up != "":

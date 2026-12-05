@@ -40,6 +40,8 @@ const BUILDING_GLYPH := {
 	"guild_hall": "coins", "library": "book", "founders_totem": "flame", "stone_circle": "star", "bell_tower": "crown",
 	"clock_tower": "hourglass", "cathedral": "flame", "observatory": "star", "crystal_palace": "star",
 	"radio_tower": "bolt", "grand_opera": "star", "sky_spire": "sparkle",
+	# 0.3.1 transit (painted icons still to come from the GPU queue).
+	"substation": "bolt", "metro_station": "wagon",
 	"goods": "crate", "bricks": "stone", "steel": "hammer", "concrete": "stone", "clay": "stone", "ore": "stone",
 	"sand": "stone", "wool": "crate", "coal": "stone", "knowledge": "book", "knowledge_book": "book", "research": "book",
 	"upgrade_home": "up", "join_homes": "house", "auto_upgrade": "up",
@@ -122,6 +124,9 @@ const GLYPHS := {
 		["l", 8, 12, 8, 14.4, 0.45, "cream"]],
 	"briefcase": [["r", 1.5, 5, 14.5, 14, "wood"], ["ring", 8, 5, 2.6, 0.8, "wood_d"], ["r", 1.5, 8.4, 14.5, 9.6, "wood_d"]],
 	"flag": [["r", 3, 1.5, 4.4, 15, "wood_d"], ["p", [4.4, 2, 14, 4.6, 4.4, 8.6], "red"]],
+	"tap": [["r", 1.5, 3, 11, 6, "grey_d"], ["r", 9, 3, 12.4, 9, "grey_d"], ["r", 4.6, 1, 6.6, 3, "grey"],
+		["p", [10.7, 10, 13.4, 14, 10.7, 15.6, 8, 14], "blue"]],
+	"shield": [["p", [8, 0.8, 14.4, 3, 14, 9, 8, 15.4, 2, 9, 1.6, 3], "blue_d"], ["p", [8, 2.6, 12.6, 4.2, 12.2, 8.6, 8, 13.4], "blue_l"]],
 	"bolt": [["p", [9.6, 0.6, 3, 9, 7.4, 9, 6, 15.4, 13, 6.4, 8.6, 6.4], "gold"]],
 	"hourglass": [["r", 3, 1, 13, 2.6, "wood"], ["r", 3, 13.4, 13, 15, "wood"], ["p", [4, 2.6, 12, 2.6, 8.8, 8, 12, 13.4, 4, 13.4, 7.2, 8], "blue_l"],
 		["p", [5.4, 12.6, 10.6, 12.6, 8, 9.6], "gold"]],

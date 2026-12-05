@@ -761,10 +761,38 @@ func test_card_from_n_more_stays_until_closed() -> void:
 ## 0.3.0 playtest: a "<null>" legend. Overlay kinds without a map (power,
 ## transport, safety) are ignored instead of opening an empty legend.
 func test_unknown_overlay_kind_opens_no_empty_legend() -> void:
-	ui.overlay_bar.set_overlay("power")
-	assert_eq(ui.overlay_bar.current, "", "no overlay for power")
+	ui.overlay_bar.set_overlay("no_such_kind")
+	assert_eq(ui.overlay_bar.current, "", "no overlay for an unknown kind")
 	assert_false(ui.overlay_bar._legend.visible, "no empty legend")
 	ui.overlay_bar.set_overlay("water")
 	assert_eq(ui.overlay_bar.current, "water")
 	assert_eq(ui.overlay_bar._legend_title.text, "Water")
 	ui.overlay_bar.set_overlay("")
+
+
+func test_people_chip_is_one_number_with_tenants() -> void:
+	var w := _w()
+	var t := _town()
+	t.radius = maxi(t.radius, 30)
+	var home := SimSetup.place_done(w, t, "cottage", t.center + Vector2i(10, -10), t.radius)
+	assert_true(home != null, "a home for tenants (any home with tenants counts)")
+	home.tenants = 12
+	w.structures_revision += 1
+	ui.hud_top.refresh()
+	var people := int(ui.summary()["people"])
+	var c := ui.hud_top.chip("people")
+	assert_eq(str(c["text"]), str(people + 12), "villagers and tenants in one number (0.3.1 playtest)")
+	assert_has(str(c["tip"]), "%d residents" % (people + 12))
+	assert_has(str(c["tip"]), "12 tenants")
+
+
+func test_every_building_says_what_it_is_for() -> void:
+	for id in SimCatalog.building_ids():
+		assert_true(str(SimCatalog.building(id).get("about", "")).length() > 20, "%s has an about sentence" % id)
+	# 0.3.1 playtest: the office tower's text said only "8 merchant jobs".
+	var office := BuildBar.describe("office")
+	assert_has(office, "earns 3 coins a day per worker")
+	assert_has(office, "needs power")
+	assert_has(office, "tenants can work here")
+	assert_has(BuildBar.describe("smithy"), "makes tools from 2 iron ore + 1 wood")
+	assert_has(BuildBar.describe("aqueduct"), "running water within 20 tiles")

@@ -242,7 +242,7 @@ static func ship(w: World, d: Dictionary, kind: String) -> void:
 		var src: Town = leg["src"]
 		var dst: Town = leg["dst"]
 		var good := str(leg["good"])
-		var got := SimTowns.take_stock(src, good, int(leg["amount"])) if not good.is_empty() else 0
+		var got := SimTowns.take_stock(src, good, int(leg["amount"]), "towns") if not good.is_empty() else 0
 		if not good.is_empty():
 			src.stats["exported_" + good] = int(src.stats.get("exported_" + good, 0)) + got
 		var paid := 0

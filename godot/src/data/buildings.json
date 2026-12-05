@@ -16,6 +16,7 @@
     {
       "id": "road_dirt",
       "name": "Dirt road",
+      "about": "Paths for walking and hauling. Villagers walk faster on roads, and most buildings need one close by.",
       "category": "roads",
       "tier": "hamlet",
       "size": [
@@ -33,6 +34,7 @@
     {
       "id": "stockpile",
       "name": "Stockpile",
+      "about": "An open-air store where haulers drop wood, stone and goods for the town.",
       "category": "industry",
       "tier": "camp",
       "size": [
@@ -50,6 +52,7 @@
     {
       "id": "cottage",
       "name": "Cottage",
+      "about": "A first home for a family. Gives them a roof, beds and a place to keep their pantry.",
       "category": "homes",
       "tier": "hamlet",
       "size": [
@@ -69,6 +72,7 @@
     {
       "id": "farm_field",
       "name": "Farm field",
+      "about": "Farmers grow food here. Fertile soil and a mill and bakery nearby make it yield more.",
       "category": "food",
       "tier": "hamlet",
       "size": [
@@ -90,6 +94,7 @@
     {
       "id": "woodcutter",
       "name": "Woodcutter's lodge",
+      "about": "Fells the trees around it for wood, the first building material.",
       "category": "industry",
       "tier": "hamlet",
       "size": [
@@ -111,6 +116,7 @@
     {
       "id": "well",
       "name": "Well",
+      "about": "Clean water for the homes around it. Every home needs one within reach.",
       "category": "services",
       "tier": "hamlet",
       "size": [
@@ -130,6 +136,7 @@
     {
       "id": "storehouse",
       "name": "Storehouse",
+      "about": "A roofed store with its own haulers, so goods reach building sites and workshops faster.",
       "category": "industry",
       "tier": "village",
       "size": [
@@ -150,6 +157,7 @@
     {
       "id": "shrine",
       "name": "Shrine",
+      "about": "A place to pray. Villagers nearby pray more often, and their prayers become faith for you.",
       "category": "faith",
       "tier": "hamlet",
       "size": [
@@ -169,6 +177,7 @@
     {
       "id": "quarry",
       "name": "Quarry",
+      "about": "Cuts stone from rock nearby, for sturdier buildings and landmarks.",
       "hillside": true,
       "category": "industry",
       "tier": "hamlet",
@@ -192,6 +201,7 @@
     {
       "id": "workshop",
       "name": "Workshop",
+      "about": "Craftsmen turn wood into tools, which many buildings, fields and home upgrades need.",
       "category": "industry",
       "tier": "hamlet",
       "size": [
@@ -212,6 +222,7 @@
     {
       "id": "mill_bakery",
       "name": "Mill and bakery",
+      "about": "Grinds the harvest into bread: farm fields within its reach grow half again as much food while bakers work here.",
       "category": "food",
       "tier": "market_town",
       "size": [
@@ -236,6 +247,7 @@
     {
       "id": "market",
       "name": "Market",
+      "about": "Households within reach buy food and goods here, and the town earns coins from every sale.",
       "category": "services",
       "tier": "market_town",
       "size": [
@@ -260,6 +272,7 @@
     {
       "id": "tavern",
       "name": "Tavern",
+      "about": "Company, music and an ale after work. Entertains the homes around it.",
       "category": "services",
       "tier": "market_town",
       "size": [
@@ -283,6 +296,7 @@
     {
       "id": "healer",
       "name": "Healer's hut",
+      "about": "Treats the sick and helps with births for the homes around it.",
       "category": "services",
       "tier": "village",
       "size": [
@@ -307,6 +321,7 @@
     {
       "id": "house",
       "name": "House",
+      "about": "A bigger home: more families, more beds, and it can grow into a townhouse.",
       "category": "homes",
       "tier": "market_town",
       "size": [
@@ -327,6 +342,7 @@
     {
       "id": "townhouse",
       "name": "Townhouse",
+      "about": "A brick home for several families. It needs water, a market and faith nearby.",
       "category": "homes",
       "tier": "town",
       "size": [
@@ -348,6 +364,7 @@
     {
       "id": "school",
       "name": "School",
+      "about": "Children within reach learn here, and the teachers add knowledge for research.",
       "category": "services",
       "tier": "market_town",
       "size": [
@@ -373,6 +390,7 @@
     {
       "id": "chapel",
       "name": "Chapel",
+      "about": "A larger place of worship: wider reach than a shrine, and prayer here counts for more.",
       "category": "faith",
       "tier": "town",
       "size": [
@@ -397,6 +415,7 @@
     {
       "id": "town_hall",
       "name": "Town hall",
+      "about": "Seat of the town council. Lets you set taxes and other town policies.",
       "category": "services",
       "tier": "town",
       "size": [
@@ -415,6 +434,7 @@
     {
       "id": "road_paved",
       "name": "Paved road",
+      "about": "Stone paving: faster than dirt and a little prettier.",
       "category": "roads",
       "tier": "town",
       "size": [
@@ -434,6 +454,7 @@
     {
       "id": "bridge",
       "name": "Bridge",
+      "about": "Carries a road across water.",
       "category": "roads",
       "tier": "village",
       "size": [
@@ -452,6 +473,7 @@
     {
       "id": "garden",
       "name": "Garden",
+      "about": "Greenery that makes the streets around it lovelier. Beautiful streets make people happier.",
       "category": "decoration",
       "tier": "hamlet",
       "size": [
@@ -469,6 +491,7 @@
     {
       "id": "fountain",
       "name": "Fountain",
+      "about": "Water and beauty in one: serves nearby homes like a small well and lifts the street.",
       "category": "decoration",
       "tier": "market_town",
       "size": [
@@ -489,6 +512,7 @@
     {
       "id": "lantern",
       "name": "Lantern",
+      "about": "Lights the street at night and adds a little beauty.",
       "category": "decoration",
       "tier": "hamlet",
       "size": [
@@ -507,6 +531,7 @@
     {
       "id": "bench",
       "name": "Bench",
+      "about": "A place to sit and talk. Adds a little beauty.",
       "category": "decoration",
       "tier": "hamlet",
       "size": [
@@ -524,6 +549,7 @@
     {
       "id": "flower_bed",
       "name": "Flower bed",
+      "about": "Colour for a street corner. Adds beauty.",
       "category": "decoration",
       "tier": "hamlet",
       "size": [
@@ -541,6 +567,7 @@
     {
       "id": "cemetery",
       "name": "Cemetery",
+      "about": "Where the town buries its dead, so families have a grave to visit.",
       "category": "faith",
       "tier": "camp",
       "size": [
@@ -558,6 +585,7 @@
     {
       "id": "rowhouse",
       "name": "Rowhouse",
+      "about": "Terraced homes for many families on a narrow lot.",
       "category": "homes",
       "tier": "city",
       "size": [
@@ -579,6 +607,7 @@
     {
       "id": "clay_pit",
       "name": "Clay pit",
+      "about": "Digs clay from a clay deposit, for bricks.",
       "hillside": true,
       "category": "industry",
       "tier": "town",
@@ -603,6 +632,7 @@
     {
       "id": "brickworks",
       "name": "Brickworks",
+      "about": "Fires clay into bricks for the town's later buildings.",
       "category": "industry",
       "tier": "town",
       "size": [
@@ -627,6 +657,7 @@
     {
       "id": "iron_mine",
       "name": "Iron mine",
+      "about": "Mines iron ore from an ore deposit, for tools and steel.",
       "hillside": true,
       "category": "industry",
       "tier": "town",
@@ -652,6 +683,7 @@
     {
       "id": "smithy",
       "name": "Smithy",
+      "about": "Forges tools from iron ore and wood.",
       "category": "industry",
       "tier": "town",
       "size": [
@@ -677,6 +709,7 @@
     {
       "id": "sand_pit",
       "name": "Sand pit",
+      "about": "Digs sand from a sand deposit, for glass.",
       "hillside": true,
       "category": "industry",
       "tier": "city",
@@ -701,6 +734,7 @@
     {
       "id": "glassworks",
       "name": "Glassworks",
+      "about": "Melts sand into glass for windows and finer buildings.",
       "category": "industry",
       "tier": "city",
       "size": [
@@ -727,6 +761,7 @@
     {
       "id": "sheep_farm",
       "name": "Sheep farm",
+      "about": "Raises sheep for wool, which weavers turn into cloth and goods.",
       "category": "food",
       "tier": "city",
       "size": [
@@ -748,6 +783,7 @@
     {
       "id": "weaver",
       "name": "Weaver",
+      "about": "Weaves wool into cloth: the goods households buy at the market.",
       "category": "industry",
       "tier": "city",
       "size": [
@@ -772,6 +808,7 @@
     {
       "id": "aqueduct",
       "name": "Aqueduct",
+      "about": "Brings running water to the homes around it. Bigger homes need running water to grow.",
       "category": "services",
       "tier": "city",
       "size": [
@@ -794,6 +831,7 @@
     {
       "id": "guild_hall",
       "name": "Guild hall",
+      "about": "The craftsmen's guild: every workshop and the markets work better.",
       "category": "services",
       "tier": "city",
       "size": [
@@ -819,6 +857,7 @@
     {
       "id": "library",
       "name": "Library",
+      "about": "Books for the town: children learn within its reach and scholars add knowledge for research.",
       "category": "services",
       "tier": "city",
       "size": [
@@ -845,6 +884,7 @@
     {
       "id": "founders_totem",
       "name": "Founders' Totem",
+      "about": "The camp's first landmark, raised by its founders. Needed to grow into a hamlet.",
       "category": "landmarks",
       "tier": "camp",
       "size": [
@@ -879,6 +919,7 @@
     {
       "id": "stone_circle",
       "name": "Stone Circle",
+      "about": "The hamlet's landmark and its first holy place. Needed to grow into a village.",
       "category": "landmarks",
       "tier": "hamlet",
       "size": [
@@ -922,6 +963,7 @@
     {
       "id": "bell_tower",
       "name": "Timber Bell Tower",
+      "about": "The village's landmark: its bell calls everyone together. Needed to grow into a market town.",
       "category": "landmarks",
       "tier": "village",
       "size": [
@@ -964,6 +1006,7 @@
     {
       "id": "clock_tower",
       "name": "Market Clock Tower",
+      "about": "The market town's landmark, keeping time over the square. Needed to grow into a town.",
       "category": "landmarks",
       "tier": "market_town",
       "size": [
@@ -1006,6 +1049,7 @@
     {
       "id": "cathedral",
       "name": "Cathedral",
+      "about": "The town's great church, landmark and pilgrimage site. Prayer here counts three times.",
       "category": "landmarks",
       "tier": "town",
       "size": [
@@ -1066,6 +1110,7 @@
     {
       "id": "observatory",
       "name": "Observatory",
+      "about": "The city's landmark: astronomers add knowledge for research.",
       "category": "landmarks",
       "tier": "city",
       "size": [
@@ -1117,6 +1162,7 @@
     {
       "id": "crystal_palace",
       "name": "Crystal Palace",
+      "about": "The industrial city's landmark, a glass hall for exhibitions and wonder.",
       "category": "landmarks",
       "tier": "industrial_city",
       "size": [
@@ -1163,6 +1209,7 @@
     {
       "id": "radio_tower",
       "name": "Radio Tower",
+      "about": "The electric city's landmark, sending news and music over the valley.",
       "category": "landmarks",
       "tier": "electric_city",
       "size": [
@@ -1210,6 +1257,7 @@
     {
       "id": "grand_opera",
       "name": "Grand Opera",
+      "about": "The metropolis's landmark and its grandest entertainment.",
       "category": "landmarks",
       "tier": "metropolis",
       "size": [
@@ -1257,6 +1305,7 @@
     {
       "id": "sky_spire",
       "name": "Sky Spire",
+      "about": "The valley's Great Work, built by every town together. Finishing it completes the valley.",
       "category": "landmarks",
       "tier": "megacity",
       "size": [
@@ -1324,6 +1373,7 @@
     {
       "id": "tenement",
       "name": "Tenement",
+      "about": "Dense housing: a few named families and many tenants who pay rent and fill jobs.",
       "category": "homes",
       "tier": "industrial_city",
       "size": [
@@ -1345,6 +1395,7 @@
     {
       "id": "factory",
       "name": "Factory",
+      "about": "Turns coal and wood into goods in bulk.",
       "category": "industry",
       "tier": "industrial_city",
       "size": [
@@ -1370,6 +1421,7 @@
     {
       "id": "coal_mine",
       "name": "Coal mine",
+      "about": "Mines coal from a coal deposit, the fuel of steel and industry.",
       "hillside": true,
       "category": "industry",
       "tier": "industrial_city",
@@ -1396,6 +1448,7 @@
     {
       "id": "steel_mill",
       "name": "Steel mill",
+      "about": "Smelts iron ore with coal into steel.",
       "category": "industry",
       "tier": "industrial_city",
       "size": [
@@ -1421,10 +1474,11 @@
     {
       "id": "rail_station",
       "name": "Rail station",
+      "about": "Trains come out of the tunnel, stop at the platform and carry people across town and to other towns with a station: transport for the homes around it. No track to lay.",
       "category": "services",
       "tier": "industrial_city",
       "size": [
-        4,
+        5,
         2
       ],
       "cost": {
@@ -1444,26 +1498,9 @@
       "tenant_jobs": true
     },
     {
-      "id": "rail",
-      "name": "Railway",
-      "category": "roads",
-      "tier": "industrial_city",
-      "size": [
-        1,
-        1
-      ],
-      "cost": {
-        "steel": 1,
-        "wood": 1
-      },
-      "work_hours": 0.5,
-      "speed": 3.0,
-      "track": "rail",
-      "tech": "railways"
-    },
-    {
       "id": "hospital",
       "name": "Hospital",
+      "about": "Modern medicine for a wide area, far beyond what a healer can do.",
       "category": "services",
       "tier": "industrial_city",
       "size": [
@@ -1488,6 +1525,7 @@
     {
       "id": "apartment",
       "name": "Apartment block",
+      "about": "An apartment block: more tenants, who pay rent and work in the town's jobs.",
       "category": "homes",
       "tier": "electric_city",
       "size": [
@@ -1509,6 +1547,7 @@
     {
       "id": "power_plant",
       "name": "Power plant",
+      "about": "Generates electricity for the area around it. Bigger homes and modern services need power; substations pass it on further.",
       "category": "industry",
       "tier": "electric_city",
       "size": [
@@ -1525,7 +1564,7 @@
         "craftsman": 4
       },
       "coverage": {
-        "power": 24
+        "power": 32
       },
       "upkeep": 8,
       "tech": "electricity",
@@ -1533,25 +1572,28 @@
       "fire_risk": true
     },
     {
-      "id": "power_line",
-      "name": "Power line",
-      "category": "roads",
+      "id": "substation",
+      "name": "Substation",
+      "about": "Passes power on to more streets. It only works inside powered land (yellow on the Power overlay): place it within reach of a power plant or another working substation.",
+      "category": "services",
       "tier": "electric_city",
       "size": [
-        1,
+        2,
         1
       ],
       "cost": {
-        "steel": 1
+        "steel": 8,
+        "bricks": 6
       },
-      "work_hours": 0.3,
-      "track": "power",
-      "power_reach": 5,
+      "work_hours": 8,
+      "power_relay": 14,
+      "upkeep": 1,
       "tech": "electricity"
     },
     {
       "id": "tram_stop",
       "name": "Tram stop",
+      "about": "A tram stop: transport for the homes around it.",
       "category": "services",
       "tier": "electric_city",
       "size": [
@@ -1573,6 +1615,7 @@
     {
       "id": "department_store",
       "name": "Department store",
+      "about": "A big store: households in a wide area buy food and goods here, and it earns coins.",
       "category": "services",
       "tier": "electric_city",
       "size": [
@@ -1599,6 +1642,7 @@
     {
       "id": "fire_station",
       "name": "Fire station",
+      "about": "Firefighters keep fires from breaking out and spreading in the area around it.",
       "category": "services",
       "tier": "electric_city",
       "size": [
@@ -1624,6 +1668,7 @@
     {
       "id": "police_station",
       "name": "Police station",
+      "about": "Keeps the streets around it safe. Large homes need safety to grow.",
       "category": "services",
       "tier": "electric_city",
       "size": [
@@ -1647,8 +1692,36 @@
       "tenant_jobs": true
     },
     {
+      "id": "metro_station",
+      "name": "Metro station",
+      "about": "Stairs down to the metro under the streets: transport for the homes around it, without a single track to lay.",
+      "category": "services",
+      "tier": "megacity",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "steel": 20,
+        "concrete": 30,
+        "tools": 4
+      },
+      "work_hours": 24,
+      "jobs": {
+        "merchant": 2
+      },
+      "coverage": {
+        "transport": 16
+      },
+      "upkeep": 4,
+      "needs_power": true,
+      "tech": "monorails",
+      "tenant_jobs": true
+    },
+    {
       "id": "highrise",
       "name": "Highrise",
+      "about": "A tall block with room for many tenants.",
       "category": "homes",
       "tier": "metropolis",
       "size": [
@@ -1670,6 +1743,7 @@
     {
       "id": "office",
       "name": "Office tower",
+      "about": "Offices where clerks and merchants do business: it earns the town coins every day for each worker, and tenants can work here.",
       "category": "services",
       "tier": "metropolis",
       "size": [
@@ -1694,6 +1768,7 @@
     {
       "id": "cement_works",
       "name": "Cement works",
+      "about": "Burns stone with coal into concrete for the tallest buildings.",
       "category": "industry",
       "tier": "metropolis",
       "size": [
@@ -1719,6 +1794,7 @@
     {
       "id": "university",
       "name": "University",
+      "about": "Higher learning: a very wide school reach and a lot of knowledge for research.",
       "category": "services",
       "tier": "metropolis",
       "size": [
@@ -1746,6 +1822,7 @@
     {
       "id": "stadium",
       "name": "Stadium",
+      "about": "Sport for the whole city: entertainment over a very wide area.",
       "category": "services",
       "tier": "metropolis",
       "size": [
@@ -1766,6 +1843,7 @@
     {
       "id": "road_avenue",
       "name": "Avenue",
+      "about": "A broad avenue: the fastest street, with trees along it.",
       "category": "roads",
       "tier": "metropolis",
       "size": [
@@ -1784,6 +1862,7 @@
     {
       "id": "skyscraper",
       "name": "Skyscraper",
+      "about": "The tallest homes, with room for a hundred tenants and more.",
       "category": "homes",
       "tier": "megacity",
       "size": [
@@ -1803,28 +1882,9 @@
       "tech": "skyscraper_design"
     },
     {
-      "id": "monorail",
-      "name": "Monorail",
-      "category": "roads",
-      "tier": "megacity",
-      "size": [
-        1,
-        1
-      ],
-      "cost": {
-        "steel": 3,
-        "concrete": 2
-      },
-      "work_hours": 0.6,
-      "speed": 4.0,
-      "track": "monorail",
-      "transport_reach": 6,
-      "needs_power": true,
-      "tech": "monorails"
-    },
-    {
       "id": "park_plaza",
       "name": "Park plaza",
+      "about": "A large park square: the most beautiful thing you can put between buildings.",
       "category": "decoration",
       "tier": "megacity",
       "size": [

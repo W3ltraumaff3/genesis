@@ -1,64 +1,80 @@
 class_name SimServices
 extends RefCounted
 ## Services of the later stages (docs/specs/simulation.md §16d): the power
-## network (plants and connected power lines), buildings closed for want of
-## power or upkeep, and the light safety pressures (fires and crime) where no
-## fire or police station guards a district.
+## network (plants and the substations they reach), buildings closed for
+## want of power or upkeep, and the light safety pressures (fires and crime)
+## where no fire or police station guards a district.
 
 
-## Power plants of the town that may feed the network (finished, open) and
-## the power line structures connected to one of them through the 8
-## neighbouring tiles: { lines: { sid: true }, plants: [sids] }. Cached per
-## structures revision and upkeep state.
+## Power plants of the town that feed the network (finished, open) and the
+## substations connected to them: a substation is connected when its centre
+## lies within the reach of a plant or of another connected substation
+## (chains allowed, no lines to lay; 0.3.1 playtest).
+## { plants: [sids], relays: { sid: true }, sources: [[centre, reach]] }.
+## Cached per structures revision, upkeep state and power reach.
 static func power_network(w: World, town_id: int) -> Dictionary:
 	var town: Town = w.towns.get(town_id)
 	var key := "power_net_%d" % town_id
-	var sig := "%d|%s" % [w.structures_revision, SimCoins.paused(w, town)]
+	# Techs and landmark bonuses widen the reach as on the coverage grids.
+	var k := float(SimCoverage._reach(w, town).get("power", 1.0)) if town != null else 1.0
+	var sig := "%d|%s|%s" % [w.structures_revision, SimCoins.paused(w, town), snappedf(k, 0.01)]
 	var cached: Array = w.cache.get(key, [])
 	if not cached.is_empty() and str(cached[0]) == sig:
 		return cached[1]
 	var plants: Array[int] = []
-	var lines: Dictionary = {}
+	var relays: Dictionary = {}
 	var closed := SimCoins.paused(w, town)
-	var queue: Array[int] = []
+	var waiting: Array[int] = []        # substations not reached yet
+	var sources: Array = []             # [centre: Vector2, reach: float] of plants and connected relays
 	for sid in SimTowns.index(w, town_id)["all"]:
 		var s: Structure = w.structures[sid]
 		if s.state != Structure.State.DONE:
 			continue
 		var b := SimCatalog.building(s.type)
-		if not (b.get("coverage", {}) as Dictionary).has("power"):
-			continue
 		if closed and int(b.get("upkeep", 0)) > 0:
 			continue
-		plants.append(sid)
-		for y in range(s.tile.y - 1, s.tile.y + s.footprint.y + 1):
-			for x in range(s.tile.x - 1, s.tile.x + s.footprint.x + 1):
-				var o := _line_at(w, x, y, town_id)
-				if o != null and not lines.has(o.id):
-					lines[o.id] = true
-					queue.append(o.id)
+		if (b.get("coverage", {}) as Dictionary).has("power"):
+			plants.append(sid)
+			sources.append([_centre_f(s), float((b["coverage"] as Dictionary)["power"]) * k])
+		elif float(b.get("power_relay", 0.0)) > 0.0:
+			waiting.append(sid)
+	# Breadth first over the substations (ascending ids: deterministic).
 	var head := 0
-	while head < queue.size():
-		var s: Structure = w.structures[queue[head]]
+	while head < sources.size() and not waiting.is_empty():
+		var src: Array = sources[head]
 		head += 1
-		for dy in range(-1, 2):
-			for dx in range(-1, 2):
-				var o := _line_at(w, s.tile.x + dx, s.tile.y + dy, town_id)
-				if o != null and not lines.has(o.id):
-					lines[o.id] = true
-					queue.append(o.id)
-	var out := {"lines": lines, "plants": plants}
+		var keep: Array[int] = []
+		for sid in waiting:
+			var s: Structure = w.structures[sid]
+			if _centre_f(s).distance_to(src[0]) <= float(src[1]):
+				relays[sid] = true
+				sources.append([_centre_f(s), float(SimCatalog.building(s.type)["power_relay"]) * k])
+			else:
+				keep.append(sid)
+		waiting = keep
+	var out := {"plants": plants, "relays": relays, "sources": sources}
 	w.cache[key] = [sig, out]
 	return out
 
 
-static func _line_at(w: World, x: int, y: int, town_id: int) -> Structure:
-	if not w.in_bounds(x, y):
-		return null
-	var s := w.structure_at(x, y)
-	if s == null or s.town_id != town_id or s.state != Structure.State.DONE:
-		return null
-	return s if SimCatalog.track_kind(SimCatalog.building(s.type)) == "power" else null
+## Whether a substation with footprint `fp` at `tile` would be connected
+## (the placement ghost: same rule as power_network).
+static func relay_would_connect(w: World, town_id: int, tile: Vector2i, fp: Vector2i) -> bool:
+	var c := Vector2(tile) + Vector2(fp) * 0.5 - Vector2(0.5, 0.5)
+	for src: Array in power_network(w, town_id)["sources"]:
+		if c.distance_to(src[0]) <= float(src[1]):
+			return true
+	return false
+
+
+## Footprint centre in tile units (as the coverage grids stamp it).
+static func _centre_f(s: Structure) -> Vector2:
+	return Vector2(s.tile) + Vector2(s.footprint) * 0.5 - Vector2(0.5, 0.5)
+
+
+## True when the finished substation `s` is fed by the network.
+static func relay_connected(w: World, s: Structure) -> bool:
+	return (power_network(w, s.town_id)["relays"] as Dictionary).has(s.id)
 
 
 ## The centre tile of a structure's footprint.

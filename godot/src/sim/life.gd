@@ -281,7 +281,7 @@ static func dissolve_household(w: World, hh: Household, last: Person) -> void:
 	elif town != null:
 		town.treasury += hh.purse
 		for g in hh.pantry:
-			SimTowns.add_stock(town, str(g), int(hh.pantry[g]))
+			SimTowns.add_stock(town, str(g), int(hh.pantry[g]), "households")
 	hh.purse = 0
 	hh.pantry.clear()
 	SimSocial.end_feuds_of(w, hh.id)

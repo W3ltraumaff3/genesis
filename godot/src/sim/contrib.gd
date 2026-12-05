@@ -72,7 +72,7 @@ static func contribute(w: World, c: Dictionary) -> Dictionary:
 	var s: Structure = w.structures[int(c["structure"])]
 	var dst: Town = w.towns[s.town_id]
 	var good := str(c["good"])
-	var got := SimTowns.take_stock(town, good, int(c["amount"]))
+	var got := SimTowns.take_stock(town, good, int(c["amount"]), "towns")
 	town.stats["exported_" + good] = int(town.stats.get("exported_" + good, 0)) + got
 	var car := SimDeals.caravan(w, town, dst, good, got, 0, 0, "contribution", 0, s.id)
 	var bname := str(SimCatalog.building(s.type).get("name", s.type)).to_lower()
@@ -97,7 +97,7 @@ static func arrive(w: World, c: Dictionary, dst: Town) -> void:
 			s.contributions[from] = mine
 			w.structures_revision += 1
 	if n - took > 0:
-		SimTowns.add_stock(dst, good, n - took)
+		SimTowns.add_stock(dst, good, n - took, "towns")
 
 
 ## Hands materials to a site. The Great Work goes through the stage 7-10

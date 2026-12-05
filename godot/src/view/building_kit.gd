@@ -71,9 +71,9 @@ const BUILDERS := ["cottage", "house", "townhouse", "tavern", "healer", "worksho
 	"rowhouse", "tenement", "apartment", "highrise", "skyscraper",
 	# Camp and the later eras (KitEras).
 	"tent", "campfire", "clay_pit", "brickworks", "iron_mine", "smithy", "guild_hall", "library", "aqueduct",
-	"sand_pit", "glassworks", "sheep_farm", "weaver", "factory", "coal_mine", "steel_mill", "rail_station", "rail",
-	"hospital", "power_plant", "power_line", "tram_stop", "department_store", "fire_station", "police_station",
-	"office", "cement_works", "university", "stadium", "road_avenue", "monorail", "park_plaza",
+	"sand_pit", "glassworks", "sheep_farm", "weaver", "factory", "coal_mine", "steel_mill", "rail_station",
+	"hospital", "power_plant", "substation", "tram_stop", "department_store", "fire_station", "police_station",
+	"office", "cement_works", "university", "stadium", "road_avenue", "metro_station", "park_plaza",
 	# Stage landmarks (procedural stand-ins until their GLB exists; KitLandmarks).
 	"founders_totem", "stone_circle", "bell_tower", "clock_tower", "cathedral", "observatory", "crystal_palace",
 	"radio_tower", "grand_opera", "sky_spire"]
@@ -94,7 +94,7 @@ static var _warned: Dictionary = {}
 ## (Vector2i tiles, unrotated: joined home lots or a footprint that differs
 ## from the catalog), "lots" (Array of Rect2i, the original lots of a joined
 ## home in local tiles), "links" (int mask E1 W2 S4 N8 of linked neighbours
-## for rails, power lines, avenues and the monorail).
+## for avenues).
 static func build(type: String, stage: int, variant_seed: int, opts: Dictionary = {}) -> Dictionary:
 	var c := Ctx.new()
 	c.rng.seed = variant_seed

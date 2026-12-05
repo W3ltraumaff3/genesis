@@ -266,12 +266,15 @@ static func feud_options(w: World, p: Person) -> Array[Dictionary]:
 
 # --- command ----------------------------------------------------------------------------
 
-## Finished workplaces of `p`'s town other than their own, open slots first:
-## {structure, used, slots, text}.
+## Finished workplaces of `p`'s town other than their own (0.3.1 playtest
+## order): their wish first, then those with open jobs (most open first,
+## A-Z within the same number), then the full ones A-Z:
+## {structure, used, slots, text, wish}.
 static func workplace_options(w: World, p: Person) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if p == null:
 		return out
+	var wish := wished_workplace(w, p)
 	for sid in SimTowns.index(w, p.town_id)["workplaces"]:
 		if int(sid) == p.workplace_id:
 			continue
@@ -279,17 +282,44 @@ static func workplace_options(w: World, p: Person) -> Array[Dictionary]:
 		var slots := SimCatalog.job_slots(SimCatalog.building(s.type))
 		var used := SimTowns.workers_of(w, sid)
 		var name := GameUiData.building_name(s.type)
-		var text := _t("%s · %d of %d jobs free") % [name, slots - used, slots] if used < slots \
-			else _t("%s · full (%d/%d), someone is let go") % [name, used, slots]
+		var text := _t("%s · %d of %d jobs free") % [name, slots - used, slots] if used < slots 			else _t("%s · full (%d/%d), someone is let go") % [name, used, slots]
+		if int(sid) == wish:
+			text = "%s · %s" % [_t("Their wish"), text]
 		out.append({"id": int(sid), "structure": int(sid), "type": s.type, "short": _t("%s to the %s") % [p.first_name, name.to_lower()], "used": used, "slots": slots, "text": text,
+			"name": name, "wish": int(sid) == wish,
 			"extra": {"workplace": int(sid)}, "tip": _t("Order %s to work at the %s") % [p.first_name, name.to_lower()]})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var fa := int(a["used"]) < int(a["slots"])
-		var fb := int(b["used"]) < int(b["slots"])
-		if fa != fb:
-			return fa
+		if bool(a["wish"]) != bool(b["wish"]):
+			return bool(a["wish"])
+		var fa := int(a["slots"]) - int(a["used"])
+		var fb := int(b["slots"]) - int(b["used"])
+		if (fa > 0) != (fb > 0):
+			return fa > 0
+		if fa > 0 and fa != fb:
+			return fa > fb
+		if str(a["name"]) != str(b["name"]):
+			return str(a["name"]).naturalnocasecmp_to(str(b["name"])) < 0
 		return int(a["structure"]) < int(b["structure"]))
 	return out
+
+
+## The workplace `p` wishes for (0 = none): their open work prayer's, else
+## the shop or trade their life goal names.
+static func wished_workplace(w: World, p: Person) -> int:
+	var town: Town = w.towns.get(p.town_id)
+	if town != null:
+		for pe in SimFaith.open_petitions(town):
+			if str(pe.get("kind", "")) == "work" and int(pe.get("person", 0)) == p.id:
+				var want := int((pe.get("data", {}) as Dictionary).get("workplace", 0))
+				if want != 0 and want != p.workplace_id:
+					return want
+	var goal := str(p.life_goal.get("id", ""))
+	if goal == "trade" or goal == "open_shop":
+		var t := int(p.life_goal.get("target", 0))
+		var s: Structure = w.structures.get(t)
+		if s != null and s.state == Structure.State.DONE and t != p.workplace_id:
+			return t
+	return 0
 
 
 # --- one power on one person --------------------------------------------------------------
@@ -510,13 +540,17 @@ static func petition_plan(w: World, player: int, town_id: int, pe: Dictionary) -
 				var row := od.duplicate()
 				row["cmd"] = cmd
 				row["suggested"] = _suggested(pe, od)
-				if bool(row["suggested"]):
+				if bool(row["suggested"]) and not bool(od.get("wish", false)):
 					row["text"] = "%s · %s" % [_t("Their wish"), str(od.get("text", ""))]
+				row["order"] = opts.size()
 				opts.append(row)
+			# Stable: the wish, then usable ones, each in the list's own order.
 			opts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 				if bool(a["suggested"]) != bool(b["suggested"]):
 					return bool(a["suggested"])
-				return bool(a["ok"]) and not bool(b["ok"]))
+				if bool(a["ok"]) != bool(b["ok"]):
+					return bool(a["ok"])
+				return int(a["order"]) < int(b["order"]))
 		elif p != null and not (tc["target"] as Dictionary).is_empty():
 			var cmd := build_command(w, town_id, PowersPanel.command_for(d), d, tc["target"])
 			cmd["petition"] = int(pe.get("id", 0))

@@ -13,7 +13,7 @@
     "industrial_city": ["Tenements (home level 5) with tenants", "Steel from coal and iron ore", "Factories make goods", "Railways and stations", "Hospitals", "Fires where no station guards", "The Crystal Palace"],
     "electric_city": ["Apartment blocks (home level 6)", "Power plants and power lines", "Trams", "Fire and police stations", "Department stores", "The Radio Tower"],
     "metropolis": ["Highrises (home level 7)", "Concrete from the cement works", "Office towers", "The university", "Stadiums and avenues", "The Grand Opera"],
-    "megacity": ["Skyscrapers (home level 8)", "The monorail", "Park plazas", "The Great Work: the Sky Spire"]
+    "megacity": ["Skyscrapers (home level 8)", "The metro", "Park plazas", "The Great Work: the Sky Spire"]
   },
   "goals": [
     { "id": "roof", "text": "Give everyone a roof", "metric": "homes_for_all", "target": 1, "reward": 10, "min_tier": 0 },
@@ -44,7 +44,7 @@
     { "id": "city", "text": "Become a city", "metric": "tier", "target": 5, "reward": 80, "min_tier": 4 },
     { "id": "industrial", "text": "Become an industrial city", "metric": "tier", "target": 6, "reward": 100, "min_tier": 5 },
     { "id": "first_tenants", "text": "Welcome the first tenants", "metric": "tenants", "target": 1, "reward": 60, "min_tier": 6 },
-    { "id": "railway", "text": "Lay 12 tiles of railway", "metric": "rail_tiles", "target": 12, "reward": 60, "min_tier": 6 },
+    { "id": "railway", "text": "Open a rail station", "metric": "rail_stations", "target": 1, "reward": 60, "min_tier": 6 },
     { "id": "tenants100", "text": "House 100 tenants", "metric": "tenants", "target": 100, "reward": 80, "min_tier": 6 },
     { "id": "electric", "text": "Become an electric city", "metric": "tier", "target": 7, "reward": 120, "min_tier": 6 },
     { "id": "powered", "text": "Bring power to half the homes", "metric": "powered_homes", "target": 0.5, "reward": 80, "min_tier": 7 },

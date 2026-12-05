@@ -400,7 +400,7 @@ static func hasten(w: World, player: int, s: Structure) -> void:
 	for g in cost_d:
 		var need := int(cost_d[g]) - int(s.delivered.get(g, 0))
 		if need > 0:
-			s.delivered[g] = int(s.delivered.get(g, 0)) + SimTowns.take_stock(town, str(g), need)
+			s.delivered[g] = int(s.delivered.get(g, 0)) + SimTowns.take_stock(town, str(g), need, "sites")
 	SimConstruction.add_work(w, s, float(SimCatalog.building(s.type).get("work_hours", 1.0)) + 1.0)
 	SimFaith.witness(w, s.entrance, player, "benevolent", 1.0, "Saw a building rise in a golden flash")
 	SimEcon.event(w, "miracle", s.town_id, "The %s rose in a golden flash" % str(SimCatalog.building(s.type).get("name", s.type)).to_lower(),
@@ -454,7 +454,7 @@ static func provide(w: World, player: int, hh: Household, amount: int) -> void:
 	if hh.home_id != 0:
 		hh.pantry["food"] = int(hh.pantry.get("food", 0)) + amount
 	elif town != null:
-		SimTowns.add_stock(town, "food", amount)
+		SimTowns.add_stock(town, "food", amount, "miracles")
 	for p in SimTowns.members(w, hh):
 		SimFaith.change(p, "devotion", player, 4.0)
 	SimFaith.witness(w, _tile_of_household(w, hh), player, "benevolent", 0.5)

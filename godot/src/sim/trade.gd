@@ -14,22 +14,21 @@ static func _is_road(w: World, i: int) -> bool:
 	var g := w.ground[i]
 	if g == World.Ground.ROAD_DIRT or g == World.Ground.ROAD_PAVED:
 		return true
-	# Bridges carry roads over water; railways carry caravans too (§16d).
-	if w.occupancy.size() == w.ground.size() and w.occupancy[i] != 0:
+	# Bridges carry roads over water.
+	if g == World.Ground.WATER and w.occupancy.size() == w.ground.size() and w.occupancy[i] != 0:
 		var s: Structure = w.structures.get(w.occupancy[i])
-		if s == null or s.state != Structure.State.DONE:
-			return false
-		if g == World.Ground.WATER:
-			return s.type == "bridge"
-		return SimCatalog.track_kind(SimCatalog.building(s.type)) == "rail"
+		return s != null and s.state == Structure.State.DONE and s.type == "bridge"
 	return false
 
 
-static func _is_rail(w: World, i: int) -> bool:
-	if w.occupancy.size() != w.ground.size() or w.occupancy[i] == 0:
-		return false
-	var s: Structure = w.structures.get(w.occupancy[i])
-	return s != null and s.state == Structure.State.DONE and SimCatalog.track_kind(SimCatalog.building(s.type)) == "rail"
+## Caravan travel time between `a` and `b` along `r` (route()): the road
+## length, `economy.trade.rail_speed` times faster when both towns have an
+## open rail station (the railway runs underground; economy.md §6).
+static func travel(w: World, a: Town, b: Town, r: Dictionary) -> int:
+	var n := float(r.get("length", 0))
+	if not SimTransit.stations(w, "rail", a.id).is_empty() and not SimTransit.stations(w, "rail", b.id).is_empty():
+		n /= maxf(1.0, SimEconData.f("economy.trade.rail_speed", 3.0))
+	return maxi(1, roundi(n))
 
 
 ## Road route between two towns: { ok, length, path: PackedVector2Array }
@@ -91,17 +90,11 @@ static func _bfs(w: World, from: Vector2i, to: Vector2i) -> Dictionary:
 		tiles.append(cur)
 		cur = int(parent[cur])
 	tiles.reverse()
-	# Travel length: rail tiles count at 1 / rail_speed (economy.md §6).
-	var rail := 0
-	for t in tiles:
-		if _is_rail(w, t):
-			rail += 1
-	var travel := float(tiles.size() - rail) + float(rail) / maxf(1.0, SimEconData.f("economy.trade.rail_speed", 3.0))
 	var path := PackedVector2Array([Vector2(from)])
 	for k in range(0, tiles.size(), PATH_STEP):
 		path.append(Vector2(tiles[k] % w.size, tiles[k] / w.size))
 	path.append(Vector2(to))
-	return {"ok": true, "length": tiles.size(), "path": path, "rail": rail, "travel": roundi(travel)}
+	return {"ok": true, "length": tiles.size(), "path": path}
 
 
 static func connected(w: World, a: Town, b: Town) -> bool:
@@ -158,7 +151,7 @@ static func dispatch(w: World) -> void:
 						best = [src, dst, g, mini(size, mini(spare, want)), (ps + pd) * 0.5]
 			if best.is_empty():
 				continue
-			_send(w, best[0], best[1], str(best[2]), int(best[3]), float(best[4]), int(r.get("travel", r["length"])))
+			_send(w, best[0], best[1], str(best[2]), int(best[3]), float(best[4]), travel(w, a, b, r))
 
 
 static func _send(w: World, src: Town, dst: Town, good: String, amount: int, unit: float, length: int) -> void:
@@ -168,7 +161,7 @@ static func _send(w: World, src: Town, dst: Town, good: String, amount: int, uni
 	if amount <= 0:
 		return
 	var coins := int(ceil(float(amount) * unit))
-	var got := SimTowns.take_stock(src, good, amount)
+	var got := SimTowns.take_stock(src, good, amount, "towns")
 	dst.treasury -= coins
 	SimEconomy.book(dst, "trade_out", coins)
 	var hours := maxf(1.0, float(length) / SimEconData.f("economy.trade.tiles_per_hour", 60.0))
@@ -196,7 +189,7 @@ static func fine(w: World) -> void:
 			if c.has("structure"):
 				SimContrib.arrive(w, c, dst)   # materials for a site (economy.md §6b.4)
 			else:
-				SimTowns.add_stock(dst, good, int(c["amount"]))
+				SimTowns.add_stock(dst, good, int(c["amount"]), "towns")
 			dst.stats["imported_" + good] = int(dst.stats.get("imported_" + good, 0)) + int(c["amount"])
 		# Coins go to `pay_to` (player deals), else to the seller (automatic trade).
 		var payee: Town = w.towns.get(int(c.get("pay_to", 0)))
@@ -336,7 +329,7 @@ static func send_founders(w: World, player: int, c: Dictionary) -> Town:
 	town.econ["tier_seen"] = town.tier
 	var cart: Dictionary = c["cart"]
 	for g in cart:
-		SimTowns.add_stock(town, str(g), SimTowns.take_stock(from, str(g), int(cart[g])))
+		SimTowns.add_stock(town, str(g), SimTowns.take_stock(from, str(g), int(cart[g]), "towns"), "towns")
 	SimSetup.place_done(w, town, "stockpile", town.center, 8)
 	for hid in c["households"]:
 		relocate(w, w.households[int(hid)], town)

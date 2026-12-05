@@ -145,7 +145,8 @@ static func is_road(b: Dictionary) -> bool:
 	return str(b.get("category", "")) == "roads"
 
 
-## Track tiles (rail, power line, monorail; simulation.md §16e): laid like
+## Track tiles (no catalog building has `track` since 0.3.1, when rail, power
+## lines and the monorail were retired; simulation.md §16e): laid like
 ## roads (category roads, dragged by the build tool) but they keep the
 ## ground, give no road access and don't speed up walking.
 static func is_track(b: Dictionary) -> bool:

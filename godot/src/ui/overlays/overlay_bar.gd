@@ -1,15 +1,39 @@
 class_name OverlayBar
 extends VBoxContainer
-## Overlay toggles (bottom left): water, faith, market, healer and school
-## coverage, beauty, happiness heat, jobs, territory/devotion and deposits
-## (with a colour key, ui.md §11c). The active
-## overlay is projected onto the terrain by GameUi.ghost, with a legend card.
-## O cycles through them.
+## Overlay toggles (bottom left, ui.md §11c): every coverage the town can
+## build (water, running water, market, bakery, faith, healer, school,
+## entertainment, power, transport, safety) and the land views (beauty,
+## happiness, jobs, territory, deposits). The active overlay is projected
+## onto the terrain by GameUi.ghost, with a legend card. O cycles through
+## the available ones.
+##
+## Adaptive: a flat icon row while FLAT_MAX or fewer overlays are available
+## (the early game); beyond that the row folds into the categories Needs,
+## City and Land (a click opens a labelled grid above the strip) plus the
+## overlays used last. Placing a service building shows its coverage on its
+## own (show_auto) and gives the previous overlay back afterwards.
+
+const FLAT_MAX := 9
+const RECENT := 2
 
 var ui: GameUi
 var current := ""
+## Overlays with a button for the current town (OverlayGrids.available).
+var shown: Array[String] = []
+## True while the strip shows categories instead of every overlay.
+var folded := false
+## The category whose grid is open ("" = none).
+var open_group := ""
 
 var _buttons: Dictionary = {}
+var _groups: Dictionary = {}       ## category -> Button
+var _pins_sep: VSeparator
+var _pop: PanelContainer
+var _pop_title: Label
+var _pop_grid: GridContainer
+var _recent: Array[String] = []
+var _auto := false                 ## the current overlay was put up by show_auto
+var _before := ""                  ## the overlay show_auto replaced
 var _legend: PanelContainer
 var _legend_title: Label
 var _legend_text: Label
@@ -59,6 +83,38 @@ func _ready() -> void:
 	capbox.add_child(cap)
 	capbox.add_child(GameUiStyle.label("O", "HudCaption"))
 	h.add_child(capbox)
+	_pop = PanelContainer.new()
+	_pop.name = "OverlayGroup"
+	_pop.theme_type_variation = "HudFloat"
+	_pop.visible = false
+	_pop.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var pv := GameUiStyle.vbox(4)
+	_pop_title = GameUiStyle.label("", "HudValue")
+	pv.add_child(_pop_title)
+	_pop_grid = GridContainer.new()
+	_pop_grid.columns = 2
+	_pop_grid.add_theme_constant_override("h_separation", 4)
+	_pop_grid.add_theme_constant_override("v_separation", 4)
+	pv.add_child(_pop_grid)
+	_pop.add_child(pv)
+	add_child(_pop)
+	for g in OverlayGrids.GROUPS:
+		var gb := Button.new()
+		gb.theme_type_variation = "HudToggle"
+		gb.toggle_mode = true
+		gb.focus_mode = Control.FOCUS_NONE
+		gb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		gb.icon = UiIcons.glyph(str(OverlayGrids.GROUP_GLYPHS[g]), 48)
+		gb.add_theme_constant_override("icon_max_width", 20)
+		gb.text = tr(str(OverlayGrids.GROUP_NAMES[g]))
+		gb.custom_minimum_size = Vector2(0, 40)
+		gb.visible = false
+		gb.pressed.connect(func() -> void: open_category("" if open_group == g else g))
+		_groups[g] = gb
+		h.add_child(gb)
+	_pins_sep = VSeparator.new()
+	_pins_sep.visible = false
+	h.add_child(_pins_sep)
 	for k in OverlayGrids.KINDS:
 		var b := Button.new()
 		b.theme_type_variation = "HudToggle"
@@ -74,10 +130,11 @@ func _ready() -> void:
 		h.add_child(b)
 	strip.add_child(h)
 	add_child(strip)
+	_sync_buttons()
 
 
 func cycle() -> void:
-	var kinds := OverlayGrids.KINDS
+	var kinds: Array[String] = shown if not shown.is_empty() else OverlayGrids.KINDS
 	var i := kinds.find(current)
 	if i < 0:
 		set_overlay(kinds[0])
@@ -87,12 +144,20 @@ func cycle() -> void:
 		set_overlay(kinds[i + 1])
 
 
-func set_overlay(kind: String) -> void:
+## Shows `kind` (any overlay, available or not); "" hides the overlay.
+## `auto` marks it as put up by show_auto (not a pick of the player's).
+func set_overlay(kind: String, auto := false) -> void:
 	if kind != "" and not OverlayGrids.KINDS.has(kind):
 		kind = ""   # no overlay for this kind: never an empty legend
+	if not auto:
+		_auto = false
+		if kind != "":
+			_recent.erase(kind)
+			_recent.push_front(kind)
+			_recent.resize(mini(_recent.size(), RECENT))
 	current = kind
-	for k in _buttons:
-		(_buttons[k] as Button).set_pressed_no_signal(k == kind)
+	open_group = ""
+	_sync_buttons()
 	_rev = -1
 	if kind == "":
 		_legend.visible = false
@@ -105,6 +170,108 @@ func set_overlay(kind: String) -> void:
 	_legend_text.text = tr(str(OverlayGrids.HINTS[kind]))
 	_fill_keys(kind)
 	refresh()
+
+
+## Placing a building: show the overlay `kind` it serves (the player's own
+## overlay comes back with end_auto); "" ends it.
+func show_auto(kind: String) -> void:
+	if kind == "":
+		end_auto()
+		return
+	if not _auto:
+		_before = current
+	_auto = true
+	if current != kind:
+		set_overlay(kind, true)
+
+
+func end_auto() -> void:
+	if not _auto:
+		return
+	_auto = false
+	set_overlay(_before, true)
+
+
+## Opens the labelled grid of category `g` above the strip ("" closes it).
+func open_category(g: String) -> void:
+	open_group = g if OverlayGrids.GROUPS.has(g) else ""
+	for c in _pop_grid.get_children():
+		_pop_grid.remove_child(c)
+		c.free()
+	if open_group != "":
+		_pop_title.text = tr(str(OverlayGrids.GROUP_NAMES[open_group]))
+		for k: String in OverlayGrids.GROUPS[open_group]:
+			if not shown.has(k):
+				continue
+			var b := Button.new()
+			b.name = "Pick_" + k
+			b.theme_type_variation = "HudToggle"
+			b.toggle_mode = true
+			b.focus_mode = Control.FOCUS_NONE
+			b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			b.icon = UiIcons.glyph(str(OverlayGrids.GLYPHS[k]), 48)
+			b.add_theme_constant_override("icon_max_width", 20)
+			b.text = tr(str(OverlayGrids.NAMES[k]))
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.custom_minimum_size = Vector2(150, 36)
+			b.tooltip_text = tr(str(OverlayGrids.HINTS[k]))
+			b.set_pressed_no_signal(k == current)
+			b.pressed.connect(func() -> void: set_overlay("" if current == k else k))
+			_pop_grid.add_child(b)
+	_sync_buttons()
+
+
+## Overlays in the open category's grid (tests).
+func category_kinds() -> Array[String]:
+	var out: Array[String] = []
+	for c in _pop_grid.get_children():
+		out.append(str(c.name).trim_prefix("Pick_"))
+	return out
+
+
+## Strip buttons currently visible, in order (tests).
+func strip_kinds() -> Array[String]:
+	var out: Array[String] = []
+	for k in OverlayGrids.KINDS:
+		if (_buttons[k] as Button).visible:
+			out.append(k)
+	return out
+
+
+## Which overlays the strip offers and how (flat or by category).
+func _update_shown() -> void:
+	var w := ui.world() if ui != null else null
+	var list := OverlayGrids.available(w, ui.town() if ui != null else null) if w != null else OverlayGrids.ALWAYS.duplicate()
+	if list != shown:
+		shown = list
+		folded = shown.size() > FLAT_MAX
+		if not folded:
+			open_group = ""
+		if open_group != "":
+			open_category(open_group)
+	_sync_buttons()
+
+
+func _sync_buttons() -> void:
+	if _buttons.is_empty():
+		return
+	var avail: Array[String] = shown if not shown.is_empty() else OverlayGrids.ALWAYS
+	for k in _buttons:
+		var b := _buttons[k] as Button
+		b.set_pressed_no_signal(k == current)
+		if folded:
+			b.visible = avail.has(k) and (_recent.has(k) or k == current)
+		else:
+			b.visible = avail.has(k) or k == current
+	var any_pin := false
+	for k in _buttons:
+		any_pin = any_pin or (_buttons[k] as Button).visible
+	for g in _groups:
+		var gb := _groups[g] as Button
+		gb.visible = folded
+		gb.set_pressed_no_signal(g == open_group or (open_group == "" and (OverlayGrids.GROUPS[g] as Array).has(current)))
+	_pins_sep.visible = folded and any_pin
+	_pop.visible = folded and open_group != ""
 
 
 ## Colour key of the deposits overlay: a swatch per kind (rich solid, poor light).
@@ -141,6 +308,7 @@ func legend_keys() -> Array[String]:
 
 
 func refresh() -> void:
+	_update_shown()
 	_layout()
 	if current == "" or ui == null:
 		return
@@ -164,7 +332,7 @@ func _stats(w: World, kind: String) -> String:
 	if t == null:
 		return ""
 	match kind:
-		"water", "faith", "market", "health", "school":
+		_ when OverlayGrids.COVERAGE.has(kind):
 			var provs := OverlayGrids.providers(w, kind)
 			var homes: Array = SimTowns.index(w, t.id)["homes"]
 			var ok := 0
@@ -172,7 +340,11 @@ func _stats(w: World, kind: String) -> String:
 				var h: Structure = w.structures[sid]
 				if OverlayGrids.coverage_at(w, kind, Vector2i(Vector2(h.tile) + Vector2(h.footprint) * 0.5), provs) > 0.0:
 					ok += 1
-			return tr("%d of %d homes served") % [ok, homes.size()]
+			var text := tr("%d of %d homes served") % [ok, homes.size()]
+			var lv := OverlayGrids.home_level_needing(kind)
+			if lv > 0:
+				text += "\n" + tr("Homes need it from level %d (%s)") % [lv, tr(SimHomes.level_name(lv))]
+			return text
 		"jobs":
 			var s := ui.summary()
 			return tr("%d of %d jobs filled · %d without work") % [int(s["workers"]), int(s["jobs"]), int(s["unemployed"])]

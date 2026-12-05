@@ -397,6 +397,8 @@ func _chip_clicked(key: String) -> void:
 			ui.select("town", ui.town_id)   # treasury, ledger, trader
 		"attract":
 			ui.goals_panel.set_collapsed(false)
+		"food", "wood", "stone", "tools", "goods", "bricks", "steel", "concrete":
+			ui.toggle_goods(key)   # where it comes from and goes (ui.md §11d)
 
 
 func _set_chip(key: String, value: String, tip: String, level: int = 0) -> void:
@@ -454,15 +456,20 @@ func refresh() -> void:
 	var ptip := tr("%d villagers in %d households\n%d children, %d elders\n%d work, %d without a job\nClick: village register (P)") % \
 		[people, int(s["households"]), int(s["children"]), int(s["elders"]), int(s["workers"]), int(s["unemployed"])]
 	if tenants > 0:
-		ptip += "\n" + tr("+ %d tenants in dense homes (%d in all)") % [tenants, people + tenants]
-	_set_chip("people", str(people) if tenants <= 0 else "%d+%d" % [people, tenants], ptip)
+		# One number on the chip (0.3.1 playtest: "303+684" was a puzzle to
+		# players); the split stays in the tooltip.
+		ptip = tr("%d residents") % (people + tenants) + "\n" + ptip + "\n" \
+			+ tr("%d tenants in dense homes (not in the register)") % tenants
+	_set_chip("people", str(people + tenants), ptip)
 	var homeless := int(s["homeless"])
 	_set_chip("beds", "%d / %d" % [int(s["housed"]), int(s["beds"])],
 		tr("%d of %d beds taken, %d free\n%d villagers sleep outside") % [int(s["housed"]), int(s["beds"]), int(s["free_beds"]), homeless],
 		2 if homeless > 2 else (1 if homeless > 0 else 0))
+	var flows := SimFlows.summary(t) if t != null else {}
 	var fd := float(s["food_days"])
 	_set_chip("food", tr("%s d") % ("%.1f" % fd if fd < 10.0 else str(int(fd))),
-		tr("%d food in the stores\nEnough for %.1f days at today's appetite\nBelow 2 days people start to go hungry") % [int(s["food"]), fd],
+		tr("%d food in the stores\nEnough for %.1f days at today's appetite\nBelow 2 days people start to go hungry") % [int(s["food"]), fd]
+			+ flow_line(flows, "food"),
 		2 if fd < 1.0 else (1 if fd < 2.0 else 0))
 	# Later materials appear with the stage that brings them (or any stock):
 	# 0.3.0 playtest: steel and concrete had no chip at all.
@@ -476,7 +483,7 @@ func refresh() -> void:
 		var tip := tr("%d %s in the stores") % [v, tr(g)]
 		if need > 0:
 			tip += "\n" + tr("Building sites still need %d") % need
-		_set_chip(g, str(v), tip, 1 if need > v else 0)
+		_set_chip(g, str(v), tip + flow_line(flows, g), 1 if need > v else 0)
 	_set_chip("coins", str(int(s["coins"])), tr("Town treasury: %d coins\nWages, rent and trade flow through it") % int(s["coins"]))
 	refresh_faith(s)
 	var hp := float(s["happiness"])
@@ -515,6 +522,25 @@ func refresh_faith(s: Dictionary) -> void:
 	_faith_bar.visible = cap > 0.0
 	_faith_bar.value = clampf(faith / cap, 0.0, 1.0) * 100.0 if cap > 0.0 else 0.0
 	GameUiStyle.set_bar_color(_faith_bar, GameUiStyle.faith_color(level))
+
+
+## The tooltip lines of a material chip from the goods record:
+## "−12 a day (made 30, used 42)" and the click hint.
+static func flow_line(flows: Dictionary, good: String) -> String:
+	var line := ""
+	var g: Dictionary = (flows.get("goods", {}) as Dictionary).get(good, {})
+	if not g.is_empty():
+		line += "\n" + TranslationServer.translate("%s a day (made %s, used %s)") % [GoodsWindow.signed_text(float(g["net"])),
+			GoodsWindow.amount_text(float(g["made"])), GoodsWindow.amount_text(float(g["used"]))]
+	return line + "\n" + TranslationServer.translate("Click: where it comes from and goes (I)")
+
+
+## Text and tooltip of chip `id` (tests).
+func chip(id: String) -> Dictionary:
+	var c: Dictionary = _chips.get(id, {})
+	if c.is_empty():
+		return {}
+	return {"text": (c["value"] as Label).text, "tip": (c["panel"] as PanelContainer).tooltip_text}
 
 
 ## The faith chip's text, caption, tooltip, bar and style (tests).

@@ -539,3 +539,87 @@ class RecordingNet extends Node:
 	func submit_command(cmd: Dictionary) -> int:
 		sent.append(cmd.duplicate(true))
 		return sent.size()
+
+
+# --- lift and move ----------------------------------------------------------------------
+
+func test_lift_and_move_previews_the_real_footprint() -> void:
+	_record()
+	var w := _w()
+	var t := _town()
+	t.radius = maxi(t.radius, 24)
+	t.tier = maxi(t.tier, int(SimCatalog.building("storehouse").get("tier_index", 0)))   # (a non-square building)
+	var depot := SimSetup.place_done(w, t, "storehouse", t.center + Vector2i(-6, -6), t.radius)
+	assert_true(depot != null, "a storehouse to lift")
+	var dest: Dictionary = SimSetup.find_spot(w, t, "storehouse", t.center + Vector2i(8, 6), t.radius)
+	assert_true(bool(dest.get("ok", false)), "a free spot")
+	var spot: Vector2i = dest["tile"]
+	_open()
+	ui.powers._cast(PowersPanel.def("move"), {"kind": "structure", "id": depot.id, "tile": depot.tile})
+	assert_eq(ui.tool, "power", "now pick where to set it down")
+	var bt := ui.build_tool
+	assert_eq(bt.rotation, depot.rotation, "starts as it stands")
+	var fp := SimCatalog.footprint(SimCatalog.building("storehouse"), bt.rotation)
+	# The cursor is the centre of the footprint, as when placing a new building.
+	var cursor := spot + Vector2i((fp.x - 1) / 2, (fp.y - 1) / 2)
+	var target: Dictionary = bt._power_target(cursor)
+	assert_eq(target["tile"], spot, "the corner follows the footprint")
+	assert_true(bool(bt.power_check(target)["ok"]), "free spot: green")
+	var other := SimSetup.place_done(w, t, "well", t.center + Vector2i(-6, 6), t.radius)
+	assert_false(bool(bt.power_check(bt._power_target(other.tile))["ok"]), "on another building: red")
+	# R turns the carried building.
+	bt.rotate()
+	assert_eq(int(bt._power_target(cursor)["rotation"]), (depot.rotation + 1) % 4, "R rotates")
+	bt.rotate(-1)
+	bt.hover = cursor
+	bt._click(false)
+	var sent := _sent("power_move_structure")
+	assert_eq(sent.size(), 1, "move sent")
+	assert_eq(SimCommands.to_tile(sent[0]["tile"]), spot, "to the previewed corner")
+	assert_eq(int(sent[0]["rotation"]), depot.rotation, "with the previewed rotation")
+
+
+func test_command_order_wish_then_open_jobs_then_full() -> void:
+	var w := _w()
+	var t := _town()
+	t.radius = maxi(t.radius, 24)
+	var a := _person(_household("Ashdown"), Person.Sex.FEMALE, 30.0)
+	for row: Array in [["woodcutter", Vector2i(-8, 6)], ["farm_field", Vector2i(8, 8)], ["farm_field", Vector2i(10, -8)],
+			["workshop", Vector2i(-9, -7)]]:
+		assert_true(SimSetup.place_done(w, t, str(row[0]), t.center + (row[1] as Vector2i), t.radius) != null, "%s placed" % row[0])
+	# One farm field full, one woodcutter job taken.
+	var fields: Array[int] = []
+	for sid in SimTowns.index(w, t.id)["workplaces"]:
+		if (w.structures[sid] as Structure).type == "farm_field":
+			fields.append(int(sid))
+	var helpers := [_person(_household("Brook"), Person.Sex.MALE, 30.0), _person(_household("Cole"), Person.Sex.MALE, 30.0)]
+	for q: Person in helpers:
+		SimTowns.take_job(w, q, fields[0])
+	w.mark_people_changed()
+	var opts := MiracleTargets.workplace_options(w, a)
+	assert_true(opts.size() >= 4, "a few workplaces: %d" % opts.size())
+	# Without a wish: open jobs (most first, A-Z within), then full ones A-Z.
+	var seen_full := false
+	for i in opts.size():
+		var o: Dictionary = opts[i]
+		var free := int(o["slots"]) - int(o["used"])
+		if free <= 0:
+			seen_full = true
+		else:
+			assert_false(seen_full, "open jobs before full ones")
+		if i == 0:
+			continue
+		var prev: Dictionary = opts[i - 1]
+		var pf := int(prev["slots"]) - int(prev["used"])
+		if free > 0 and pf > 0:
+			assert_true(pf > free or (pf == free and str(prev["name"]).naturalnocasecmp_to(str(o["name"])) <= 0),
+				"%s (%d) before %s (%d)" % [prev["name"], pf, o["name"], free])
+		elif free <= 0 and pf <= 0:
+			assert_true(str(prev["name"]).naturalnocasecmp_to(str(o["name"])) <= 0, "full ones A-Z")
+	# A work prayer's workplace comes first, marked as their wish.
+	var last: Dictionary = opts[opts.size() - 1]
+	_town().petitions.append({"id": 9901, "kind": "work", "person": a.id, "household": a.household_id, "state": "open",
+		"data": {"target": a.id, "workplace": int(last["structure"]), "had": a.workplace_id}})
+	var with_wish := MiracleTargets.workplace_options(w, a)
+	assert_eq(int(with_wish[0]["structure"]), int(last["structure"]), "the wish leads")
+	assert_true(str(with_wish[0]["text"]).begins_with("Their wish"), "and says so: %s" % with_wish[0]["text"])

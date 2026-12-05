@@ -84,8 +84,10 @@ A settlement grows through **ten stages**: Camp, Hamlet, Village, Market town, T
 - **Research (T):** knowledge comes from the elders, schools (with a teacher), pupils and later libraries. Pick what to learn next in the Research window; techs marked "needed for the next stage" are your short-term goal. Some buildings and home levels need a tech first (the build bar tells you which).
 - **Homes grow in place:** select a home and press **Upgrade** (or **U**) once its stage, research and nearby services allow: a cottage becomes a house, a townhouse, a rowhouse, on the same lot, and the family stays. Neighbouring homes of the same level that together form a rectangle can be **joined** into one building with more beds. Tick **Auto-upgrade homes** to let the town do it by itself.
 - **Materials:** you only ever manage a few: food, wood, stone, tools, goods and (from the town stage) bricks. Clay, iron ore, sand and wool stay inside their production chains (clay pit -> brickworks, iron mine -> smithy for better tools, sheep farm -> weaver and sand pit -> glassworks for goods).
+- **Where does it all go? Goods window (`I`, or click a material at the top).** One row per good: what is in the stores, what was made and used a day, the balance and a status (Short, Runs out in N days, Piling up, Balanced). Click a good to see what it comes from and goes to (your weavers, the households, building sites, the steel mill ...), workshops waiting for it, demand nobody could meet, and one tip ("Your steel mill waits about 4 h a day for coal: about 1 more coal mine would cover it"). Coal, ore and the other chain goods are listed too.
+- **Goods** are bought by every household about every second day (a new purchase once the last one's "New things at home" wears off) and used by homes from level 4 up and by tenants. One sheep farm keeps about one and a half weavers busy; a factory makes the most.
 - **Coins:** once the market opens, new workshops and services cost a builders' fee, service and chain buildings cost a little **upkeep** every morning, and research and landmarks cost coins. Homes, roads and decoration cost materials only. An empty treasury closes the paid services until it can pay again; raise taxes or sell surplus to traders.
-- **Industrial city to megacity (stages 7-10):** homes grow on as tenements, apartment blocks, highrises and skyscrapers that also hold **tenants**: many more people, counted for the stage targets, paying rent and working in industry, happy when services, goods, jobs and clean air are near (hover the tenants line in the inspector to see why). Two more materials join: **steel** (iron mine + coal mine -> steel mill) and **concrete** (quarry + coal mine -> cement works); factories make goods. **Power plants** and **power lines** bring electricity (trams, department stores, offices, the university and apartment blocks need it), **rail stations**, tram stops and the monorail give transport (caravans use railways too), and **fire and police stations** keep fires and crime away. Lay rail, power lines and monorail like roads (Roads tab).
+- **Industrial city to megacity (stages 7-10):** homes grow on as tenements, apartment blocks, highrises and skyscrapers that also hold **tenants**: many more people, counted for the stage targets, paying rent and working in industry, happy when services, goods, jobs and clean air are near (hover the tenants line in the inspector to see why). Two more materials join: **steel** (iron mine + coal mine -> steel mill) and **concrete** (quarry + coal mine -> cement works); factories make goods. **Power plants** bring electricity to the land around them and **substations** pass it on further, as long as they stand inside powered land (trams, department stores, offices, the university and apartment blocks need power); **rail stations** (trains come and go through a tunnel), tram stops and **metro stations** give transport, with no track to lay (two towns with a rail station trade faster), and **fire and police stations** keep fires and crime away.
 - **Tips from playtests:** build several coal mines early (steel, concrete and factories all burn coal, and a deposit built over with homes is lost); highrises and skyscrapers need all seven services around them (running water, market, health, school, power, transport, safety); keep a 16 x 14 tile space free for the Crystal Palace; on Hard, watch food from about 200 people on and plant fields before the store falls.
 - **The Great Work:** the megacity's landmark, the **Sky Spire**, is built in four phases from every chain plus **faith** (select it and press **Offer faith**). In a shared world every town must give a part. Finishing it completes the valley; play continues.
 
@@ -112,7 +114,7 @@ Press **F1** in game for the Guide: search any topic, building or key (its Contr
 | Right click / `Esc` | Cancel the current tool |
 | `B` | Build bar |
 | `R` (`Shift+R`) | Rotate the blueprint |
-| `X` / `U` | Demolish / upgrade tool |
+| `X` / `U` | Demolish / upgrade tool; drag over an area to select many (roads too), then click to apply |
 | `Delete` | Demolish the selected building |
 | `P` | Village register |
 | `T` | Research |
@@ -120,6 +122,7 @@ Press **F1** in game for the Guide: search any topic, building or key (its Contr
 | `G` | Goals |
 | `F` | Faith and god powers |
 | `K` | Trade and the valley: offers, contracts, caravans, towns, the Great Work |
+| `I` | Goods: what each good comes from and goes to, what is short and what would help (also: click a material at the top) |
 | `O` | Cycle map overlays (water, faith, market, beauty, happiness, jobs, ...) |
 
 | Time and game | |
