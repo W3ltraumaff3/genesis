@@ -1474,11 +1474,11 @@
     {
       "id": "rail_station",
       "name": "Rail station",
-      "about": "Connects the homes around it to the rest of the town. Bigger homes need transport.",
+      "about": "Trains come out of the tunnel, stop at the platform and carry people across town and to other towns with a station: transport for the homes around it. No track to lay.",
       "category": "services",
       "tier": "industrial_city",
       "size": [
-        4,
+        5,
         2
       ],
       "cost": {
@@ -1496,25 +1496,6 @@
       },
       "tech": "railways",
       "tenant_jobs": true
-    },
-    {
-      "id": "rail",
-      "name": "Railway",
-      "about": "Railway track between stations.",
-      "category": "roads",
-      "tier": "industrial_city",
-      "size": [
-        1,
-        1
-      ],
-      "cost": {
-        "steel": 1,
-        "wood": 1
-      },
-      "work_hours": 0.5,
-      "speed": 3.0,
-      "track": "rail",
-      "tech": "railways"
     },
     {
       "id": "hospital",
@@ -1566,7 +1547,7 @@
     {
       "id": "power_plant",
       "name": "Power plant",
-      "about": "Generates electricity for the area around it. Bigger homes and modern services need power.",
+      "about": "Generates electricity for the area around it. Bigger homes and modern services need power; substations pass it on further.",
       "category": "industry",
       "tier": "electric_city",
       "size": [
@@ -1583,7 +1564,7 @@
         "craftsman": 4
       },
       "coverage": {
-        "power": 24
+        "power": 32
       },
       "upkeep": 8,
       "tech": "electricity",
@@ -1591,21 +1572,22 @@
       "fire_risk": true
     },
     {
-      "id": "power_line",
-      "name": "Power line",
-      "about": "Carries power from a plant further out.",
-      "category": "roads",
+      "id": "substation",
+      "name": "Substation",
+      "about": "Passes power on to more streets. It only works inside powered land (yellow on the Power overlay): place it within reach of a power plant or another working substation.",
+      "category": "services",
       "tier": "electric_city",
       "size": [
-        1,
+        2,
         1
       ],
       "cost": {
-        "steel": 1
+        "steel": 8,
+        "bricks": 6
       },
-      "work_hours": 0.3,
-      "track": "power",
-      "power_reach": 5,
+      "work_hours": 8,
+      "power_relay": 14,
+      "upkeep": 1,
       "tech": "electricity"
     },
     {
@@ -1707,6 +1689,33 @@
       },
       "upkeep": 4,
       "tech": "fire_brigades",
+      "tenant_jobs": true
+    },
+    {
+      "id": "metro_station",
+      "name": "Metro station",
+      "about": "Stairs down to the metro under the streets: transport for the homes around it, without a single track to lay.",
+      "category": "services",
+      "tier": "megacity",
+      "size": [
+        2,
+        2
+      ],
+      "cost": {
+        "steel": 20,
+        "concrete": 30,
+        "tools": 4
+      },
+      "work_hours": 24,
+      "jobs": {
+        "merchant": 2
+      },
+      "coverage": {
+        "transport": 16
+      },
+      "upkeep": 4,
+      "needs_power": true,
+      "tech": "monorails",
       "tenant_jobs": true
     },
     {
@@ -1871,27 +1880,6 @@
       "households": 10,
       "tenants": 120,
       "tech": "skyscraper_design"
-    },
-    {
-      "id": "monorail",
-      "name": "Monorail",
-      "about": "Elevated monorail track, carrying transport along its line.",
-      "category": "roads",
-      "tier": "megacity",
-      "size": [
-        1,
-        1
-      ],
-      "cost": {
-        "steel": 3,
-        "concrete": 2
-      },
-      "work_hours": 0.6,
-      "speed": 4.0,
-      "track": "monorail",
-      "transport_reach": 6,
-      "needs_power": true,
-      "tech": "monorails"
     },
     {
       "id": "park_plaza",

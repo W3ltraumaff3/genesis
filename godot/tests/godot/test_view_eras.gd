@@ -43,7 +43,7 @@ func _era_ids() -> Array[String]:
 
 func test_every_era_id_builds_every_stage() -> void:
 	var ids := _era_ids()
-	assert_true(ids.size() >= 47, "all later-stage ids are listed (%d)" % ids.size())
+	assert_true(ids.size() >= 46, "all later-stage ids are listed (%d)" % ids.size())
 	for id in ids:
 		var done_h := 0.0
 		for stage in 4:
@@ -153,7 +153,7 @@ func test_industry_smokes_and_buildings_light_up() -> void:
 		assert_true((BuildingKit.build(id, 3, 8)["smoke"] as PackedVector3Array).size() > 0, "%s smokes" % id)
 		assert_eq((BuildingKit.build(id, 0, 8)["smoke"] as PackedVector3Array).size(), 0, "%s site does not smoke" % id)
 	for id in _era_ids():
-		if id in ["rail", "power_line", "monorail", "stone_circle", "sand_pit", "clay_pit", "road_avenue"]:
+		if id in ["stone_circle", "sand_pit", "clay_pit", "road_avenue"]:
 			continue
 		var r := BuildingKit.build(id, 3, 21)
 		var n := (r["lights"] as PackedVector3Array).size() + (r["glows"] as PackedVector3Array).size()
@@ -178,7 +178,7 @@ func test_network_tiles_follow_their_links() -> void:
 	assert_eq(curve.size(), 1, "one curve")
 	assert_true(curve[0].size() > 2, "a curve is an arc")
 	assert_eq(KitLines.paths_for(KitLines.E | KitLines.W | KitLines.S).size(), 2, "a T junction: through and a stub")
-	for id in ["rail", "power_line", "road_avenue", "monorail"]:
+	for id in ["road_avenue"]:
 		var a := BuildingKit.build(id, 3, 4, {"links": KitLines.E | KitLines.W})
 		var c := BuildingKit.build(id, 3, 4, {"links": KitLines.E | KitLines.S})
 		assert_true(_tris(a["mesh"]) > 0 and _tris(c["mesh"]) > 0, "%s straight and curve" % id)
@@ -203,7 +203,7 @@ func test_valley_draws_joined_homes_and_links() -> void:
 	for x in 3:
 		var r := Structure.new()
 		r.id = w.new_id()
-		r.type = "rail"
+		r.type = "road_avenue"
 		r.tile = Vector2i(20 + x, 26)
 		r.footprint = Vector2i.ONE
 		r.stage = 3
@@ -225,10 +225,41 @@ func test_valley_draws_joined_homes_and_links() -> void:
 	for l in ValleyBuildings.lots_of(turned):
 		assert_eq((l as Rect2i).size, Vector2i(2, 2), "lots keep their size when turned")
 	var mid := w.structure_at(21, 26)
-	assert_eq(b.links_of(mid), KitLines.E | KitLines.W, "a rail tile links to its neighbours")
+	assert_eq(b.links_of(mid), KitLines.E | KitLines.W, "an avenue tile links to its neighbours")
 	assert_true(b.find_children("*_detail", "MeshInstance3D", true, false).size() > 0, "near-only detail is merged into its own blocks")
 	b.free()
 	t.free()
+
+
+func test_underground_transit_models_and_station_lines() -> void:
+	for id in ["substation", "metro_station", "rail_station"]:
+		for stage in 4:
+			var r := BuildingKit.build(id, stage, 7)
+			assert_false(bool(r["placeholder"]), "%s has its own builder" % id)
+			assert_true(_tris(r["mesh"]) > 0, "%s stage %d draws" % [id, stage])
+	# The station line: the back row (away from the door) towards the tunnel
+	# mouth, then underground; every rotation.
+	for rot in 4:
+		var st := Structure.new()
+		st.type = "rail_station"
+		st.tile = Vector2i(40, 40)
+		st.rotation = rot
+		st.footprint = SimCatalog.footprint(SimCatalog.building("rail_station"), rot)
+		var ln := ValleyTraffic.station_line(st)
+		var ts: Array = ln["tiles"]
+		var row := int(ln["dive_tile"]) + 1
+		assert_eq(row, maxi(st.footprint.x, st.footprint.y), "rotation %d: the long side is the platform" % rot)
+		assert_eq(ts.size(), row + ValleyTraffic.STATION_UNDERGROUND, "then underground")
+		var door := SimConstruction.entrance_for(st.tile, st.footprint, rot)
+		var fp := Rect2i(st.tile, st.footprint)
+		for i in ts.size():
+			var t: Vector2i = ts[i]
+			assert_eq(fp.has_point(t), i < row, "rotation %d: tile %d inside the footprint only on the platform" % [rot, i])
+			if i > 0:
+				assert_eq((t - (ts[i - 1] as Vector2i)).length_squared(), 1, "adjacent steps")
+		# The platform row is the one away from the door.
+		assert_true(Vector2(ts[0]).distance_to(Vector2(door)) > 1.5, "rotation %d: the track is behind the building" % rot)
+		assert_true(bool(ln["no_track"]) and int(ln["max_cars"]) == 3, "no rails drawn over the tunnel; a short consist")
 
 
 # --- landmark models -----------------------------------------------------------

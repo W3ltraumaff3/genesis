@@ -13,6 +13,16 @@
 - **One number for the population:** the people chip shows villagers and tenants together (987 instead of "303+684"); the tooltip has the split.
 - **Every building says what it is for:** tooltips and the inspector start with a sentence on the building's purpose, and list what was missing before: income (the office tower earns 3 coins a day per worker), recipes ("makes tools from 2 iron ore + 1 wood"), research knowledge, tenants, upkeep, power and fire risk. The bakery's overlay text now says what it really does: farm fields in its reach grow half again as much food.
 - **Command lists the wish first:** the villager's wish (their work prayer or life goal) leads, then workplaces with open jobs (most open first, A to Z), then full ones A to Z.
+- **No more lines to lay: power and transport work by radius.** Power lines, railway and monorail track are gone.
+  - **Power:** a power plant now powers 32 tiles around it (was 24). The new **substation** (2×1, cheap) passes power on for 14 tiles, but only when it stands inside powered land: the ghost turns amber and says "Not connected" outside it, and the inspector says whether it is connected. Substations can be chained.
+  - **Rail station:** now 5×2, with a covered tunnel mouth at the end of its platform. Trains come out of the tunnel, stop and go back in.
+  - **Metro station:** replaces the monorail (the "Monorails" research is now "Metro"): stairs down under the street, transport for 16 tiles.
+  - **Trams** run on your roads as before.
+  - **Trade between towns:** caravans travel three times faster when both towns have a rail station.
+  - **Goals:** "Lay 12 tiles of railway" is now "Open a rail station".
+  - **Old saves:** existing track tiles are removed when a save loads and their materials go back into the town's stock.
+- **Area selection for demolish and upgrade:** in the Demolish (X) or Upgrade (U) tool, drag a rectangle to select everything in it. The tooltip sums it up ("Upgrade 38 road tiles to paved road · 76 stone", "Demolish 14 buildings · half the materials back"); release, then click to apply; right-click or Esc cancels. Landmarks are never bulk-demolished; locked upgrades are skipped and counted.
+- **Building placement warns about power:** a building that needs power shows an amber ghost where no power reaches yet ("it stays closed until a power plant or substation reaches it").
 - **Landmarks stand plumb:** some generated landmark models leaned a few degrees (the Cathedral 5° backwards, so the back of its nave hung in the air; also the Clock Tower, Observatory, Radio Tower and Sky Spire). The game now levels a model whose base is tilted, so it meets the ground all round.
 
 ## GENESIS 2 (Godot) 0.3.1-beta

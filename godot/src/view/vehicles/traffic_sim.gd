@@ -110,6 +110,9 @@ class Train:
 	var mode := ""                        ## rail, tram, monorail
 	var departed := false                 ## a departure this step (sound cue)
 	var total := 0.0
+	## Station lines (simulation.md §16e): past this arc length the track
+	## dives underground (DIVE metres down per metre, at most DIVE_MAX); -1 = never.
+	var dive_s := -1.0
 
 
 var world_seed := 0
@@ -652,9 +655,16 @@ func light_bits(a: Agent) -> int:
 
 # --- trains, trams and monorail ------------------------------------------------------------
 
+const DIVE := 2.0
+const DIVE_MAX := 9.0
+
 ## Puts consists on a line: `count` trains spread along it. `stops`: arc
 ## lengths where they halt. `stage`: the era of the cars.
-func add_trains(line: TrackLine, mode: String, stage: int, count: int, stops: PackedFloat32Array, id_base: int) -> void:
+## `max_cars` > 0 shortens the consist (its first cars and its last, so a
+## push-pull unit keeps both cabs); `dive_s` >= 0: the line goes underground
+## from there (a rail station's tunnel mouth).
+func add_trains(line: TrackLine, mode: String, stage: int, count: int, stops: PackedFloat32Array, id_base: int,
+		max_cars := 0, dive_s := -1.0) -> void:
 	for k in count:
 		var tr := Train.new()
 		tr.id = id_base + k
@@ -666,6 +676,12 @@ func add_trains(line: TrackLine, mode: String, stage: int, count: int, stops: Pa
 			"tram": kinds = VehicleEra.tram_consist(stage)
 			"monorail": kinds = VehicleEra.monorail_consist()
 			_: kinds = VehicleEra.train_consist(stage, hash3(world_seed, tr.id, 3))
+		if max_cars > 0 and kinds.size() > max_cars:
+			var short: Array[String] = []
+			short.assign(kinds.slice(0, max_cars - 1))
+			short.append(kinds[kinds.size() - 1])
+			kinds = short
+		tr.dive_s = dive_s
 		var off := 0.0
 		for name in kinds:
 			var flip := name.ends_with("_rear")
@@ -753,13 +769,25 @@ func train_car(tr: Train, k: int) -> Array:
 		off = (tr.total - 0.25) - off
 	var half := tr.lengths[k] * 0.4
 	var s := tr.s - off * tr.dir
-	var a := tr.line.pos_at(s + half * tr.dir)
-	var b := tr.line.pos_at(s - half * tr.dir)
+	var sa := s + half * tr.dir
+	var sb := s - half * tr.dir
+	var a := tr.line.pos_at(sa)
+	var b := tr.line.pos_at(sb)
 	var d := (a - b).normalized() if a.distance_squared_to(b) > 1e-8 else tr.line.dir_at(s) * tr.dir
 	# The car's own front: flipped cars (rear cabs) and a reversed consist face back.
-	if tr.flips[k] != tr.reversed:
+	var flip := tr.flips[k] != tr.reversed
+	if flip:
 		d = -d
-	return [(a + b) * 0.5, d]
+	# [centre, heading, arc length at the car's front, at its back].
+	return [(a + b) * 0.5, d, sb if flip else sa, sa if flip else sb]
+
+
+## How far below the track's normal height arc length `s` lies (station
+## lines dive into their tunnel; 0 elsewhere).
+func depth_at(tr: Train, s: float) -> float:
+	if tr.dive_s < 0.0:
+		return 0.0
+	return clampf((s - tr.dive_s) * DIVE, 0.0, DIVE_MAX)
 
 
 # --- inspection (tests, tools) ---------------------------------------------------------------

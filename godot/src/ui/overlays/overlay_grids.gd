@@ -51,8 +51,8 @@ const HINTS := {
 	"running_water": "Aqueducts bring running water to the homes around them. Bigger homes need it.",
 	"bakery": "Farm fields within reach of a working mill and bakery grow half again as much food.",
 	"fun": "Taverns, the opera and the stadium entertain the homes around them.",
-	"power": "Power plants and the lines connected to them. Bigger homes and some services need power.",
-	"transport": "Rail stations, tram stops and the monorail carry people from the homes around them.",
+	"power": "Power plants and the substations they reach. Bigger homes and some services need power. A substation only works inside powered land.",
+	"transport": "Rail stations, tram stops and metro stations carry people from the homes around them.",
 	"safety": "Fire and police stations keep the homes around them safe.",
 	"faith": "Shrines and chapels reach the homes around them. Prayer is easier nearby.",
 	"market": "Households buy food and goods at a market within reach.",
@@ -200,16 +200,14 @@ static func providers(w: World, kind: String) -> Array[Dictionary]:
 	return out
 
 
-## The catalog reach of building `b` for overlay `kind` (power lines and
-## monorail tracks carry theirs in power_reach / transport_reach); 0 = none.
+## The catalog reach of building `b` for overlay `kind` (a substation
+## carries its power reach in `power_relay`); 0 = none.
 static func reach_of(b: Dictionary, kind: String) -> float:
 	var cov: Dictionary = b.get("coverage", {})
 	if cov.has(kind):
 		return float(cov[kind])
-	if kind == "power" and b.has("power_reach"):
-		return float(b["power_reach"])
-	if kind == "transport" and b.has("transport_reach"):
-		return float(b["transport_reach"])
+	if kind == "power" and b.has("power_relay"):
+		return float(b["power_relay"])
 	return 0.0
 
 

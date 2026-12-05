@@ -9,7 +9,7 @@ extends RefCounted
 ## seed. Big walls use the facade shader (windows drawn, not modelled).
 
 const IDS := ["guild_hall", "library", "aqueduct", "rail_station", "hospital", "tram_stop", "department_store", "fire_station",
-	"police_station", "office", "university", "stadium", "park_plaza"]
+	"police_station", "office", "university", "stadium", "park_plaza", "substation", "metro_station"]
 
 const GOLD := Color(0.95, 0.75, 0.28)
 const COPPER := Color(0.42, 0.66, 0.56)
@@ -33,6 +33,8 @@ static func build(c: BuildingKit.Ctx, type: String, w: float, d: float, stage: i
 		"university": _university(c, w, d, stage)
 		"stadium": _stadium(c, w, d, stage)
 		"park_plaza": _park_plaza(c, w, d, stage)
+		"substation": _substation(c, w, d, stage)
+		"metro_station": _metro_station(c, w, d, stage)
 		_: BuildingKit._placeholder(c, w, d)
 
 
@@ -501,10 +503,13 @@ static func _arch_span(c: BuildingKit.Ctx, x0: float, x1: float, ys: float, top:
 
 ## Rail station: a brick station building with a clock gable, arched
 ## windows and an iron-and-glass entrance canopy; behind it a platform and a
-## glazed cast-iron train shed over a track along X (centre z = 1 m, joining
-## rail tiles beside the back row).
+## glazed cast-iron train shed over a track along X (centre z = 1 m). The
+## last 2 m of the track run into a covered tunnel mouth: trains come up
+## from underground there (simulation.md §16e; no track to lay).
 static func _rail_station(c: BuildingKit.Ctx, w: float, d: float, stage: int) -> void:
 	var b := c.b
+	var full := w
+	w = maxf(4.0, full - 2.0)   # station, platform and shed; the portal takes the rest
 	var x0 := 0.35
 	var bw := w - 0.7
 	var bz0 := 2.45   # track and platform behind, the station building in front
@@ -513,10 +518,12 @@ static func _rail_station(c: BuildingKit.Ctx, w: float, d: float, stage: int) ->
 	var yg := 4.2
 	var brick := KitParts.pick(c, KitParts.BRICKS)
 	var stone := KitParts.LIGHT_STONE.darkened(c.rng.randf() * 0.1)
-	# Track bed is laid from stage 1 on.
+	# Track bed is laid from stage 1 on; the tunnel mouth from stage 2.
 	if stage >= 1:
-		_track(c, w, 1.0, stage >= 2)
-	if not KitParts.site(c, x0, bz0, bw, bd, 9.0, stage, "masonry", Vector2(w, d)):
+		_track(c, full, 1.0, stage >= 2)
+	if stage >= 2:
+		_tunnel_mouth(c, w, full)
+	if not KitParts.site(c, x0, bz0, bw, bd, 9.0, stage, "masonry", Vector2(full, d)):
 		if stage == 2:
 			for i in 5:
 				var x := w * (float(i) + 0.5) / 5.0
@@ -607,6 +614,29 @@ static func _rail_station(c: BuildingKit.Ctx, w: float, d: float, stage: int) ->
 	KitParts.street_lamp(c, Vector3(w - 0.3, 0, d - 0.2))
 
 
+## The tunnel mouth over the track's last metres (x0..x1, track row z 0..2):
+## a closed stone block (it hides the cars as they sink below ground), a dark
+## arched opening facing the platform, a parapet and turf on top.
+static func _tunnel_mouth(c: BuildingKit.Ctx, x0: float, x1: float) -> void:
+	var b := c.b
+	var stone := KitParts.LIGHT_STONE.darkened(0.18)
+	var dark := Color(0.035, 0.03, 0.028)
+	var h := 3.5
+	b.box("ashlar", Vector3(x0, -0.5, -0.1), Vector3(x1, h, 2.25), stone, 0.9)
+	# Opening (stepped to an arch) and its stone ring.
+	b.box("plain", Vector3(x0 - 0.04, 0.05, 0.22), Vector3(x0 - 0.01, 2.55, 1.78), dark)
+	b.box("plain", Vector3(x0 - 0.04, 2.55, 0.38), Vector3(x0 - 0.01, 2.85, 1.62), dark)
+	b.box("plain", Vector3(x0 - 0.04, 2.85, 0.62), Vector3(x0 - 0.01, 3.02, 1.38), dark)
+	b.box("ashlar", Vector3(x0 - 0.12, 0.0, 0.05), Vector3(x0 - 0.02, 3.1, 0.22), stone.lightened(0.1))
+	b.box("ashlar", Vector3(x0 - 0.12, 0.0, 1.78), Vector3(x0 - 0.02, 3.1, 1.95), stone.lightened(0.1))
+	b.box("ashlar", Vector3(x0 - 0.12, 3.02, 0.05), Vector3(x0 - 0.02, 3.22, 1.95), stone.lightened(0.1))
+	# Parapet and turf.
+	b.box("ashlar", Vector3(x0 - 0.15, h, -0.15), Vector3(x1 + 0.05, h + 0.3, 2.3), stone.lightened(0.06))
+	b.box("plain", Vector3(x0 + 0.1, h + 0.3, -0.05), Vector3(x1 - 0.05, h + 0.36, 2.2), LAWN)
+	c.light(Vector3(x0 - 0.3, 3.0, 1.0))
+	c.top(h + 0.4)
+
+
 ## A straight track along X at z = cz: ballast, sleepers and steel rails.
 static func _track(c: BuildingKit.Ctx, w: float, cz: float, rails: bool) -> void:
 	var b := c.b
@@ -676,6 +706,123 @@ static func _hospital(c: BuildingKit.Ctx, w: float, d: float, stage: int) -> voi
 # =============================================================================
 # Electric era (stage 8)
 # =============================================================================
+
+## Substation (2x1): a fenced gravel yard with two transformers on concrete
+## plinths, porcelain insulators and a small brick switch house; a yellow
+## warning sign on the fence (graphics.md §8 "Underground transit").
+static func _substation(c: BuildingKit.Ctx, w: float, d: float, stage: int) -> void:
+	var b := c.b
+	if stage == 0:
+		BuildingKit._stakes(c, 0.15, 0.15, w - 0.3, d - 0.3)
+		return
+	b.box("plain", Vector3(0.05, -0.2, 0.05), Vector3(w - 0.05, 0.06, d - 0.05), Color(0.52, 0.5, 0.46))
+	if stage == 1:
+		BuildingKit._crate(c, Vector3(w * 0.5, 0.06, d * 0.5), 0.5, 0.3)
+		c.top(1.0)
+		return
+	var brick := KitParts.pick(c, KitParts.BRICKS)
+	var concrete := Color(0.62, 0.6, 0.56)
+	var steel := Color(0.36, 0.42, 0.4)
+	# Switch house at the west end.
+	b.box("brick", Vector3(0.2, 0.06, 0.25), Vector3(1.35, 2.2, d - 0.25), brick, 0.8)
+	b.box("slate", Vector3(0.12, 2.2, 0.17), Vector3(1.43, 2.35, d - 0.17), KitParts.SLATE)
+	b.box("planks", Vector3(1.35, 0.06, d * 0.5 - 0.35), Vector3(1.38, 1.9, d * 0.5 + 0.35), steel)
+	if stage == 2:
+		c.top(2.4)
+		return
+	# Two transformers with cooling fins and three insulators each.
+	for k in 2:
+		var x := 1.9 + float(k) * 1.0
+		b.box("concrete", Vector3(x - 0.38, 0.06, d * 0.5 - 0.45), Vector3(x + 0.38, 0.3, d * 0.5 + 0.45), concrete)
+		b.box("steel", Vector3(x - 0.3, 0.3, d * 0.5 - 0.35), Vector3(x + 0.3, 1.35, d * 0.5 + 0.35), steel)
+		for f in 4:
+			var fz := d * 0.5 - 0.3 + float(f) * 0.2
+			b.box("steel", Vector3(x + 0.3, 0.4, fz - 0.03), Vector3(x + 0.38, 1.2, fz + 0.03), steel.darkened(0.15))
+		for i in 3:
+			var iz := d * 0.5 - 0.22 + float(i) * 0.22
+			b.cylinder("plain", Vector3(x, 1.35, iz), 0.05, 0.04, 0.45, 6, Color(0.55, 0.32, 0.22), false)
+	# Fence on posts and the warning sign.
+	var y := 0.06
+	for e: Array in [[Vector3(0.08, y, 0.08), Vector3(w - 0.08, y, 0.08)], [Vector3(w - 0.08, y, 0.08), Vector3(w - 0.08, y, d - 0.08)],
+			[Vector3(w - 0.08, y, d - 0.08), Vector3(1.45, y, d - 0.08)]]:
+		var a3: Vector3 = e[0]
+		var b3: Vector3 = e[1]
+		var n := maxi(1, int(a3.distance_to(b3) / 0.8))
+		for i in n + 1:
+			var p := a3.lerp(b3, float(i) / float(n))
+			b.box("steel", p + Vector3(-0.025, 0, -0.025), p + Vector3(0.025, 1.5, 0.025), steel)
+		b.beam("steel", a3 + Vector3(0, 1.45, 0), b3 + Vector3(0, 1.45, 0), 0.02, steel)
+		b.beam("steel", a3 + Vector3(0, 0.75, 0), b3 + Vector3(0, 0.75, 0), 0.015, steel)
+	b.box("lamp", Vector3(w - 1.2, 0.85, d - 0.06), Vector3(w - 0.8, 1.25, d - 0.04), Color(0.98, 0.82, 0.1))
+	b.box("plain", Vector3(w - 1.03, 0.92, d - 0.035), Vector3(w - 0.97, 1.18, d - 0.03), Color(0.08, 0.06, 0.04))
+	c.glow(Vector3(1.4, 2.0, d * 0.5))
+	c.top(2.4)
+
+
+## Metro station (2x2): a raised paved plaza with an open stairwell going
+## down (a dark well under the street), railings, a glass-and-steel canopy
+## over the stairs and a lit "M" sign on a pole (graphics.md §8).
+static func _metro_station(c: BuildingKit.Ctx, w: float, d: float, stage: int) -> void:
+	var b := c.b
+	if stage == 0:
+		BuildingKit._stakes(c, 0.15, 0.15, w - 0.3, d - 0.3)
+		return
+	var stone := KitParts.LIGHT_STONE.darkened(0.05)
+	var steel := Color(0.24, 0.3, 0.36)
+	var top := 0.7
+	# Plaza on a plinth with the stairwell cut out (x 0.9..w-0.9, z 0.5..d-1.3).
+	var sx0 := 0.9
+	var sx1 := w - 0.9
+	var sz0 := 0.5
+	var sz1 := d - 1.3
+	b.box("ashlar", Vector3(0.0, -0.3, 0.0), Vector3(w, top, sz0), stone)
+	b.box("ashlar", Vector3(0.0, -0.3, sz1), Vector3(w, top, d), stone)
+	b.box("ashlar", Vector3(0.0, -0.3, sz0), Vector3(sx0, top, sz1), stone)
+	b.box("ashlar", Vector3(sx1, -0.3, sz0), Vector3(w, top, sz1), stone)
+	b.box("paving", Vector3(0.0, top, 0.0), Vector3(w, top + 0.03, d), stone.lightened(0.06))
+	if stage == 1:
+		c.top(1.0)
+		return
+	# Steps down into the dark (the lower ones fade into shadow).
+	var n := 6
+	for i in n:
+		var z := sz0 + (sz1 - sz0) * float(i) / float(n)
+		var y := top - (float(i) + 1.0) * 0.11
+		var col := stone.darkened(0.25 + 0.12 * float(i))
+		b.box("ashlar", Vector3(sx0, y - 0.11, z), Vector3(sx1, y, sz1), col)
+	b.box("plain", Vector3(sx0, -0.02, sz1 - 0.6), Vector3(sx1, 0.02, sz1), Color(0.03, 0.03, 0.035))
+	# Railings on both sides of the stairwell.
+	for x in [sx0 - 0.04, sx1 + 0.04]:
+		b.beam("steel", Vector3(x, top + 0.95, sz0), Vector3(x, top + 0.95, sz1), 0.03, steel)
+		for k in 4:
+			var z2 := sz0 + (sz1 - sz0) * float(k) / 3.0
+			b.box("steel", Vector3(x - 0.025, top, z2 - 0.025), Vector3(x + 0.025, top + 0.95, z2 + 0.025), steel)
+	if stage == 2:
+		c.top(top + 1.0)
+		return
+	# Canopy over the stairs.
+	for p in [Vector2(sx0 - 0.1, sz1 + 0.1), Vector2(sx1 + 0.1, sz1 + 0.1)]:
+		b.box("steel", Vector3(p.x - 0.05, top, p.y - 0.05), Vector3(p.x + 0.05, top + 2.5, p.y + 0.05), steel)
+	b.box("steel", Vector3(sx0 - 0.25, top + 2.5, sz0 - 0.1), Vector3(sx1 + 0.25, top + 2.6, sz1 + 0.3), steel)
+	b.box("glass", Vector3(sx0 - 0.2, top + 2.6, sz0 - 0.05), Vector3(sx1 + 0.2, top + 2.64, sz1 + 0.25), Color.WHITE)
+	b.box("lamp", Vector3(sx0, top + 2.42, sz1 - 0.3), Vector3(sx1, top + 2.48, sz1), Color(1.0, 0.94, 0.8))
+	c.glow(Vector3(w * 0.5, top + 2.2, sz1))
+	# Sign: a pole with a lit blue disc and a white "M".
+	var sp := Vector3(w - 0.4, top, d - 0.4)
+	b.cylinder("steel", sp, 0.05, 0.05, 2.8, 6, steel, false)
+	var saved := b.xform
+	b.xform = saved * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), sp + Vector3(0, 2.95, 0.0))
+	b.cylinder("lamp", Vector3.ZERO, 0.34, 0.34, 0.06, 14, Color(0.12, 0.32, 0.8))
+	b.xform = saved
+	var mz := sp.z + 0.04
+	var my := sp.y + 2.95
+	var white := Color(0.98, 0.98, 0.98)
+	for e: Array in [[-0.16, -0.16, -0.16, 0.16], [0.16, -0.16, 0.16, 0.16], [-0.16, 0.16, 0.0, 0.0], [0.16, 0.16, 0.0, 0.0]]:
+		b.beam("lamp", Vector3(sp.x + float(e[0]), my + float(e[1]), mz), Vector3(sp.x + float(e[2]), my + float(e[3]), mz), 0.035, white)
+	c.glow(Vector3(sp.x, my, mz + 0.3))
+	BuildingKit._bench(c, Vector3(0.5, top + 0.03, d - 0.5), PI * 0.5, 1.0)
+	c.top(top + 3.4)
+
 
 ## Tram stop: a paved platform with a steel-and-glass shelter, a bench, a
 ## lit advert, a stop sign and an overhead-wire mast reaching over the road.

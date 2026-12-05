@@ -1,7 +1,7 @@
 extends TestCase
 ## Stages 7-10 (docs/specs/simulation.md §16): tenants, the steel, concrete
-## and goods chains, power network and closed buildings, transport and
-## safety, track placement and the transit query API, the Great Work with
+## and goods chains, power by radius with substations and closed buildings,
+## transport and safety, retired tracks and the transit API, the Great Work with
 ## contributions, faith and the finale hook, saves and determinism.
 
 const AREAS := ["sim", "econ"]
@@ -192,23 +192,23 @@ func test_power_network_lines_and_closed_buildings() -> void:
 	var plant := _done("power_plant", Vector2i.ZERO, SimServices.centre(store), 30.0)
 	if plant == null:
 		return
-	# A line next to the plant is connected; a lonely one is not.
-	var lt := Vector2i(plant.tile.x + plant.footprint.x, plant.tile.y)
-	var line: Structure = null
-	for dy in range(0, plant.footprint.y):
-		var t := Vector2i(plant.tile.x + plant.footprint.x, plant.tile.y + dy)
-		if w.in_bounds(t.x, t.y) and w.occupancy[w.index(t.x, t.y)] == 0:
-			line = SimConstruction.create_done(w, town, "power_line", t, 0, 1)
-			break
-	var lonely := _done("power_line", Vector2i.ONE, SimServices.centre(plant), 26.0)
+	# Substations pass power on by radius (0.3.1: no lines): one in the plant's
+	# reach is connected, one chained beyond it too, a lonely one is not.
+	var pc := SimServices.centre(plant)
+	var reach := float(SimCatalog.building("power_plant")["coverage"]["power"])
+	var near := SimConstruction.create_done(w, town, "substation", pc + Vector2i(int(reach) - 4, 0), 0, 1)
+	var chained := SimConstruction.create_done(w, town, "substation", pc + Vector2i(int(reach) + 8, 0), 0, 1)
+	var lonely := SimConstruction.create_done(w, town, "substation", pc + Vector2i(-int(reach) + 4, -int(reach) + 4), 0, 1)
 	var net := SimServices.power_network(w, town.id)
 	assert_has(net["plants"] as Array, plant.id, "the plant feeds the network")
-	if line != null:
-		assert_true((net["lines"] as Dictionary).has(line.id), "an adjacent line is connected")
-		assert_eq(SimCoverage.at(w, town.id, "power", line.tile), 255, "a connected line stamps power")
-	assert_false((net["lines"] as Dictionary).has(lonely.id), "a lonely line is not")
-	assert_eq(SimCoverage.at(w, town.id, "power", lonely.tile), 0, "and gives no power")
-	assert_eq(lt.x, plant.tile.x + plant.footprint.x, "line placed beside the plant")
+	assert_true((net["relays"] as Dictionary).has(near.id), "a substation in the plant's reach is connected")
+	assert_true((net["relays"] as Dictionary).has(chained.id), "one in reach of a connected substation too")
+	assert_false((net["relays"] as Dictionary).has(lonely.id), "a lonely one is not")
+	assert_true(SimServices.relay_connected(w, chained), "relay_connected agrees")
+	assert_true(SimCoverage.covered(w, town.id, "power", SimServices.centre(chained) + Vector2i(10, 0)),
+		"the chained substation powers land beyond the plant")
+	assert_false(SimServices.relay_would_connect(w, town.id, pc + Vector2i(0, int(reach) * 3), Vector2i(2, 1)), "the ghost's check: far away")
+	assert_true(SimServices.relay_would_connect(w, town.id, pc + Vector2i(3, 3), Vector2i(2, 1)), "and near the plant")
 	# A plant beside the store opens it.
 	var t := Vector2i(-1, -1)
 	for r in range(5, 16):
@@ -275,74 +275,49 @@ func test_fires_only_where_no_station_guards() -> void:
 	town = keep_t
 
 
-# --- Tracks and the transit API ---------------------------------------------------
+# --- No tracks to lay; old saves and the transit API ---------------------------------
 
-func test_tracks_keep_the_ground_and_give_no_road_access() -> void:
+func test_old_tracks_are_dropped_with_a_refund() -> void:
+	for id in ["rail", "power_line", "monorail"]:
+		assert_true(SimCatalog.building(id).is_empty(), "%s is gone from the catalog" % id)
+	assert_false(SimCatalog.building("substation").is_empty(), "substations replace power lines")
+	assert_false(SimCatalog.building("metro_station").is_empty(), "the metro replaces the monorail")
+	# A save from 0.3.1-beta with a railway, a power line and a monorail site.
+	town.tier = Town.Tier.MEGACITY
+	var steel := SimTowns.stock(town, "steel")
+	var wood := SimTowns.stock(town, "wood")
+	var t := _spot(Vector2i(6, 3))
+	for row: Array in [["rail", Structure.State.DONE], ["power_line", Structure.State.DONE], ["monorail", Structure.State.BUILDING]]:
+		var s := Structure.new()
+		s.id = w.new_id()
+		s.type = str(row[0])
+		s.town_id = town.id
+		s.tile = t + Vector2i(w.structures.size() % 5, 1)
+		s.footprint = Vector2i.ONE
+		s.state = int(row[1])
+		if s.state == Structure.State.BUILDING:
+			s.delivered = {"steel": 2}
+		w.structures[s.id] = s
+	var back := SimCodec.from_dict(SimCodec.to_dict(w))
+	var bt: Town = back.towns[town.id]
+	for sid in back.structures:
+		assert_false(SimCodec.RETIRED.has((back.structures[sid] as Structure).type), "no retired structure survives")
+	assert_eq(SimTowns.stock(bt, "steel"), steel + 1 + 1 + 2, "rail, line and the site's delivered steel come back")
+	assert_eq(SimTowns.stock(bt, "wood"), wood + 1, "and the rail's wood")
+
+
+func test_rail_station_goal_and_faster_caravans() -> void:
 	town.tier = Town.Tier.INDUSTRIAL_CITY
-	_know("railways")
-	assert_true(SimCatalog.is_track(SimCatalog.building("rail")), "rail is a track")
-	assert_true(SimCatalog.is_road(SimCatalog.building("rail")), "laid like a road")
-	var t := _spot(Vector2i(5, 5))
-	var g0 := w.ground[w.index(t.x + 2, t.y + 2)]
-	var rr := w.road_revision
-	var r := SimConstruction.create_done(w, town, "rail", t + Vector2i(2, 2), 0, 1)
-	assert_eq(w.ground[w.index(t.x + 2, t.y + 2)], g0, "rail keeps the ground")
-	assert_true(w.road_revision > rr, "trade routes see the railway")
-	assert_false(SimCommands.has_road_access(w, t + Vector2i(3, 3), Vector2i.ONE, 1), "a railway is no road for buildings")
-	# Not on road ground.
-	var road := Vector2i(-1, -1)
-	for y in range(town.center.y - 30, town.center.y + 30):
-		for x in range(town.center.x - 30, town.center.x + 30):
-			if road.x < 0 and w.in_bounds(x, y) and w.ground[w.index(x, y)] == World.Ground.ROAD_DIRT and w.occupancy[w.index(x, y)] == 0:
-				road = Vector2i(x, y)
-	if road.x >= 0:
-		assert_eq(str(SimCommands.check_placement(w, town, "rail", road, 0)["code"]), "on_road", "no rail on a road")
-	assert_true(SimTransit.tiles(w, "rail", town.id).has(r.tile), "tiles lists it")
-	# An avenue paves the ground.
-	var av := SimConstruction.create_done(w, town, "road_avenue", t, 0, 1)
-	assert_eq(w.ground[w.index(av.tile.x, av.tile.y)], World.Ground.ROAD_PAVED, "an avenue is paved")
-
-
-func test_transit_routes_follow_the_track() -> void:
-	town.tier = Town.Tier.INDUSTRIAL_CITY
-	var b := SimCatalog.building("sky_spire")
-	var t := _spot(Vector2i(int(b["w"]), int(b["h"])))   # (the size comes from data: eras may widen its grounds)
-	assert_true(t.x >= 0, "room for a line")
-	var laid: Array[Vector2i] = []
-	for i in 5:
-		laid.append(t + Vector2i(1 + i, 1))
-	for i in range(1, 4):
-		laid.append(t + Vector2i(5, 1 + i))
-	for tile in laid:
-		SimConstruction.create_done(w, town, "rail", tile, 0, 1)
-	var routes := SimTransit.routes(w, "rail", town.id)
-	assert_eq(routes.size(), 1, "an L line is one route")
-	var ts: Array = routes[0]["tiles"]
-	assert_eq(ts.size(), 8, "every tile once")
-	for i in range(1, ts.size()):
-		var d: Vector2i = ts[i] - ts[i - 1]
-		assert_true(maxi(absi(d.x), absi(d.y)) == 1, "adjacent steps")
-	var ends := [ts[0], ts[ts.size() - 1]]
-	assert_has(ends, laid[0], "starts or ends at an end")
-	assert_has(ends, laid[laid.size() - 1], "the other end")
-	assert_false(bool(routes[0]["loop"]), "not a loop")
-	assert_eq(str(SimTransit.routes(w, "rail", town.id)), str(routes), "deterministic")
-	# A station beside the line: its tiles are stops; the traffic feed shape.
-	var st_tile := t + Vector2i(1, 2)
-	SimConstruction.create_done(w, town, "rail_station", st_tile, 0, 1)
-	var lines := SimTransit.track_lines(w, "rail", town.id)
-	assert_eq(lines.size(), 1, "one line for the traffic stream")
-	var ln: Dictionary = lines[0]
-	assert_eq(str(ln.keys()), str(["tiles", "loop", "stops", "stage"]), "exactly the ValleyTraffic.set_track_lines shape")
-	assert_true((ln["stops"] as Array).size() > 0, "station tiles are stops")
-	assert_eq(int(ln["stage"]), town.tier, "the stage picks the era of the trains")
-	# A ring is a loop.
-	var t2 := _spot(Vector2i(5, 5), t, 12.0)
-	for p in [Vector2i(1, 1), Vector2i(2, 1), Vector2i(3, 1), Vector2i(3, 2), Vector2i(3, 3), Vector2i(2, 3), Vector2i(1, 3), Vector2i(1, 2)]:
-		SimConstruction.create_done(w, town, "monorail", t2 + p, 0, 1)
-	var mono := SimTransit.routes(w, "monorail", town.id)
-	assert_eq(mono.size(), 1, "one ring")
-	assert_true(bool(mono[0]["loop"]), "a ring is a loop")
+	assert_eq(SimGoals.metric(w, town, "rail_stations"), 0.0, "no station yet")
+	var st := _done("rail_station")
+	assert_eq(SimGoals.metric(w, town, "rail_stations"), 1.0, "the goal counts open stations")
+	assert_eq(SimTransit.stations(w, "rail", town.id), [st.id] as Array[int], "an open station")
+	var r := {"ok": true, "length": 30}
+	assert_eq(SimTrade.travel(w, town, town, r), 10, "both ends have a station: three times faster")
+	town.econ["upkeep_paused"] = true
+	w.structures_revision += 1
+	assert_eq(SimTrade.travel(w, town, town, r), 30, "a closed station carries nothing")
+	town.econ.erase("upkeep_paused")
 
 
 func test_tram_routes_run_on_roads_between_open_stops() -> void:

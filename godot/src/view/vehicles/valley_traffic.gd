@@ -13,7 +13,8 @@ extends Node3D
 ##
 ## Tracks: `set_track_tiles(mode, tiles, stop_tiles)` / `set_track_lines()`
 ## feed rail ("rail"), tram ("tram") and monorail ("monorail") lines; without
-## a feed, finished `rail`/`monorail` structures and tram lines between
+## a feed, every finished `rail_station` gets its station line (trains out
+## of the tunnel mouth and back; station_line) and tram lines between
 ## `tram_stop`s are found in the world (`auto_tracks`).
 
 signal sound_cue(name: String, pos: Vector3)
@@ -241,38 +242,21 @@ func clear_tracks() -> void:
 func _auto_lines() -> Dictionary:
 	var out := {}
 	var rail: Array = []
-	var mono: Array = []
-	var stations: Array = []
 	var tram_stops: Dictionary = {}   # town -> Array[Vector2i]
 	for id in World.sorted_ids(world.structures):
 		var st: Structure = world.structures[id]
 		if st.state != Structure.State.DONE and st.stage < 3:
 			continue
-		var cells: Array[Vector2i] = []
-		for dy in st.footprint.y:
-			for dx in st.footprint.x:
-				cells.append(st.tile + Vector2i(dx, dy))
 		match st.type:
-			"rail": rail.append_array(cells)
-			"monorail": mono.append_array(cells)
-			"rail_station": stations.append_array(cells)
+			"rail_station":
+				if st.state == Structure.State.DONE:
+					rail.append(station_line(st))
 			"tram_stop":
 				if not tram_stops.has(st.town_id):
 					tram_stops[st.town_id] = []
 				(tram_stops[st.town_id] as Array).append(st.tile)
 	if not rail.is_empty():
-		var stops: Array = []
-		var has := {}
-		for t in rail:
-			has[t] = true
-		for s in stations:
-			for d in 4:
-				var n2: Vector2i = s + RoadGraph.DIRS[d]
-				if has.has(n2):
-					stops.append(n2)
-		out["rail"] = _lines_of(rail, stops)
-	if not mono.is_empty():
-		out["monorail"] = _lines_of(mono, [])
+		out["rail"] = rail
 	# Trams: along the roads from stop to stop (in id order) within a town.
 	var trams: Array = []
 	for town_id in tram_stops:
@@ -303,6 +287,38 @@ func _auto_lines() -> Dictionary:
 	if not trams.is_empty():
 		out["tram"] = trams
 	return out
+
+
+## Tiles past the tunnel mouth (simulation.md §16e): long enough for a
+## short consist to disappear completely.
+const STATION_UNDERGROUND := 14
+
+
+## The line of a rail station (graphics.md §9): the platform track along the
+## footprint's back row (the side away from the door) towards the tunnel
+## mouth at the model's local +X end, then STATION_UNDERGROUND tiles on
+## underground. {tiles, loop: false, stops: [], stage: -1, dive_tile, max_cars: 3, no_track: true}.
+static func station_line(st: Structure) -> Dictionary:
+	var fronts := [Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 0)]
+	var f: Vector2i = fronts[st.rotation % 4]
+	var xa := Vector2i(f.y, -f.x)   # the model's local +X after the rotation
+	var row: Array[Vector2i] = []
+	var back := INF
+	for dy in st.footprint.y:
+		for dx in st.footprint.x:
+			var t := st.tile + Vector2i(dx, dy)
+			var dd := float(t.x * f.x + t.y * f.y)
+			if dd < back - 0.5:
+				back = dd
+				row.clear()
+			if absf(dd - back) < 0.5:
+				row.append(t)
+	row.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x * xa.x + a.y * xa.y < b.x * xa.x + b.y * xa.y)
+	var tiles: Array[Vector2i] = row.duplicate()
+	var last: Vector2i = row[row.size() - 1]
+	for i in STATION_UNDERGROUND:
+		tiles.append(last + xa * (i + 1))
+	return {"tiles": tiles, "loop": false, "stops": [], "stage": -1, "dive_tile": row.size() - 1, "max_cars": 3, "no_track": true}
 
 
 func _lines_of(tiles: Array, stops: Array) -> Array:
@@ -345,9 +361,12 @@ func _sync_tracks() -> void:
 			else:
 				stage = maxi(stage, 9)
 			var count := 1 if not line.loop else clampi(int(line.length / 160.0), 1, 4)
-			sim.add_trains(line, mode, stage, count, stops, base)
+			var dive := -1.0
+			if spec.has("dive_tile"):
+				dive = line.s_of_tile(int(spec["dive_tile"])) - World.TILE_SIZE * 0.5
+			sim.add_trains(line, mode, stage, count, stops, base, int(spec.get("max_cars", 0)), dive)
 			base += 16
-			if _wants_track(mode):
+			if _wants_track(mode) and not bool(spec.get("no_track", false)):
 				_build_track_mesh(line, mode)
 
 
@@ -501,14 +520,16 @@ func _culled(p: Vector3, r: float) -> bool:
 	return false
 
 
-func _add(kind: String, variant: int, front: Vector2, rear: Vector2, lift: float, cam: Vector3, custom: Color, glow := 0.0, key := "") -> void:
+## `rear_lift` (NAN = `lift`) lets a car run down a ramp; `pitch` caps its tilt.
+func _add(kind: String, variant: int, front: Vector2, rear: Vector2, lift: float, cam: Vector3, custom: Color, glow := 0.0, key := "",
+		rear_lift := NAN, pitch := 0.35) -> void:
 	var mid := (front + rear) * 0.5
 	var dx := mid.x - cam.x
 	var dz := mid.y - cam.z
 	if dx * dx + dz * dz > far_m * far_m:
 		return
 	var yf := _ground(front.x, front.y) + lift
-	var yr := _ground(rear.x, rear.y) + lift
+	var yr := _ground(rear.x, rear.y) + (lift if is_nan(rear_lift) else rear_lift)
 	var pos := Vector3(mid.x, (yf + yr) * 0.5, mid.y)
 	var d2 := front - rear
 	var flat := d2.length()
@@ -521,7 +542,7 @@ func _add(kind: String, variant: int, front: Vector2, rear: Vector2, lift: float
 	if flat < 1e-4:
 		d2 = Vector2(0, -1)
 		flat = 1.0
-	var fwd := Vector3(d2.x, clampf(yf - yr, -flat * 0.35, flat * 0.35), d2.y).normalized()
+	var fwd := Vector3(d2.x, clampf(yf - yr, -flat * pitch, flat * pitch), d2.y).normalized()
 	var z := -fwd
 	var x := Vector3.UP.cross(z).normalized()
 	var y := z.cross(x)
@@ -558,11 +579,17 @@ func _draw(cam: Vector3) -> void:
 			var c: Vector2 = cd[0]
 			var d: Vector2 = cd[1]
 			var half := tr.lengths[k] * 0.38
+			# Station lines: cars sink into the tunnel and vanish once below ground.
+			var df := sim.depth_at(tr, float(cd[2]))
+			var dr := sim.depth_at(tr, float(cd[3]))
+			if minf(df, dr) >= 4.5:
+				continue
 			# Windows lit at night on every car; the leading car's lamps throw light ahead.
 			var last := tr.kinds.size() - 1
 			var leads := (k == 0 and not tr.reversed) or (k == last and tr.reversed)
-			var glow := 1.2 if leads and VehicleKit.lights(tr.kinds[k]) != "" else 0.0
-			_add(tr.kinds[k], 0, c + d * half, c - d * half, lift, cam, _custom(tr.paint, 0, 1, 0.0), glow)
+			var glow := 1.2 if leads and VehicleKit.lights(tr.kinds[k]) != "" and df <= 0.0 else 0.0
+			_add(tr.kinds[k], 0, c + d * half, c - d * half, lift - df, cam, _custom(tr.paint, 0, 1, 0.0), glow, "",
+				lift - dr, 1.5 if tr.dive_s >= 0.0 else 0.35)
 		tr.s -= lead_s
 	_draw_caravans(cam)
 	_flush()

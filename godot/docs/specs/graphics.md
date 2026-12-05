@@ -428,13 +428,20 @@ own door, colour and party wall (levels 1-3: a row of narrow gabled houses;
 4-6: a terrace or block with per-lot entrances); deeper joins build one
 block over the whole footprint.
 
-**Network tiles.** `rail`, `power_line`, `road_avenue`, `monorail` link to
-neighbours of the same network (`ViewCatalog.LINKED`; rail also to the rail
-station, power lines to the power plant, avenues to roads): a straight, a
-quarter curve, ends and junctions (`KitLines.paths_for`). The link mask is
-part of the structure's signature, so a tile redraws when a neighbour is
-added. Avenues are also painted into the terrain like paved roads; network
-tiles merge into the building blocks (no road fade-out).
+**Network tiles.** `road_avenue` links to neighbouring avenues and roads
+(`ViewCatalog.LINKED`): a straight, a quarter curve, ends and junctions
+(`KitLines.paths_for`). The link mask is part of the structure's signature,
+so a tile redraws when a neighbour is added. Avenues are also painted into
+the terrain like paved roads. (Rail, power line and monorail tiles were
+retired in 0.3.1: see simulation.md §16e.)
+
+**Underground transit.** The rail station's back row holds the platform
+track; its last tile is a covered tunnel mouth (stone portal, dark arch
+facing the platform, a roof over the ramp) that hides cars sinking into the
+ground. The metro station is a 2x2 plaza with an open stairwell going down,
+a glass-and-steel kiosk with a lit "M" sign and railings; the substation a
+fenced transformer yard (two transformers, insulators, a small brick
+switch house) with a yellow warning sign.
 
 **Landmarks.** A GLB at `assets/models/landmarks/<id>/<id>.glb` (optional
 `<id>_lod.glb`) is loaded (imported or raw), all meshes merged in the kit's
@@ -606,9 +613,11 @@ deterministic from the world seed, never written back and never synced.
   ends and junctions and finds loops. Feeding API for the rail/tram sim:
   `ValleyTraffic.set_track_tiles(mode, tiles, stop_tiles, stage)` or
   `set_track_lines(mode, [{tiles, loop, stops, stage}])`, mode `rail`,
-  `tram` or `monorail`. Without a feed the view looks for finished `rail`
-  and `monorail` structures (stops next to `rail_station`) and runs a tram
-  along the roads between a town's `tram_stop`s. One consist per open line
+  `tram` or `monorail`. Without a feed the view builds one station line per
+  finished `rail_station` (platform row plus 12 tiles underground past the
+  tunnel mouth: cars beyond `dive_s` sink 0.5 m per metre, at most 6 m, and
+  are not drawn once fully below; a two- or three-car consist) and runs a
+  tram along the roads between a town's `tram_stop`s. One consist per open line
   (push-pull: it halts at stations and reverses at the end), one per 160 m
   on a loop (at most 4). Consists by era: steam locomotive, tender and
   coaches or goods wagons (industrial, electric), a multiple unit (modern);

@@ -52,10 +52,10 @@
     {"id": "steelmaking", "name": "Steelmaking", "stage": "industrial_city", "cost": 180, "coins": 140, "required": true, "after": ["coal_mining"],
       "text": "Steel mills; tenements and iron bridges.", "effects": {}},
     {"id": "railways", "name": "Railways", "stage": "industrial_city", "cost": 200, "coins": 160,
-      "text": "Rail stations and tracks.", "effects": {}},
+      "text": "Rail stations: trains run underground, across town and to other towns with a station.", "effects": {}},
 
     {"id": "electricity", "name": "Electricity", "stage": "electric_city", "cost": 260, "coins": 200, "required": true,
-      "text": "Power plants and power lines.", "effects": {}},
+      "text": "Power plants and substations.", "effects": {}},
     {"id": "electric_light", "name": "Electric light", "stage": "electric_city", "cost": 220, "coins": 160, "after": ["electricity"],
       "text": "Lit streets and homes: people are happier.", "effects": {"happiness": 3.0}},
     {"id": "trams", "name": "Trams", "stage": "electric_city", "cost": 240, "coins": 180, "after": ["electricity"],
@@ -74,8 +74,8 @@
 
     {"id": "skyscraper_design", "name": "Skyscraper design", "stage": "megacity", "cost": 500, "coins": 400, "required": true,
       "text": "Skyscrapers.", "effects": {}},
-    {"id": "monorails", "name": "Monorails", "stage": "megacity", "cost": 450, "coins": 360,
-      "text": "Monorail lines.", "effects": {}},
+    {"id": "monorails", "name": "Metro", "stage": "megacity", "cost": 450, "coins": 360,
+      "text": "Metro stations: transport under the streets.", "effects": {}},
     {"id": "urban_planning", "name": "Urban planning", "stage": "megacity", "cost": 420, "coins": 320,
       "text": "Park plazas and better coverage.", "effects": {"coverage.all": 0.1}}
   ]

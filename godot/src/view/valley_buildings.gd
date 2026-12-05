@@ -6,7 +6,7 @@ extends Node3D
 ## markets) are draped over the terrain. Collects night-light anchors and
 ## spawns chimney smoke and spinning parts (waterwheel, sails).
 
-const HUG := ["farm_field", "garden", "road_dirt", "road_paved", "market", "stockpile", "cemetery", "rail", "road_avenue", "park_plaza"]
+const HUG := ["farm_field", "garden", "road_dirt", "road_paved", "market", "stockpile", "cemetery", "road_avenue", "park_plaza"]
 
 var world: World
 var terrain: ValleyTerrain
@@ -140,8 +140,8 @@ static func kit_size(st: Structure) -> Vector2i:
 	return st.footprint if st.rotation % 2 == 0 else Vector2i(st.footprint.y, st.footprint.x)
 
 
-## Neighbour mask (E1 W2 S4 N8) of a networked structure (rail, power line,
-## avenue, monorail), -1 for others.
+## Neighbour mask (E1 W2 S4 N8) of a networked structure (avenue), -1 for
+## others.
 func links_of(st: Structure) -> int:
 	if not ViewCatalog.LINKED.has(st.type):
 		return -1

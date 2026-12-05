@@ -290,7 +290,7 @@ The game's ending (plan PROGRESSION_PLAN §5): finishing the stage-10 Great Work
 
 ## 16. Stages 7-10: tenants, industry, services, transit, the Great Work (stream 5, `godot/modern`)
 
-Code: `SimTenants` (`tenants.gd`), `SimServices` (`services.gd`: power network, safety pressures, closed buildings), `SimTransit` (`transit.gd`: track tiles and routes), `SimGreatWork` (`great_work.gd`). Data: `balance.json` `tenants`, `services`, `stages.industrial_city..megacity`, `homes.levels[4..7]`, `migration.max_population_per_stage`; `buildings.json` (`tenant_jobs`, `needs_power`, `track`, `power_reach`, `transport_reach`, `business_coins`, `recipe`, `fire_risk`); `tech.json` stages 7-10; `landmarks.json` 7-10; `goals.json` stage 7-10 milestones.
+Code: `SimTenants` (`tenants.gd`), `SimServices` (`services.gd`: power network, safety pressures, closed buildings), `SimTransit` (`transit.gd`: tram routes and stations), `SimGreatWork` (`great_work.gd`). Data: `balance.json` `tenants`, `services`, `stages.industrial_city..megacity`, `homes.levels[4..7]`, `migration.max_population_per_stage`; `buildings.json` (`tenant_jobs`, `needs_power`, `power_relay`, `business_coins`, `recipe`, `fire_risk`); `tech.json` stages 7-10; `landmarks.json` 7-10; `goals.json` stage 7-10 milestones.
 
 ### 16a. Stage requirements 7-10
 
@@ -333,36 +333,16 @@ No stage 7-8 building costs concrete (it comes with the cement works at stage 9)
 
 ### 16d. Services: power, transport, safety (economy.md §2)
 
-- **Power** (`power` coverage). A finished power plant (not closed) stamps `power` around its centre (24 tiles, a district; it costs 60 bricks, 24 steel, 10 tools: steel is the scarce late material); a finished `power_line` tile (track `power`, laid like a road) stamps `power_reach` (5) **only when connected** to a plant: lines link to each other and to a plant's footprint through the 8 neighbouring tiles (`SimServices.power_network(w, town_id) -> {lines: {sid: true}, plants: [sids]}`, cached per structures revision). Buildings with `needs_power` (tram stop, department store, office tower, university, stadium, monorail) are **closed** without power at their centre (no coverage, no output, no business coins, no knowledge; inspector "Closed: no power"); `SimServices.closed(w, s)` covers unpaid upkeep and missing power (`SimCoins.structure_paused` asks it). Homes of level 6+ need power to be upgraded; their residents miss it ("No electricity" -6), their tenants too.
-- **Transport** (`transport` coverage): rail station (18), tram stop (14, needs power), monorail track tiles (`transport_reach` 6 where the tile has power). Residents +3 "Trains and trams nearby" from the industrial city on, tenants +4 and their full work share, attractiveness up to +4 by the covered share. Caravans between towns use finished rail tiles like roads (economy.md §6) and move `rail_speed` (3x) on them.
+- **Power** (`power` coverage; 0.3.1 playtest: power works by radius like every other service, no lines to lay). A finished power plant (not closed) stamps `power` around its centre (32 tiles, a district; it costs 60 bricks, 24 steel, 10 tools: steel is the scarce late material). A finished **substation** (`substation`, 2x1, `power_relay` 14) passes power on: it stamps `power_relay` around its centre **only when connected**, i.e. its centre lies within the reach of a plant or of another connected substation (chains allowed; `SimServices.power_network(w, town_id) -> {plants: [sids], relays: {sid: true}}`, cached per structures revision and upkeep state). Placing one outside powered land is allowed but the ghost turns amber with "Not connected: place it inside powered land (yellow on the Power overlay)"; the inspector says "Connected" or "Not connected: no power reaches it". Buildings with `needs_power` (tram stop, department store, office tower, university, stadium, metro station) are **closed** without power at their centre (no coverage, no output, no business coins, no knowledge; inspector "Closed: no power"); `SimServices.closed(w, s)` covers unpaid upkeep and missing power (`SimCoins.structure_paused` asks it). Homes of level 6+ need power to be upgraded; their residents miss it ("No electricity" -6), their tenants too.
+- **Transport** (`transport` coverage; 0.3.1 playtest: no track to lay, trains run underground): rail station (18; 5x2, its back row holds the platform track that ends in a covered tunnel mouth, trains come out of it, halt and go back in, view only), tram stop (14, needs power; trams run on the roads), metro station (`metro_station`, megacity, tech `monorails` "Metro", 2x2 with stairs down and an entrance kiosk, 16, needs power). Residents +3 "Trains and trams nearby" from the industrial city on, tenants +4 and their full work share, attractiveness up to +4 by the covered share. Caravans between two towns that both have an open rail station travel `economy.trade.rail_speed` (3x) faster: the line runs underground (economy.md §6).
 - **Safety** (`safety` coverage: fire station, police station, 22 tiles each). From the industrial city on (`services.fire_from_stage`), every day at 12:49 each finished level 5+ home or building with `fire_risk` that has no safety coverage catches fire with `services.fire_chance` (1.2 %, deterministic from the world seed, structure id and day): event `fire` (slows the game), `Structure.condition` -35 (repaired 5 per day), a quarter of its tenants move out, residents "Our home burned" -10 for two days. No building is destroyed. From the electric city on, residents of level 5+ homes without safety get "Crime in the streets" -4, tenants -6, and the treasury loses `crime_coins_per_100` (3) per 100 uncovered tenants a day (booked `crime`). Both are pressures with a fix (build a station), never a disaster that wrecks a town.
 - **Others:** hospital (health 28), university (school 30, knowledge 20 per teacher), department store (market 24), stadium (fun 40), park plaza (beauty 16), avenue (`road_avenue`: paved ground, walking like a paved road).
 
-### 16e. Tracks and the transit query API (for the traffic stream)
+### 16e. Transit (for the traffic stream)
 
-Rail (`rail`, stage 7, tech railways), power lines (`power_line`, stage 8) and the monorail (`monorail`, stage 10) are **track tiles**: catalog category `roads` (so the build tool drags them like roads) with `track` = `rail` / `power` / `monorail`. Unlike roads they don't change the ground, don't give road access, don't speed up walking and may not be laid on road ground (`on_road`); people may cross them. Helpers `SimCatalog.is_track(b)`, `SimCatalog.track_kind(b)`.
+There are no track tiles any more (0.3.1 playtest: laying rail, power lines and monorail was a chore and could not reach other towns). Saves with `rail`, `power_line` or `monorail` structures lose them on load (`SimCodec.drop_retired`): each finished one refunds its catalog cost to its town's stock, sites refund what was delivered. `SimTransit` keeps the tram queries (`tram_routes`, `stations(w, "tram")`) and `stations(w, "rail", town_id)` (open rail stations); `tiles`/`routes` return nothing.
 
-Pure queries (`SimTransit`, cached per `structures_revision`, plain data, also valid on clients):
-
-```text
-tiles(w, kind, town_id = -1) -> Array[Vector2i]     finished track tiles of a kind (rail|monorail|power), sorted
-routes(w, kind, town_id = -1) -> Array[Dictionary]  [{id, kind, town, tiles: Array[Vector2i] (adjacent steps, in order),
-                                                      loop: bool, stations: [structure ids]}]: simple polylines between
-                                                      ends and junctions of the 8-connected track graph; stations =
-                                                      rail stations (rail) touching the route
-tram_routes(w, town_id) -> Array[Dictionary]        [{id, kind: "tram", town, tiles, loop: false, stations: [a, b]}]:
-                                                      road paths (BFS over road ground) from every open tram stop to
-                                                      the nearest other one of the town; trams run on the roads
-stations(w, kind, town_id = -1) -> Array[int]       open rail stations (rail) / tram stops (tram), ascending ids
-track_lines(w, mode, town_id = -1) -> Array          mode rail|tram|monorail: [{tiles, loop, stops: Array[Vector2i], stage}],
-                                                      exactly the shape of ValleyTraffic.set_track_lines(mode, lines);
-                                                      stops = route tiles beside a rail station (rail) or the two end
-                                                      tiles beside the tram stops (tram); stage = the town's stage (era)
-```
-
-Routes also carry `stops` and `stage`. Binding is one call per mode and town revision: `traffic.set_track_lines(mode, SimTransit.track_lines(world, mode))`.
-
-The traffic stream (`godot/traffic`) animates view-only trains and trams along `tiles` (back and forth, or round on a `loop`); nothing it draws is simulation state.
+The traffic view draws one short line per rail station: the platform track along the station's back row, continued underground for 12 tiles beyond the tunnel mouth (cars sink below ground past the portal, `TrafficSim.Train.dive_s`); a short consist comes out, halts at the platform's far end for a while and goes back in (push-pull). Trams run along the roads between tram stops as before. Nothing it draws is simulation state.
 
 ### 16f. Landmarks 7-10 and the Great Work
 

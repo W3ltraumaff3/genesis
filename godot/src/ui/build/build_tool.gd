@@ -377,9 +377,10 @@ func _ghost_building() -> void:
 	var ok := bool(res["ok"])
 	var short: Array = res["short"]
 	var col := GameUiStyle.LEAF_LIGHT
+	var power_note := _power_note(b, res["tile"], fp, int(res["town"])) if ok else ""
 	if not ok:
 		col = GameUiStyle.BERRY_LIGHT
-	elif not short.is_empty():
+	elif not short.is_empty() or power_note != "":
 		col = GameUiStyle.AMBER_LIGHT
 	var door := Vector2i(-1, -1)
 	if not SimCatalog.is_walkable(b):
@@ -394,10 +395,32 @@ func _ghost_building() -> void:
 	elif not short.is_empty():
 		text = tr("Short of %s: villagers will wait for it") % ", ".join(short)
 		_tip_icon.texture = UiIcons.glyph("hourglass", 32)
+	elif power_note != "":
+		text = power_note + "
+" + tr("Click to place anyway · R rotate")
+		_tip_icon.texture = UiIcons.glyph("bolt", 32)
 	else:
 		text = tr("Click to place · R rotate · Shift place more")
 		_tip_icon.texture = UiIcons.building(building, 48)
 	_show_tip(title, text, col)
+
+
+## A warning when the spot lacks power (simulation.md §16d): a substation
+## outside powered land passes nothing on; a building that needs power
+## stays closed until power reaches it. "" when all is well.
+func _power_note(b: Dictionary, tile: Vector2i, fp: Vector2i, tid: int) -> String:
+	var w := ui.world()
+	if w == null or not w.towns.has(tid):
+		return ""
+	if b.has("power_relay"):
+		if not SimServices.relay_would_connect(w, tid, tile, fp):
+			return tr("Not connected: place it inside powered land (yellow on the Power overlay)")
+		return ""
+	if bool(b.get("needs_power", false)):
+		var c := tile + fp / 2
+		if not SimCoverage.covered(w, tid, "power", c):
+			return tr("No power here yet: it stays closed until a power plant or substation reaches it")
+	return ""
 
 
 func _road_path(a: Vector2i, b: Vector2i) -> Array[Vector2i]:

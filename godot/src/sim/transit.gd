@@ -1,10 +1,10 @@
 class_name SimTransit
 extends RefCounted
-## Track tiles and routes (docs/specs/simulation.md §16e): pure queries for
-## the view (trains, trams and the monorail are drawn by the traffic stream,
-## `godot/traffic`, following these tile lists). Nothing here changes the
-## world; results are plain data cached per structures (and terrain)
-## revision, so they work on clients too.
+## Transit queries (docs/specs/simulation.md §16e): open rail stations and
+## tram stops, and tram routes along the roads. Track tiles were retired in
+## 0.3.1 (no catalog building has `track`), so tiles()/routes() return
+## nothing. Nothing here changes the world; results are plain data cached
+## per structures (and terrain) revision, so they work on clients too.
 
 const KINDS: Array[String] = ["rail", "power", "monorail"]
 const N4: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]

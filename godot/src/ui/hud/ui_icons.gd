@@ -40,6 +40,8 @@ const BUILDING_GLYPH := {
 	"guild_hall": "coins", "library": "book", "founders_totem": "flame", "stone_circle": "star", "bell_tower": "crown",
 	"clock_tower": "hourglass", "cathedral": "flame", "observatory": "star", "crystal_palace": "star",
 	"radio_tower": "bolt", "grand_opera": "star", "sky_spire": "sparkle",
+	# 0.3.1 transit (painted icons still to come from the GPU queue).
+	"substation": "bolt", "metro_station": "wagon",
 	"goods": "crate", "bricks": "stone", "steel": "hammer", "concrete": "stone", "clay": "stone", "ore": "stone",
 	"sand": "stone", "wool": "crate", "coal": "stone", "knowledge": "book", "knowledge_book": "book", "research": "book",
 	"upgrade_home": "up", "join_homes": "house", "auto_upgrade": "up",

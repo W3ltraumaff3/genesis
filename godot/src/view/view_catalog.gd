@@ -27,12 +27,12 @@ const FALLBACK := {
 	"smithy": [2, 2, "industry"], "guild_hall": [4, 3, "services"], "library": [3, 3, "services"],
 	"aqueduct": [2, 2, "services"], "sand_pit": [3, 3, "industry"], "glassworks": [3, 2, "industry"],
 	"sheep_farm": [4, 4, "food"], "weaver": [2, 2, "industry"], "factory": [4, 3, "industry"],
-	"coal_mine": [3, 3, "industry"], "steel_mill": [4, 4, "industry"], "rail_station": [4, 2, "services"],
-	"rail": [1, 1, "roads"], "hospital": [4, 4, "services"], "power_plant": [4, 4, "industry"],
-	"power_line": [1, 1, "services"], "tram_stop": [1, 2, "services"], "department_store": [4, 3, "services"],
+	"coal_mine": [3, 3, "industry"], "steel_mill": [4, 4, "industry"], "rail_station": [5, 2, "services"],
+	"hospital": [4, 4, "services"], "power_plant": [4, 4, "industry"],
+	"substation": [2, 1, "services"], "tram_stop": [1, 2, "services"], "department_store": [4, 3, "services"],
 	"fire_station": [3, 3, "services"], "police_station": [3, 3, "services"], "office": [3, 3, "services"],
 	"cement_works": [4, 3, "industry"], "university": [5, 4, "services"], "stadium": [6, 5, "services"],
-	"road_avenue": [1, 1, "roads"], "monorail": [1, 1, "roads"], "park_plaza": [3, 3, "decoration"],
+	"road_avenue": [1, 1, "roads"], "metro_station": [2, 2, "services"], "park_plaza": [3, 3, "decoration"],
 	# Stage landmarks (plan §5).
 	"founders_totem": [3, 3, "landmarks"], "stone_circle": [5, 5, "landmarks"], "bell_tower": [3, 3, "landmarks"],
 	"clock_tower": [4, 4, "landmarks"], "cathedral": [6, 8, "landmarks"], "observatory": [5, 5, "landmarks"],
@@ -42,8 +42,7 @@ const FALLBACK := {
 
 ## Ids drawn as connected networks: each tile links to neighbours of the
 ## same network (BuildingKit opts "links").
-const LINKED := {"rail": ["rail", "rail_station"], "monorail": ["monorail"], "power_line": ["power_line", "power_plant"],
-	"road_avenue": ["road_avenue", "road_paved", "road_dirt"]}
+const LINKED := {"road_avenue": ["road_avenue", "road_paved", "road_dirt"]}
 
 static var _entries: Dictionary = {}
 static var _loaded := false

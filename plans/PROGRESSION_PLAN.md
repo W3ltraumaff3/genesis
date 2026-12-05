@@ -118,3 +118,7 @@ Everything in this plan ships in **0.3.0** (owner, 2026-12-03): all ten stages p
 | 6 | Co-op: resource sites, player trade, cross-town families, shared services, growing together and merging towns | `godot/coopplay` | `src/sim/trade.gd`, worldgen deposits, social cross-town, trade UI, `src/net` codec | 2 for services/merging |
 
 GPU work is coordinated through the shared queue `wt/GPU_QUEUE.md` (one GPU job at a time under the lock). Every stream updates its spec in `godot/docs/specs/`, adds headless tests and is merged by the coordinator.
+
+## 9. Later (owner-noted, not scheduled)
+
+- **Visible intercity railway (transport option C, noted 2026-12-05).** Transport became radius-only in the 0.3.1 playtest (option A): no rail, power line or monorail tiles; rail stations with a tunnel mouth, tram stops on the roads, metro stations; two towns with a rail station trade three times faster ("the line runs underground"). Option C adds, on top of that, a railway the game lays itself: when two linked towns both have an open rail station, a visible line runs between them along the valley trail (no player track building, no territory conflicts) and trains travel it between the two stations. View-heavy (a route across terrain and rivers, bridges/cuttings, trains leaving one station's tunnel and arriving at the other's); about a day of work on top of A. Option B (player-built networks with ridership and commute times) was rejected as too big and off-focus.

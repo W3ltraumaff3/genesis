@@ -824,6 +824,13 @@ func _built_details(w: World, s: Structure, b: Dictionary) -> void:
 				if (Vector2(h.tile) + Vector2(h.footprint) * 0.5).distance_to(c) <= reach:
 					homes += 1
 			_kv(sec, tr(str(OverlayGrids.NAMES[k])), tr("%d tiles around · reaches %d homes") % [int(reach), homes])
+		if b.has("power_relay") and s.state == Structure.State.DONE:
+			# Substations pass power on only inside powered land (simulation.md §16d).
+			var on := SimServices.relay_connected(w, s)
+			var st := GameUiStyle.label(tr("Connected: passes power on") if on
+				else tr("Not connected: no power reaches it. Move it inside powered land (yellow on the Power overlay)."), "Small", true)
+			st.add_theme_color_override("font_color", GameUiStyle.LEAF if on else GameUiStyle.BERRY)
+			sec.add_child(st)
 		# A button per overlay (the aqueduct feeds water and running water).
 		var row_cov := GameUiStyle.hbox(6)
 		for k in kinds:

@@ -8,7 +8,7 @@ extends SceneTree
 ##   godot --path godot -s res://tools/screenshot_kit.gd -- ids=cottage,house,... [stages=3|0,1,2,3]
 ##         [shots=day,night] [view=row|each] [out=<dir>] [prefix=] [size=1600x900]
 ##         [preset=high] [frames=90] [yaw=] [dist=] [tilt=] [hour=] [gap=1]
-##         [seq=1] [seq_frames=24] [levels=] [focus=<index>,..] [joined=4x2,...] [lines=rail,...]
+##         [seq=1] [seq_frames=24] [levels=] [focus=<index>,..] [joined=4x2,...] [lines=road_avenue]
 ##         [district=N bench=SECS] [landmark_dir=<dir with <id>/<id>.glb>] [raw=1] [ground=<m>]
 ##
 ## `stages=0,1,2,3` adds a row per construction stage (front row finished).
@@ -198,7 +198,7 @@ func _gallery_world() -> World:
 		for xx in range(x0 - 2, x + 2):
 			for yy in [front, front + 1]:
 				w.ground[w.index(xx, yy)] = World.Ground.ROAD_PAVED
-	# Network pieces (lines=rail,power_line,...): an L of tiles in front of
+	# Network pieces (lines=road_avenue): an L of tiles in front of
 	# the street per id, so straights, a curve and ends show.
 	var lk := 0
 	for id in str(_args.get("lines", "")).split(",", false):

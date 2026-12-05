@@ -53,7 +53,8 @@ func test_every_coverage_kind_has_an_overlay() -> void:
 	assert_eq(OverlayGrids.kinds_of(SimCatalog.building("aqueduct")), ["water", "running_water"] as Array[String])
 	assert_eq(OverlayGrids.primary_kind(SimCatalog.building("aqueduct")), "running_water", "the aqueduct is for running water")
 	assert_eq(OverlayGrids.primary_kind(SimCatalog.building("police_station")), "safety")
-	assert_eq(OverlayGrids.primary_kind(SimCatalog.building("power_line")), "power", "lines carry power")
+	assert_eq(OverlayGrids.primary_kind(SimCatalog.building("substation")), "power", "substations pass power on")
+	assert_eq(OverlayGrids.reach_of(SimCatalog.building("substation"), "power"), 14.0)
 	assert_eq(OverlayGrids.primary_kind(SimCatalog.building("cottage")), "", "homes cover nothing")
 
 

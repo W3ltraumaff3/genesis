@@ -83,16 +83,17 @@ static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
 	beauty.resize(n)
 	var reach := _reach(w, town)
 	var closed := SimCoins.paused(w, town)
-	# Power first (simulation.md §16d): plants, and the lines connected to one.
+	# Power first (simulation.md §16d): plants, and the substations they reach.
 	var net: Dictionary = SimServices.power_network(w, town.id)
 	var power: PackedByteArray = grids["power"]
 	for sid in net["plants"]:
 		var s: Structure = w.structures[sid]
 		var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5 - Vector2(0.5, 0.5)
 		_stamp_max(power, o, sz, c, float((SimCatalog.building(s.type).get("coverage", {}) as Dictionary).get("power", 0)) 			* float(reach.get("power", 1.0)))
-	for sid in net["lines"]:
+	for sid in net["relays"]:
 		var s: Structure = w.structures[sid]
-		_stamp_max(power, o, sz, Vector2(s.tile), float(SimCatalog.building(s.type).get("power_reach", 5)) * float(reach.get("power", 1.0)))
+		var c := Vector2(s.tile) + Vector2(s.footprint) * 0.5 - Vector2(0.5, 0.5)
+		_stamp_max(power, o, sz, c, float(SimCatalog.building(s.type).get("power_relay", 0)) * float(reach.get("power", 1.0)))
 	for sid in done:
 		# Consecrated structures carry a negative id in the signature list.
 		var s: Structure = w.structures[absi(sid)]
@@ -103,8 +104,6 @@ static func _build(w: World, town: Town, done: PackedInt32Array) -> Dictionary:
 			cov = {}   # unpaid upkeep: the service is closed
 		elif SimServices.needs_power(b) and _local(power, o, sz, SimServices.centre(s)) == 0:
 			cov = {}   # no power: closed
-		elif b.has("transport_reach"):
-			_stamp_max(grids["transport"], o, sz, c, float(b["transport_reach"]) * float(reach.get("transport", 1.0)))
 		for k in cov:
 			if grids.has(k) and k != "power":
 				_stamp_max(grids[k], o, sz, c, float(cov[k]) * float(reach.get(k, 1.0)))
