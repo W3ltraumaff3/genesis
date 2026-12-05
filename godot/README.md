@@ -112,7 +112,7 @@ Press **F1** in game for the Guide: search any topic, building or key (its Contr
 | Right click / `Esc` | Cancel the current tool |
 | `B` | Build bar |
 | `R` (`Shift+R`) | Rotate the blueprint |
-| `X` / `U` | Demolish / upgrade tool |
+| `X` / `U` | Demolish / upgrade tool; drag over an area to select many (roads too), then click to apply |
 | `Delete` | Demolish the selected building |
 | `P` | Village register |
 | `T` | Research |
