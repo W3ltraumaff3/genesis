@@ -43,6 +43,13 @@ var _net_hooked: Node = null
 const REMOTE_TIMEOUT_MS := 100_000
 const REMOTE_KINDS: Array[String] = ["dialogue", "group_backstory", "petition_text"]
 
+## Background purposes (priority > 0) that may start model requests (ai.md
+## §12.1): `ai_profiles.json` "background_purposes", default prayers and the
+## Book of the Valley. Everything else falls back to its template. Tests and
+## tools may replace the list.
+var background_purposes: Array[String] = []
+const PURPOSE_OFF := "Background AI is for prayers only."
+
 ## Living villagers (ai.md §12): prayers, life goals and bubbles. The host
 ## polls it every DIRECTOR_MS while a Game world runs; clients only use its
 ## caches (prayer texts the host sent).
@@ -79,6 +86,13 @@ class _Waiter extends RefCounted:
 
 func _init() -> void:
 	director = AiLifeDirector.new(self)
+	background_purposes = AiScheduler.background_purposes()
+
+
+## True when background work of `purpose` may reach the model (player chat,
+## priority 0, is never gated by purpose).
+func background_allowed(purpose: String) -> bool:
+	return background_purposes.has(purpose)
 
 
 func _ready() -> void:
@@ -417,6 +431,8 @@ func request(purpose: String, priority: int, player_id: int, subject_key: String
 		configure({})
 	if priority > 0:
 		var why := background_block_reason()
+		if why == "" and not background_allowed(purpose):
+			why = PURPOSE_OFF
 		if why != "":
 			return AiTicket.rejected(why, purpose, priority, player_id)
 	var opts := options.duplicate()
@@ -528,6 +544,8 @@ func dialogue(world: World, person_id: int, question: String, player_id: int, hi
 ## On a client the host writes it from its own copy of the group.
 func group_backstory(world: World, town_id: int, group: Dictionary) -> AiTicket:
 	var fallback := AiPrompts.group_backstory_fallback(world, town_id, group)
+	if not background_allowed("group_backstory"):
+		return _finished(fallback, PURPOSE_OFF)
 	if not is_host():
 		return _ask_host("group_backstory", {"town": town_id, "group": int(group.get("id", 0))}, fallback)
 	var spec := AiPrompts.group_backstory(world, town_id, group)
@@ -539,6 +557,8 @@ func group_backstory(world: World, town_id: int, group: Dictionary) -> AiTicket:
 ## Settler card backstory (P1).
 func backstory(world: World, person_id: int) -> AiTicket:
 	var fallback := AiPrompts.backstory_fallback(world, person_id)
+	if not background_allowed("backstory"):
+		return _finished(fallback, PURPOSE_OFF)
 	var spec := AiPrompts.backstory(world, person_id)
 	if spec.is_empty():
 		return _finished(fallback, "Unknown person.")
@@ -573,13 +593,16 @@ func petition_text(world: World, petition_id: int, state: String) -> AiTicket:
 			if remote.source == "ai":
 				director.cache_petition(key, AiPrompts.sanitize(text, AiLifePrompts.PETITION_MAX_CHARS)), CONNECT_ONE_SHOT)
 		return remote
-	var spec := AiLifePrompts.petition(world, pe, state)
+	var spec := AiLifePrompts.petition(world, pe, state, director.prayers_to_avoid(world, pe))
 	if spec.is_empty():
 		return _finished(fallback, "Unknown prayer.")
 	var t := _run(spec, 0, fallback, func(raw: String) -> String: return AiLifePrompts.parse_petition(raw))
+	var town_id := AiLifePrompts.town_of(world, pe)
 	var settle := func(_ok: bool, text: String, _e: String) -> void:
 		if t.source == "ai":
 			director.cache_petition(key, text)
+			if state == "open":
+				director.remember_prayer(town_id, text)
 	if t.done:
 		settle.call(t.ok, t.text, t.error)
 	else:
@@ -598,6 +621,8 @@ func petition_cached(petition_id: int, state: String) -> String:
 func life_goal_choice(world: World, person_id: int) -> AiTicket:
 	if not is_host():
 		return _finished("", CLIENT_MESSAGE)
+	if not background_allowed("strategy"):
+		return _finished("", PURPOSE_OFF)
 	var spec := AiLifePrompts.strategy(world, person_id)
 	if spec.is_empty():
 		return _finished("", "No offer.")
@@ -608,7 +633,7 @@ func life_goal_choice(world: World, person_id: int) -> AiTicket:
 ## A speech bubble line (ai.md §12.3): the cached AI line for `key`, else
 ## `fallback` (and the key is queued for a batch on the host). Never waits.
 func bubble_line(key: String, kind: String, speaker: int, other: int, fallback: String, about: String = "") -> String:
-	if not is_host():
+	if not is_host() or not background_allowed("bubble"):
 		return fallback
 	var line := director.bubble_line({"key": key, "kind": kind, "speaker": speaker, "other": other, "about": about})
 	return line if line != "" else fallback
@@ -617,6 +642,8 @@ func bubble_line(key: String, kind: String, speaker: int, other: int, fallback: 
 ## Weekly chronicle (P4) from public event lines.
 func chronicle(world: World, town_id: int, events: Array) -> AiTicket:
 	var fallback := AiPrompts.chronicle_fallback(world, town_id, events)
+	if not background_allowed("chronicle"):
+		return _finished(fallback, PURPOSE_OFF)
 	var spec := AiPrompts.chronicle(world, town_id, events)
 	return _run(spec, 0, fallback, _field_parser(spec, true))
 

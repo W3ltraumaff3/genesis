@@ -1,8 +1,65 @@
 # Release notes
 
+## GENESIS 2 (Godot) 0.3.1-beta
+
+**Status:** beta, tag `v0.3.1-beta` (2026-12-05), draft pre-release built by `release_local.py`.
+
+0.3.1-beta is the first published build of the 0.3 line: it contains all of [0.3.0](#genesis-2-godot-030) (ten stages, research, landmarks, the Great Work, dreams, trade between gods), the fixes from the owner's playtest of 0.3.0-beta and prayers that sound like real people.
+
+**Upgrading:** worlds saved with 0.2.x and 0.3.0 load in 0.3.1. Everyone who plays together needs 0.3.1-beta.
+
+### Prayers that sound like people
+
+- **Every prayer is its own:** about 150 prayer themes across the five eras (a goat that ate the wedding bread, a song on the radio a mother used to sing, a partner's empty side of the bed), each with several wordings, a tone (moving, silly, eerie, hopeful, bitter, plain or dramatic) and a twist in how the person prays (haggling like at the market, whispering so the neighbours can't hear, a clumsy rhyme, a child who keeps interrupting, a telegram, the radio at night). The same theme doesn't come back from the same person or right after itself in a town.
+- **People pray about their own lives:** a broken courtship, loneliness, envy of a richer neighbour, an empty nest, widowhood, a new baby that keeps everyone awake, a dream given up, growing old, the big "why me?". Grief stays the most moving prayer: it names the one who died, how and who they were.
+- **The town gets a word in:** prayers notice what is wrong in town and give the god a hard time about it: hunger while wood piles up everywhere, a building site waiting for a material, homeless families, people without work, deaths, a fire, an empty treasury, no shrine. And when the town still stacks stone but has no steel in the industrial age: did the god doze off for a second in god time and miss the new age?
+- **A dash of dark humour:** about one prayer in fifteen, where it fits, is a joke about envy, greed or a petty revenge ("grant me patience with my neighbour, or a shovel and an alibi"). Never with grief, sickness or hunger, never cruel.
+- **Fewer job prayers:** "I want to work at X" now comes only from adults who have been without work for a whole day, and at most one waits per town.
+- **With a local AI** (optional, host only) the model writes every prayer and its thanks fresh from everything the game knows: the person's life, family, losses, mood and dream, the town's state, the era (no radios in the middle ages), the theme and tone and a random twist, and it avoids the words of the town's recent prayers. Nothing marks a prayer as AI-written. To give the prayers the model's time, it no longer writes speech bubbles, settler backstories, chronicle lines or dream choices; those use the game's own texts. Talking to villagers and the *Book of the Valley* still use the model.
+
+### Fixes from the 0.3.0 playtest
+
+- **Stone and tools in the hamlet:** the quarry and the workshop now unlock at the hamlet instead of the village. Before, the hamlet's Stone Circle (26 stone), well and shrine needed more stone than the starting cart holds, with no way to make more, and farm fields used up the cart's tools. Tools at the trader are cheaper too: 8 coins instead of about 13.
+- **Register pantries:** households no longer show a red "0.0 days" pantry and "Pantry almost empty" while the town has plenty of food. Villagers eat from the town's stock when their pantry is empty, so the warning now appears only when the town is low on food too.
+- **The builder crew grows with the town:** two builders plus one per 25 residents (at most ten) while something is being built, drawn from people without a job first, then from the busiest workplace; after a day with nothing to build the extra builders go back to regular jobs. Before, a town kept the starting wagon's builders forever, so a large town built roads and landmarks very slowly. The construction queue shows "Builders: n / target".
+- **The Cathedral** keeps the proportions of its model (22 m instead of 48 m): before, it was stretched to almost three times its height, and its buttresses looked like spikes hanging in the air.
+- **Workshops leave wood for building:** the workshop (and other workshops with recipes) no longer uses up the wood that open building sites need, and always leaves 20 wood in stock, so a busy workshop can't stall a young town's cottages.
+- **Saving goods for a landmark:** households and tenants no longer buy the goods an open building site still needs, including the later phases of a landmark. Place the Observatory and its goods stay in store.
+- **Workers follow the work:** an empty workplace (its last worker died or left) gets a worker from the busiest one; with more than 30 days of food, farmers move to empty jobs elsewhere (sheep farms, weavers), and back to the fields when food falls under 10 days. Before, a town could pile up months of food while its sheep farms stood empty.
+- **Steel and concrete in the top bar:** both materials now have their chip (from the industrial city and the metropolis on, or as soon as there is any); before, steel was invisible.
+- **Ore for steel first:** while a steel mill has workers, smithies leave 6 ore in stock for it; before, two smithies could turn every bit of ore into tools.
+- **A dream job never empties a workplace:** villagers who want a new trade no longer leave as the last worker of their workplace.
+- **Mines and quarries on slopes:** quarries, mines, clay and sand pits can be built on hillsides (up to 6 m of rise) and on rocky ground; they sit into the slope instead of floating.
+- **A new look for the iron mine:** a rough rock outcrop around the timbered adit and a heap of ore chunks, instead of a flat grey block and a big red ball.
+- **One settlement per player:** towns can no longer send founders to start daughter towns; a town's land grows with the stages instead. Daughter towns in older saves stay.
+- **Steady side panel:** the inspector (town overview and others) no longer grows to the bottom of the screen and shrinks back while it is open.
+- **More land in the later stages:** a town's land grows faster from the city on (industrial city 62 tiles instead of 55, megacity 94 instead of 70), so landmarks and dense districts have room.
+- **News cards stay readable:** a card you bring up with "n more" stays until you close it, and no card retires while the mouse is over it.
+- **No empty "<null>" overlay legend:** "Show coverage" on power, transport and safety buildings no longer opens an empty overlay (running water shows the water overlay).
+- **The goals panel stays open** when you unfold it, even while a decision card waits; before, it folded again every half second.
+- **Finished landmarks** no longer leave a "Choose a bonus" card behind: the bonus window opens by itself, and the alert and the landmark's panel still lead back to it.
+- The camera keys no longer move the map while you type in the chat or other text fields.
+- Tutorial: answering a prayer with **Answer** completes the faith chapter's prayer step (before, it could only be skipped); "Open Miracles" highlights the Miracles button again (it pointed at the new Trade button); the camp's food chapter no longer asks for a storehouse and a workshop, which unlock at the village now. The F1 guide has new topics for home upgrades, research, landmarks, stages 7-10, the Great Work, dreams and bubbles, and co-op trade.
+
+### Evidence for this release
+
+Run on 2026-12-05 on the development PC (Windows 11, RX 9070 XT, Godot 4.7.2 official), branch `feat/prayers` at 83fb6a4 (main with the three playtest rounds, #15-#17, merged in). Repository build: no licensed packs in this checkout.
+
+| Check | Result |
+|---|---|
+| Headless Godot tests (`run_tests.gd`) | **1236 passed, 0 failed**, locally and on GitHub Actions (also export smoke, browser E2E, lint and CodeQL green) |
+| `tools/net_smoke.py` and `--real` | **passed** both (bad version, join, late join, reconnect, dedicated server; the co-op world waiting for players) |
+| Same-machine AI smoke (`tools/ai_live_smoke.gd`, qwen3.5:9b-q4_K_M via Ollama, GPU lock held) | **LIVE SMOKE OK**, the small valley (51 s) and for the first time the `real` mode (a simulated valley of 30 people): 5 concurrent chats of 2 players answered in 0.9-4.6 s after submit, fair share kept; a prayer worded by the model in 5-17 s (background priority), the partner prayer open, answered and expired all from the model and in character; backstory, chronicle, dream choice and bubbles used the game's own texts as intended (no model call); 10 model calls, no rejection. Model unloaded afterwards. Two bugs of the smoke tool itself fixed on the way: in `real` mode the connection probe ran right after the long world build and failed in 2 ms, and a valley without homeless villagers crashed the cast |
+| Pacing (`tools/balance_pacing.gd`, Normal, wagon start, 3 seeds) after the builder and labour changes | hamlet on day 7-19, city on day 77-84 (target about 100) |
+| The owner's saves (copies; originals untouched) | roads 6 -> 35 tiles a day with the builder crew; sheep farms staffed within a day; goods 7 -> 13 a day; steel from day 3 with a staffed steel mill |
+
+**Not run for this build:** the QA runs (`run_qa.py`), Linux exports and the Linux smoke (CI does them on the tag); a visual review of the merged build on real hardware beyond the owner's playtest screenshots and the iron mine, hillside and cathedral checks; any GPU other than this PC's.
+
+**Known for 0.3.2:** the model now and then mixes up a child's sex in a prayer ("my son Mary") or words a thanks from the god's side; `test_sim_speed` flaked once on CI (skip to morning) and passed on rerun.
+
 ## GENESIS 2 (Godot) 0.3.0
 
-**Status:** beta, tag `v0.3.0-beta` (2026-12-04), built and uploaded as a draft pre-release by `release_local.py`.
+**Status:** tag `v0.3.0-beta` (2026-12-04), built as a draft pre-release and never published: the owner's playtest came first, and everything below ships in [0.3.1-beta](#genesis-2-godot-031-beta) together with its fixes.
 
 0.3.0 is the big progression update: a settlement now grows from a camp to a megacity in ten stages, villagers pray and dream for themselves, and co-op players have real reasons to work together. It also contains everything planned for 0.2.1-beta, which was never released on its own.
 
@@ -66,30 +123,6 @@
 
 - A small **Support GENESIS** item in the main menu and **Support the game** in the Esc menu open a short dialog with a voluntary Ko-fi link. The game stays free, never asks on its own and never handles money or personal data.
 
-**Fixes**
-
-- **Stone and tools in the hamlet:** the quarry and the workshop now unlock at the hamlet instead of the village. Before, the hamlet's Stone Circle (26 stone), well and shrine needed more stone than the starting cart holds, with no way to make more, and farm fields used up the cart's tools. Tools at the trader are cheaper too: 8 coins instead of about 13.
-- **Register pantries:** households no longer show a red "0.0 days" pantry and "Pantry almost empty" while the town has plenty of food. Villagers eat from the town's stock when their pantry is empty, so the warning now appears only when the town is low on food too.
-- **The builder crew grows with the town:** two builders plus one per 25 residents (at most ten) while something is being built, drawn from people without a job first, then from the busiest workplace; after a day with nothing to build the extra builders go back to regular jobs. Before, a town kept the starting wagon's builders forever, so a large town built roads and landmarks very slowly. The construction queue shows "Builders: n / target".
-- **The Cathedral** keeps the proportions of its model (22 m instead of 48 m): before, it was stretched to almost three times its height, and its buttresses looked like spikes hanging in the air.
-- **Workshops leave wood for building:** the workshop (and other workshops with recipes) no longer uses up the wood that open building sites need, and always leaves 20 wood in stock, so a busy workshop can't stall a young town's cottages.
-- **Saving goods for a landmark:** households and tenants no longer buy the goods an open building site still needs, including the later phases of a landmark. Place the Observatory and its goods stay in store.
-- **Workers follow the work:** an empty workplace (its last worker died or left) gets a worker from the busiest one; with more than 30 days of food, farmers move to empty jobs elsewhere (sheep farms, weavers), and back to the fields when food falls under 10 days. Before, a town could pile up months of food while its sheep farms stood empty.
-- **Steel and concrete in the top bar:** both materials now have their chip (from the industrial city and the metropolis on, or as soon as there is any); before, steel was invisible.
-- **Ore for steel first:** while a steel mill has workers, smithies leave 6 ore in stock for it; before, two smithies could turn every bit of ore into tools.
-- **A dream job never empties a workplace:** villagers who want a new trade no longer leave as the last worker of their workplace.
-- **Mines and quarries on slopes:** quarries, mines, clay and sand pits can be built on hillsides (up to 6 m of rise) and on rocky ground; they sit into the slope instead of floating.
-- **A new look for the iron mine:** a rough rock outcrop around the timbered adit and a heap of ore chunks, instead of a flat grey block and a big red ball.
-- **One settlement per player:** towns can no longer send founders to start daughter towns; a town's land grows with the stages instead. Daughter towns in older saves stay.
-- **Steady side panel:** the inspector (town overview and others) no longer grows to the bottom of the screen and shrinks back while it is open.
-- **More land in the later stages:** a town's land grows faster from the city on (industrial city 62 tiles instead of 55, megacity 94 instead of 70), so landmarks and dense districts have room.
-- **News cards stay readable:** a card you bring up with "n more" stays until you close it, and no card retires while the mouse is over it.
-- **No empty "<null>" overlay legend:** "Show coverage" on power, transport and safety buildings no longer opens an empty overlay (running water shows the water overlay).
-- **The goals panel stays open** when you unfold it, even while a decision card waits; before, it folded again every half second.
-- **Finished landmarks** no longer leave a "Choose a bonus" card behind: the bonus window opens by itself, and the alert and the landmark's panel still lead back to it.
-- The camera keys no longer move the map while you type in the chat or other text fields.
-- Tutorial: answering a prayer with **Answer** completes the faith chapter's prayer step (before, it could only be skipped); "Open Miracles" highlights the Miracles button again (it pointed at the new Trade button); the camp's food chapter no longer asks for a storehouse and a workshop, which unlock at the village now. The F1 guide has new topics for home upgrades, research, landmarks, stages 7-10, the Great Work, dreams and bubbles, and co-op trade.
-
 ### Old saves
 
 Worlds from 0.2.x load and keep everything: tiers map to the new stages (camp -> Camp, hamlet -> Hamlet, village -> **Market town**, town -> Town) so no unlocked building is lost, the research of the passed stages counts as known, houses become level 2 homes, and resource deposits are placed for the old world (every kind for solo and rival worlds, as in a new world). The file is converted the first time it is saved in 0.3.0, and 0.2.x can't read it properly after that: keep a copy of the `.genesis` file if you may want to go back.
@@ -103,7 +136,6 @@ Worlds from 0.2.x load and keep everything: tiers map to the new stages (camp ->
   - The test bot's coal and deposit planning (it builds homes over the only coal deposit). This is the bot, not a rule of the game, but it is the same trap a player can fall into.
 - **Playtest tips** until then: build several coal mines early (steel, concrete and factories all need coal, and a deposit built over with homes is lost); highrises and skyscrapers need all seven services around them (running water, market, health, school, power, transport, safety); keep a 16 x 14 tile space free for the Crystal Palace; on Hard, watch food from about 200 people on and plant fields before the store falls.
 - Tenants are counted, pay rent and work, but don't walk the streets yet.
-- Players who join a host see template speech bubbles; AI-written bubble lines appear only on the host.
 - Caravans move faster on railways, but are drawn as road vehicles on the road route; there are no freight trains yet.
 - Finished buildings in a 0.2.x save keep the materials they were built with at the old prices; this shows only in developer invariant checks, not in play.
 - Windows builds are not code-signed (SmartScreen warning on first start); no macOS build; no relay for players behind carrier-grade NAT.

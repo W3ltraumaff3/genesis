@@ -333,6 +333,9 @@ static func decay(w: World, ids: PackedInt32Array) -> void:
 			if int(rr["courtship"]) > 4 and float(rr["affection"]) < 30.0:
 				rr["courtship"] = 0
 				var other: Person = w.people.get(oid)
+				if other != null:
+					# Read by SimPrayers.person_state (heartbreak prayers).
+					SimEvents.remember(w, p, "My courtship with %s ended" % other.first_name)
 				if other != null and other.household_id != p.household_id and r_chance(w, p.id, oid) < 0.5:
 					start_feud(w, p.household_id, other.household_id, "broken_promise")
 

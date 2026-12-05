@@ -274,6 +274,7 @@ static func hourly(w: World, town: Town, hour: int) -> void:
 		sum += float(v)
 	town.faith_per_day = sum
 	update_petitions(w, town)
+	SimPetitions.track_jobless(w, town)
 	if hour == petition_hour(w, town):
 		new_petition(w, town)
 
@@ -520,11 +521,22 @@ static func new_petition(w: World, town: Town) -> Dictionary:
 	if list.is_empty():
 		return {}
 	var c: Array = SimPetitions.pick(list, r)
-	return add_petition(w, town, str(c[0]), int(c[1]), int(c[2]), str(c[3]), c[4])
+	return add_petition(w, town, str(c[0]), int(c[1]), int(c[2]), str(c[3]), c[4], true)
 
 
+## Adds an open prayer. Every prayer gets a theme, tone, topic and twist in
+## `data` (and maybe a town note, `data.town`; SimPrayers.voice, §4a); with
+## `own_words` (the daily new prayer) `text` becomes the theme's filled line,
+## otherwise the caller's text stays (tests, tools, the tutorial).
 static func add_petition(w: World, town: Town, kind: String, person: int, household: int, text: String,
-		data: Dictionary = {}) -> Dictionary:
+		data: Dictionary = {}, own_words: bool = false) -> Dictionary:
+	var d := data.duplicate()
+	# A caller that already chose the voice (tests, tools) keeps it.
+	var line := ""
+	if not (d.has("theme") or d.has("tone") or d.has("topic") or d.has("twist")):
+		line = SimPrayers.voice(w, town, kind, person, d)
+	if own_words and not line.is_empty():
+		text = line
 	var p: Person = w.people.get(person)
 	var god := congregation(w, p) if p != null else 0
 	if god == 0:
@@ -532,7 +544,7 @@ static func add_petition(w: World, town: Town, kind: String, person: int, househ
 	var pe := {"id": SimEcon.next_id(w), "kind": kind, "text": text, "person": person, "household": household, "god": god,
 		"created": w.tick, "expires": w.tick + SimEconData.i("powers.faith.petition_days", 2) * World.TICKS_PER_DAY,
 		"state": "open", "cost": petition_cost(kind), "power": str(GRANT_KINDS.get(kind, SimPetitions.power_for(kind))),
-		"urgency": SimPetitions.urgency(kind), "data": data.duplicate()}
+		"urgency": SimPetitions.urgency(kind), "data": d}
 	town.petitions.append(pe)
 	var who := (p.first_name + " " + p.family_name) if p != null else "Someone"
 	SimEcon.event(w, "petition", town.id, "%s prays: \"%s\"" % [who, text], [person], [household])

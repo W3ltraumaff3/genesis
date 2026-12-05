@@ -75,7 +75,7 @@ static func candidates(w: World, town: Town, min_urgency: int = 0) -> Array:
 		out.append_array(_grief(w, town))
 	if urgency("feud") >= min_urgency:
 		out.append_array(_feuds(w, town))
-	var want_work := urgency("work") >= min_urgency
+	var want_work := urgency("work") >= min_urgency and not has_open_kind(town, "work")
 	var want_partner := urgency("partner") >= min_urgency
 	var want_child := urgency("child") >= min_urgency
 	if not (want_work or want_partner or want_child):
@@ -144,6 +144,9 @@ static func best_match(w: World, p: Person, singles: Array[Person] = []) -> Pers
 	return best
 
 
+## Work prayers (§4a "Fewer work prayers"): only an adult without a job for a
+## whole day (jobless_days) or one whose dream is `trade` / `open_shop`; at
+## most one open work prayer per town (candidates).
 static func _work(w: World, town: Town, p: Person, workers: Dictionary = {}) -> Array:
 	if not SimTowns.can_work(p) or p.stage == Person.Stage.TEEN or p.profession == "builder":
 		return []
@@ -154,7 +157,7 @@ static func _work(w: World, town: Town, p: Person, workers: Dictionary = {}) -> 
 		var s: Structure = w.structures.get(wanted)
 		if s == null or s.state != Structure.State.DONE or wanted == p.workplace_id:
 			wanted = 0
-	if wanted == 0 and p.workplace_id != 0:
+	if wanted == 0 and (p.workplace_id != 0 or jobless_days(w, town, p) < SimPrayers.rule("work_idle_days", 1.0)):
 		return []
 	if wanted == 0:
 		wanted = suggest_workplace(w, town, p, workers)
@@ -163,6 +166,33 @@ static func _work(w: World, town: Town, p: Person, workers: Dictionary = {}) -> 
 	var name := str(SimCatalog.building((w.structures[wanted] as Structure).type).get("name", "workshop")).to_lower()
 	var text := "Let me work at the %s, it is all I want" % name if p.workplace_id != 0 else "Give me honest work at the %s" % name
 	return ["work", p.id, p.household_id, text, {"target": p.id, "workplace": wanted, "had": p.workplace_id}]
+
+
+## Days `p` has been without a job (0 when not tracked: see track_jobless).
+static func jobless_days(w: World, town: Town, p: Person) -> float:
+	var since: Dictionary = town.econ.get("jobless_since", {})
+	if not since.has(str(p.id)):
+		return 0.0
+	return float(w.tick - int(since[str(p.id)])) / float(World.TICKS_PER_DAY)
+
+
+## Hourly: when each working-age adult of the town lost (or never had) a job,
+## in `Town.econ["jobless_since"]` {str(person id): tick}; rebuilt from the
+## residents, so people with a job, gone or dead drop out (bounded).
+static func track_jobless(w: World, town: Town) -> void:
+	var since: Dictionary = town.econ.get("jobless_since", {})
+	var keep := {}
+	var cap := int(SimPrayers.rule("person_cap", 200.0))
+	for pid in SimTowns.residents(w, town.id):
+		var p: Person = w.people[pid]
+		if keep.size() >= cap:
+			break
+		if p.workplace_id == 0 and p.stage >= Person.Stage.ADULT and SimTowns.can_work(p) and p.profession != "builder":
+			keep[str(pid)] = int(since.get(str(pid), w.tick))
+	if keep.is_empty():
+		town.econ.erase("jobless_since")
+	else:
+		town.econ["jobless_since"] = keep
 
 
 ## A finished workplace of the town for `p`: free slots first, then nearest
@@ -285,6 +315,14 @@ static func has_open(town: Town, c: Array) -> bool:
 	return false
 
 
+## True when `town` has an open prayer of `kind` (anyone's).
+static func has_open_kind(town: Town, kind: String) -> bool:
+	for pe in SimFaith.open_petitions(town):
+		if str(pe["kind"]) == kind:
+			return true
+	return false
+
+
 ## The most urgent candidates win; a random one among equals (stream `r`).
 static func pick(list: Array, r: RandomNumberGenerator) -> Array:
 	var top := -1
@@ -386,13 +424,38 @@ static func fulfilled(w: World, pe: Dictionary) -> bool:
 	return false
 
 
+## The thanks line: the kind's `thanks` bank in prayers.json (THANKS when
+## missing), seeded by the petition id.
 static func thanks(pe: Dictionary) -> String:
-	var list: Array = THANKS.get(str(pe["kind"]), ["Thank you. I will not forget this."])
+	var list: Array = SimPrayers.bank(str(pe["kind"]), "thanks")
+	if list.is_empty():
+		list = THANKS.get(str(pe["kind"]), ["Thank you. I will not forget this."])
 	return str(list[SimRng.hash_ints(int(pe["id"]), 7) % list.size()])
 
 
+## The disappointed line: the kind's `sighs` bank (SIGHS when missing).
 static func sigh(pe: Dictionary) -> String:
-	return SIGHS[SimRng.hash_ints(int(pe["id"]), 11) % SIGHS.size()]
+	var list: Array = SimPrayers.bank(str(pe["kind"]), "sighs")
+	if list.is_empty():
+		list = SIGHS
+	return str(list[SimRng.hash_ints(int(pe["id"]), 11) % list.size()])
+
+
+# --- Themes and voices (§4a; the content and rules live in SimPrayers) ------------
+
+## A theme for a new prayer of `kind` by `person` (see SimPrayers.pick_theme).
+static func pick_theme(w: World, town: Town, kind: String, person: Person, rng: RandomNumberGenerator) -> Dictionary:
+	return SimPrayers.pick_theme(w, town, kind, person, rng)
+
+
+## What weighs on `p` right now: {state id: bool} (SimPrayers.STATES).
+static func person_state(w: World, p: Person) -> Dictionary:
+	return SimPrayers.person_state(w, p)
+
+
+## Observations about the town for prayers: [{id, text, severe, lines, slots}].
+static func town_notes(w: World, town: Town) -> Array[Dictionary]:
+	return SimPrayers.town_notes(w, town)
 
 
 static func what(pe: Dictionary) -> String:

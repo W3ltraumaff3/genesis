@@ -4,15 +4,21 @@ extends RefCounted
 ## autoload and polled from its _process (every 0.5 s while a world runs on
 ## the host). It words new prayers and reactions (P1), asks the model to pick
 ## offered life goals (P2) and fills speech bubbles in batches (P3), all as
-## background work through the one scheduler, rate-capped here as well. Model
-## output never changes the world: a chosen goal id becomes the validated
-## command choose_life_goal, everything else is display text.
+## background work through the one scheduler, rate-capped here as well. Since
+## the 0.3.0 playtest only prayers are on by default: goals and bubbles run
+## only when their purpose ("strategy", "bubble") is in the Ai autoload's
+## background purposes (ai_profiles.json). Model output never changes the
+## world: a chosen goal id becomes the validated command choose_life_goal,
+## everything else is display text.
 
-const PETITIONS_PER_MINUTE := 6
+const PETITIONS_PER_MINUTE := 12
 const BUBBLE_CALLS_PER_MINUTE := 2
 const BUBBLE_CACHE := 64
 const BUBBLE_QUEUE := 8
 const PETITION_CACHE := 64
+## Worded prayers remembered per town (the newest are listed to the model as
+## "do not repeat these words or images").
+const TOWN_PRAYERS := 8
 const STATES: Array[String] = ["open", "answered", "fulfilled", "expired"]
 
 ## The Ai autoload (or a test double with the same methods).
@@ -22,6 +28,8 @@ var petition_texts: Dictionary = {}
 var _petition_order: Array[String] = []
 var _petition_asked: Dictionary = {}
 var _petition_starts: Array[int] = []
+## Town id -> the newest AI-worded open prayers of that town (oldest first).
+var town_prayers: Dictionary = {}
 ## Person id -> [day, asks] for strategy requests.
 var _goal_asked: Dictionary = {}
 var _goal_busy := false
@@ -49,14 +57,21 @@ func _room() -> bool:
 	return not ai.has_method("background_room") or bool(ai.call("background_room"))
 
 
+## True when the owner's policy lets `purpose` reach the model (ai.md §12.1).
+func _allowed(purpose: String) -> bool:
+	return not ai.has_method("background_allowed") or bool(ai.call("background_allowed", purpose))
+
+
 func update(world: World, now_ms: int, submit: Callable) -> void:
 	if world == null or ai == null:
 		return
 	if str(ai.call("background_block_reason")) != "":
 		return
 	_petitions(world, now_ms)
-	_goals(world, submit)
-	_bubbles(world, now_ms)
+	if _allowed("strategy"):
+		_goals(world, submit)
+	if _allowed("bubble"):
+		_bubbles(world, now_ms)
 
 
 # --- prayers ----------------------------------------------------------------------
@@ -73,6 +88,25 @@ func cache_petition(key: String, text: String) -> void:
 	petition_texts[key] = text
 	while _petition_order.size() > PETITION_CACHE:
 		petition_texts.erase(_petition_order.pop_front())
+
+
+## Remembers an AI-worded open prayer of `town_id` (bounded).
+func remember_prayer(town_id: int, text: String) -> void:
+	if text == "":
+		return
+	var list: Array = town_prayers.get(town_id, [])
+	list.erase(text)
+	list.append(text)
+	while list.size() > TOWN_PRAYERS:
+		list.pop_front()
+	town_prayers[town_id] = list
+
+
+## The town's newest prayer texts the model should not repeat (`pe` itself
+## left out): its petitions' worded texts, then remembered ones.
+func prayers_to_avoid(world: World, pe: Dictionary) -> Array[String]:
+	var town_id := AiLifePrompts.town_of(world, pe)
+	return AiLifePrompts.recent_prayers(world, pe, petition_texts, town_prayers.get(town_id, []))
 
 
 func _rate_ok(starts: Array[int], now_ms: int, per_minute: int) -> bool:

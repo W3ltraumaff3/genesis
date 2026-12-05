@@ -1,6 +1,8 @@
 {
   "_comment": "AI admission profiles, ported from packages/contracts/src/config.ts. See docs/specs/ai.md section 9. Owner: stream AI.",
   "default": "sameMachinePlayerFirst",
+  "_background_purposes": "Background purposes (priority > 0) that may start model requests (ai.md section 12.1). Since the 0.3.0 playtest only prayers and the Book of the Valley; the others (bubble, backstory, group_backstory, chronicle, strategy) use their templates. Add them back here to switch them on again. Player chat (priority 0) is never gated.",
+  "background_purposes": ["petition", "book"],
   "profiles": {
     "sameMachineEco": {
       "max_concurrent": 1,
