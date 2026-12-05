@@ -239,10 +239,14 @@ func test_nudge_mediate_command_smite_and_moves() -> void:
 	v.carry_amount = 0
 	var well := SimSetup.place_done(w, town, "well", town.center, 12)
 	var dest := SimSetup.find_spot(w, town, "well", town.center + Vector2i(-6, -4), 10)
+	var old_tile := well.tile
+	var peak := SimCoverage.at(w, town.id, "water", old_tile)   # (grids cached before the move)
 	var rw := _cmd({"type": "power_move_structure", "structure": well.id, "tile": dest["tile"]})
 	assert_true(bool(rw["ok"]) and int(rw["cost"]) == 5, "moved: %s" % rw)
 	assert_eq(well.tile, dest["tile"], "new place")
 	assert_eq(w.structure_at(well.tile.x, well.tile.y), well, "occupancy follows")
+	assert_true(SimCoverage.at(w, town.id, "water", well.tile) >= peak - 1, "coverage follows the lifted building")
+	assert_true(SimCoverage.at(w, town.id, "water", old_tile) < peak, "and leaves the old place")
 	assert_eq(str(SimCommands.validate(w, 1, {"type": "power_move_structure", "structure": field.id, "tile": dest["tile"]})["code"]),
 		"cannot_move", "fields stay")
 	assert_eq(str(SimCommands.validate(w, 1, {"type": "power_move_structure", "structure": well.id, "tile": Vector2i(-5, 0)})["code"]),

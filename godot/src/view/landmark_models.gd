@@ -24,9 +24,17 @@ static var _jobs: Dictionary = {}        ## key -> warm() job, its task still to
 static var _reveal: Dictionary = {}       ## key -> ArrayMesh with reveal materials
 static var _reveal_mats: Dictionary = {}  ## source material -> ShaderMaterial
 static var _crystal_mats: Dictionary = {} ## source material -> crystal ShaderMaterial
+static var _levels: Dictionary = {}       ## model id -> {basis, aabb, deg}: tilt correction (_level)
 
 ## Share of the footprint the model may fill (a margin for the plinth edge).
 const FILL := 0.96
+## Generated models often stand a few degrees off plumb (the cathedral
+## leaned back 5°, its nave hanging in the air). A base tilt between these
+## is levelled; a base too ragged for a clean plane (rms above
+## LEVEL_RMS of the height) is left as it is.
+const LEVEL_MIN_DEG := 1.0
+const LEVEL_MAX_DEG := 12.0
+const LEVEL_RMS := 0.02
 ## Largest plain vertical stretch of a model; beyond it the shape's band is
 ## stacked (ViewCatalog.LANDMARK_SHAPE).
 const MAX_STRETCH := 1.6
@@ -49,6 +57,7 @@ static func clear_cache() -> void:
 	_jobs.clear()
 	_cache.clear()
 	_reveal.clear()
+	_levels.clear()
 
 
 static func _key(id: String, size: Vector2i) -> String:
@@ -123,13 +132,22 @@ static func _prepare(id: String, size: Vector2i) -> Dictionary:
 	# The model fills the footprint inside its garden ring.
 	var area := ViewCatalog.landmark_area(id, w, d)
 	var at := Transform3D(Basis.IDENTITY, Vector3(area.position.x, 0.0, area.position.y))
+	var level := Basis.IDENTITY
 	for which in ["main", "lod"]:
 		var src := _load_merged(path_for(id, which == "lod"))
 		if src.is_empty():
 			continue
-		var xf := at * _fit(src["aabb"], area.size.x, area.size.y)
+		# Plumb first (the main model decides; its LOD follows), then fit.
+		var box: AABB = src["aabb"]
+		if which == "main":
+			var lv := _level(id, src)
+			level = lv["basis"]
+			box = lv["aabb"]
+		elif level != Basis.IDENTITY:
+			box = _levelled_aabb(src["parts"], level)
+		var xf := at * _fit(box, area.size.x, area.size.y) * Transform3D(level, Vector3.ZERO)
 		job[which] = _surfaces_of(src["parts"], xf)
-		var plan := _plan(xf * (src["aabb"] as AABB), shape)
+		var plan := _plan(at * _fit(box, area.size.x, area.size.y) * box, shape)   # (the fitted box)
 		if hybrid:
 			# The GLB is the base: cut where its needle gets thin (KitMarvels
 			# continues it to the landmark's height).
@@ -333,6 +351,109 @@ static func _collect(n: Node, parent: Transform3D, out: Array) -> void:
 		out.append([(n as MeshInstance3D).mesh, xf])
 	for c in n.get_children():
 		_collect(c, xf, out)
+
+
+## The tilt correction of model `id` (cached): {basis: the rotation that
+## stands its base level, aabb: the model's box after it, deg: the tilt}.
+## The base is the lowest vertex per cell of a 16 x 16 grid, on the ring of
+## occupied cells (the outer walls, not an open interior).
+static func _level(id: String, src: Dictionary) -> Dictionary:
+	if _levels.has(id):
+		return _levels[id]
+	var aabb: AABB = src["aabb"]
+	var out := {"basis": Basis.IDENTITY, "aabb": aabb, "deg": 0.0}
+	var n := 16
+	var low := PackedFloat32Array()
+	low.resize(n * n)
+	low.fill(INF)
+	for p in src["parts"]:
+		var m: Mesh = p[0]
+		var xf: Transform3D = p[1]
+		for si in m.get_surface_count():
+			if m.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			for q0 in (m.surface_get_arrays(si)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				var q := xf * q0
+				var ix := clampi(int((q.x - aabb.position.x) / maxf(aabb.size.x, 1e-6) * n), 0, n - 1)
+				var iz := clampi(int((q.z - aabb.position.z) / maxf(aabb.size.z, 1e-6) * n), 0, n - 1)
+				low[iz * n + ix] = minf(low[iz * n + ix], q.y)
+	var ring: Array = []
+	for iz in n:
+		for ix in n:
+			if low[iz * n + ix] == INF:
+				continue
+			var edge := ix == 0 or iz == 0 or ix == n - 1 or iz == n - 1
+			for dd: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var jx := ix + dd.x
+				var jz := iz + dd.y
+				if not edge and low[jz * n + jx] == INF:
+					edge = true
+			if edge:
+				ring.append(Vector3(aabb.position.x + (ix + 0.5) / n * aabb.size.x, low[iz * n + ix],
+					aabb.position.z + (iz + 0.5) / n * aabb.size.z))
+	var pl := _fit_plane(ring)
+	if not pl.is_empty() and float(pl["rms"]) <= LEVEL_RMS * aabb.size.y:
+		var normal := Vector3(-float(pl["b"]), 1.0, -float(pl["c"])).normalized()
+		var deg := rad_to_deg(normal.angle_to(Vector3.UP))
+		if deg >= LEVEL_MIN_DEG and deg <= LEVEL_MAX_DEG:
+			var basis := Basis(normal.cross(Vector3.UP).normalized(), normal.angle_to(Vector3.UP))
+			out = {"basis": basis, "aabb": _levelled_aabb(src["parts"], basis), "deg": deg}
+	_levels[id] = out
+	return out
+
+
+## The exact box of `parts` turned by `basis` (vertex by vertex).
+static func _levelled_aabb(parts: Array, basis: Basis) -> AABB:
+	var box := AABB()
+	var first := true
+	for p in parts:
+		var m: Mesh = p[0]
+		var xf := Transform3D(basis, Vector3.ZERO) * (p[1] as Transform3D)
+		for si in m.get_surface_count():
+			if m.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			for q0 in (m.surface_get_arrays(si)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				var q := xf * q0
+				if first:
+					box = AABB(q, Vector3.ZERO)
+					first = false
+				else:
+					box = box.expand(q)
+	return box
+
+
+## Least-squares plane y = a + b x + c z through `pts`, refitted twice
+## without the points far above it (a model's base ring has gaps and
+## overhangs): {a, b, c, rms, n}, {} with fewer than 6 points.
+static func _fit_plane(pts: Array) -> Dictionary:
+	var use: Array = pts.duplicate()
+	var out := {}
+	for _pass in 3:
+		if use.size() < 6:
+			return out
+		var sn := 0.0; var sx := 0.0; var sz := 0.0; var sxx := 0.0; var sxz := 0.0; var szz := 0.0
+		var sy := 0.0; var sxy := 0.0; var szy := 0.0
+		for q: Vector3 in use:
+			sn += 1.0; sx += q.x; sz += q.z; sxx += q.x * q.x; sxz += q.x * q.z; szz += q.z * q.z
+			sy += q.y; sxy += q.x * q.y; szy += q.z * q.y
+		# Normal equations (symmetric, so rows or columns alike).
+		var m := Basis(Vector3(sn, sx, sz), Vector3(sx, sxx, sxz), Vector3(sz, sxz, szz))
+		if absf(m.determinant()) < 1e-9:
+			return out
+		var r := m.inverse() * Vector3(sy, sxy, szy)
+		var err := 0.0
+		for q: Vector3 in use:
+			err += pow(q.y - (r.x + r.y * q.x + r.z * q.z), 2.0)
+		var rms := sqrt(err / float(use.size()))
+		out = {"a": r.x, "b": r.y, "c": r.z, "rms": rms, "n": use.size()}
+		var keep: Array = []
+		for q: Vector3 in use:
+			if q.y - (r.x + r.y * q.x + r.z * q.z) <= maxf(2.0 * rms, 0.02):
+				keep.append(q)
+		if keep.size() == use.size():
+			break
+		use = keep
+	return out
 
 
 ## Uniform scale, quarter turn and offset that put the model's AABB on the

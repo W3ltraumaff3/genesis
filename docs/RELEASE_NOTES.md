@@ -1,5 +1,15 @@
 # Release notes
 
+## GENESIS 2 (Godot) 0.3.2-beta (in progress)
+
+**Status:** not released yet; fixes from the owner's 0.3.1-beta playtest.
+
+### Fixes from the 0.3.1 playtest
+
+- **Coverage moves with a lifted building:** after *Lift and move*, a department store, market, well or any other service now covers the area around its new place. Before, its coverage stayed at the old spot until something else was built or torn down.
+- **Lift and move shows the building:** picking where to set a building down shows its real footprint and door, like placing a new one: centred on the cursor, red where it can't go, and **R** turns it. Before, the spot was a single square.
+- **Landmarks stand plumb:** some generated landmark models leaned a few degrees (the Cathedral 5° backwards, so the back of its nave hung in the air; also the Clock Tower, Observatory, Radio Tower and Sky Spire). The game now levels a model whose base is tilted, so it meets the ground all round.
+
 ## GENESIS 2 (Godot) 0.3.1-beta
 
 **Status:** beta, tag `v0.3.1-beta` (2026-12-05), draft pre-release built by `release_local.py`.

@@ -745,6 +745,19 @@ func _pick_second_on_map(d: Dictionary, target: Dictionary) -> void:
 	d2["radius"] = 0
 	var what := {"person": tr("the second villager"), "structure": tr("the workplace"), "tile": tr("where to set it down")}
 	d2["target_text"] = str(what.get(second, ""))
+	var w := ui.world()
+	var carried: Structure = w.structures.get(int(target.get("id", 0))) if w != null and str(target.get("kind", "")) == "structure" else null
+	if second == "tile" and carried != null:
+		# Lift and move: the ghost shows the building's real footprint and
+		# door (R rotates) and turns red where it cannot be set down.
+		d2["carry"] = {"structure": carried.id, "type": carried.type, "rotation": carried.rotation}
+		var first := d.duplicate()
+		var picked := target.duplicate()
+		d2["check"] = func(t2: Dictionary) -> Dictionary:
+			var tt: Vector2i = t2.get("tile", Vector2i(-1, -1))
+			var c := command(first, picked)
+			c.merge({"tile": [tt.x, tt.y], "rotation": int(t2.get("rotation", 0))}, true)
+			return check_command(ui.world(), ui.player_id(), c)
 	ui.toast(tr("Now pick %s") % str(what.get(second, "")), "info")
 	ui.build_tool.start_power(d2, func(t2: Dictionary) -> void:
 		var more := {"_second": true}
@@ -753,6 +766,8 @@ func _pick_second_on_map(d: Dictionary, target: Dictionary) -> void:
 		elif second == "tile":
 			var tt: Vector2i = t2.get("tile", Vector2i(-1, -1))
 			more["tile"] = [tt.x, tt.y]
+			if t2.has("rotation"):
+				more["rotation"] = int(t2["rotation"])
 		else:
 			more["workplace"] = int(t2.get("id", 0))
 		_cast(d, target, more))

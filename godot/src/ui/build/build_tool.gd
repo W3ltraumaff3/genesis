@@ -85,6 +85,8 @@ func start_power(p: Dictionary, done: Callable) -> void:
 	cancel()
 	power = p
 	power_done = done
+	if p.has("carry"):
+		rotation = int((p["carry"] as Dictionary).get("rotation", 0))
 	ui.set_tool("power")
 	_update_ghost()
 
@@ -150,7 +152,7 @@ func handle_input(event: InputEvent) -> bool:
 		return false
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k := event as InputEventKey
-		if k.keycode == KEY_R and (ui.tool == "place" or ui.tool == "road"):
+		if k.keycode == KEY_R and (ui.tool == "place" or ui.tool == "road" or (ui.tool == "power" and power.has("carry"))):
 			rotate(-1 if k.shift_pressed else 1)
 			return true
 	return false
@@ -540,6 +542,11 @@ func _power_target(tile: Vector2i) -> Dictionary:
 				if (w.households[hid] as Household).home_id == s.id:
 					return {"kind": "household", "id": hid, "tile": tile}
 			return {}
+	if power.has("carry"):
+		# A lifted building: the tile is its corner, centred on the cursor
+		# like placing a new one.
+		var ty := str((power["carry"] as Dictionary).get("type", ""))
+		return {"kind": "tile", "id": 0, "tile": anchor_tile(tile, ty, rotation), "rotation": rotation}
 	return {"kind": "tile", "id": 0, "tile": tile}
 
 
@@ -559,6 +566,12 @@ func _ghost_power() -> void:
 		col = GameUiStyle.BERRY_LIGHT
 	if str(target["kind"]) == "structure":
 		ui.ghost.show_hover(int(target["id"]), col)
+	elif str(target["kind"]) == "tile" and power.has("carry"):
+		var b := SimCatalog.building(str((power["carry"] as Dictionary).get("type", "")))
+		var fp := SimCatalog.footprint(b, rotation)
+		var at: Vector2i = target["tile"]
+		var door := Vector2i(-1, -1) if SimCatalog.is_walkable(b) else SimConstruction.entrance_for(at, fp, rotation)
+		ui.ghost.show_ghost([{"rect": Rect2i(at, fp), "color": col}], float(VOLUME.get(str(b.get("category", "")), 3.0)), door)
 	elif str(target["kind"]) == "tile":
 		var r := int(power.get("radius", 4))
 		ui.ghost.show_ghost([{"rect": Rect2i(hover - Vector2i(r, r), Vector2i(2 * r + 1, 2 * r + 1)), "color": col}])
@@ -575,6 +588,9 @@ func _ghost_power() -> void:
 		_show_tip(title, str(check.get("reason", "")), col)
 		return
 	var cost := str(check.get("cost_text", "")) if str(check.get("cost_text", "")) != "" else str(power.get("cost_text", ""))
+	if power.has("carry"):
+		_show_tip(title, tr("Click to set it down · R rotate · %s") % cost, col)
+		return
 	_show_tip(title, tr("Click to use · %s") % cost, col)
 
 

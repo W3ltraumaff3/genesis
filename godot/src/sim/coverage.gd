@@ -27,11 +27,18 @@ static func data(w: World, town_id: int) -> Dictionary:
 		return cached
 	# Revision moved: rebuild only if the finished set changed.
 	var done := PackedInt32Array()
+	# Where each finished structure stands, too: a lifted building keeps
+	# its id but must take its coverage along.
+	var at := PackedInt32Array()
 	for sid in SimTowns.index(w, town_id)["all"]:
 		var st: Structure = w.structures[sid]
 		if st.state == Structure.State.DONE:
 			done.append(sid if not st.consecrated else -sid)
-	var sig := "%d|%d|%d|%s|%s" % [town.radius, w.nature_revision, hash(done), SimCoins.paused(w, town), _reach_sig(w, town)]
+			at.append(st.tile.x)
+			at.append(st.tile.y)
+			at.append(st.rotation)
+	var sig := "%d|%d|%d|%d|%s|%s" % [town.radius, w.nature_revision, hash(done), hash(at), SimCoins.paused(w, town),
+		_reach_sig(w, town)]
 	if not cached.is_empty() and str(cached["sig"]) == sig:
 		cached["rev"] = w.structures_revision
 		return cached

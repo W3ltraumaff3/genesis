@@ -539,3 +539,41 @@ class RecordingNet extends Node:
 	func submit_command(cmd: Dictionary) -> int:
 		sent.append(cmd.duplicate(true))
 		return sent.size()
+
+
+# --- lift and move ----------------------------------------------------------------------
+
+func test_lift_and_move_previews_the_real_footprint() -> void:
+	_record()
+	var w := _w()
+	var t := _town()
+	t.radius = maxi(t.radius, 24)
+	t.tier = maxi(t.tier, int(SimCatalog.building("storehouse").get("tier_index", 0)))   # (a non-square building)
+	var depot := SimSetup.place_done(w, t, "storehouse", t.center + Vector2i(-6, -6), t.radius)
+	assert_true(depot != null, "a storehouse to lift")
+	var dest: Dictionary = SimSetup.find_spot(w, t, "storehouse", t.center + Vector2i(8, 6), t.radius)
+	assert_true(bool(dest.get("ok", false)), "a free spot")
+	var spot: Vector2i = dest["tile"]
+	_open()
+	ui.powers._cast(PowersPanel.def("move"), {"kind": "structure", "id": depot.id, "tile": depot.tile})
+	assert_eq(ui.tool, "power", "now pick where to set it down")
+	var bt := ui.build_tool
+	assert_eq(bt.rotation, depot.rotation, "starts as it stands")
+	var fp := SimCatalog.footprint(SimCatalog.building("storehouse"), bt.rotation)
+	# The cursor is the centre of the footprint, as when placing a new building.
+	var cursor := spot + Vector2i((fp.x - 1) / 2, (fp.y - 1) / 2)
+	var target: Dictionary = bt._power_target(cursor)
+	assert_eq(target["tile"], spot, "the corner follows the footprint")
+	assert_true(bool(bt.power_check(target)["ok"]), "free spot: green")
+	var other := SimSetup.place_done(w, t, "well", t.center + Vector2i(-6, 6), t.radius)
+	assert_false(bool(bt.power_check(bt._power_target(other.tile))["ok"]), "on another building: red")
+	# R turns the carried building.
+	bt.rotate()
+	assert_eq(int(bt._power_target(cursor)["rotation"]), (depot.rotation + 1) % 4, "R rotates")
+	bt.rotate(-1)
+	bt.hover = cursor
+	bt._click(false)
+	var sent := _sent("power_move_structure")
+	assert_eq(sent.size(), 1, "move sent")
+	assert_eq(SimCommands.to_tile(sent[0]["tile"]), spot, "to the previewed corner")
+	assert_eq(int(sent[0]["rotation"]), depot.rotation, "with the previewed rotation")
