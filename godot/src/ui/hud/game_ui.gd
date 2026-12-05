@@ -10,7 +10,8 @@ extends Control
 ## Hz from `_process`, so they work the same on hosts and network clients.
 ##
 ## Hotkeys: Space pause, 1-4 speed, P register, M world map, K trade, G goals, T research,
-## F faith powers, O overlays, B build bar, X demolish, U upgrade, R rotate,
+## F faith powers, O overlays, B build bar, X demolish, U upgrade (both: drag
+## over an area, release, click to apply), R rotate,
 ## [ and ] switch town, Home jump to town, Esc cancel/close, F1 help.
 
 signal selection_changed(kind: String, id: int)
@@ -765,7 +766,9 @@ func _close_top(ask_menu: bool) -> bool:
 	elif register.visible:
 		register.close()
 	elif tool != "":
-		build_tool.cancel()
+		# An armed or dragged area selection goes first; the tool stays.
+		if not build_tool.cancel_area():
+			build_tool.cancel()
 	elif follow_id != 0:
 		stop_follow()
 		toast(tr("Stopped following"), "info")

@@ -7,7 +7,7 @@ const KEYS: Array = [
 	["Time", ""], ["Space", "Pause / resume"], ["1 2 3 4", "Speed 1× 2× 5× 10×"], ["N", "Skip to morning (at night)"],
 	["Game", ""], ["Esc", "Back; with nothing open, the menu"], ["F5", "Quick save"], ["F11", "Fullscreen"],
 	["Building", ""], ["Click a card", "Pick a building"], ["R", "Rotate (roads: flip the corner)"], ["Shift + click", "Place several"],
-	["Drag", "Lay a road"], ["X", "Demolish / cancel"], ["U", "Upgrade"], ["Delete", "Demolish the selected building"],
+	["Drag", "Lay a road"], ["X", "Demolish / cancel"], ["U", "Upgrade"], ["X / U + drag", "Select an area, click to apply"], ["Delete", "Demolish the selected building"],
 	["Right click / Esc", "Cancel"],
 	["Panels", ""], ["P", "Village register"], ["M", "World map"], ["K", "Trade and the valley"], ["G", "Goals"], ["T", "Research"], ["F", "Miracles and prayers"],
 	["O", "Overlays"], ["B", "Fold the build bar"], ["[ ]", "Switch town"], ["Double-click", "Follow a villager"], ["F1", "This help"],

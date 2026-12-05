@@ -2,10 +2,13 @@ class_name BuildTool
 extends Node
 ## The active world tool: placing a building (ghost with reason, R rotates,
 ## Shift keeps placing), dragging roads in straight or L-shaped segments,
-## demolish (click twice), upgrade, and targeting for god powers.
+## demolish (click twice), upgrade, area selection for both (drag a
+## rectangle, release to arm, click to apply), and targeting for god powers.
 ## Commands go through GameUi.submit (Net in game, Game in tests).
 
 const MAX_ROAD := 96
+## Unlock failures a bulk upgrade counts as "locked" (SimProgress.unlock_fail, SimHomes.upgrade_fail).
+const LOCK_CODES: Array[String] = ["locked", "needs_tech", "coming_later"]
 const VOLUME := {"homes": 4.6, "industry": 3.6, "services": 4.2, "faith": 5.2, "food": 0.0, "roads": 0.0, "decoration": 0.9}
 
 var ui: GameUi
@@ -22,6 +25,13 @@ var _drag_from := Vector2i(-1, -1)
 var _dragging := false
 var _last_check: Dictionary = {}
 var _armed := 0                  ## structure id awaiting a second demolish click
+## Area selection (demolish/upgrade): drag from `_area_from` to `_area_to`;
+## released after a real drag it is armed until the next click.
+var _area_from := Vector2i(-1, -1)
+var _area_to := Vector2i(-1, -1)
+var _area_dragging := false
+var _area_armed := false
+var _area_cache: Dictionary = {}
 var _tip: PanelContainer
 var _tip_icon: TextureRect
 var _tip_title: Label
@@ -100,6 +110,7 @@ func cancel() -> void:
 	power_done = Callable()
 	_dragging = false
 	_armed = 0
+	_area_reset()
 	if ui != null:
 		if ui.overlay_bar != null:
 			ui.overlay_bar.end_auto()
@@ -119,6 +130,7 @@ func rotate(step: int = 1) -> void:
 
 func refresh() -> void:
 	if active():
+		_area_cache = {}
 		_update_ghost()
 
 
@@ -144,13 +156,22 @@ func handle_input(event: InputEvent) -> bool:
 		var mb := event as InputEventMouseButton
 		_mouse = mb.position
 		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			cancel()
+			# An area selection is dropped first; the tool stays.
+			if not cancel_area():
+				cancel()
 			return true
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return false
 		hover = ui.ghost.pick_tile(_mouse)
 		if mb.pressed:
+			if _area_tool():
+				if _area_armed:
+					apply_area(mb.shift_pressed)
+					return true
+				return area_begin(hover)
 			return _click(mb.shift_pressed)
+		if _area_dragging:
+			return area_end(hover, mb.shift_pressed)
 		if _dragging:
 			_finish_road(mb.shift_pressed)
 			return true
@@ -351,6 +372,11 @@ func _check_at(center: Vector2i) -> Dictionary:
 
 func _update_ghost() -> void:
 	var w := ui.world()
+	if w != null and (_area_dragging or _area_armed):
+		if _area_dragging and hover.x >= 0:
+			_area_to = hover
+		_ghost_area()
+		return
 	if w == null or hover.x < 0:
 		ui.ghost.clear_ghost()
 		ui.ghost.clear_hover()
@@ -512,13 +538,320 @@ func _finish_road(shift: bool) -> void:
 		_update_ghost()
 
 
+# --- area selection (demolish / upgrade) ----------------------------------------------------
+
+func _area_tool() -> bool:
+	return ui != null and (ui.tool == "demolish" or ui.tool == "upgrade")
+
+
+func _area_reset() -> void:
+	_area_from = Vector2i(-1, -1)
+	_area_to = Vector2i(-1, -1)
+	_area_dragging = false
+	_area_armed = false
+	_area_cache = {}
+
+
+## True while a released area selection waits for the confirming click.
+func area_armed() -> bool:
+	return _area_armed
+
+
+func area_dragging() -> bool:
+	return _area_dragging
+
+
+## The dragged tile rectangle (both corners included), clipped to the world.
+func area_rect() -> Rect2i:
+	var a := _area_from
+	var b := _area_to if _area_to.x >= 0 else _area_from
+	var r := Rect2i(Vector2i(mini(a.x, b.x), mini(a.y, b.y)), (a - b).abs() + Vector2i.ONE)
+	var w := ui.world() if ui != null else null
+	return r.intersection(Rect2i(0, 0, w.size, w.size)) if w != null else r
+
+
+## Left button down in the demolish/upgrade tool: the drag starts here.
+func area_begin(tile: Vector2i) -> bool:
+	if tile.x < 0 or ui.world() == null:
+		return true
+	_area_from = tile
+	_area_to = tile
+	_area_dragging = true
+	_area_armed = false
+	_area_cache = {}
+	hover = tile
+	return true
+
+
+## The cursor over `tile` while dragging (tests drive this; the mouse goes through handle_input).
+func area_move(tile: Vector2i) -> void:
+	hover = tile
+	_update_ghost()
+
+
+## Left button up: a plain click (the same tile) acts on one structure as
+## before; a real drag arms the area when it holds anything to act on.
+func area_end(tile: Vector2i, shift: bool) -> bool:
+	if not _area_dragging:
+		return false
+	_area_dragging = false
+	if tile.x < 0:
+		tile = _area_to
+	if tile.x < 0 or tile == _area_from:
+		hover = _area_from
+		_area_reset()
+		return _click(shift)
+	_area_to = tile
+	hover = tile
+	_armed = 0
+	_area_cache = {}
+	if (area_selection()["cmds"] as Array).is_empty():
+		ui.toast(_nothing_text(), "info")
+		_area_reset()
+	else:
+		_area_armed = true
+	_update_ghost()
+	return true
+
+
+## Right-click / Esc: drops an area being dragged or armed; false when there was none.
+func cancel_area() -> bool:
+	if not _area_dragging and not _area_armed:
+		return false
+	_area_reset()
+	if active():
+		_update_ghost()
+	return true
+
+
+func _nothing_text() -> String:
+	return tr("Nothing to demolish here") if ui.tool == "demolish" else tr("Nothing to upgrade here")
+
+
+## The command the single demolish/upgrade action sends for `s` ({} = none).
+func _single_cmd(s: Structure) -> Dictionary:
+	if ui.tool == "demolish":
+		return {"type": "demolish" if s.state == Structure.State.DONE else "cancel_blueprint", "structure": s.id}
+	if SimCatalog.is_home(SimCatalog.building(s.type)):
+		return {"type": "upgrade", "structure": s.id}
+	var to := upgrade_target(s.type)
+	var type := GameUi.command_type(["upgrade", "upgrade_structure"])
+	if to == "" or type == "":
+		return {}
+	return {"type": type, "structure": s.id, "building": to}
+
+
+## What the area would do: {cmds: [command], ids: [structure id], done, sites,
+## landmarks, locked, roads_only, target ("" = mixed), cost {good: n}, short [text]}.
+## Every command is validated like the host will (SimCommands.validate).
+func area_selection() -> Dictionary:
+	var key := [area_rect(), ui.tool]
+	if not _area_cache.is_empty() and _area_cache.get("key") == key:
+		return _area_cache
+	var w := ui.world()
+	var out := {"key": key, "cmds": [], "ids": [], "done": 0, "sites": 0, "landmarks": 0, "locked": 0,
+		"roads_only": true, "target": "", "cost": {}, "short": []}
+	if w == null or _area_from.x < 0 or w.occupancy.size() != w.size * w.size:
+		return out
+	var r := area_rect()
+	var seen := {}
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			var sid := w.occupancy[w.index(x, y)]
+			if sid != 0:
+				seen[sid] = true
+	var cmds: Array = out["cmds"]
+	var ids: Array = out["ids"]
+	var cost_by_town := {}
+	var target := ""
+	var mixed := false
+	for sid: int in World.sorted_ids(seen):
+		var s: Structure = w.structures.get(sid)
+		if s == null:
+			continue
+		var b := SimCatalog.building(s.type)
+		if ui.tool == "demolish" and SimCatalog.is_landmark(b):
+			out["landmarks"] = int(out["landmarks"]) + 1
+			continue
+		var cmd := _single_cmd(s)
+		if cmd.is_empty():
+			continue
+		var res := SimCommands.validate(w, ui.player_id(), cmd)
+		if not bool(res.get("ok", false)):
+			if ui.tool == "upgrade" and str(res.get("code", "")) in LOCK_CODES:
+				out["locked"] = int(out["locked"]) + 1
+			continue
+		cmds.append(cmd)
+		ids.append(sid)
+		if not SimCatalog.is_road(b):
+			out["roads_only"] = false
+		if ui.tool == "demolish":
+			var k := "done" if s.state == Structure.State.DONE else "sites"
+			out[k] = int(out[k]) + 1
+			continue
+		var to := str(cmd.get("building", ""))
+		if to == "" or (target != "" and to != target):
+			mixed = true
+		target = to
+		var tc: Dictionary = cost_by_town.get(s.town_id, {})
+		var c := _upgrade_cost(s, to)
+		for g in c:
+			tc[g] = int(tc.get(g, 0)) + int(c[g])
+		cost_by_town[s.town_id] = tc
+	out["target"] = "" if mixed else target
+	var cost: Dictionary = out["cost"]
+	var short := {}
+	for tid in cost_by_town:
+		var town: Town = w.towns.get(tid)
+		var tc: Dictionary = cost_by_town[tid]
+		for g in tc:
+			cost[g] = int(cost.get(g, 0)) + int(tc[g])
+			var have := SimTowns.stock(town, str(g)) if town != null else 0
+			if have < int(tc[g]):
+				short[g] = int(short.get(g, 0)) + int(tc[g]) - have
+	out["short"] = _goods_list(short)
+	_area_cache = out
+	return out
+
+
+## What an upgrade really takes from the stores: homes their level cost, other
+## buildings the target's cost minus what the old building already holds
+## (SimConstruction.start_upgrade credits it).
+static func _upgrade_cost(s: Structure, to: String) -> Dictionary:
+	if to == "":
+		return SimHomes.upgrade_cost(s, s.level + 1)
+	var old_cost: Dictionary = SimCatalog.building(s.type).get("cost_int", {})
+	var new_cost: Dictionary = SimCatalog.building(to).get("cost_int", {})
+	var out := {}
+	for g in new_cost:
+		var n := int(new_cost[g]) - mini(int(new_cost[g]), int(old_cost.get(g, 0)))
+		if n > 0:
+			out[g] = n
+	return out
+
+
+## "76 stone, 4 tools" in catalog order (any other good after them).
+static func _goods_list(amounts: Dictionary) -> Array[String]:
+	var parts: Array[String] = []
+	var keys: Array[String] = []
+	for g in SimCatalog.GOODS:
+		if amounts.has(g):
+			keys.append(g)
+	var rest: Array[String] = []
+	for g in amounts:
+		if not keys.has(str(g)):
+			rest.append(str(g))
+	rest.sort()
+	keys.append_array(rest)
+	for g in keys:
+		if int(amounts[g]) > 0:
+			parts.append("%d %s" % [int(amounts[g]), TranslationServer.translate(g)])
+	return parts
+
+
+## "1 building", "14 buildings", "38 road tiles".
+func _count_text(n: int, roads: bool) -> String:
+	if roads:
+		return tr("%d road tile") % n if n == 1 else tr("%d road tiles") % n
+	return tr("%d building") % n if n == 1 else tr("%d buildings") % n
+
+
+## The area tip: {title, text, color}.
+func area_tip() -> Dictionary:
+	var sel := area_selection()
+	var n := (sel["cmds"] as Array).size()
+	var parts: Array[String] = []
+	var col := GameUiStyle.BERRY_LIGHT if ui.tool == "demolish" else GameUiStyle.LEAF_LIGHT
+	var title := ""
+	var count := _count_text(n, bool(sel["roads_only"]))
+	if ui.tool == "demolish":
+		title = tr("Demolish %s") % count
+		if int(sel["done"]) > 0:
+			parts.append(tr("half the materials back"))
+		if int(sel["sites"]) > 0:
+			parts.append(tr("%d unfinished: materials return") % int(sel["sites"]))
+		if int(sel["landmarks"]) > 0:
+			parts.append(tr("%d landmarks kept") % int(sel["landmarks"]) if int(sel["landmarks"]) != 1 else tr("the landmark is kept"))
+	else:
+		var to := str(sel["target"])
+		title = tr("Upgrade %s to %s") % [count, GameUiData.building_name(to).to_lower()] if to != "" else tr("Upgrade %s") % count
+		if n > 0:
+			var cost := _goods_list(sel["cost"])
+			parts.append(", ".join(cost) if not cost.is_empty() else tr("Free"))
+		var short: Array = sel["short"]
+		if not short.is_empty():
+			parts.append(tr("short of %s") % ", ".join(short))
+			col = GameUiStyle.AMBER_LIGHT
+		if int(sel["locked"]) > 0:
+			parts.append(tr("%d locked") % int(sel["locked"]))
+	if n == 0:
+		title = _nothing_text()
+		col = GameUiStyle.CREAM_SOFT
+	elif _area_armed:
+		parts.append(tr("click to confirm, right-click cancels"))
+	else:
+		parts.append(tr("release to select"))
+	return {"title": title, "text": " · ".join(parts), "color": col}
+
+
+func _ghost_area() -> void:
+	var w := ui.world()
+	var sel := area_selection()
+	var tip := area_tip()
+	var col: Color = GameUiStyle.BERRY_LIGHT if ui.tool == "demolish" else GameUiStyle.LEAF_LIGHT
+	var fps: Array[Rect2i] = []
+	for sid: int in sel["ids"]:
+		var s: Structure = w.structures.get(sid)
+		if s != null:
+			fps.append(Rect2i(s.tile, s.footprint))
+	var tip_col: Color = tip["color"]
+	if tip_col == GameUiStyle.AMBER_LIGHT:
+		col = tip_col
+	ui.ghost.clear_hover()
+	ui.ghost.show_area(area_rect(), fps, col)
+	_tip_icon.texture = UiIcons.glyph("x" if ui.tool == "demolish" else "up", 32)
+	_show_tip(str(tip["title"]), str(tip["text"]), tip_col)
+
+
+## Applies the area: one command per structure (later failures quiet, like a
+## dragged road) and one summary toast. Returns how many were sent.
+func apply_area(shift: bool) -> int:
+	var sel := area_selection()
+	var cmds: Array = sel["cmds"]
+	var n := cmds.size()
+	var demolishing := ui.tool == "demolish"
+	for i in n:
+		ui.submit(cmds[i], Callable(), i > 0)
+	var count := _count_text(n, bool(sel["roads_only"]))
+	if n == 0:
+		ui.toast(_nothing_text(), "info")
+	elif demolishing:
+		if int(sel["sites"]) == 0:
+			ui.toast(tr("%s will be torn down (half the materials come back)") % count, "ok")
+		elif int(sel["done"]) == 0:
+			ui.toast(tr("%s cancelled, materials returned") % count, "ok")
+		else:
+			ui.toast(tr("%s will be torn down or cancelled") % count, "ok")
+		if ui.selection["kind"] == "structure" and (sel["ids"] as Array).has(int(ui.selection["id"])):
+			ui.select("", 0)
+	else:
+		var to := str(sel["target"])
+		ui.toast(tr("Upgrading %s to %s") % [count, GameUiData.building_name(to).to_lower()] if to != "" else tr("Upgrading %s") % count, "ok")
+	_area_reset()
+	if not shift:
+		cancel()
+	else:
+		_update_ghost()
+	return n
+
+
 func _ghost_target(col: Color, glyph: String) -> void:
 	var w := ui.world()
 	ui.ghost.clear_ghost()
 	var s := w.structure_at(hover.x, hover.y)
 	if s == null:
 		ui.ghost.clear_hover()
-		_show_tip(tr("Demolish") if ui.tool == "demolish" else tr("Upgrade"), tr("Point at a building"), col)
+		_show_tip(tr("Demolish") if ui.tool == "demolish" else tr("Upgrade"), tr("Point at a building, or drag over an area"), col)
 		_tip_icon.texture = UiIcons.glyph(glyph, 32)
 		return
 	ui.ghost.show_hover(s.id, col)

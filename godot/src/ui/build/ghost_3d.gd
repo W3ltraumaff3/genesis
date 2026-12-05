@@ -298,6 +298,25 @@ func _box_mesh(r: Rect2, h: float, col: Color) -> ArrayMesh:
 	return st.commit()
 
 
+## Area selection (demolish/upgrade drag): the outline of `rect` and every
+## footprint in `footprints` filled in `col`. Only the footprints are filled,
+## so a wide rectangle stays cheap (the outline is a few strips).
+func show_area(rect: Rect2i, footprints: Array[Rect2i], col: Color) -> void:
+	if _ghost == null:
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in footprints:
+		var rf := Rect2(r)
+		_add_area(st, rf, Color(col, 0.5), LIFT, 0.04)
+		_add_outline(st, rf, Color(col.darkened(0.1), 0.95), LIFT, 0.12)
+	_add_outline(st, Rect2(rect).grow(0.05), Color(col.lightened(0.2), 0.95), LIFT + 0.02, 0.2)
+	_ghost.mesh = st.commit()
+	_ghost.visible = true
+	if _volume != null:
+		_volume.visible = false
+
+
 func clear_ghost() -> void:
 	if _ghost != null:
 		_ghost.visible = false
