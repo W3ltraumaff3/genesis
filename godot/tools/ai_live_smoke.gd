@@ -47,6 +47,10 @@ func _run() -> void:
 		_preview()
 		quit(0)
 		return
+	# Let the engine run a few frames after the (long, blocking) world build:
+	# a probe started right after it failed to connect in 2-4 ms.
+	for _i in 5:
+		await process_frame
 	ai = load("res://src/autoload/ai.gd").new()
 	ai.name = "Ai"
 	ai.host_override = 1
@@ -244,7 +248,14 @@ func _real_world() -> void:
 			best = dev
 			believer = p.id
 	var mum: Person = world.people[parent]
-	cast = [parent, mum.partner_id, AiPrompts.children_of(world, mum)[0].id, homeless, believer]
+	var child: int = AiPrompts.children_of(world, mum)[0].id
+	if homeless == 0:   # everyone housed: another adult outside the family
+		for id in ids:
+			var q: Person = world.people[id]
+			if q.alive and q.stage == Person.Stage.ADULT and not [parent, mum.partner_id, believer].has(q.id):
+				homeless = q.id
+				break
+	cast = [parent, mum.partner_id, child, homeless, believer]
 	town_id = mum.town_id
 	petition_need = "home"
 	var town: Town = world.towns[town_id]
